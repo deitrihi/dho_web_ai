@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | e2a48bb
 
 - `Dockerfile` — webapp 이미지에 `build_structured_db.py`가 안 담겨서 `import
   build_structured_db`(직전 커밋의 `/import` 라우트가 씀)가 컨테이너 시작 시점에
