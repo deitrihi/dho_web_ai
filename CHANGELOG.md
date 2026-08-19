@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | 275f9b0
 
 - `dho_webapp.py` — `/import`가 탭 UI 뒤에 숨은 표/속성(예: equippedEffect의 검/곤봉/
   지팡이... 8탭)을 Playwright로 마저 수집해서 합치도록 `_merge_hidden_tabs()` 추가.
