@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import psycopg
@@ -25,8 +26,10 @@ import requests
 from psycopg.rows import dict_row
 from flask import Flask, g, render_template, request, abort, url_for, redirect
 from markupsafe import Markup, escape
+from playwright.sync_api import sync_playwright
 
 import build_structured_db
+import scrape_hidden_tabs
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -840,6 +843,92 @@ def item_detail(category, item_id):
     )
 
 
+def _merge_hidden_tabs(url: str, detail: dict) -> dict:
+    """탭 전환으로만 노출되는 표/속성(예: equippedEffect의 검/곤봉/지팡이... 8탭)을
+    Playwright로 마저 수집해서 합친다.
+
+    scrape_hidden_tabs.crawl_one()을 그대로 재사용하려 했으나, 그 함수의 중복 제거
+    기준(라벨+헤더)이 이 카테고리엔 안 맞는다는 걸 실측으로 확인했다 — equippedEffect의
+    "장비품" 표는 탭 8개가 전부 같은 라벨/같은 헤더(컬럼 구성이 동일)이고 행 내용만
+    다른데, crawl_one은 라벨+헤더만 보고 두 번째 탭부터 전부 "이미 본 표"로 오판해서
+    버린다(실측: 8탭을 다 클릭했지만 실제로 남은 새 표는 1개뿐이었음). 그래서 탭
+    클릭 루프는 재사용하되, 중복 판정에 rows까지 포함시키고 표 라벨에 탭 이름을
+    붙여서(예: "장비품 (검)") 구분되게 새로 작성했다."""
+    baseline_table_sigs = {
+        (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
+        for t in detail["tables"]
+    }
+    baseline_attr_sigs = {(a["label"], a["text"]) for a in detail["attrs"]}
+
+    new_tables: list[dict] = []
+    new_attrs: list[dict] = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_default_timeout(10000)
+        page.set_default_navigation_timeout(15000)
+        page.on("dialog", lambda d: d.dismiss())
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            page.wait_for_timeout(500)
+
+            visited: set[str] = set()
+            start = time.monotonic()
+            for _ in range(scrape_hidden_tabs.MAX_TABS_PER_ITEM):
+                if time.monotonic() - start > scrape_hidden_tabs.PER_ITEM_DEADLINE_SEC:
+                    break
+                candidate = None
+                for b in page.query_selector_all("button"):
+                    cls = b.get_attribute("class") or ""
+                    if cls.strip() == scrape_hidden_tabs.INACTIVE_MARKER or all(
+                        tok in cls for tok in scrape_hidden_tabs.INACTIVE_MARKER.split()
+                    ):
+                        label = b.inner_text().strip()
+                        if label and label not in visited:
+                            candidate = label
+                            break
+                if candidate is None:
+                    break
+                visited.add(candidate)
+                try:
+                    page.get_by_role("button", name=candidate, exact=True).first.click(timeout=3000)
+                except Exception:
+                    continue
+                page.wait_for_timeout(350)
+
+                tab_detail = build_structured_db.extract_detail(page.content())
+                if tab_detail is None:
+                    continue
+                for t in tab_detail["tables"]:
+                    sig = (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
+                    if sig in baseline_table_sigs:
+                        continue
+                    baseline_table_sigs.add(sig)
+                    t = {**t, "label": f"{t['label']} ({candidate})"}
+                    new_tables.append(t)
+                for a in tab_detail["attrs"]:
+                    sig = (a["label"], a["text"])
+                    if sig in baseline_attr_sigs:
+                        continue
+                    baseline_attr_sigs.add(sig)
+                    new_attrs.append(a)
+        finally:
+            browser.close()
+
+    positions = [t["position"] for t in detail["tables"]] + [a["position"] for a in detail["attrs"]]
+    next_pos = (max(positions) + 1) if positions else 0
+    for item in new_tables + new_attrs:
+        item["position"] = next_pos
+        next_pos += 1
+
+    return {
+        "title": detail["title"],
+        "description": detail["description"],
+        "attrs": detail["attrs"] + new_attrs,
+        "tables": detail["tables"] + new_tables,
+    }
+
+
 @app.route("/import", methods=["GET", "POST"])
 def item_import():
     """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
@@ -882,6 +971,15 @@ def item_import():
         detail = build_structured_db.extract_detail(resp.text)
         if detail is None or not detail["title"]:
             return render_template("item_import.html", url=url, error="원본 페이지를 해석할 수 없습니다.")
+
+        if scrape_hidden_tabs.INACTIVE_MARKER in resp.text:
+            try:
+                detail = _merge_hidden_tabs(fetch_url, detail)
+            except Exception as e:
+                return render_template(
+                    "item_import.html", url=url,
+                    error=f"탭 뒤에 숨은 데이터를 가져오는 중 오류가 발생했습니다: {e}",
+                )
 
         wdb = get_write_db()
         try:

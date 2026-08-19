@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — `/import`가 탭 UI 뒤에 숨은 표/속성(예: equippedEffect의 검/곤봉/
+  지팡이... 8탭)을 Playwright로 마저 수집해서 합치도록 `_merge_hidden_tabs()` 추가.
+  숨은 탭 마커(`scrape_hidden_tabs.INACTIVE_MARKER`) 감지 시에만 동작하고 일반
+  페이지는 기존처럼 빠르게 처리됨
+- `requirements.txt` — `playwright==1.61.0` 추가
+- `Dockerfile` — Chromium 설치 단계(`playwright install --with-deps chromium`) +
+  `scrape_hidden_tabs.py` 이미지 COPY 추가 (이미지 크기 약 1.9GB로 증가)
+
 ## 2026-08-19 | b3c64bc
 
 - `dho_webapp.py` — 카테고리 목록 기본 정렬을 최근 등록/수정순(내림차순)으로 변경.
