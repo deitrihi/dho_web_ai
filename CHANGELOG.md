@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | d4f40a9
 
 - `chat/app/api/chat/route.ts` — EXECUTION_SYSTEM_PROMPT에 지침 추가: 질문에 정식
   명칭인지 커뮤니티 은어인지 뜻이 불명확한 용어(예: "부스터")가 있으면 다른 도구보다
