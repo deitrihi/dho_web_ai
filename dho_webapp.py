@@ -57,6 +57,11 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "CREATE TABLE IF NOT EXISTS search_category_order "
         "(category TEXT PRIMARY KEY, sort_order INTEGER NOT NULL)"
     )
+    # items_core는 migrate_to_postgres.py가 원본 크롤링 데이터로 관리하는 "원본성" 테이블이라
+    # 거기 DDL에는 안 넣고, webapp이 항목을 등록/수정할 때만 채우는 앱 전용 컬럼이라 여기서
+    # 기동 시점에 idempotent하게 추가한다(재크롤링으로 items_core가 통째로 재생성돼도 다음
+    # webapp 기동 때 다시 붙는다). 목록 기본 정렬(최근 등록/수정순)에 쓴다.
+    _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -260,10 +265,11 @@ def _save_item(
     tables: list[dict],
 ) -> None:
     db.execute(
-        "INSERT INTO items_core (category, item_id, name, title, description, url) "
-        "VALUES (%s, %s, %s, %s, %s, NULL) "
+        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
+        "VALUES (%s, %s, %s, %s, %s, NULL, NOW()) "
         "ON CONFLICT (category, item_id) DO UPDATE SET "
-        "name=excluded.name, title=excluded.title, description=excluded.description",
+        "name=excluded.name, title=excluded.title, description=excluded.description, "
+        "updated_at=excluded.updated_at",
         (category, item_id, name, title, description),
     )
     db.execute("DELETE FROM raw_attrs WHERE category = %s AND item_id = %s", (category, item_id))
@@ -640,34 +646,54 @@ def category_list(category):
     columns = get_list_columns(db, category)
     col_labels = [c["label"] for c in columns]
 
-    sort = request.args.get("sort", "item_id")
-    direction = "desc" if request.args.get("dir") == "desc" else "asc"
-    if sort not in ({"item_id", "name"} | set(col_labels)):
-        sort = "item_id"
+    # 기본 정렬은 최근 등록/수정순(updated_at desc) — 명시적으로 다른 컬럼을 클릭해
+    # 정렬한 경우(sort 파라미터가 온 경우)에는 그 컬럼 기준 asc가 기본(기존 동작 유지).
+    sort_param = request.args.get("sort")
+    sort = sort_param or "updated_at"
+    if sort not in ({"item_id", "name", "updated_at"} | set(col_labels)):
+        sort = "updated_at"
+    dir_param = request.args.get("dir")
+    if dir_param:
+        direction = "desc" if dir_param == "desc" else "asc"
+    else:
+        direction = "desc" if sort == "updated_at" else "asc"
 
     page = max(1, request.args.get("page", 1, type=int))
     offset = (page - 1) * PER_PAGE
+
+    # updated_at은 원본 크롤링 데이터엔 없고(migrate_to_postgres.py가 안 채움) webapp으로
+    # 등록/수정한 항목에만 값이 있다 — NULL(안 건드린 원본 항목)은 항상 뒤로 보낸다
+    # (기본 정렬 desc일 때 Postgres 기본값인 NULLS FIRST를 그대로 두면 원본 항목들이
+    # 맨 위로 와버려서 의도(최근 등록/수정 항목을 위로)와 반대가 됨).
+    nulls_clause = " NULLS LAST" if sort == "updated_at" else ""
 
     if columns:
         pivot_sql = ", ".join(
             f"MAX(CASE WHEN ra.label = %s THEN ra.text END) AS {_q(c['label'])}" for c in columns
         )
-        order_col = "ic.item_id" if sort == "item_id" else "ic.name" if sort == "name" else _q(sort)
+        if sort == "item_id":
+            order_col = "ic.item_id"
+        elif sort == "name":
+            order_col = "ic.name"
+        elif sort == "updated_at":
+            order_col = "ic.updated_at"
+        else:
+            order_col = _q(sort)
         numeric_col = next((c for c in columns if c["label"] == sort and c["numeric"]), None)
         if numeric_col:
             order_col = f"CAST(REPLACE({_q(sort)}, ',', '') AS INTEGER)"
         sql = (
             f"SELECT ic.item_id, ic.name, ic.title, {pivot_sql} FROM items_core ic "
             "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
-            "WHERE ic.category = %s GROUP BY ic.item_id, ic.name, ic.title "
-            f"ORDER BY {order_col} {direction.upper()}, ic.item_id ASC LIMIT %s OFFSET %s"
+            "WHERE ic.category = %s GROUP BY ic.item_id, ic.name, ic.title, ic.updated_at "
+            f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, ic.item_id ASC LIMIT %s OFFSET %s"
         )
         params = col_labels + [category, PER_PAGE, offset]
     else:
-        order_col = "name" if sort == "name" else "item_id"
+        order_col = "name" if sort == "name" else "updated_at" if sort == "updated_at" else "item_id"
         sql = (
             "SELECT item_id, name, title FROM items_core WHERE category = %s "
-            f"ORDER BY {order_col} {direction.upper()} LIMIT %s OFFSET %s"
+            f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, item_id ASC LIMIT %s OFFSET %s"
         )
         params = [category, PER_PAGE, offset]
 

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 카테고리 목록 기본 정렬을 최근 등록/수정순(내림차순)으로 변경.
+  `items_core.updated_at` 컬럼을 기동 시 idempotent하게 추가하고 `_save_item()`이
+  저장할 때마다 채우도록 함. 명시적으로 이름/속성 컬럼을 클릭해 정렬하면 기존처럼
+  오름차순 기본을 유지. 원본 크롤링 데이터(updated_at NULL)는 항상 뒤로 정렬됨
+  (NULLS LAST)
+
 ## 2026-08-19 | d4f40a9
 
 - `chat/app/api/chat/route.ts` — EXECUTION_SYSTEM_PROMPT에 지침 추가: 질문에 정식
