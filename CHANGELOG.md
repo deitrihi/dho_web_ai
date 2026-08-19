@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `chat/app/api/chat/route.ts` — EXECUTION_SYSTEM_PROMPT에 지침 추가: 질문에 정식
+  명칭인지 커뮤니티 은어인지 뜻이 불명확한 용어(예: "부스터")가 있으면 다른 도구보다
+  먼저 semantic_search_wiki로 위키 용어집을 찾아보고, grounded_item으로 실제 아이템/
+  스킬 이름을 확인한 뒤 그 이름으로 이어서 검색하도록 함
+
 ## 2026-08-19 | 87a2a29
 
 - `dho_webapp.py` — 항목 저장(`item_new`/`item_edit`/`item_import`) 시
