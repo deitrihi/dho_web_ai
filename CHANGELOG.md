@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | 87a2a29
 
 - `dho_webapp.py` — 항목 저장(`item_new`/`item_edit`/`item_import`) 시
   `items_core`/`raw_attrs`/`raw_tables` 저장까지만 동기로 끝내고, 파생 테이블 8종 +
