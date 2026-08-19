@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | feb0663
 
 - `dho_webapp.py` — 원본 사이트 상세 페이지 링크를 붙여넣으면 즉석에서 fetch/파싱해
   등록하는 `/import` 라우트 추가 (`build_structured_db.extract_detail()` 재사용, 이미
