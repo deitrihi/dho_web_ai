@@ -20,11 +20,17 @@ import sys
 from pathlib import Path
 
 import psycopg
+import requests
 from psycopg.rows import dict_row
 from flask import Flask, g, render_template, request, abort, url_for, redirect
 from markupsafe import Markup, escape
 
+import build_structured_db
+
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
+ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
+ORIGIN_DETAIL_URL_RE = re.compile(r"/db/([a-zA-Z]+)/(\d+)")
+ORIGIN_USER_AGENT = "Mozilla/5.0 (compatible; dho-local-archiver/0.1; personal research use)"
 
 
 def _q(identifier: str) -> str:
@@ -240,8 +246,16 @@ def _save_item(
     for attr in attrs:
         db.execute(
             "INSERT INTO raw_attrs (category, item_id, label, text, links_json, images_json, position) "
-            "VALUES (%s, %s, %s, %s, '[]', '[]', %s)",
-            (category, item_id, attr["label"], attr["text"], attr["position"]),
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (
+                category,
+                item_id,
+                attr["label"],
+                attr["text"],
+                json.dumps(attr.get("links", []), ensure_ascii=False),
+                json.dumps(attr.get("images", []), ensure_ascii=False),
+                attr["position"],
+            ),
         )
     for table in tables:
         db.execute(
@@ -773,6 +787,65 @@ def item_detail(category, item_id):
         rows=rows,
         backlinks=get_backlinks(db, category, item_id),
     )
+
+
+@app.route("/import", methods=["GET", "POST"])
+def item_import():
+    """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
+    이미 등록된 항목은 덮어쓰지 않고 기존 상세 페이지로 안내만 한다 — 원본에서 내용이
+    바뀐 항목을 갱신하는 것은 이 기능의 범위 밖(추가 전용)."""
+    db = get_db()
+    if request.method == "POST":
+        url = request.form.get("url", "").strip()
+        m = ORIGIN_DETAIL_URL_RE.search(url)
+        if not m:
+            return render_template("item_import.html", url=url, error="올바른 상세 페이지 링크가 아닙니다.")
+        category, item_id = m.group(1), int(m.group(2))
+
+        if not db.execute(
+            "SELECT 1 FROM category_localization WHERE slug = %s", (category,)
+        ).fetchone():
+            return render_template("item_import.html", url=url, error=f"알 수 없는 카테고리입니다: {category}")
+
+        existing = db.execute(
+            "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+        ).fetchone()
+        if existing:
+            return render_template(
+                "item_import.html",
+                url=url,
+                error=None,
+                already_exists=True,
+                category=category,
+                item_id=item_id,
+            )
+
+        fetch_url = f"{ORIGIN_BASE_URL}/db/{category}/{item_id}"
+        try:
+            resp = requests.get(fetch_url, headers={"User-Agent": ORIGIN_USER_AGENT}, timeout=15)
+            resp.raise_for_status()
+            resp.encoding = "utf-8"
+        except requests.RequestException as e:
+            return render_template("item_import.html", url=url, error=f"원본 페이지를 가져오지 못했습니다: {e}")
+
+        detail = build_structured_db.extract_detail(resp.text)
+        if detail is None or not detail["title"]:
+            return render_template("item_import.html", url=url, error="원본 페이지를 해석할 수 없습니다.")
+
+        wdb = get_write_db()
+        try:
+            _save_item(
+                wdb, category, item_id, detail["title"], detail["title"], detail["description"],
+                detail["attrs"], detail["tables"],
+            )
+        finally:
+            wdb.close()
+        rebuild_errors = rebuild_derived_tables()
+        for err in rebuild_errors:
+            app.logger.error("파생 테이블 재생성 실패: %s", err)
+        return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    return render_template("item_import.html", url="", error=None)
 
 
 @app.route("/<category>/new", methods=["GET", "POST"])

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 원본 사이트 상세 페이지 링크를 붙여넣으면 즉석에서 fetch/파싱해
+  등록하는 `/import` 라우트 추가 (`build_structured_db.extract_detail()` 재사용, 이미
+  등록된 항목은 덮어쓰지 않음). `_save_item()`이 attrs의 links/images를 옵션으로 받도록 확장
+- `templates/item_import.html` — 링크 등록 폼 신규 작성
+- `templates/base.html` — nav bar에 "링크로 등록"(🔗) 버튼 추가
+
 ## 2026-08-17 | e52d493
 
 - `README.md` — webapp/PostgreSQL/챗봇/Wiki.js/Docker 구성 전체를 반영해 갱신 (구성 표에

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}링크로 등록 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">링크로 등록</li>
+{% endblock %}
+{% block content %}
+  <div class="card" style="max-width: 640px;">
+    <div class="card-header">
+      <h1 class="h5 mb-0">링크로 항목 등록</h1>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        원본 사이트(dho-archive.vercel.app)에 새로 생긴 항목의 상세 페이지 링크를
+        붙여넣으면 그 자리에서 가져와 등록합니다. 이미 등록된 항목은 덮어쓰지 않습니다.
+      </p>
+
+      {% if error %}
+        <div class="alert alert-danger">{{ error }}</div>
+      {% endif %}
+      {% if already_exists %}
+        <div class="alert alert-info">
+          이미 등록된 항목입니다.
+          <a href="{{ url_for('item_detail', category=category, item_id=item_id) }}">상세 페이지로 이동</a>
+        </div>
+      {% endif %}
+
+      <form method="post">
+        <div class="mb-3">
+          <label for="f-url" class="form-label">원본 상세 페이지 링크</label>
+          <input id="f-url" name="url" type="text" class="form-control"
+                 placeholder="https://dho-archive.vercel.app/db/ship/4054153" value="{{ url }}" required>
+        </div>
+        <button type="submit" class="btn btn-primary">가져와서 등록</button>
+      </form>
+    </div>
+  </div>
+{% endblock %}

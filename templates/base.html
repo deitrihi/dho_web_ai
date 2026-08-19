@@ -30,6 +30,8 @@
                value="{{ request.args.get('q', '') }}" style="width: 220px; max-width: 40vw;">
         <button class="btn btn-sm btn-outline-primary" type="submit">검색</button>
       </form>
+      <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
+         href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
     </div>
