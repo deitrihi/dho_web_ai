@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | b3c64bc
 
 - `dho_webapp.py` — 카테고리 목록 기본 정렬을 최근 등록/수정순(내림차순)으로 변경.
   `items_core.updated_at` 컬럼을 기동 시 idempotent하게 추가하고 `_save_item()`이
