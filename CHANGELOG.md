@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — `/import`에 `overwrite`(기존 항목도 원본으로 덮어쓰기)와
+  `light_pipeline`(임베딩/Wiki.js 문서·청크 생성을 건너뛰고 파생 테이블만 갱신) 옵션 추가
+- `dho_webapp.py` — `run_pipeline_async`를 큐 기반(프로세스당 전용 워커 스레드 1개)으로
+  재작성. 이전엔 저장 요청마다 스레드를 새로 만들어 즉시 DB 커넥션을 열고 advisory
+  lock을 기다렸는데, 저장이 짧은 시간에 몰리면(배치 백필) 대기 스레드마다 커넥션을
+  붙든 채 쌓여 Postgres max_connections를 초과해 사이트 전체가 500 에러를 내는 사고가
+  실제로 발생함(2026-08-20) — 큐로 바꿔서 동시 대기 커넥션을 gunicorn 워커 수로 묶음
+- `backfill_hidden_tabs.py` — 신규. 탭 UI 뒤에 숨은 표/속성이 빠진 기존 항목(3,365건)을
+  `/import`(overwrite+light_pipeline)로 재등록해 보완하는 백필 스크립트. 진행 상황은
+  `dho_structured.sqlite3`의 `import_backfill_progress` 테이블에 기록해 재실행 시 이어감
+
 ## 2026-08-19 | 275f9b0
 
 - `dho_webapp.py` — `/import`가 탭 UI 뒤에 숨은 표/속성(예: equippedEffect의 검/곤봉/

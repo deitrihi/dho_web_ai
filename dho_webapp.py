@@ -14,6 +14,7 @@ items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨�
 """
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -150,10 +151,64 @@ def get_write_db() -> psycopg.Connection:
 PROJECT_ROOT = Path(__file__).parent
 
 # 백그라운드 파이프라인 전체를 직렬화하는 Postgres advisory lock 키(임의 상수). gunicorn이
-# 워커 여러 개로 뜨므로 in-process 락(threading.Lock)만으론 워커 간 레이스를 못 막는다 —
-# 저장 요청이 겹치면 items_search/item_embeddings 등 공유 파생 테이블을 두 파이프라인이
-# 동시에 건드릴 수 있어, 한 번에 하나씩만 돌게 강제한다.
+# 워커 여러 개(프로세스)로 뜨므로 in-process 락(threading.Lock)만으론 워커 간 레이스를
+# 못 막는다 — 저장 요청이 겹치면 items_search/item_embeddings 등 공유 파생 테이블을 두
+# 파이프라인이 동시에 건드릴 수 있어, 한 번에 하나씩만 돌게 강제한다.
 PIPELINE_LOCK_KEY = 0x44484F31
+
+# 저장 요청마다 스레드를 새로 만들어 즉시 advisory lock을 기다리게 했더니(이전 구현),
+# 저장이 짧은 시간에 몰릴 때(예: 백필 배치) 대기 중인 스레드마다 Postgres 커넥션을
+# 하나씩 붙든 채 쌓여서 max_connections를 넘겨 사이트 전체가 500 에러를 내는 사고가
+# 실제로 났다(2026-08-20, /import 배치 백필 중 확인). 이제는 카테고리만 큐에 넣고
+# (커넥션 소비 없음) 프로세스당 전용 워커 스레드 하나만 실제로 커넥션을 열어 순서대로
+# 처리한다 — 동시에 대기하는 커넥션이 최대 gunicorn 워커 수(현재 2)로 묶인다.
+_pipeline_queue: "queue.Queue[tuple[str, bool]]" = queue.Queue()
+_pipeline_worker_lock = threading.Lock()
+_pipeline_worker_started = False
+
+
+def _pipeline_worker() -> None:
+    while True:
+        category, full = _pipeline_queue.get()
+        lock_conn = None
+        try:
+            lock_conn = psycopg.connect(DATABASE_URL, autocommit=True)
+            lock_conn.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
+            steps: list[tuple[str, list[str] | None, int]] = [
+                ("build_backlinks.py", None, 120),
+                ("build_acquisition.py", None, 120),
+                ("materialize_generic.py", None, 120),
+                ("materialize_cannon.py", None, 120),
+                ("materialize_recipe.py", None, 120),
+                ("materialize_consumable.py", None, 120),
+                ("materialize_tarotcard.py", None, 120),
+                ("build_search_index.py", None, 120),
+            ]
+            if full:
+                # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
+                # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
+                # 항목을 연달아 저장할 때(예: /import 백필) 매번 돌리면 큐가 며칠치로
+                # 밀릴 수 있어, 그런 경우엔 light_pipeline로 이 3개를 건너뛰고 배치가
+                # 끝난 뒤 한 번만 수동으로 돌리는 걸 권장한다.
+                steps += [
+                    ("build_embeddings.py", None, 600),
+                    ("build_wikijs_pages.py", ["--categories", category], 600),
+                    ("build_wiki_chunks.py", None, 600),
+                ]
+            for script, args, timeout in steps:
+                err = _run_pipeline_step(script, args, timeout)
+                if err:
+                    app.logger.error("백그라운드 파이프라인 실패: %s", err)
+        except Exception:
+            app.logger.exception("백그라운드 파이프라인 워커 오류")
+        finally:
+            if lock_conn is not None:
+                try:
+                    lock_conn.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
+                except Exception:
+                    pass
+                lock_conn.close()
+            _pipeline_queue.task_done()
 
 
 def _run_pipeline_step(script: str, args: list[str] | None = None, timeout: int = 120) -> str | None:
@@ -178,38 +233,18 @@ def _run_pipeline_step(script: str, args: list[str] | None = None, timeout: int 
     return None
 
 
-def run_pipeline_async(category: str) -> None:
-    """items_core/raw_attrs/raw_tables 저장은 이미 끝난 뒤 호출된다 — 이 함수는 백그라운드
-    스레드에서 파생 테이블 8종 + 임베딩(증분) + Wiki.js 문서/청크까지 순서대로 재생성하고
-    바로 리턴하므로 HTTP 응답을 막지 않는다. 실패해도 원본 저장은 이미 끝났으니 롤백하지
-    않고 app.logger.error로만 남긴다(HTTP 응답에 실어 보낼 수 없어서)."""
-
-    def _worker() -> None:
-        lock_conn = psycopg.connect(DATABASE_URL, autocommit=True)
-        try:
-            lock_conn.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
-            steps: list[tuple[str, list[str] | None, int]] = [
-                ("build_backlinks.py", None, 120),
-                ("build_acquisition.py", None, 120),
-                ("materialize_generic.py", None, 120),
-                ("materialize_cannon.py", None, 120),
-                ("materialize_recipe.py", None, 120),
-                ("materialize_consumable.py", None, 120),
-                ("materialize_tarotcard.py", None, 120),
-                ("build_search_index.py", None, 120),
-                ("build_embeddings.py", None, 600),
-                ("build_wikijs_pages.py", ["--categories", category], 600),
-                ("build_wiki_chunks.py", None, 600),
-            ]
-            for script, args, timeout in steps:
-                err = _run_pipeline_step(script, args, timeout)
-                if err:
-                    app.logger.error("백그라운드 파이프라인 실패: %s", err)
-        finally:
-            lock_conn.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
-            lock_conn.close()
-
-    threading.Thread(target=_worker, daemon=True).start()
+def run_pipeline_async(category: str, full: bool = True) -> None:
+    """items_core/raw_attrs/raw_tables 저장은 이미 끝난 뒤 호출된다 — 카테고리를 큐에
+    넣고 바로 리턴하므로 HTTP 응답을 막지 않는다(커넥션도 안 연다). 실제 파이프라인
+    실행(파생 테이블 8종 + full=True면 임베딩(증분)/Wiki.js 문서/청크까지)은 위
+    `_pipeline_worker` 전용 스레드가 순서대로 처리한다. 실패해도 원본 저장은 이미
+    끝났으니 롤백하지 않고 app.logger.error로만 남긴다(HTTP 응답에 실어 보낼 수 없어서)."""
+    global _pipeline_worker_started
+    with _pipeline_worker_lock:
+        if not _pipeline_worker_started:
+            threading.Thread(target=_pipeline_worker, daemon=True).start()
+            _pipeline_worker_started = True
+    _pipeline_queue.put((category, full))
 
 
 NEW_ITEM_ID_BASE = 900_000_000  # 나중에 원본 사이트를 재크롤링해도 item_id가 안 겹치도록
@@ -932,11 +967,19 @@ def _merge_hidden_tabs(url: str, detail: dict) -> dict:
 @app.route("/import", methods=["GET", "POST"])
 def item_import():
     """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
-    이미 등록된 항목은 덮어쓰지 않고 기존 상세 페이지로 안내만 한다 — 원본에서 내용이
-    바뀐 항목을 갱신하는 것은 이 기능의 범위 밖(추가 전용)."""
+    기본은 추가 전용(이미 등록된 항목은 덮어쓰지 않고 안내만) — "덮어쓰기" 체크박스를
+    켜면 이미 등록된 항목도 원본에서 다시 받아 갱신한다(예: 숨은 탭 데이터 보완처럼
+    원본 파싱 로직이 나아진 뒤 기존 항목을 다시 받아야 할 때)."""
     db = get_db()
     if request.method == "POST":
         url = request.form.get("url", "").strip()
+        overwrite = request.form.get("overwrite") == "1"
+        # 대량 백필(예: 숨은 탭 데이터 보완)처럼 /import를 짧은 시간에 반복 호출할 때 쓴다
+        # — 임베딩/Wiki.js 문서/청크(느림, 카테고리·위키 전체 스캔 포함)는 건너뛰고 파생
+        # 테이블만 갱신해서 백그라운드 큐가 며칠치로 밀리는 걸 피한다. 배치가 끝난 뒤
+        # build_embeddings.py/build_wikijs_pages.py --all/build_wiki_chunks.py를 한 번만
+        # 수동으로 돌리면 된다.
+        light_pipeline = request.form.get("light_pipeline") == "1"
         m = ORIGIN_DETAIL_URL_RE.search(url)
         if not m:
             return render_template("item_import.html", url=url, error="올바른 상세 페이지 링크가 아닙니다.")
@@ -950,7 +993,7 @@ def item_import():
         existing = db.execute(
             "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
         ).fetchone()
-        if existing:
+        if existing and not overwrite:
             return render_template(
                 "item_import.html",
                 url=url,
@@ -989,7 +1032,7 @@ def item_import():
             )
         finally:
             wdb.close()
-        run_pipeline_async(category)
+        run_pipeline_async(category, full=not light_pipeline)
         return redirect(url_for("item_detail", category=category, item_id=item_id))
 
     return render_template("item_import.html", url="", error=None)
