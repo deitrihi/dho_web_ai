@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | 98178d4
 
 - `dho_webapp.py` — `/import`에 `overwrite`(기존 항목도 원본으로 덮어쓰기)와
   `light_pipeline`(임베딩/Wiki.js 문서·청크 생성을 건너뛰고 파생 테이블만 갱신) 옵션 추가
