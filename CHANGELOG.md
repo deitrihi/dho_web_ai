@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `Dockerfile` — webapp 이미지에 `build_structured_db.py`가 안 담겨서 `import
+  build_structured_db`(직전 커밋의 `/import` 라우트가 씀)가 컨테이너 시작 시점에
+  `ModuleNotFoundError`로 실패, NAS의 모든 요청이 500이 되던 버그 수정 (COPY 목록에 추가)
+- `requirements.txt` — `build_structured_db.py`가 쓰는 `beautifulsoup4`가 webapp
+  의존성 목록에 누락돼 있던 것도 같은 원인으로 함께 발견, 추가
+
 ## 2026-08-19 | feb0663
 
 - `dho_webapp.py` — 원본 사이트 상세 페이지 링크를 붙여넣으면 즉석에서 fetch/파싱해

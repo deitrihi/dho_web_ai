@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY dho_webapp.py pg_conn.py ./
+COPY dho_webapp.py pg_conn.py build_structured_db.py ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
