@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 항목 저장(`item_new`/`item_edit`/`item_import`) 시
+  `items_core`/`raw_attrs`/`raw_tables` 저장까지만 동기로 끝내고, 파생 테이블 8종 +
+  임베딩 + Wiki.js 문서 생성/청크 임베딩을 백그라운드 스레드(`run_pipeline_async`)로
+  자동 실행하도록 변경. 저장 요청이 겹쳐도 Postgres advisory lock으로 직렬화
+- `build_embeddings.py` — 매번 전체 재생성하던 방식을 증분(새/변경 항목만 재임베딩,
+  사라진 항목은 삭제)으로 바꾸고, 기존 전체 재생성은 `--full` 플래그로 유지
+- `docker-compose.yml` — webapp 서비스에 Wiki.js 스크립트용 컨테이너 네트워크 주소
+  (`WIKIJS_URL`/`WIKI_DATABASE_URL`) 추가
+- `Dockerfile` — webapp 이미지에 `build_wikijs_pages.py`/`build_wiki_chunks.py` 추가
+- `README.md` — 데이터 파이프라인 절을 동기/비동기 구분 + 임베딩 증분/Wiki.js 자동화
+  반영해서 갱신
+
 ## 2026-08-19 | e2a48bb
 
 - `Dockerfile` — webapp 이미지에 `build_structured_db.py`가 안 담겨서 `import

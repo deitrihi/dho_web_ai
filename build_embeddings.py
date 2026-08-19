@@ -7,14 +7,20 @@ chat의 시맨틱 검색(자연어로 비슷한 의미의 아이템 찾기)이 �
 검색(items_search, pg_trgm)과 역할이 다르므로 대체가 아니라 보완 — 정확한 이름을 모르거나
 개념/느낌으로 찾을 때 시맨틱 검색이 유리하다.
 
-이 스크립트는 DERIVED_PIPELINE_SCRIPTS(웹앱이 항목 저장마다 자동 재실행하는 목록)에
-포함되지 않는다 — API 호출 비용/시간이 들어서 저장할 때마다 돌리기엔 부적합. 데이터가
-크게 바뀌었을 때 수동으로 실행한다.
+기본은 증분 실행이다 — items_search의 텍스트를 기존 item_embeddings.embedded_text와
+비교해서 새 항목/텍스트가 바뀐 항목만 재임베딩하고, items_search에서 사라진 항목은
+item_embeddings에서도 지운다. webapp이 항목 저장 후 자동으로 돌리는 백그라운드
+파이프라인(dho_webapp.run_pipeline_async)에 포함되어 있으므로, 저장할 때마다 전체
+재생성을 하면 비용/시간이 감당 안 돼서 증분으로 바꿨다. 임베딩 모델을 바꾸는 등 의도적
+전체 재생성이 필요하면 --full로 기존 방식(테이블 DROP 후 전부 재임베딩)을 쓴다.
 
 사용법
 ------
-    python build_embeddings.py  (DATABASE_URL, OPENAI_API_KEY 환경변수 필요)
+    python build_embeddings.py          # 증분(기본)
+    python build_embeddings.py --full   # 전체 재생성
+    (DATABASE_URL, OPENAI_API_KEY 환경변수 필요)
 """
+import argparse
 import os
 import time
 
@@ -56,13 +62,18 @@ def vector_literal(vec: list[float]) -> str:
     return "[" + ",".join(repr(x) for x in vec) + "]"
 
 
-def build() -> None:
+def build(full: bool = False) -> None:
     conn = connect()
+
+    if full:
+        with conn.cursor() as cur:
+            cur.execute("DROP TABLE IF EXISTS item_embeddings")
+        conn.commit()
+
     with conn.cursor() as cur:
         cur.execute(
             f"""
-            DROP TABLE IF EXISTS item_embeddings;
-            CREATE TABLE item_embeddings (
+            CREATE TABLE IF NOT EXISTS item_embeddings (
                 category TEXT NOT NULL,
                 item_id INTEGER NOT NULL,
                 embedded_text TEXT NOT NULL,
@@ -71,37 +82,70 @@ def build() -> None:
             );
             """
         )
+        # 코사인 거리 기준 HNSW 인덱스 — OpenAI 임베딩은 코사인 유사도 기준으로 쓰는 게 표준
+        cur.execute(
+            "CREATE INDEX IF NOT EXISTS idx_item_embeddings_hnsw "
+            "ON item_embeddings USING hnsw (embedding vector_cosine_ops)"
+        )
     conn.commit()
 
     with conn.cursor() as cur:
         cur.execute("SELECT category, item_id, search_text FROM items_search ORDER BY category, item_id")
         rows = cur.fetchall()
-    print(f"[embeddings] 대상: {len(rows)}건, 모델: {EMBEDDING_MODEL}")
 
-    insert_cur = conn.cursor()
+    existing: dict[tuple[str, int], str] = {}
+    if not full:
+        with conn.cursor() as cur:
+            cur.execute("SELECT category, item_id, embedded_text FROM item_embeddings")
+            existing = {(category, item_id): text for category, item_id, text in cur.fetchall()}
+
+    targets = []
+    current_keys = set()
+    for category, item_id, search_text in rows:
+        text = (search_text or "")[:MAX_TEXT_CHARS]
+        current_keys.add((category, item_id))
+        if existing.get((category, item_id)) != text:
+            targets.append((category, item_id, text))
+    stale_keys = [key for key in existing if key not in current_keys]
+
+    print(
+        f"[embeddings] items_search {len(rows)}건 중 신규/변경 {len(targets)}건, "
+        f"삭제 대상 {len(stale_keys)}건, 모델: {EMBEDDING_MODEL}"
+        + (" (--full)" if full else "")
+    )
+
+    if stale_keys:
+        del_cur = conn.cursor()
+        del_cur.executemany(
+            "DELETE FROM item_embeddings WHERE category = %s AND item_id = %s", stale_keys
+        )
+        del_cur.close()
+        conn.commit()
+
+    upsert_cur = conn.cursor()
     done = 0
-    for i in range(0, len(rows), BATCH_SIZE):
-        batch = rows[i : i + BATCH_SIZE]
-        texts = [(text or "")[:MAX_TEXT_CHARS] for _, _, text in batch]
+    for i in range(0, len(targets), BATCH_SIZE):
+        batch = targets[i : i + BATCH_SIZE]
+        texts = [text for _, _, text in batch]
         vectors = embed_batch(texts)
         for (category, item_id, text), vec in zip(batch, vectors):
-            insert_cur.execute(
+            upsert_cur.execute(
                 "INSERT INTO item_embeddings (category, item_id, embedded_text, embedding) "
-                "VALUES (%s, %s, %s, %s::vector)",
-                (category, item_id, text[:MAX_TEXT_CHARS], vector_literal(vec)),
+                "VALUES (%s, %s, %s, %s::vector) "
+                "ON CONFLICT (category, item_id) DO UPDATE SET "
+                "embedded_text = excluded.embedded_text, embedding = excluded.embedding",
+                (category, item_id, text, vector_literal(vec)),
             )
         done += len(batch)
-        print(f"[embeddings] {done}/{len(rows)}건 완료")
+        print(f"[embeddings] {done}/{len(targets)}건 완료")
         conn.commit()
-    insert_cur.close()
-
-    with conn.cursor() as cur:
-        # 코사인 거리 기준 HNSW 인덱스 — OpenAI 임베딩은 코사인 유사도 기준으로 쓰는 게 표준
-        cur.execute("CREATE INDEX idx_item_embeddings_hnsw ON item_embeddings USING hnsw (embedding vector_cosine_ops)")
-    conn.commit()
+    upsert_cur.close()
     conn.close()
     print("[embeddings] 완료")
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description="아이템 임베딩 생성 (기본: 증분)")
+    parser.add_argument("--full", action="store_true", help="테이블을 DROP하고 전체 재생성")
+    args = parser.parse_args()
+    build(full=args.full)
