@@ -23,6 +23,8 @@
       오늘 새로 생긴 버그 아님, 기존 파이프라인 문제. 사용자 확인 후 `wiki_chunk_sync_state`
       비우고 전체(33,586건) 강제 재동기화 진행 중
 - [x] `build_wiki_chunks.py` Windows 콘솔 인코딩 크래시 수정(`sys.stdout.reconfigure`)
-- [ ] `build_wiki_chunks.py` 전체 재동기화 완료 확인
-- [ ] CHANGELOG.md `[미커밋]`에 변경 항목 추가
-- [ ] 세션 로그 (`claude_logs/`, Obsidian) 최종 기록
+- [x] `build_wiki_chunks.py` 전체 재동기화 완료 확인 — 33,586 페이지 전부 처리,
+      청크 133,605건 생성, 실패 없음(약 3시간 소요). `cannon/8781`로 재검증 — 새 탭
+      섹션("획득 방법 (생산)", "획득 방법 (해상 NPC)")이 청크에 정상 반영됨 확인
+- [x] CHANGELOG.md `[미커밋]`에 변경 항목 추가
+- [x] 세션 로그 (`claude_logs/`, Obsidian) 최종 기록

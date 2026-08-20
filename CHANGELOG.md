@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- (문서만) 숨은 탭 데이터 백필 전체 완료 기록 — NAS 백필 3,365/3,365건(오류 0),
+  `build_embeddings.py`/`build_wikijs_pages.py --all`/`build_wiki_chunks.py`(전체
+  강제 재동기화, 33,586 페이지·청크 133,605건) 전부 실행 완료. 코드 변경 없음,
+  체크리스트/컨텍스트 노트 마무리만.
+
 ## 2026-08-19 | 7a5b281
 
 - `build_wiki_chunks.py` — Windows 콘솔 인코딩(cp949) 크래시 수정
