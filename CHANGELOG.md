@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | 7a5b281
 
 - `build_wiki_chunks.py` — Windows 콘솔 인코딩(cp949) 크래시 수정
   (`sys.stdout.reconfigure(encoding="utf-8")`, 다른 스크립트와 동일 패턴)
