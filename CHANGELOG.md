@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-08-19 | 7a55ef5
 
 - (문서만) 숨은 탭 데이터 백필 전체 완료 기록 — NAS 백필 3,365/3,365건(오류 0),
   `build_embeddings.py`/`build_wikijs_pages.py --all`/`build_wiki_chunks.py`(전체
