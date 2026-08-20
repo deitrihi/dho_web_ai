@@ -12,9 +12,17 @@
 - [x] Windows 콘솔 인코딩 문제 수정 (`sys.stdout.reconfigure`)
 - [x] 로컬 20건 동시 요청 부하 테스트로 수정 검증 (커넥션 안정)
 - [x] NAS 재배포 + 소규모(10건, 이전 오류 재시도 포함) 재검증
-- [x] 전체 백필 재개 (백그라운드, 주기적 모니터링 중)
-- [ ] 백필 완료 확인 (성공/오류 최종 집계)
-- [ ] NAS에서 `build_embeddings.py`/`build_wikijs_pages.py --all`/`build_wiki_chunks.py`
-      한 번씩 수동 실행 (light_pipeline로 건너뛴 단계 전체 반영)
+- [x] 전체 백필 완료 — 3,235건 전부 성공, 오류 0건 (누적 3,365건 = 전체 대상 100%)
+- [x] NAS에서 `build_embeddings.py` 실행 — 증분 21건만 재임베딩(정상: search_text가
+      raw_tables를 안 포함해서 표만 추가된 항목은 대부분 대상 아님)
+- [x] NAS에서 `build_wikijs_pages.py --all` 실행 — 갱신 3,280건, 변경없음 30,227건,
+      실패 0건
+- [x] **추가 발견**: `build_wiki_chunks.py`가 `wikidb.pages.hash`로 변경 감지하는데,
+      API(GraphQL)로 갱신된 페이지는 이 hash가 안 바뀌는 것으로 확인됨(2026-08-14 이후
+      편집된 모든 위키 문서가 챗봇 시맨틱 검색에서 옛날 내용으로 잡히고 있었을 가능성) —
+      오늘 새로 생긴 버그 아님, 기존 파이프라인 문제. 사용자 확인 후 `wiki_chunk_sync_state`
+      비우고 전체(33,586건) 강제 재동기화 진행 중
+- [x] `build_wiki_chunks.py` Windows 콘솔 인코딩 크래시 수정(`sys.stdout.reconfigure`)
+- [ ] `build_wiki_chunks.py` 전체 재동기화 완료 확인
 - [ ] CHANGELOG.md `[미커밋]`에 변경 항목 추가
 - [ ] 세션 로그 (`claude_logs/`, Obsidian) 최종 기록

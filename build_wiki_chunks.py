@@ -25,11 +25,17 @@ grounding: page_path가 "dho/<category>/<item_id>" 형식이면 category/item_id
 """
 import os
 import re
+import sys
 import time
 
 import psycopg
 import requests
 from psycopg.rows import dict_row
+
+# Windows 콘솔 기본 코드페이지(cp949)가 em dash(—) 등을 인코딩 못 해서 print()가
+# UnicodeEncodeError로 죽는 문제 방지 (build_wikijs_pages.py와 동일한 처리).
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 WIKI_DATABASE_URL = os.environ["WIKI_DATABASE_URL"]
