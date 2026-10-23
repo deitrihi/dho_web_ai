@@ -807,6 +807,61 @@ def _parse_links(links_json: str | None) -> list[dict]:
     return json.loads(links_json) if links_json else []
 
 
+_RECIPE_MATERIAL_RE = re.compile(r"^(.+?) (\d+)$")
+_RECIPE_YIELD_RE = re.compile(r"^(\d+)(?: ~ (\d+))?$")
+
+
+def parse_recipe_materials(cell: dict) -> list[dict]:
+    """recipe "필요" 표 "재료" 행 셀(`강철 3, 석탄 5`)을 재료별 {name, qty, link}로 나눈다.
+    원본에서 수량이 빠진 조각(전체 3,045건 중 14건, 예: `..., 숭어`)은 1로 추측하지 않고
+    qty=None(수량 미상)으로 둔다. 링크 텍스트는 보통 이름과 같지만 `주석 (교역품)`/
+    `펠트제 악톤 ♂`처럼 이름 뒤에 구분자가 붙으면 링크엔 앞부분만 있어서 접두 일치로 보완한다."""
+    links = cell.get("links") or []
+    materials = []
+    for part in (cell.get("text") or "").split(", "):
+        part = part.strip()
+        if not part:
+            continue
+        m = _RECIPE_MATERIAL_RE.match(part)
+        name, qty = (m.group(1), int(m.group(2))) if m else (part, None)
+        link = next((l for l in links if l.get("text") == name), None) or next(
+            (l for l in links if l.get("text") and name.startswith(l["text"] + " ")), None
+        )
+        materials.append({"name": name, "qty": qty, "link": link})
+    return materials
+
+
+def parse_recipe_yield(text: str | None) -> tuple[int, int] | None:
+    """recipe "생산품" 표 수량(`2`, `1 ~ 2`)을 (최소, 최대)로. 형식이 다르면 None."""
+    m = _RECIPE_YIELD_RE.match((text or "").strip())
+    if not m:
+        return None
+    low = int(m.group(1))
+    return low, int(m.group(2)) if m.group(2) else low
+
+
+def build_recipe_plan(rows: list[dict]) -> None:
+    """recipe 상세의 "필요" 표 row에 계획 섹션용 데이터(recipe_plan)를 붙인다 —
+    템플릿은 이 표 바로 뒤에 제작 횟수 입력 + 재료 총량/예상 생산량 계산을 렌더링한다."""
+    need = next((r for r in rows if r["type"] == "table" and r["heading"] == "필요"), None)
+    if need is None:
+        return
+    material_cell = next((row[1] for row in need["rows"] if len(row) > 1 and row[0]["text"] == "재료"), None)
+    if material_cell is None:
+        return
+    products = []
+    for r in rows:
+        if r["type"] == "table" and r["heading"] == "생산품":
+            for row in r["rows"]:
+                if len(row) < 3:
+                    continue
+                products.append(
+                    {"result": row[0]["text"], "cell": row[1], "qty_text": row[2]["text"],
+                     "yield": parse_recipe_yield(row[2]["text"])}
+                )
+    need["recipe_plan"] = {"materials": parse_recipe_materials(material_cell), "products": products}
+
+
 BACKLINKS_PER_CATEGORY = 30
 
 
@@ -917,6 +972,8 @@ def item_detail(category, item_id):
         )
 
     rows.sort(key=lambda r: r["position"])
+    if category == "recipe":
+        build_recipe_plan(rows)
 
     return render_template(
         "item.html",

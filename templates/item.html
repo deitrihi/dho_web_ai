@@ -54,6 +54,77 @@
                   </table>
                 </div>
               </dd>
+              {% if r.recipe_plan %}
+                {% set plan = r.recipe_plan %}
+                <dt class="col-12 border-top py-2">계획</dt>
+                <dd class="col-12 mb-0 pb-2" id="recipe-plan">
+                  <div class="d-flex align-items-center gap-2 mb-2">
+                    <label for="plan-count" class="small">제작 횟수</label>
+                    <input type="number" id="plan-count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="1">
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-bordered table-sm mb-0">
+                      <thead class="table-light">
+                        <tr><th>재료</th><th class="text-end">1회</th><th class="text-end">총 필요량</th></tr>
+                      </thead>
+                      <tbody>
+                        {% for m in plan.materials %}
+                          <tr>
+                            <td>{% if m.link %}<a href="{{ url_for('item_detail', category=m.link.category, item_id=m.link.item_id) }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td>
+                            {% if m.qty is not none %}
+                              <td class="text-end">{{ m.qty }}</td>
+                              <td class="text-end fw-semibold" data-per="{{ m.qty }}">{{ m.qty }}</td>
+                            {% else %}
+                              <td class="text-end text-body-secondary" colspan="2">수량 미상</td>
+                            {% endif %}
+                          </tr>
+                        {% endfor %}
+                      </tbody>
+                    </table>
+                  </div>
+                  {% if plan.products %}
+                    <div class="table-responsive mt-2">
+                      <table class="table table-bordered table-sm mb-0">
+                        <thead class="table-light">
+                          <tr><th>결과</th><th>생산품</th><th class="text-end">1회</th><th class="text-end">예상 생산량</th></tr>
+                        </thead>
+                        <tbody>
+                          {% for p in plan.products %}
+                            <tr>
+                              <td>{{ p.result }}</td>
+                              <td>{{ p.cell.text | with_links(p.cell.links) }}</td>
+                              <td class="text-end">{{ p.qty_text }}</td>
+                              {% if p.yield %}
+                                <td class="text-end" data-min="{{ p.yield[0] }}" data-max="{{ p.yield[1] }}">{{ p.qty_text }}</td>
+                              {% else %}
+                                <td class="text-end text-body-secondary">-</td>
+                              {% endif %}
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  {% endif %}
+                  <script>
+                    // 제작 횟수 × 1회 수량으로 재료 총량/예상 생산량을 입력 즉시 갱신
+                    (function () {
+                      var input = document.getElementById('plan-count');
+                      var plan = document.getElementById('recipe-plan');
+                      var fmt = function (n) { return n.toLocaleString('ko-KR'); };
+                      input.addEventListener('input', function () {
+                        var n = Math.max(0, Math.floor(Number(input.value) || 0));
+                        plan.querySelectorAll('[data-per]').forEach(function (td) {
+                          td.textContent = fmt(n * Number(td.dataset.per));
+                        });
+                        plan.querySelectorAll('[data-min]').forEach(function (td) {
+                          var lo = n * Number(td.dataset.min), hi = n * Number(td.dataset.max);
+                          td.textContent = lo === hi ? fmt(lo) : fmt(lo) + ' ~ ' + fmt(hi);
+                        });
+                      });
+                    })();
+                  </script>
+                </dd>
+              {% endif %}
             {% endif %}
           {% endfor %}
         </dl>
