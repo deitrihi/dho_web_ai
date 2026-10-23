@@ -2,6 +2,15 @@
 
 ## [미커밋]
 
+## 2026-10-23 | d5e1e93
+
+- `dho_webapp.py` — `parse_recipe_materials()`/`parse_recipe_yield()`/`build_recipe_plan()` 추가,
+  `item_detail()`이 recipe의 "필요" 표에 계획 데이터(재료별 1회 수량·링크, 생산품 수량) 부착.
+- `templates/item.html` — 레시피 "필요" 표 아래 "계획" 섹션 추가. 제작 횟수를 입력하면
+  재료별 총 필요량과 생산품 예상 생산량을 즉시 계산(수량이 없는 재료는 "수량 미상").
+- `plan/checklist/context-notes-recipe-planner.md` — 설계 문서.
+- `claude_logs/미커밋-정리-커밋-및-신규-브랜치.md` — 세션 로그.
+
 ## 2026-10-23 | 46eba67
 
 - `무역_교역로_정리.md`/`w2884618981.xlsx` — 지역별 무역 교역로 정리 문서와 원본 스프레드시트 추가.
