@@ -2,6 +2,14 @@
 
 ## [미커밋]
 
+## 2026-10-23 | f2fb638
+
+- `templates/item.html` — 레시피 계획 섹션의 창고 수량 입력을 슬롯 4칸으로 변경. 슬롯마다
+  ⌊용량 ÷ 1회 재료 합계⌋회분을 세트로 섞어 싣는 기준으로 슬롯별 재료 적재량 표와 최대 제작
+  횟수(슬롯별 합) 계산 추가.
+- `plan/checklist/context-notes-recipe-planner.md` — 슬롯 설계/결정 기록.
+- `claude_logs/미커밋-정리-커밋-및-신규-브랜치.md` — 세션 로그.
+
 ## 2026-10-23 | 938320f
 
 - `checklist-recipe-planner.md`/세션 로그 — 창고 수량 기능 NAS 배포 및 실사이트 확인 기록.
