@@ -1,5 +1,47 @@
 # CHANGELOG
 
+## [미커밋]
+
+## 2026-10-23 | 46eba67
+
+- `무역_교역로_정리.md`/`w2884618981.xlsx` — 지역별 무역 교역로 정리 문서와 원본 스프레드시트 추가.
+
+## 2026-10-23 | 4df3150
+
+- `plan-data-sync.md`/`checklist-data-sync.md`/`context-notes-data-sync.md` — 원본 사이트
+  주기적 동기화(신규/변경 항목 감지) 설계 문서 신규 작성. 목록 페이지 `.data` 엔드포인트
+  (turbo-stream)로 상세 페이지 전수 스캔 없이 항목별 `updated_at`을 얻을 수 있음을 확인,
+  기존 `/import`(overwrite) + `backfill_hidden_tabs.py` 배치 패턴 재사용 설계 정리.
+- `turbo_stream.py` 신규 — dho-archive.vercel.app `.data` 엔드포인트(React Router 7
+  single-fetch) 응답 디코더.
+- `sync_check.py` 신규 — 카테고리 자동 발견 + `.data` 전수 스캔으로 신규/변경 항목 diff 산출,
+  로컬 `sync_state.sqlite3`에 상태 기록.
+- `sync_apply.py` 신규 — diff 목록을 webapp `/import`(overwrite)로 반영, 건수에 따라
+  light_pipeline 분기 + 배치 종료 시 전체 파이프라인 자동 트리거.
+- `sync_scheduler.py` 신규 — 컨테이너 상시 루프로 UTC 요일/시각 체크해서 주 2회 자동 실행.
+- `dho_webapp.py` — `POST /admin/run-full-pipeline`(ADMIN_TOKEN 인증) 추가, 파이프라인
+  워커에 `FINALIZE_SENTINEL` 분기(임베딩/Wiki.js `--all`/wiki_chunks 3단계만 실행) 추가.
+- `Dockerfile.sync`/`requirements-sync.txt` 신규, `docker-compose.yml`에 `sync` 서비스
+  + `sync_data` 볼륨 추가(webapp에 `ADMIN_TOKEN` 환경변수도 추가), `.env.example`에
+  `ADMIN_TOKEN`/`SYNC_WEEKDAYS`/`SYNC_HOUR` 추가.
+- `deploy.sh` — `sync` 서비스 단독 배포 타겟 추가.
+- NAS 실배포 완료 + 배포 중 발견한 버그 3건 수정: (1) `Dockerfile.sync` CMD에 `-u`
+  추가(파이썬 출력 버퍼링 때문에 `docker logs`가 비어보이던 문제), (2) `dho_webapp.py`에
+  `GET /admin/known-items` 신규 추가 + `sync_check.py` diff 판정 로직 수정(bootstrap이
+  원본-운영DB 간 기존 격차 53건을 못 잡던 설계 버그), (3) 로컬 `.env`에
+  `ADMIN_TOKEN`/`SYNC_WEEKDAYS`/`SYNC_HOUR` 반영(NAS `.env`에 SSH로 직접 넣었던 값이
+  배포 시 로컬 `.env`로 덮어써지던 문제). 상세: `context-notes-data-sync.md`.
+
+## 2026-10-23 | 91c5bd8
+
+- `plan-recent-items.md`/`checklist-recent-items.md`/`context-notes-recent-items.md`
+  신규 — 홈 화면 최근 업데이트 문서 노출 설계 문서.
+- `dho_webapp.py` — `get_recent_items()` 추가, `index()` 라우트가 `updated_at`
+  기준 최근 수정 항목 상위 20건을 `recent_items`로 템플릿에 전달.
+- `templates/index.html` — 카테고리 목록 위에 "최근 업데이트된 문서" 카드 추가
+  (항목이 없으면 섹션 숨김). 세로 1줄1항목 목록이 공간을 너무 차지해서 카테고리
+  그리드와 같은 방식(한 줄에 "제목 - 카테고리 - 날짜", 4열 그리드)으로 수정.
+
 ## 2026-08-19 | 7a55ef5
 
 - (문서만) 숨은 탭 데이터 백필 전체 완료 기록 — NAS 백필 3,365/3,365건(오류 0),
