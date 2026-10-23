@@ -12,6 +12,11 @@
 # - wikijs: DHO 데이터를 문서화하는 위키(requarks/wiki 2.x). postgres 안 별도 DB(wikidb)를
 #   쓴다(DHO 구조화 데이터와 스키마 분리). ADMIN_EMAIL/ADMIN_PASS로 최초 기동 시 설치
 #   마법사 없이 관리자 계정을 자동 생성한다(Wiki.js 공식 지원 env var).
+# - sync: 원본 사이트(dho-archive.vercel.app)를 주기적으로 스캔해서 신규/변경 항목을
+#   webapp의 /import(overwrite)로 반영하는 스케쥴러(plan-data-sync.md). Postgres에는
+#   직접 접근하지 않고 webapp에 HTTP로만 반영한다(같은 네트워크 안이라 컨테이너 이름
+#   http://webapp:5050으로 접근). 컨테이너 안 파이썬 루프가 UTC 요일/시각을 체크해서
+#   주 2회(기본 월/목 03:00 UTC) 실행한다.
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -50,6 +55,8 @@ services:
       # 쓰는 값이라 컨테이너 안에서는 컨테이너 네트워크 주소로 오버라이드해야 한다.
       - WIKIJS_URL=http://wikijs:3000
       - WIKI_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${WIKI_DB_NAME}
+      # /admin/run-full-pipeline 인증 토큰 (sync 서비스가 씀) — 미설정 시 해당 엔드포인트는 항상 403
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
     env_file:
       - .env
 
@@ -100,6 +107,27 @@ services:
     env_file:
       - .env
 
+  sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.sync
+    container_name: dho-sync
+    restart: unless-stopped
+    depends_on:
+      - webapp
+    volumes:
+      - sync_data:/data
+    environment:
+      # webapp과 같은 도커 네트워크 안이라 컨테이너 이름으로 바로 접근 가능 (wikijs 서비스가
+      # WIKIJS_URL=http://wikijs:3000을 쓰는 것과 동일 패턴) — 외부 IP/SSH 불필요
+      - WEBAPP_URL=http://webapp:5050
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+      - SYNC_WEEKDAYS=${SYNC_WEEKDAYS:-0,3}
+      - SYNC_HOUR=${SYNC_HOUR:-3}
+    env_file:
+      - .env
+
 volumes:
   chat_logs:
   postgres_data:
+  sync_data:

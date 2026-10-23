@@ -7,9 +7,10 @@
 # 사용법
 # ------
 #   cp deploy.config.example deploy.config   # 최초 1회, 값 채우기
-#   ./deploy.sh              # postgres + webapp + chat 전부 배포
+#   ./deploy.sh              # postgres + webapp + chat + wikijs + sync 전부 배포
 #   ./deploy.sh webapp       # webapp만 배포
 #   ./deploy.sh chat         # chat만 배포
+#   ./deploy.sh sync         # sync(원본 사이트 동기화 스케쥴러)만 배포
 #
 # Windows: Git Bash로 실행한다 (PowerShell에서 `wsl ./deploy.sh`처럼 WSL로 띄우지 않는다).
 # WSL은 홈 디렉터리가 Git Bash와 다른 별개 파일시스템이라 DEPLOY_KEY=~/.ssh/... 경로가
@@ -20,8 +21,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_FILE="$SCRIPT_DIR/deploy.config"
 SERVICE="${1:-}"
 
-if [ -n "$SERVICE" ] && [ "$SERVICE" != "webapp" ] && [ "$SERVICE" != "chat" ]; then
-  echo "사용법: $0 [webapp|chat]  (인자를 안 주면 전부 배포)" >&2
+if [ -n "$SERVICE" ] && [ "$SERVICE" != "webapp" ] && [ "$SERVICE" != "chat" ] && [ "$SERVICE" != "sync" ]; then
+  echo "사용법: $0 [webapp|chat|sync]  (인자를 안 주면 전부 배포)" >&2
   exit 1
 fi
 
@@ -67,7 +68,7 @@ EXCLUDE_PATTERNS=(
   chat/.next
 )
 
-echo "==> 1/4 로컬 빌드 검증 ($([ -n "$SERVICE" ] && echo "$SERVICE" || echo "postgres + webapp + chat"))"
+echo "==> 1/4 로컬 빌드 검증 ($([ -n "$SERVICE" ] && echo "$SERVICE" || echo "postgres + webapp + chat + wikijs + sync"))"
 # 실제 배포(빌드)는 NAS에서 하지만, 소스를 전송하기 전에 로컬에서 먼저 빌드해봐서
 # 빌드 자체가 깨져 있으면 (전송한 뒤 NAS에서 실패하는 대신) 여기서 바로 걸러낸다.
 # docker가 이 셸에서 실제로 안 되면(예: rsync 때문에 WSL로 실행했는데 Docker Desktop WSL
@@ -125,7 +126,7 @@ esac
 echo "==> 3/4 .env 확인"
 "${SSH_CMD[@]}" "$REMOTE" "test -f '$DEPLOY_PATH/.env' || echo '[경고] $DEPLOY_PATH/.env 가 없습니다 — POSTGRES_*(postgres/webapp/chat)와 OPENAI_*(chat) 키 설정이 있어야 동작합니다 (.env.example 참고).'"
 
-echo "==> 4/4 docker compose 빌드 + 기동 ($([ -n "$SERVICE" ] && echo "$SERVICE" || echo "postgres + webapp + chat"))"
+echo "==> 4/4 docker compose 빌드 + 기동 ($([ -n "$SERVICE" ] && echo "$SERVICE" || echo "postgres + webapp + chat + wikijs + sync"))"
 "${SSH_CMD[@]}" "$REMOTE" "cd '$DEPLOY_PATH' && docker compose up -d --build $SERVICE"
 
 echo "완료. 로그 확인: ssh -p $DEPLOY_PORT $REMOTE \"cd $DEPLOY_PATH && docker compose logs -f $SERVICE\""

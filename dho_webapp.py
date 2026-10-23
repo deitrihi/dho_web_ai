@@ -45,6 +45,11 @@ def _q(identifier: str) -> str:
 DATABASE_URL = os.environ["DATABASE_URL"]
 PER_PAGE = 100
 
+# /admin/run-full-pipeline 인증용 고정 토큰 (sync_apply.py가 배치 반영 후 임베딩/Wiki.js를
+# 일괄 트리거할 때 씀). 미설정 시 해당 엔드포인트는 항상 403 — 관리 기능이라 기본값을
+# 안 두고 배포 환경에서 명시적으로 넣어야만 켜지게 함.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
+
 # search_group_order: 검색 결과 카테고리를 묶는 대분류(모험/아이템/선박/...) 표시 순서를
 # 사용자가 /settings에서 커스터마이징한 값만 담는 테이블. category_localization(원본 사이트
 # JS 번들에서 옮겨온 "사실 데이터" 레이어, migrate_to_postgres.py가 1회성으로 이관)과 분리해서
@@ -166,6 +171,12 @@ _pipeline_queue: "queue.Queue[tuple[str, bool]]" = queue.Queue()
 _pipeline_worker_lock = threading.Lock()
 _pipeline_worker_started = False
 
+# run_finalize_pipeline_async()가 큐에 넣는 카테고리 자리의 sentinel — 카테고리 스코프
+# 8단계는 건너뛰고 임베딩/Wiki.js 3단계만 한 번 실행한다(sync_apply.py가 light_pipeline
+# 배치 끝에 /admin/run-full-pipeline로 트리거하는 용도, backfill_hidden_tabs.py가
+# 안내만 출력하고 사람이 수동 실행하던 걸 대체함).
+FINALIZE_SENTINEL = "__finalize__"
+
 
 def _pipeline_worker() -> None:
     while True:
@@ -174,27 +185,36 @@ def _pipeline_worker() -> None:
         try:
             lock_conn = psycopg.connect(DATABASE_URL, autocommit=True)
             lock_conn.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
-            steps: list[tuple[str, list[str] | None, int]] = [
-                ("build_backlinks.py", None, 120),
-                ("build_acquisition.py", None, 120),
-                ("materialize_generic.py", None, 120),
-                ("materialize_cannon.py", None, 120),
-                ("materialize_recipe.py", None, 120),
-                ("materialize_consumable.py", None, 120),
-                ("materialize_tarotcard.py", None, 120),
-                ("build_search_index.py", None, 120),
-            ]
-            if full:
-                # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
-                # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
-                # 항목을 연달아 저장할 때(예: /import 백필) 매번 돌리면 큐가 며칠치로
-                # 밀릴 수 있어, 그런 경우엔 light_pipeline로 이 3개를 건너뛰고 배치가
-                # 끝난 뒤 한 번만 수동으로 돌리는 걸 권장한다.
-                steps += [
+            if category == FINALIZE_SENTINEL:
+                # 임베딩/build_wikijs_pages(--all)/build_wiki_chunks는 전부 자체적으로
+                # 증분(해시/텍스트 비교로 변경분만 처리)이라 --all로 돌려도 안전하다.
+                steps: list[tuple[str, list[str] | None, int]] = [
                     ("build_embeddings.py", None, 600),
-                    ("build_wikijs_pages.py", ["--categories", category], 600),
-                    ("build_wiki_chunks.py", None, 600),
+                    ("build_wikijs_pages.py", ["--all"], 1800),
+                    ("build_wiki_chunks.py", None, 1800),
                 ]
+            else:
+                steps = [
+                    ("build_backlinks.py", None, 120),
+                    ("build_acquisition.py", None, 120),
+                    ("materialize_generic.py", None, 120),
+                    ("materialize_cannon.py", None, 120),
+                    ("materialize_recipe.py", None, 120),
+                    ("materialize_consumable.py", None, 120),
+                    ("materialize_tarotcard.py", None, 120),
+                    ("build_search_index.py", None, 120),
+                ]
+                if full:
+                    # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
+                    # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
+                    # 항목을 연달아 저장할 때(예: /import 백필) 매번 돌리면 큐가 며칠치로
+                    # 밀릴 수 있어, 그런 경우엔 light_pipeline로 이 3개를 건너뛰고 배치가
+                    # 끝난 뒤 한 번만 수동으로 돌리는 걸 권장한다.
+                    steps += [
+                        ("build_embeddings.py", None, 600),
+                        ("build_wikijs_pages.py", ["--categories", category], 600),
+                        ("build_wiki_chunks.py", None, 600),
+                    ]
             for script, args, timeout in steps:
                 err = _run_pipeline_step(script, args, timeout)
                 if err:
@@ -245,6 +265,17 @@ def run_pipeline_async(category: str, full: bool = True) -> None:
             threading.Thread(target=_pipeline_worker, daemon=True).start()
             _pipeline_worker_started = True
     _pipeline_queue.put((category, full))
+
+
+def run_finalize_pipeline_async() -> None:
+    """카테고리 스코프 8단계 없이 임베딩/Wiki.js 3단계만 큐에 넣는다. `full` 값은
+    FINALIZE_SENTINEL 분기에서 안 쓰이므로 의미 없음(True로 고정)."""
+    global _pipeline_worker_started
+    with _pipeline_worker_lock:
+        if not _pipeline_worker_started:
+            threading.Thread(target=_pipeline_worker, daemon=True).start()
+            _pipeline_worker_started = True
+    _pipeline_queue.put((FINALIZE_SENTINEL, True))
 
 
 NEW_ITEM_ID_BASE = 900_000_000  # 나중에 원본 사이트를 재크롤링해도 item_id가 안 겹치도록
@@ -1056,6 +1087,42 @@ def item_import():
         return redirect(url_for("item_detail", category=category, item_id=item_id))
 
     return render_template("item_import.html", url="", error=None)
+
+
+@app.route("/admin/run-full-pipeline", methods=["POST"])
+def admin_run_full_pipeline():
+    """sync_apply.py가 light_pipeline 배치 반영을 끝낸 뒤 호출한다 — 배치 동안 건너뛴
+    임베딩/Wiki.js 문서·청크를 한 번에 마무리(전부 자체 증분이라 --all로 돌려도 안전).
+    `Authorization: Bearer <ADMIN_TOKEN>` 필요 — 미설정/불일치면 403."""
+    if not ADMIN_TOKEN:
+        abort(403)
+    auth = request.headers.get("Authorization", "")
+    if auth != f"Bearer {ADMIN_TOKEN}":
+        abort(403)
+    run_finalize_pipeline_async()
+    return {"status": "queued"}, 202
+
+
+@app.route("/admin/known-items", methods=["GET"])
+def admin_known_items():
+    """sync_check.py가 diff 기준선을 잡을 때 쓴다 — 이미 items_core에 있는 (category,
+    item_id)를 전부 돌려줘서, sync 컨테이너가 로컬 상태 파일이 비어있는 첫 실행(또는
+    볼륨 유실 후 재기동)에도 "원본에는 있는데 우리 DB엔 없는" 진짜 신규 항목만 diff로
+    잡게 한다 — 이게 없으면 첫 실행이 기존에 이미 있던 항목까지 전부 diff로 오인해서
+    불필요하게 재수집하거나, 반대로 원본과의 기존 격차를 diff 0건으로 놓치게 된다(실제로
+    2026-09-10 첫 배포 때 33,593건 중 53건이 격차로 있었는데 이 엔드포인트 없이는 못
+    잡았음). `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    if not ADMIN_TOKEN:
+        abort(403)
+    auth = request.headers.get("Authorization", "")
+    if auth != f"Bearer {ADMIN_TOKEN}":
+        abort(403)
+    db = get_db()
+    rows = db.execute("SELECT category, item_id FROM items_core").fetchall()
+    result: dict[str, list[int]] = {}
+    for row in rows:
+        result.setdefault(row["category"], []).append(row["item_id"])
+    return result, 200
 
 
 @app.route("/<category>/new", methods=["GET", "POST"])
