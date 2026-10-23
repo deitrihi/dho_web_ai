@@ -58,14 +58,17 @@
                 {% set plan = r.recipe_plan %}
                 <dt class="col-12 border-top py-2">계획</dt>
                 <dd class="col-12 mb-0 pb-2" id="recipe-plan">
-                  <div class="d-flex align-items-center gap-2 mb-2">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                     <label for="plan-count" class="small">제작 횟수</label>
                     <input type="number" id="plan-count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="1">
+                    <label for="plan-storage" class="small ms-2">창고 수량</label>
+                    <input type="number" id="plan-storage" class="form-control form-control-sm" style="width: 7rem;" min="0" step="1" placeholder="예: 3000">
+                    <span id="plan-storage-info" class="small text-body-secondary"></span>
                   </div>
                   <div class="table-responsive">
                     <table class="table table-bordered table-sm mb-0">
                       <thead class="table-light">
-                        <tr><th>재료</th><th class="text-end">1회</th><th class="text-end">총 필요량</th></tr>
+                        <tr><th>재료</th><th class="text-end">1회</th><th class="text-end">구매 수량</th></tr>
                       </thead>
                       <tbody>
                         {% for m in plan.materials %}
@@ -75,7 +78,7 @@
                               <td class="text-end">{{ m.qty }}</td>
                               <td class="text-end fw-semibold" data-per="{{ m.qty }}">{{ m.qty }}</td>
                             {% else %}
-                              <td class="text-end text-body-secondary" colspan="2">수량 미상</td>
+                              <td class="text-end text-body-secondary" colspan="2" data-unknown>수량 미상</td>
                             {% endif %}
                           </tr>
                         {% endfor %}
@@ -106,13 +109,19 @@
                     </div>
                   {% endif %}
                   <script>
-                    // 제작 횟수 × 1회 수량으로 재료 총량/예상 생산량을 입력 즉시 갱신
+                    // 제작 횟수 × 1회 수량으로 구매 수량/예상 생산량을 입력 즉시 갱신.
+                    // 창고 수량(재료를 넣을 수 있는 총량)을 넣으면 최대 제작 횟수를 계산해 제작 횟수에 채운다.
                     (function () {
                       var input = document.getElementById('plan-count');
+                      var storage = document.getElementById('plan-storage');
+                      var info = document.getElementById('plan-storage-info');
                       var plan = document.getElementById('recipe-plan');
                       var fmt = function (n) { return n.toLocaleString('ko-KR'); };
-                      input.addEventListener('input', function () {
-                        var n = Math.max(0, Math.floor(Number(input.value) || 0));
+                      var perCraft = 0;  // 1회 재료 합계 (수량 미상 재료 제외)
+                      plan.querySelectorAll('[data-per]').forEach(function (td) { perCraft += Number(td.dataset.per); });
+                      var toInt = function (el) { return Math.max(0, Math.floor(Number(el.value) || 0)); };
+                      function update() {
+                        var n = toInt(input);
                         plan.querySelectorAll('[data-per]').forEach(function (td) {
                           td.textContent = fmt(n * Number(td.dataset.per));
                         });
@@ -120,6 +129,19 @@
                           var lo = n * Number(td.dataset.min), hi = n * Number(td.dataset.max);
                           td.textContent = lo === hi ? fmt(lo) : fmt(lo) + ' ~ ' + fmt(hi);
                         });
+                        var cap = toInt(storage);
+                        if (!storage.value || !perCraft) { info.textContent = ''; return; }
+                        info.textContent = '최대 ' + fmt(Math.floor(cap / perCraft)) + '회 (1회 ' + fmt(perCraft) +
+                          '개, 재료 총 ' + fmt(n * perCraft) + ' / ' + fmt(cap) + ')' +
+                          (plan.querySelector('[data-unknown]') ? ' — 수량 미상 재료 제외' : '');
+                        var over = n * perCraft > cap;  // 제작 횟수를 직접 늘려 창고를 넘긴 경우 경고색
+                        info.classList.toggle('text-danger', over);
+                        info.classList.toggle('text-body-secondary', !over);
+                      }
+                      input.addEventListener('input', update);
+                      storage.addEventListener('input', function () {
+                        if (storage.value && perCraft) input.value = Math.floor(toInt(storage) / perCraft);
+                        update();
                       });
                     })();
                   </script>
