@@ -387,10 +387,30 @@ def inject_nav_groups():
     return {"nav_groups": get_nav_groups(get_db())}
 
 
+def get_recent_items(db: psycopg.Connection, limit: int = 20) -> list[dict]:
+    """updated_at이 채워진(웹앱에서 등록/수정한) 항목 중 최근 순 상위 limit건.
+    원본 크롤링 데이터는 updated_at이 NULL이라 여기 포함되지 않는다."""
+    rows = db.execute(
+        """
+        SELECT ic.category, ic.item_id, ic.name, ic.title, ic.updated_at,
+               COALESCE(cl.label_ko, ic.category) AS category_label
+        FROM items_core ic
+        LEFT JOIN category_localization cl ON cl.slug = ic.category
+        WHERE ic.updated_at IS NOT NULL
+        ORDER BY ic.updated_at DESC
+        LIMIT %s
+        """,
+        (limit,),
+    ).fetchall()
+    return rows
+
+
 @app.route("/")
 def index():
     db = get_db()
-    return render_template("index.html", groups=get_nav_groups(db))
+    return render_template(
+        "index.html", groups=get_nav_groups(db), recent_items=get_recent_items(db)
+    )
 
 
 @app.route("/assistant")
