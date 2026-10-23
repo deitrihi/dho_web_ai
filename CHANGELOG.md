@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-recipe-planner.md`/세션 로그 — 창고 슬롯 기능 NAS 배포 및 실사이트 확인 기록.
+
 ## 2026-10-23 | f2fb638
 
 - `templates/item.html` — 레시피 계획 섹션의 창고 수량 입력을 슬롯 4칸으로 변경. 슬롯마다
