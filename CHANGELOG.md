@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-23 | cb3fff5
+
 - `context-notes-recipe-planner.md`/세션 로그 — NAS 배포 및 실사이트 확인 결과 기록.
 
 ## 2026-10-23 | d5e1e93
