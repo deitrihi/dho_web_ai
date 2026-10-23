@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `templates/base.html` — 사이드바에 `flex-shrink-0` 추가. 홈 화면처럼 본문이 넓으면 flex 축소로 240px 사이드바가 찌그러져 메뉴명이 세로로 줄바꿈되던 문제 수정.
+
 ## 2026-10-23 | cb3fff5
 
 - `context-notes-recipe-planner.md`/세션 로그 — NAS 배포 및 실사이트 확인 결과 기록.
