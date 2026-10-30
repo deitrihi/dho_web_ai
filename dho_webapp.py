@@ -908,11 +908,12 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
     return recipe
 
 
-def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict,
+def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict, skip: set,
                        cache: dict, path: tuple = ()) -> list[dict]:
     """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy" 또는 레시피 id)이고,
     없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
-    ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다."""
+    ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다.
+    skip에 든 재료(이미 있는 재료)는 펼치지도 구매하지도 않는다."""
     recipe = load_produce_recipe(db, recipe_id, cache)
     path = path + (recipe_id,)
     nodes = []
@@ -923,6 +924,9 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
         link = m["link"]
         if link:
             node["key"] = f"{link['category']}_{link['item_id']}"
+        node["skip_key"] = node["key"] or m["name"]
+        node["skip"] = node["skip_key"] in skip
+        if link:
             seen = set()
             for r in db.execute(
                 "SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
@@ -944,12 +948,14 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                 node["choice"] = recipe_ids[choice]
             elif choice != "buy" and not node["sellers"] and node["recipes"]:
                 node["choice"] = node["recipes"][0]["item_id"]
-        if node["choice"] != "buy" and node["total"] is not None:
+        if node["skip"]:
+            pass  # 조달 선택(choice)은 다시 체크할 때를 위해 남기고 펼치지만 않는다
+        elif node["choice"] != "buy" and node["total"] is not None:
             sub = load_produce_recipe(db, node["choice"], cache)
             node["recipe"] = sub
             node["yield"] = (sub["yields"].get((link["category"], link["item_id"])) if sub else None) or 1
             node["crafts"] = -(-node["total"] // node["yield"])
-            node["children"] = build_produce_tree(db, node["choice"], node["crafts"], choices, cache, path)
+            node["children"] = build_produce_tree(db, node["choice"], node["crafts"], choices, skip, cache, path)
         elif node["choice"] != "buy":
             node["choice"] = "buy"  # 수량 미상이면 제작 횟수를 못 정하므로 펼치지 않는다
         nodes.append(node)
@@ -957,9 +963,11 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
 
 
 def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
-    """트리의 잎(구매) 재료를 재료별로 합친다. 수량 미상이 섞이면 total=None."""
+    """트리의 잎(구매) 재료를 재료별로 합친다. 수량 미상이 섞이면 total=None. 제외한 재료는 뺀다."""
     out = {} if out is None else out
     for n in nodes:
+        if n["skip"]:
+            continue
         if n["children"] is not None:
             collect_purchases(n["children"], out)
             continue
@@ -1175,7 +1183,7 @@ def item_detail(category, item_id):
 @app.route("/recipe/<int:item_id>/produce")
 def recipe_produce(item_id):
     """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.
-    입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>)은 전부 쿼리 파라미터."""
+    입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>/제외할 재료 skip)은 전부 쿼리 파라미터."""
     db = get_db()
     cache: dict = {}
     recipe = load_produce_recipe(db, item_id, cache)
@@ -1183,7 +1191,8 @@ def recipe_produce(item_id):
         abort(404)
     count = max(1, request.args.get("count", 1, type=int))
     choices = {k[4:]: v for k, v in request.args.items() if k.startswith("src_")}
-    tree = build_produce_tree(db, item_id, count, choices, cache)
+    skip = set(request.args.getlist("skip"))
+    tree = build_produce_tree(db, item_id, count, choices, skip, cache)
     purchases = collect_purchases(tree)
     cities = get_city_coords(db)
     start = request.args.get("start") or None

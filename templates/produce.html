@@ -15,11 +15,20 @@
 {%- endmacro %}
 {% macro tree_rows(nodes, depth) %}
   {% for n in nodes %}
-    <tr>
+    <tr{% if n.skip %} class="text-body-secondary"{% endif %}>
+      <td class="text-center">
+        {# 체크 해제 = 이미 있는 재료. 해제된 칸만 hidden skip 값이 제출되도록 disabled를 토글한다 #}
+        <input type="checkbox" class="form-check-input" aria-label="{{ n.name }} 계산 포함"{% if not n.skip %} checked{% endif %}
+               onchange="this.nextElementSibling.disabled = this.checked; this.form.submit()">
+        <input type="hidden" name="skip" value="{{ n.skip_key }}"{% if not n.skip %} disabled{% endif %}>
+      </td>
       <td style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
-      <td class="text-end">{{ qty(n.total) }}</td>
+      <td class="text-end">{% if n.skip %}<s>{{ qty(n.total) }}</s>{% else %}{{ qty(n.total) }}{% endif %}</td>
       <td>
-        {% if n.recipes %}
+        {% if n.skip %}
+          이미 있음 (제외)
+          {% if n.recipes %}<input type="hidden" name="src_{{ n.key }}" value="{{ n.choice }}">{% endif %}
+        {% elif n.recipes %}
           <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.submit()">
             <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
             {% for r in n.recipes %}
@@ -35,7 +44,7 @@
       <td class="small">
         {% if n.children is not none %}
           {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
-        {% elif n.sellers %}
+        {% elif n.sellers and not n.skip %}
           구입처 {{ n.sellers | length }}곳
         {% endif %}
       </td>
@@ -64,14 +73,14 @@
           <button type="submit" class="btn btn-sm btn-primary">계산</button>
         </div>
         <p class="small text-body-secondary mb-2">
-          {% if recipe.skill %}{{ recipe.skill }} · {% endif %}재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다.
+          {% if recipe.skill %}{{ recipe.skill }} · {% endif %}재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 이미 있는 재료는 체크를 해제하면 계산에서 빠집니다.
         </p>
 
         <h2 class="h6 mt-3">재료</h2>
         <div class="table-responsive">
           <table class="table table-bordered table-sm mb-0 align-middle">
             <thead class="table-light">
-              <tr><th>재료</th><th class="text-end text-nowrap">필요량</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
+              <tr><th class="text-center text-nowrap" style="width: 3rem;">계산</th><th>재료</th><th class="text-end text-nowrap">필요량</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
             </thead>
             <tbody>{{ tree_rows(tree, 0) }}</tbody>
           </table>

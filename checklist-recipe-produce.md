@@ -10,3 +10,9 @@
 - [x] CHANGELOG.md `[미커밋]` 항목
 - [x] 커밋 (d3e3ed0)
 - [x] NAS 배포 + 실사이트 확인 — 28375 시나리오 3종 로컬과 동일, 1128936/10618/11003 200
+
+## 추가 — 이미 있는 재료 제외 체크박스
+- [x] `build_produce_tree`/`collect_purchases`에 skip 반영, 라우트에서 `skip` 파라미터 읽기
+- [x] `produce.html` 재료 표 첫 열 체크박스 + hidden skip 토글, 제외 행 표시
+- [x] 로컬 서버 + Playwright 검증, 전체 레시피 렌더링 실패 0
+- [ ] 커밋 + NAS 배포 + 실사이트 확인
