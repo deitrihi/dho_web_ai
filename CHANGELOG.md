@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | efe070d
+
 - `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 창고 적재 수정 NAS 배포·실사이트 확인 기록
 
 ## 2026-10-31 | bd7a29c
