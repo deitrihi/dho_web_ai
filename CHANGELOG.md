@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | e0357fc
+
 - `dho_webapp.py` — 생산 페이지에 도착 도시(`end`) 추가. 마지막 NPC 생산 장소를 도착 도시까지 거리 포함해 고르고 도착 도시로 끝냄. 출발/도착 도시를 쿠키에 저장해 다음 방문 때 복원.
 - `templates/produce.html` — 도착 도시 select, 도착 배지, 저장 안내.
 - `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
