@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `templates/produce.html` — 보유량·계산 체크·조달을 바꾸면 제작 횟수를 창고 최대값으로 다시 채움(fill=1)
+
 ## 2026-10-31 | efe070d
 
 - `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 창고 적재 수정 NAS 배포·실사이트 확인 기록

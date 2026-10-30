@@ -19,7 +19,7 @@
       <td class="text-center">
         {# 체크 해제 = 이미 있는 재료. 해제된 칸만 hidden skip 값이 제출되도록 disabled를 토글한다 #}
         <input type="checkbox" class="form-check-input" aria-label="{{ n.name }} 계산 포함"{% if not n.skip %} checked{% endif %}
-               onchange="this.nextElementSibling.disabled = this.checked; this.form.submit()">
+               onchange="this.nextElementSibling.disabled = this.checked; this.form.elements.fill.disabled = false; this.form.submit()">
         <input type="hidden" name="skip" value="{{ n.skip_key }}"{% if not n.skip %} disabled{% endif %}>
       </td>
       <td class="text-nowrap" style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
@@ -28,7 +28,7 @@
         {# 보유량 입력은 그 재료가 처음 나온 행에만. 뒤에 다시 나오면 남은 보유량에서 쓴 양만 보여준다 #}
         {% if n.have_input and not n.skip %}
           <input type="number" name="have_{{ n.skip_key }}" class="form-control form-control-sm text-end ms-auto" style="width: 6rem;"
-                 min="0" step="1" value="{{ n.have_given or '' }}" placeholder="0" aria-label="{{ n.name }} 보유량" onchange="this.form.submit()">
+                 min="0" step="1" value="{{ n.have_given or '' }}" placeholder="0" aria-label="{{ n.name }} 보유량" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
         {% else %}
           {% if n.have_input and n.have_given %}<input type="hidden" name="have_{{ n.skip_key }}" value="{{ n.have_given }}">{% endif %}
           {% if n.have %}<span class="small text-body-secondary">보유분 {{ '{:,}'.format(n.have) }}</span>{% else %}<span class="text-body-secondary">-</span>{% endif %}
@@ -40,7 +40,7 @@
           이미 있음 (제외)
           {% if n.recipes %}<input type="hidden" name="src_{{ n.key }}" value="{{ n.choice }}">{% endif %}
         {% elif n.recipes %}
-          <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.submit()">
+          <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
             <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
             {% for r in n.recipes %}
               <option value="{{ r.item_id }}"{% if n.choice == r.item_id %} selected{% endif %}>제작 — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}</option>
@@ -103,7 +103,6 @@
                      value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량"
                      onchange="document.getElementById('produce-fill').disabled = false; this.form.submit()">
             {% endfor %}
-            <input type="hidden" id="produce-fill" name="fill" value="1" disabled>
           </div>
         {% endif %}
         <p class="small text-body-secondary mb-2">
@@ -121,6 +120,8 @@
             <tbody>{{ tree_rows(tree, 0) }}</tbody>
           </table>
         </div>
+        {# 재료(보유량·체크·조달)나 슬롯을 바꾸면 fill=1로 제출해서 서버가 제작 횟수를 창고 최대값으로 채운다(슬롯 없으면 무시) #}
+        <input type="hidden" id="produce-fill" name="fill" value="1" disabled>
         {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 
         {% if storage %}
