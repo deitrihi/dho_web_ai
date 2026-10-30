@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | ce4a6c3
+
 - `dho_webapp.py` — 생산 페이지에 `skip` 파라미터 추가. 제외한 재료는 펼치지 않고 구매 목록/동선에서 뺌.
 - `templates/produce.html` — 재료 표 맨 앞에 계산 포함 체크박스(해제 = 이미 있는 재료), 제외 행 표시.
 - `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
