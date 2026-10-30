@@ -21,11 +21,12 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 import psycopg
 import requests
 from psycopg.rows import dict_row
-from flask import Flask, g, render_template, request, abort, url_for, redirect
+from flask import Flask, g, render_template, request, abort, url_for, redirect, make_response
 from markupsafe import Markup, escape
 from playwright.sync_api import sync_playwright
 
@@ -1056,11 +1057,13 @@ def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
     return (min(dx, WORLD_WIDTH - dx) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
-def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict]) -> dict:
+def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
+               end: str | None = None) -> dict:
     """구매 재료를 도시 방문 순서로 묶는다. 현재 도시에서 (거리 ÷ 새로 살 수 있는 재료 수)가
     가장 작은 도시로 옮겨 가는 탐욕법. 좌표 없는 도시는 거기서만 파는 재료가 남았을 때 마지막에 붙인다.
     출발 도시가 없으면 구매 재료를 가장 많이 파는 도시에서 시작한다.
-    구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다."""
+    구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다.
+    도착 도시가 있으면 마지막 생산은 (현재→NPC→도착) 거리 합이 가장 작은 곳에서 하고, 도착 도시로 끝낸다."""
     places: dict[str, dict] = {}
     for p in purchases.values():
         for s in p["sellers"]:
@@ -1101,15 +1104,22 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
         current = best[1]
     while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
         stops.append(stop(max(places, key=covered), None))
-    for p in productions:
+    if end not in cities or not xy(end):
+        end = None
+
+    def leg(a, b):
+        return city_distance(xy(a), xy(b)) if xy(a) and xy(b) else 0
+
+    for i, p in enumerate(productions):
         npcs = p["recipe"]["npcs"]
         here = [n for n in npcs if stops and n["place"] == stops[-1]["name"]]
         if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
             stops[-1]["produces"].append({**p, "npcs": here})
             continue
+        last = end and i == len(productions) - 1
         with_xy = [n for n in npcs if xy(n["place"])]
         if with_xy:
-            near = min(with_xy, key=lambda n: city_distance(xy(current), xy(n["place"])) if xy(current) else 0)
+            near = min(with_xy, key=lambda n: leg(current, n["place"]) + (leg(n["place"], end) if last else 0))
             name = near["place"]
             distance = round(city_distance(xy(current), xy(name))) if xy(current) else 0
             current = name
@@ -1118,7 +1128,14 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
         stops.append({"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
                       "city": cities.get(name), "distance": distance, "buys": [],
                       "produces": [{**p, "npcs": [n for n in npcs if n["place"] == name]}]})
-    return {"stops": stops, "start": start,
+    if end:
+        if stops and stops[-1]["name"] == end:
+            stops[-1]["arrival"] = True
+        else:
+            stops.append({"name": end, "region": None, "city": cities.get(end),
+                          "distance": round(leg(current, end)) if xy(current) else 0,
+                          "buys": [], "produces": [], "arrival": True})
+    return {"stops": stops, "start": start, "end": end,
             "no_seller": [p for p in purchases.values() if not p["sellers"]],
             "total_distance": sum(s["distance"] or 0 for s in stops)}
 
@@ -1262,13 +1279,18 @@ def recipe_produce(item_id):
     tree = build_produce_tree(db, item_id, count, choices, skip, cache)
     purchases = collect_purchases(tree)
     cities = get_place_coords(db)
-    start = request.args.get("start") or None
+    # 출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 쿠키에 저장(빈 값 = 자동/없음이면 쿠키 삭제),
+    # 없으면 지난번에 저장한 쿠키 값을 쓴다 — 다른 레시피 생산 페이지에서도 이어서 쓰도록.
+    ends = {}
+    for param in ("start", "end"):
+        arg = request.args.get(param)
+        ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
     productions = collect_productions(tree, {item_id: {"recipe": recipe, "crafts": count, "depth": 0}})
     productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
-    route = plan_route(purchases, cities, start, productions)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"])
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
     books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
-    return render_template(
+    response = make_response(render_template(
         "produce.html",
         recipe=recipe,
         count=count,
@@ -1277,10 +1299,19 @@ def recipe_produce(item_id):
         route=route,
         books=list(books.values()),
         start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
-        start=start,
+        start=ends["start"],
+        end=ends["end"],
         group_title=get_group_title(db, "recipe"),
         category_label=get_category_label(db, "recipe"),
-    )
+    ))
+    for param in ("start", "end"):
+        if param not in request.args:
+            continue
+        if ends[param]:
+            response.set_cookie(f"produce_{param}", quote(ends[param]), max_age=365 * 24 * 3600, samesite="Lax")
+        else:
+            response.delete_cookie(f"produce_{param}")
+    return response
 
 
 def _merge_hidden_tabs(url: str, detail: dict) -> dict:
