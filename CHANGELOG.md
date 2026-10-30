@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 페이지에 창고 슬롯 4칸 계산 추가(`plan_storage_slots`, 직접 재료 기준, 레시피 계획과 같은 규칙).
+- `templates/produce.html` — 창고 수량 입력(입력 시 제작 횟수 최대로), 창고 적재 표.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
 ## 2026-10-31 | 43a58f5
 
 - `dho_webapp.py` — 생산 동선을 정류지 수 1순위·거리 2순위로 변경. 같은 재료 묶음을 파는 도시를 그룹으로 묶어 최소 도시 조합(set cover)을 찾고, 순서/도시를 바꿔 생산·도착까지 이은 동선 중 가장 좋은 것을 고름(예전 탐욕법도 후보).

@@ -94,6 +94,17 @@
           <button type="submit" class="btn btn-sm btn-primary">계산</button>
           <span class="small text-body-secondary">출발/도착 도시는 이 브라우저에 저장됩니다.</span>
         </div>
+        {% if per_craft %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="small">창고 수량</span>
+            {% for cap in slot_caps %}
+              {# 슬롯 입력 시 레시피 "계획"과 같이 제작 횟수를 최대값(슬롯별 ⌊용량 ÷ 1회 직접 재료 합계⌋의 합)으로 채우고 다시 계산 #}
+              <input type="number" name="slot{{ loop.index }}" class="form-control form-control-sm produce-slot" style="width: 6rem;" min="0" step="1"
+                     value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량"
+                     onchange="var t = 0; document.querySelectorAll('.produce-slot').forEach(function (el) { if (el.value) t += Math.floor(Math.max(0, Number(el.value) || 0) / {{ per_craft }}); }); if (t) document.getElementById('produce-count').value = t; this.form.submit()">
+            {% endfor %}
+          </div>
+        {% endif %}
         <p class="small text-body-secondary mb-2">
           {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
           {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
@@ -110,6 +121,37 @@
           </table>
         </div>
         {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
+
+        {% if storage %}
+          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(직접 재료 기준)</span></h2>
+          <p class="small mb-2 {{ 'text-danger' if storage.left else 'text-body-secondary' }}">
+            최대 {{ '{:,}'.format(storage.max) }}회 (1회 {{ '{:,}'.format(storage.per_craft) }}개, 창고 {{ '{:,}'.format(storage.cap_sum) }})
+            {%- if storage.left %} — {{ '{:,}'.format(storage.left) }}회분은 창고에 안 들어감{% endif %}
+            {%- if storage.unknown %} — 수량 미상 재료 제외{% endif %}
+          </p>
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>슬롯</th><th class="text-end">용량</th><th class="text-end">제작 횟수</th>
+                  {% for m in storage.materials %}<th class="text-end">{{ m.name }}</th>{% endfor %}
+                  <th class="text-end">적재 합계</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in storage.rows %}
+                  <tr>
+                    <td>슬롯 {{ r.no }}</td>
+                    <td class="text-end">{{ '{:,}'.format(r.cap) }}</td>
+                    <td class="text-end">{{ '{:,}'.format(r.crafts) }}</td>
+                    {% for v in r.loads %}<td class="text-end">{{ '{:,}'.format(v) }}</td>{% endfor %}
+                    <td class="text-end fw-semibold">{{ '{:,}'.format(r.total) }} / {{ '{:,}'.format(r.cap) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
 
         <h2 class="h6 mt-4">구매 목록</h2>
         <div class="table-responsive">
