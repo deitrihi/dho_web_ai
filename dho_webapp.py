@@ -862,6 +862,192 @@ def build_recipe_plan(rows: list[dict]) -> None:
     need["recipe_plan"] = {"materials": parse_recipe_materials(material_cell), "products": products}
 
 
+# 도시 "좌표"의 가로(x) 범위. 세계 지도가 가로로 순환해서(리스본 15784 ↔ 암스테르담 96)
+# 두 도시 x 차이는 이 폭 기준으로 짧은 쪽을 쓴다.
+WORLD_WIDTH = 16384
+_COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
+
+
+def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
+    """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량)."""
+    if recipe_id in cache:
+        return cache[recipe_id]
+    item = db.execute(
+        "SELECT name, title FROM items_core WHERE category = 'recipe' AND item_id = %s", (recipe_id,)
+    ).fetchone()
+    if item is None:
+        cache[recipe_id] = None
+        return None
+    book = None
+    for a in db.execute(
+        "SELECT links_json FROM raw_attrs WHERE category = 'recipe' AND item_id = %s AND label = '레시피 책'",
+        (recipe_id,),
+    ):
+        book = next(iter(_parse_links(a["links_json"])), None)
+    materials, skill, yields = [], None, {}
+    for t in db.execute(
+        "SELECT label, rows_json FROM raw_tables WHERE category = 'recipe' AND item_id = %s "
+        "AND label IN ('필요', '생산품') ORDER BY position, insert_seq",
+        (recipe_id,),
+    ):
+        for row in json.loads(t["rows_json"]):
+            if t["label"] == "필요" and len(row) > 1:
+                if row[0]["text"] == "재료":
+                    materials = parse_recipe_materials(row[1])
+                elif row[0]["text"] == "스킬":
+                    skill = row[1]["text"]
+            elif t["label"] == "생산품" and len(row) > 2:
+                y = parse_recipe_yield(row[2]["text"])
+                for link in row[1].get("links") or []:
+                    key = (link["category"], link["item_id"])
+                    if y and (key not in yields or y[0] < yields[key]):
+                        yields[key] = y[0]
+    recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
+              "skill": skill, "materials": materials, "yields": yields}
+    cache[recipe_id] = recipe
+    return recipe
+
+
+def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict,
+                       cache: dict, path: tuple = ()) -> list[dict]:
+    """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy" 또는 레시피 id)이고,
+    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
+    ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다."""
+    recipe = load_produce_recipe(db, recipe_id, cache)
+    path = path + (recipe_id,)
+    nodes = []
+    for m in recipe["materials"] if recipe else []:
+        node = {"name": m["name"], "link": m["link"], "qty": m["qty"],
+                "total": m["qty"] * crafts if m["qty"] is not None else None,
+                "key": None, "recipes": [], "sellers": [], "choice": "buy", "children": None}
+        link = m["link"]
+        if link:
+            node["key"] = f"{link['category']}_{link['item_id']}"
+            seen = set()
+            for r in db.execute(
+                "SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
+                "WHERE category = %s AND item_id = %s",
+                (link["category"], link["item_id"]),
+            ):
+                rid = r["recipe_item_id"]
+                if rid and rid not in seen and rid not in path:
+                    seen.add(rid)
+                    node["recipes"].append({"item_id": rid, "name": r["recipe_name"], "book": r["recipe_book_name"]})
+            node["sellers"] = db.execute(
+                "SELECT seller_npc, region, place_name FROM item_acquisition_seller "
+                "WHERE category = %s AND item_id = %s",
+                (link["category"], link["item_id"]),
+            ).fetchall()
+            choice = choices.get(node["key"])
+            recipe_ids = {str(r["item_id"]): r["item_id"] for r in node["recipes"]}
+            if choice in recipe_ids:
+                node["choice"] = recipe_ids[choice]
+            elif choice != "buy" and not node["sellers"] and node["recipes"]:
+                node["choice"] = node["recipes"][0]["item_id"]
+        if node["choice"] != "buy" and node["total"] is not None:
+            sub = load_produce_recipe(db, node["choice"], cache)
+            node["recipe"] = sub
+            node["yield"] = (sub["yields"].get((link["category"], link["item_id"])) if sub else None) or 1
+            node["crafts"] = -(-node["total"] // node["yield"])
+            node["children"] = build_produce_tree(db, node["choice"], node["crafts"], choices, cache, path)
+        elif node["choice"] != "buy":
+            node["choice"] = "buy"  # 수량 미상이면 제작 횟수를 못 정하므로 펼치지 않는다
+        nodes.append(node)
+    return nodes
+
+
+def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
+    """트리의 잎(구매) 재료를 재료별로 합친다. 수량 미상이 섞이면 total=None."""
+    out = {} if out is None else out
+    for n in nodes:
+        if n["children"] is not None:
+            collect_purchases(n["children"], out)
+            continue
+        key = n["key"] or n["name"]
+        p = out.setdefault(key, {"key": key, "name": n["name"], "link": n["link"],
+                                 "total": 0, "sellers": n["sellers"]})
+        p["total"] = None if p["total"] is None or n["total"] is None else p["total"] + n["total"]
+    return out
+
+
+def collect_recipe_books(nodes: list[dict], out: dict) -> dict:
+    """트리에서 제작하기로 한 중간재 레시피의 레시피 책을 모은다(item_id → 링크)."""
+    for n in nodes:
+        if n["children"] is not None:
+            book = n["recipe"]["book"] if n.get("recipe") else None
+            if book:
+                out.setdefault(book["item_id"], book)
+            collect_recipe_books(n["children"], out)
+    return out
+
+
+def get_city_coords(db: psycopg.Connection) -> dict:
+    """도시명 → {item_id, xy}. 좌표 없는 도시(내륙/가상 도시)는 xy=None."""
+    cities = {}
+    for r in db.execute(
+        "SELECT ic.item_id, ic.name, ra.text FROM items_core ic "
+        "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id AND ra.label = '좌표' "
+        "WHERE ic.category = 'city'"
+    ):
+        m = _COORD_RE.match((r["text"] or "").strip())
+        cities[r["name"]] = {"item_id": r["item_id"], "xy": (int(m.group(1)), int(m.group(2))) if m else None}
+    return cities
+
+
+def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
+    dx = abs(a[0] - b[0])
+    return (min(dx, WORLD_WIDTH - dx) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+def plan_route(purchases: dict, cities: dict, start: str | None) -> dict:
+    """구매 재료를 도시 방문 순서로 묶는다. 현재 도시에서 (거리 ÷ 새로 살 수 있는 재료 수)가
+    가장 작은 도시로 옮겨 가는 탐욕법. 좌표 없는 도시는 거기서만 파는 재료가 남았을 때 마지막에 붙인다.
+    출발 도시가 없으면 구매 재료를 가장 많이 파는 도시에서 시작한다."""
+    places: dict[str, dict] = {}
+    for p in purchases.values():
+        for s in p["sellers"]:
+            name = s["place_name"].removesuffix(" *").strip()
+            place = places.setdefault(name, {"region": s["region"], "sells": {}})
+            place["sells"].setdefault(p["key"], []).append(s)
+    remaining = {p["key"] for p in purchases.values() if p["sellers"]}
+
+    def xy(name):
+        return (cities.get(name) or {}).get("xy")
+
+    def covered(name):
+        return sum(1 for k in places.get(name, {"sells": {}})["sells"] if k in remaining)
+
+    def stop(name, distance):
+        place = places.get(name) or {"region": None, "sells": {}}
+        keys = [k for k in place["sells"] if k in remaining]
+        remaining.difference_update(keys)
+        return {"name": name, "region": place["region"], "city": cities.get(name), "distance": distance,
+                "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys]}
+
+    if start not in cities:
+        start = max((n for n in places if xy(n)), key=covered, default=None)
+    stops = [stop(start, 0)] if start else []
+    current = start
+    while remaining:
+        best = None
+        for name in places:
+            c = covered(name)
+            if not c or not xy(name):
+                continue
+            d = city_distance(xy(current), xy(name)) if xy(current) else 0
+            if best is None or d / c < best[0]:
+                best = (d / c, name, d)
+        if best is None:
+            break
+        stops.append(stop(best[1], round(best[2])))
+        current = best[1]
+    while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
+        stops.append(stop(max(places, key=covered), None))
+    return {"stops": stops, "start": start,
+            "no_seller": [p for p in purchases.values() if not p["sellers"]],
+            "total_distance": sum(s["distance"] or 0 for s in stops)}
+
+
 BACKLINKS_PER_CATEGORY = 30
 
 
@@ -983,6 +1169,38 @@ def item_detail(category, item_id):
         group_title=get_group_title(db, category),
         rows=rows,
         backlinks=get_backlinks(db, category, item_id),
+    )
+
+
+@app.route("/recipe/<int:item_id>/produce")
+def recipe_produce(item_id):
+    """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.
+    입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>)은 전부 쿼리 파라미터."""
+    db = get_db()
+    cache: dict = {}
+    recipe = load_produce_recipe(db, item_id, cache)
+    if recipe is None:
+        abort(404)
+    count = max(1, request.args.get("count", 1, type=int))
+    choices = {k[4:]: v for k, v in request.args.items() if k.startswith("src_")}
+    tree = build_produce_tree(db, item_id, count, choices, cache)
+    purchases = collect_purchases(tree)
+    cities = get_city_coords(db)
+    start = request.args.get("start") or None
+    route = plan_route(purchases, cities, start)
+    books = collect_recipe_books(tree, {recipe["book"]["item_id"]: recipe["book"]} if recipe["book"] else {})
+    return render_template(
+        "produce.html",
+        recipe=recipe,
+        count=count,
+        tree=tree,
+        purchases=list(purchases.values()),
+        route=route,
+        books=list(books.values()),
+        start_options=sorted(n for n, c in cities.items() if c["xy"]),
+        start=start,
+        group_title=get_group_title(db, "recipe"),
+        category_label=get_category_label(db, "recipe"),
     )
 
 

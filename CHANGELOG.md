@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — `/recipe/<id>/produce` 생산 페이지 추가. 재료를 하위 재료까지 재귀 전개(재료별 구매/제작
+  레시피 선택), 구매 목록 집계, 도시 좌표 기반 방문 순서(동선) 계산.
+- `templates/produce.html` — 생산 페이지 템플릿(재료 트리, 구매 목록, 동선, 필요한 레시피 책).
+- `templates/item.html` — 레시피 상세 헤더 "수정" 옆에 "생산" 버튼.
+- `plan/checklist/context-notes-recipe-produce.md` — 설계/결정 기록.
+- `claude_logs/레시피-생산-동선-페이지.md` — 세션 로그.
+
 ## 2026-10-23 | e37382c
 
 - `checklist-recipe-planner.md`/세션 로그 — 창고 슬롯 기능 NAS 배포 및 실사이트 확인 기록.
