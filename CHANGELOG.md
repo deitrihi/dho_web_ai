@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | eb1171a
+
 - `checklist/context-notes-recipe-produce.md`/세션 로그 — 체크박스 기능 NAS 배포 및 실사이트 확인 기록.
 
 ## 2026-10-31 | ce4a6c3
