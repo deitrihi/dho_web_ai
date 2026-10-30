@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 835cd06
+
 - `checklist/context-notes-recipe-produce.md`, `context-notes-recipe-planner.md`/세션 로그 — 경유지 최소화·창고 슬롯·교역품 한정 NAS 배포 및 실사이트 확인 기록.
 
 ## 2026-10-31 | 90e9ea3
