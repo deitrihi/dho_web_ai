@@ -988,11 +988,18 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
     return nodes
 
 
+def is_storage_material(m: dict) -> bool:
+    """창고(슬롯)에 들어가는 재료인지 — 교역품만 창고에 들어간다."""
+    return bool(m["link"]) and m["link"]["category"] == "tradeGoods"
+
+
 def plan_storage_slots(materials: list[dict], count: int, caps: list[int | None]) -> dict | None:
-    """레시피 상세 "계획"의 창고 슬롯 계산과 같은 규칙 — 직접 재료 1회 합계를 한 세트로 보고 슬롯마다
-    ⌊용량 ÷ 1회 합계⌋회분을 섞어 싣는다. 최대 제작 횟수 = 슬롯별 횟수 합. 제작 횟수가 그보다 작으면
-    슬롯 1부터 채우고, 크면 넘친 횟수를 left로 돌려준다. 수량 미상 재료는 합계에서 뺀다."""
-    mats = [m for m in materials if m["qty"] is not None]
+    """레시피 상세 "계획"의 창고 슬롯 계산과 같은 규칙 — 직접 재료 중 교역품 1회 합계를 한 세트로 보고
+    슬롯마다 ⌊용량 ÷ 1회 합계⌋회분을 섞어 싣는다. 최대 제작 횟수 = 슬롯별 횟수 합. 제작 횟수가 그보다
+    작으면 슬롯 1부터 채우고, 크면 넘친 횟수를 left로 돌려준다. 창고에는 교역품만 들어가므로 선박재료·
+    추가장갑·소비품 등은 빼고, 수량 미상 교역품도 합계에서 뺀다."""
+    trade = [m for m in materials if is_storage_material(m)]
+    mats = [m for m in trade if m["qty"] is not None]
     per_craft = sum(m["qty"] for m in mats)
     used = [(i + 1, cap) for i, cap in enumerate(caps) if cap is not None]
     if not used or not per_craft:
@@ -1006,7 +1013,7 @@ def plan_storage_slots(materials: list[dict], count: int, caps: list[int | None]
         rows.append({"no": no, "cap": cap, "crafts": k, "loads": [k * m["qty"] for m in mats], "total": k * per_craft})
     return {"materials": mats, "per_craft": per_craft, "rows": rows, "max": max_crafts,
             "cap_sum": sum(cap for _, cap in used), "left": left,
-            "unknown": len(mats) < len(materials)}
+            "unknown": len(mats) < len(trade), "excluded": [m for m in materials if not is_storage_material(m)]}
 
 
 def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
@@ -1424,7 +1431,7 @@ def recipe_produce(item_id):
         # 지금 트리에 안 보이는 재료(구매로 바꿔 접힌 하위 재료 등)의 보유량도 다시 펼칠 때를 위해 유지
         hidden_have={k: v for k, v in given.items() if k not in have["shown"]},
         slot_caps=slot_caps,
-        per_craft=sum(m["qty"] for m in recipe["materials"] if m["qty"] is not None),
+        per_craft=sum(m["qty"] for m in recipe["materials"] if m["qty"] is not None and is_storage_material(m)),
         storage=storage,
         group_title=get_group_title(db, "recipe"),
         category_label=get_category_label(db, "recipe"),

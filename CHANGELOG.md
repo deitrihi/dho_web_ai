@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 페이지 창고 계산을 교역품만으로(`is_storage_material`). 선박재료·추가장갑 등은 제외 안내.
+- `templates/produce.html` — 창고 적재 안내에 교역품 기준·제외 재료 표시.
+- `templates/item.html` — 레시피 계획 섹션 창고 슬롯 계산을 교역품만으로 수정, 교역품 없으면 창고 입력칸 숨김.
+- `plan/checklist/context-notes-recipe-planner.md`, `…-recipe-produce.md`/세션 로그 — 결정 기록.
+
 ## 2026-10-31 | dc0091d
 
 - `dho_webapp.py` — 생산 페이지에 창고 슬롯 4칸 계산 추가(`plan_storage_slots`, 직접 재료 기준, 레시피 계획과 같은 규칙).

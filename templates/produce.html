@@ -123,11 +123,12 @@
         {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 
         {% if storage %}
-          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(직접 재료 기준)</span></h2>
+          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(직접 재료 중 교역품 기준)</span></h2>
           <p class="small mb-2 {{ 'text-danger' if storage.left else 'text-body-secondary' }}">
-            최대 {{ '{:,}'.format(storage.max) }}회 (1회 {{ '{:,}'.format(storage.per_craft) }}개, 창고 {{ '{:,}'.format(storage.cap_sum) }})
+            최대 {{ '{:,}'.format(storage.max) }}회 (1회 교역품 {{ '{:,}'.format(storage.per_craft) }}개, 창고 {{ '{:,}'.format(storage.cap_sum) }})
             {%- if storage.left %} — {{ '{:,}'.format(storage.left) }}회분은 창고에 안 들어감{% endif %}
             {%- if storage.unknown %} — 수량 미상 재료 제외{% endif %}
+            {%- if storage.excluded %} — 교역품이 아니라 창고 계산에서 제외: {{ storage.excluded | map(attribute='name') | join(', ') }}{% endif %}
           </p>
           <div class="table-responsive">
             <table class="table table-bordered table-sm mb-0">
