@@ -24,6 +24,17 @@
       </td>
       <td class="text-nowrap" style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
       <td class="text-end">{% if n.skip %}<s>{{ qty(n.total) }}</s>{% else %}{{ qty(n.total) }}{% endif %}</td>
+      <td class="text-end">
+        {# 보유량 입력은 그 재료가 처음 나온 행에만. 뒤에 다시 나오면 남은 보유량에서 쓴 양만 보여준다 #}
+        {% if n.have_input and not n.skip %}
+          <input type="number" name="have_{{ n.skip_key }}" class="form-control form-control-sm text-end ms-auto" style="width: 6rem;"
+                 min="0" step="1" value="{{ n.have_given or '' }}" placeholder="0" aria-label="{{ n.name }} 보유량" onchange="this.form.submit()">
+        {% else %}
+          {% if n.have_input and n.have_given %}<input type="hidden" name="have_{{ n.skip_key }}" value="{{ n.have_given }}">{% endif %}
+          {% if n.have %}<span class="small text-body-secondary">보유분 {{ '{:,}'.format(n.have) }}</span>{% else %}<span class="text-body-secondary">-</span>{% endif %}
+        {% endif %}
+      </td>
+      <td class="text-end fw-semibold">{% if n.skip %}<span class="text-body-secondary fw-normal">-</span>{% else %}{{ qty(n.need) }}{% endif %}</td>
       <td>
         {% if n.skip %}
           이미 있음 (제외)
@@ -45,6 +56,8 @@
         {% if n.children is not none %}
           {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
           {% if n.recipe %} · {{ 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% endif %}
+        {% elif n.need == 0 and not n.skip %}
+          보유량으로 충분
         {% elif n.sellers and not n.skip %}
           구입처 {{ n.sellers | length }}곳
         {% endif %}
@@ -84,18 +97,19 @@
         <p class="small text-body-secondary mb-2">
           {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
           {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
-          재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 이미 있는 재료는 체크를 해제하면 계산에서 빠집니다.
+          재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 보유량을 적으면 부족분만 구매/제작하고, 체크를 해제하면 그 재료는 계산에서 빠집니다.
         </p>
 
         <h2 class="h6 mt-3">재료</h2>
         <div class="table-responsive">
           <table class="table table-bordered table-sm mb-0 align-middle">
             <thead class="table-light">
-              <tr><th class="text-center text-nowrap" style="width: 3rem;">계산</th><th>재료</th><th class="text-end text-nowrap">필요량</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
+              <tr><th class="text-center text-nowrap" style="width: 3rem;">계산</th><th>재료</th><th class="text-end text-nowrap">필요량</th><th class="text-end text-nowrap">보유량</th><th class="text-end text-nowrap">부족분</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
             </thead>
             <tbody>{{ tree_rows(tree, 0) }}</tbody>
           </table>
         </div>
+        {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 
         <h2 class="h6 mt-4">구매 목록</h2>
         <div class="table-responsive">
