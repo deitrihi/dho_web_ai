@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 11e5fbb
+
 - `dho_webapp.py` — 생산 페이지 동선에 NPC 생산 정류지 추가(레시피 "NPC" 표 = 레시피 책 생산 NPC). 하위 재료부터 가장 가까운 생산 NPC로 이동. 내륙 도시는 입구 도시 좌표, 개인 농장은 해역 좌표 사용. 레시피 책 목록은 레시피 책 생산만.
 - `templates/produce.html` — 생산 방식(NPC/레시피 책) 표시, 동선에 생산 정류지와 입구 기준 표기.
 - `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록(판매처로 본 이전 판단 정정).
