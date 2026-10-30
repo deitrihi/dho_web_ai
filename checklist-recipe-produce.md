@@ -8,5 +8,5 @@
 - [x] 전체 레시피 일괄 실행해 예외 없는지 확인 (3,045건 × 2 입력, 실패 0)
 - [x] `python -m py_compile dho_webapp.py`
 - [x] CHANGELOG.md `[미커밋]` 항목
-- [ ] 커밋
+- [x] 커밋 (d3e3ed0)
 - [ ] NAS 배포 + 실사이트 확인 (사용자 확인 후)
