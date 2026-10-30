@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 7dbdfd7
+
 - `checklist/context-notes-recipe-produce.md`/세션 로그 — 생산 페이지 NAS 배포 및 실사이트 확인 기록.
 
 ## 2026-10-31 | d3e3ed0
