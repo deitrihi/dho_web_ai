@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 페이지 창고 계산을 구매할 교역품(하위 재료 포함, 보유량 뺀 부족분) 기준으로 변경. 최대 제작 횟수는 횟수별 구매 목록을 다시 만들어 탐색, 슬롯 적재량은 용량을 넘지 않게 분배. 재료별 조회 cache.
+- `templates/produce.html` — 슬롯 입력 시 `fill=1` 제출로 서버가 제작 횟수를 최대값으로, 창고 적재 안내 문구.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
 ## 2026-10-31 | 835cd06
 
 - `checklist/context-notes-recipe-produce.md`, `context-notes-recipe-planner.md`/세션 로그 — 경유지 최소화·창고 슬롯·교역품 한정 NAS 배포 및 실사이트 확인 기록.

@@ -94,15 +94,16 @@
           <button type="submit" class="btn btn-sm btn-primary">계산</button>
           <span class="small text-body-secondary">출발/도착 도시는 이 브라우저에 저장됩니다.</span>
         </div>
-        {% if per_craft %}
+        {% if has_storage_goods %}
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             <span class="small">창고 수량</span>
             {% for cap in slot_caps %}
-              {# 슬롯 입력 시 레시피 "계획"과 같이 제작 횟수를 최대값(슬롯별 ⌊용량 ÷ 1회 직접 재료 합계⌋의 합)으로 채우고 다시 계산 #}
+              {# 슬롯을 바꾸면 fill=1로 제출해서 서버가 제작 횟수를 슬롯에 들어가는 최대값으로 채운다 #}
               <input type="number" name="slot{{ loop.index }}" class="form-control form-control-sm produce-slot" style="width: 6rem;" min="0" step="1"
                      value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량"
-                     onchange="var t = 0; document.querySelectorAll('.produce-slot').forEach(function (el) { if (el.value) t += Math.floor(Math.max(0, Number(el.value) || 0) / {{ per_craft }}); }); if (t) document.getElementById('produce-count').value = t; this.form.submit()">
+                     onchange="document.getElementById('produce-fill').disabled = false; this.form.submit()">
             {% endfor %}
+            <input type="hidden" id="produce-fill" name="fill" value="1" disabled>
           </div>
         {% endif %}
         <p class="small text-body-secondary mb-2">
@@ -123,9 +124,9 @@
         {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 
         {% if storage %}
-          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(직접 재료 중 교역품 기준)</span></h2>
+          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(구매할 교역품 기준, 하위 재료 포함)</span></h2>
           <p class="small mb-2 {{ 'text-danger' if storage.left else 'text-body-secondary' }}">
-            최대 {{ '{:,}'.format(storage.max) }}회 (1회 교역품 {{ '{:,}'.format(storage.per_craft) }}개, 창고 {{ '{:,}'.format(storage.cap_sum) }})
+            {% if storage.max is not none %}최대 {{ '{:,}'.format(storage.max) }}회 · {% endif %}1회 교역품 {{ '{:,}'.format(storage.per_craft) }}개 · 창고 {{ '{:,}'.format(storage.cap_sum) }}
             {%- if storage.left %} — {{ '{:,}'.format(storage.left) }}회분은 창고에 안 들어감{% endif %}
             {%- if storage.unknown %} — 수량 미상 재료 제외{% endif %}
             {%- if storage.excluded %} — 교역품이 아니라 창고 계산에서 제외: {{ storage.excluded | map(attribute='name') | join(', ') }}{% endif %}

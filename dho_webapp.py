@@ -953,21 +953,28 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
             have["left"][node["skip_key"]] = have["left"].get(node["skip_key"], 0) - node["have"]
         node["need"] = node["total"] - node["have"] if node["total"] is not None else None
         if link:
+            # 창고 최대 횟수를 찾느라 트리를 여러 번 만들므로 재료별 조회 결과는 cache에 둔다
+            acq_key = ("acq", link["category"], link["item_id"])
+            if acq_key not in cache:
+                cache[acq_key] = (
+                    db.execute(
+                        "SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
+                        "WHERE category = %s AND item_id = %s",
+                        (link["category"], link["item_id"]),
+                    ).fetchall(),
+                    db.execute(
+                        "SELECT seller_npc, region, place_name FROM item_acquisition_seller "
+                        "WHERE category = %s AND item_id = %s",
+                        (link["category"], link["item_id"]),
+                    ).fetchall(),
+                )
+            recipe_rows, node["sellers"] = cache[acq_key]
             seen = set()
-            for r in db.execute(
-                "SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
-                "WHERE category = %s AND item_id = %s",
-                (link["category"], link["item_id"]),
-            ):
+            for r in recipe_rows:
                 rid = r["recipe_item_id"]
                 if rid and rid not in seen and rid not in path:
                     seen.add(rid)
                     node["recipes"].append({"item_id": rid, "name": r["recipe_name"], "book": r["recipe_book_name"]})
-            node["sellers"] = db.execute(
-                "SELECT seller_npc, region, place_name FROM item_acquisition_seller "
-                "WHERE category = %s AND item_id = %s",
-                (link["category"], link["item_id"]),
-            ).fetchall()
             choice = choices.get(node["key"])
             recipe_ids = {str(r["item_id"]): r["item_id"] for r in node["recipes"]}
             if choice in recipe_ids:
@@ -993,27 +1000,75 @@ def is_storage_material(m: dict) -> bool:
     return bool(m["link"]) and m["link"]["category"] == "tradeGoods"
 
 
-def plan_storage_slots(materials: list[dict], count: int, caps: list[int | None]) -> dict | None:
-    """레시피 상세 "계획"의 창고 슬롯 계산과 같은 규칙 — 직접 재료 중 교역품 1회 합계를 한 세트로 보고
-    슬롯마다 ⌊용량 ÷ 1회 합계⌋회분을 섞어 싣는다. 최대 제작 횟수 = 슬롯별 횟수 합. 제작 횟수가 그보다
-    작으면 슬롯 1부터 채우고, 크면 넘친 횟수를 left로 돌려준다. 창고에는 교역품만 들어가므로 선박재료·
-    추가장갑·소비품 등은 빼고, 수량 미상 교역품도 합계에서 뺀다."""
-    trade = [m for m in materials if is_storage_material(m)]
-    mats = [m for m in trade if m["qty"] is not None]
-    per_craft = sum(m["qty"] for m in mats)
-    used = [(i + 1, cap) for i, cap in enumerate(caps) if cap is not None]
-    if not used or not per_craft:
+def storage_goods(purchases: dict) -> list[dict]:
+    """구매 목록 중 창고에 싣는 교역품(수량을 아는 것). 하위 재료(로프 → 황마)까지 펼친 뒤 실제로 사는 양이라
+    중간재를 만드는 데 드는 교역품도 들어간다."""
+    return [p for p in purchases.values() if is_storage_material(p) and p["total"]]
+
+
+def storage_slot_crafts(caps: list[int], count: int, total: int) -> list[int]:
+    """슬롯마다 실을 수 있는 횟수 — 1회분(교역품 합계 ÷ 제작 횟수)을 한 세트로 보고 ⌊용량 ÷ 1회분⌋."""
+    return [int(cap * count // total) if total else 0 for cap in caps]
+
+
+def find_max_storage_crafts(build_purchases, caps: list[int], limit: int = 1_000_000) -> int | None:
+    """슬롯에 다 들어가는 가장 큰 제작 횟수. 보유량 차감·중간재 올림 때문에 횟수와 구매량이 정비례하지 않아서
+    횟수를 바꿔 가며 구매 목록을 다시 만들어 확인한다(2배씩 늘려 범위를 찾고 이분 탐색).
+    교역품을 하나도 안 사면(전부 보유 등) 창고 제한이 없으므로 None."""
+    def fits(n):
+        total = sum(p["total"] for p in storage_goods(build_purchases(n)))
+        return total == 0 or sum(storage_slot_crafts(caps, n, total)) >= n
+
+    if not storage_goods(build_purchases(1)) and not storage_goods(build_purchases(limit)):
         return None
-    rows, left, max_crafts = [], count, 0
-    for no, cap in used:
-        crafts = cap // per_craft
-        max_crafts += crafts
+    if not fits(1):
+        return 0
+    lo, hi = 1, 2
+    while hi <= limit and fits(hi):
+        lo, hi = hi, hi * 2
+    hi = min(hi, limit + 1)
+    while hi - lo > 1:  # fits(lo) 참, fits(hi) 거짓
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+    return lo
+
+
+def plan_storage_slots(purchases: dict, count: int, caps: list[int | None], max_crafts: int | None) -> dict | None:
+    """창고 슬롯 적재 — 구매 목록 중 교역품(하위 재료 포함, 보유량 뺀 부족분)을 제작 횟수로 나눈 1회분을 한
+    세트로 보고 슬롯마다 ⌊용량 ÷ 1회분⌋회분을 섞어 싣는다(레시피 계획과 같은 세트 방식). 슬롯 1부터 채우고,
+    넘친 횟수는 left. 재료별 적재량은 슬롯마다 내림하고 남은 낱개를 여유 있는 슬롯에 채워, 슬롯 용량을 넘지
+    않으면서 다 들어가는 경우 슬롯 합이 구매량과 정확히 같게 한다.
+    선박재료·추가장갑 등 교역품이 아닌 구매 재료는 창고에 안 들어가므로 excluded로 따로 돌려준다."""
+    used = [(i + 1, cap) for i, cap in enumerate(caps) if cap is not None]
+    goods = storage_goods(purchases)
+    total = sum(p["total"] for p in goods)
+    if not used or not total:
+        return None
+    slot_crafts = storage_slot_crafts([cap for _, cap in used], count, total)
+    rows, left = [], count
+    for (no, cap), crafts in zip(used, slot_crafts):
         k = min(crafts, left)
         left -= k
-        rows.append({"no": no, "cap": cap, "crafts": k, "loads": [k * m["qty"] for m in mats], "total": k * per_craft})
-    return {"materials": mats, "per_craft": per_craft, "rows": rows, "max": max_crafts,
-            "cap_sum": sum(cap for _, cap in used), "left": left,
-            "unknown": len(mats) < len(trade), "excluded": [m for m in materials if not is_storage_material(m)]}
+        rows.append({"no": no, "cap": cap, "crafts": k, "loads": [p["total"] * k // count for p in goods]})
+    # 슬롯마다 내림한 뒤 남은 낱개를 여유 있는 슬롯에 나눠 담는다. 실을 횟수(done)분의 비례량 합은 슬롯 용량 합을
+    # 넘지 않으므로(⌊용량 ÷ 1회분⌋으로 정했으니) 남은 낱개가 들어갈 자리는 항상 있다.
+    done = count - left
+    for j, p in enumerate(goods):
+        rest = p["total"] * done // count - sum(r["loads"][j] for r in rows)
+        for r in rows:
+            if rest <= 0:
+                break
+            if r["crafts"]:
+                add = min(rest, r["cap"] - sum(r["loads"]))
+                r["loads"][j] += add
+                rest -= add
+    for r in rows:
+        r["total"] = sum(r["loads"])
+    per_craft = total / count
+    return {"materials": goods, "per_craft": int(per_craft) if per_craft == int(per_craft) else round(per_craft, 1),
+            "rows": rows, "max": max_crafts, "cap_sum": sum(cap for _, cap in used), "left": left,
+            "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values()),
+            "excluded": [p for p in purchases.values() if not is_storage_material(p)]}
 
 
 def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
@@ -1397,14 +1452,24 @@ def recipe_produce(item_id):
     for k, v in request.args.items():
         if k.startswith("have_") and v.strip().isdigit() and int(v) > 0:
             given[k[5:]] = int(v)
-    have = {"given": given, "left": dict(given), "shown": set()}
     slot_caps = []
     for i in range(1, 5):
         v = (request.args.get(f"slot{i}") or "").strip()
         slot_caps.append(int(v) if v.isdigit() else None)
-    storage = plan_storage_slots(recipe["materials"], count, slot_caps)
-    tree = build_produce_tree(db, item_id, count, choices, skip, have, cache)
-    purchases = collect_purchases(tree)
+
+    def build(n):
+        have = {"given": given, "left": dict(given), "shown": set()}
+        tree = build_produce_tree(db, item_id, n, choices, skip, have, cache)
+        return tree, have, collect_purchases(tree)
+
+    max_crafts = None
+    caps = [cap for cap in slot_caps if cap is not None]
+    if caps:
+        max_crafts = find_max_storage_crafts(lambda n: build(n)[2], caps)
+        if request.args.get("fill") and max_crafts:  # 슬롯을 입력하면 제작 횟수를 최대값으로 채운다
+            count = max_crafts
+    tree, have, purchases = build(count)
+    storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
     # 출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 쿠키에 저장(빈 값 = 자동/없음이면 쿠키 삭제),
     # 없으면 지난번에 저장한 쿠키 값을 쓴다 — 다른 레시피 생산 페이지에서도 이어서 쓰도록.
@@ -1431,7 +1496,7 @@ def recipe_produce(item_id):
         # 지금 트리에 안 보이는 재료(구매로 바꿔 접힌 하위 재료 등)의 보유량도 다시 펼칠 때를 위해 유지
         hidden_have={k: v for k, v in given.items() if k not in have["shown"]},
         slot_caps=slot_caps,
-        per_craft=sum(m["qty"] for m in recipe["materials"] if m["qty"] is not None and is_storage_material(m)),
+        has_storage_goods=bool(caps) or bool(storage_goods(purchases)),
         storage=storage,
         group_title=get_group_title(db, "recipe"),
         category_label=get_category_label(db, "recipe"),
