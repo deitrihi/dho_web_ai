@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | ff0b7c0
+
 - `dho_webapp.py` — 생산 페이지에 재료 보유량(`have_`) 추가. 부족분(필요량 − 보유량) 기준으로 중간재 제작 횟수와 구매량 계산.
 - `templates/produce.html` — 재료 표에 보유량 입력, 부족분 컬럼.
 - `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
