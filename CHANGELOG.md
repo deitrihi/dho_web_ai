@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 창고 적재 수정 NAS 배포·실사이트 확인 기록
+
 ## 2026-10-31 | bd7a29c
 
 - `dho_webapp.py` — 생산 페이지 창고 계산을 구매할 교역품(하위 재료 포함, 보유량 뺀 부족분) 기준으로 변경. 최대 제작 횟수는 횟수별 구매 목록을 다시 만들어 탐색, 슬롯 적재량은 용량을 넘지 않게 분배. 재료별 조회 cache.
