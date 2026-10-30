@@ -869,7 +869,9 @@ _COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
 
 
 def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
-    """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량)."""
+    """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량),
+    생산 NPC. "NPC" 표는 레시피 책의 "생산 NPC" 표와 같아서, 있으면 그 NPC에게 가야만 생산할 수 있다
+    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다."""
     if recipe_id in cache:
         return cache[recipe_id]
     item = db.execute(
@@ -884,14 +886,21 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
         (recipe_id,),
     ):
         book = next(iter(_parse_links(a["links_json"])), None)
-    materials, skill, yields = [], None, {}
+    materials, skill, yields, npcs = [], None, {}, []
     for t in db.execute(
-        "SELECT label, rows_json FROM raw_tables WHERE category = 'recipe' AND item_id = %s "
-        "AND label IN ('필요', '생산품') ORDER BY position, insert_seq",
+        "SELECT label, headers_json, rows_json FROM raw_tables WHERE category = 'recipe' AND item_id = %s "
+        "AND label IN ('필요', '생산품', 'NPC') ORDER BY position, insert_seq",
         (recipe_id,),
     ):
+        headers = json.loads(t["headers_json"])
         for row in json.loads(t["rows_json"]):
-            if t["label"] == "필요" and len(row) > 1:
+            if t["label"] == "NPC":
+                cells = dict(zip(headers, row))
+                if "장소" in cells:
+                    npcs.append({"region": cells["지역"]["text"] if "지역" in cells else None,
+                                 "place": cells["장소"]["text"].removesuffix(" *").strip(),
+                                 "npc": cells["NPC"]["text"] if "NPC" in cells else None})
+            elif t["label"] == "필요" and len(row) > 1:
                 if row[0]["text"] == "재료":
                     materials = parse_recipe_materials(row[1])
                 elif row[0]["text"] == "스킬":
@@ -903,7 +912,7 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
                     if y and (key not in yields or y[0] < yields[key]):
                         yields[key] = y[0]
     recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
-              "skill": skill, "materials": materials, "yields": yields}
+              "skill": skill, "materials": materials, "yields": yields, "npcs": npcs}
     cache[recipe_id] = recipe
     return recipe
 
@@ -979,27 +988,67 @@ def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
 
 
 def collect_recipe_books(nodes: list[dict], out: dict) -> dict:
-    """트리에서 제작하기로 한 중간재 레시피의 레시피 책을 모은다(item_id → 링크)."""
+    """트리에서 제작하기로 한 중간재 레시피 중 레시피 책으로 생산하는 것(생산 NPC 없음)의 책을 모은다."""
     for n in nodes:
         if n["children"] is not None:
-            book = n["recipe"]["book"] if n.get("recipe") else None
+            book = n["recipe"]["book"] if n.get("recipe") and not n["recipe"]["npcs"] else None
             if book:
                 out.setdefault(book["item_id"], book)
             collect_recipe_books(n["children"], out)
     return out
 
 
-def get_city_coords(db: psycopg.Connection) -> dict:
-    """도시명 → {item_id, xy}. 좌표 없는 도시(내륙/가상 도시)는 xy=None."""
-    cities = {}
+def collect_productions(nodes: list[dict], out: dict, depth: int = 1) -> dict:
+    """트리에서 제작하기로 한 중간재 레시피를 레시피별로 모은다(제작 횟수 합, 가장 깊은 깊이).
+    동선에서 하위 재료부터 생산하도록 깊이를 같이 남긴다."""
+    for n in nodes:
+        if n["children"] is not None and n.get("recipe"):
+            p = out.setdefault(n["recipe"]["item_id"], {"recipe": n["recipe"], "crafts": 0, "depth": depth})
+            p["crafts"] += n["crafts"]
+            p["depth"] = max(p["depth"], depth)
+            collect_productions(n["children"], out, depth + 1)
+    return out
+
+
+_SEA_COORD_RE = re.compile(r"\((\d+),\s*(\d+)\)\s*$")
+
+
+def get_place_coords(db: psycopg.Connection) -> dict:
+    """장소명 → {category, item_id, xy, via}. 도시는 "좌표", 개인 농장은 "해역" 텍스트 끝의 `(x, y)`.
+    좌표 없는 내륙 도시(피렌체 등)는 "입구"(도시 또는 필드 → 그 필드의 입구 도시)를 따라가 처음 나오는
+    좌표 있는 도시의 좌표를 빌리고 via에 그 도시명을 남긴다. 끝까지 없으면(가상 도시 등) xy=None."""
+    places, entrance = {}, {}
     for r in db.execute(
-        "SELECT ic.item_id, ic.name, ra.text FROM items_core ic "
-        "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id AND ra.label = '좌표' "
-        "WHERE ic.category = 'city'"
+        "SELECT ic.category, ic.item_id, ic.name, ra.label, ra.text, ra.links_json FROM items_core ic "
+        "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
+        "AND ra.label IN ('좌표', '해역', '입구') "
+        "WHERE ic.category IN ('city', 'privateFarm', 'field')"
     ):
-        m = _COORD_RE.match((r["text"] or "").strip())
-        cities[r["name"]] = {"item_id": r["item_id"], "xy": (int(m.group(1)), int(m.group(2))) if m else None}
-    return cities
+        key = (r["category"], r["item_id"])
+        if r["category"] != "field":
+            place = places.setdefault(r["name"], {"category": r["category"], "item_id": r["item_id"],
+                                                  "xy": None, "via": None})
+            text = (r["text"] or "").strip()
+            m = (_COORD_RE.match(text) if r["label"] == "좌표" and r["category"] == "city"
+                 else _SEA_COORD_RE.search(text) if r["label"] == "해역" and r["category"] == "privateFarm"
+                 else None)
+            if m:
+                place["xy"] = (int(m.group(1)), int(m.group(2)))
+        if r["label"] == "입구":
+            link = next(iter(_parse_links(r["links_json"])), None)
+            if link:
+                entrance[key] = (link["category"], link["item_id"])
+    by_id = {(p["category"], p["item_id"]): (name, p) for name, p in places.items()}
+    for name, place in places.items():
+        key = (place["category"], place["item_id"])
+        for _ in range(5):  # 새크라멘토 → 오마하 → 보스턴처럼 여러 단계일 수 있다
+            if place["xy"] or key not in entrance:
+                break
+            key = entrance[key]
+            hop = by_id.get(key)
+            if hop and hop[1]["xy"] and not hop[1]["via"]:
+                place["xy"], place["via"] = hop[1]["xy"], hop[0]
+    return places
 
 
 def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
@@ -1007,10 +1056,11 @@ def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
     return (min(dx, WORLD_WIDTH - dx) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
-def plan_route(purchases: dict, cities: dict, start: str | None) -> dict:
+def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict]) -> dict:
     """구매 재료를 도시 방문 순서로 묶는다. 현재 도시에서 (거리 ÷ 새로 살 수 있는 재료 수)가
     가장 작은 도시로 옮겨 가는 탐욕법. 좌표 없는 도시는 거기서만 파는 재료가 남았을 때 마지막에 붙인다.
-    출발 도시가 없으면 구매 재료를 가장 많이 파는 도시에서 시작한다."""
+    출발 도시가 없으면 구매 재료를 가장 많이 파는 도시에서 시작한다.
+    구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다."""
     places: dict[str, dict] = {}
     for p in purchases.values():
         for s in p["sellers"]:
@@ -1030,7 +1080,7 @@ def plan_route(purchases: dict, cities: dict, start: str | None) -> dict:
         keys = [k for k in place["sells"] if k in remaining]
         remaining.difference_update(keys)
         return {"name": name, "region": place["region"], "city": cities.get(name), "distance": distance,
-                "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys]}
+                "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys], "produces": []}
 
     if start not in cities:
         start = max((n for n in places if xy(n)), key=covered, default=None)
@@ -1051,6 +1101,23 @@ def plan_route(purchases: dict, cities: dict, start: str | None) -> dict:
         current = best[1]
     while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
         stops.append(stop(max(places, key=covered), None))
+    for p in productions:
+        npcs = p["recipe"]["npcs"]
+        here = [n for n in npcs if stops and n["place"] == stops[-1]["name"]]
+        if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
+            stops[-1]["produces"].append({**p, "npcs": here})
+            continue
+        with_xy = [n for n in npcs if xy(n["place"])]
+        if with_xy:
+            near = min(with_xy, key=lambda n: city_distance(xy(current), xy(n["place"])) if xy(current) else 0)
+            name = near["place"]
+            distance = round(city_distance(xy(current), xy(name))) if xy(current) else 0
+            current = name
+        else:  # 개인 농장/내륙 도시 등 좌표 없는 곳에서만 생산
+            name, distance = npcs[0]["place"], None
+        stops.append({"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
+                      "city": cities.get(name), "distance": distance, "buys": [],
+                      "produces": [{**p, "npcs": [n for n in npcs if n["place"] == name]}]})
     return {"stops": stops, "start": start,
             "no_seller": [p for p in purchases.values() if not p["sellers"]],
             "total_distance": sum(s["distance"] or 0 for s in stops)}
@@ -1194,10 +1261,13 @@ def recipe_produce(item_id):
     skip = set(request.args.getlist("skip"))
     tree = build_produce_tree(db, item_id, count, choices, skip, cache)
     purchases = collect_purchases(tree)
-    cities = get_city_coords(db)
+    cities = get_place_coords(db)
     start = request.args.get("start") or None
-    route = plan_route(purchases, cities, start)
-    books = collect_recipe_books(tree, {recipe["book"]["item_id"]: recipe["book"]} if recipe["book"] else {})
+    productions = collect_productions(tree, {item_id: {"recipe": recipe, "crafts": count, "depth": 0}})
+    productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
+    route = plan_route(purchases, cities, start, productions)
+    top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
+    books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
     return render_template(
         "produce.html",
         recipe=recipe,
@@ -1206,7 +1276,7 @@ def recipe_produce(item_id):
         purchases=list(purchases.values()),
         route=route,
         books=list(books.values()),
-        start_options=sorted(n for n, c in cities.items() if c["xy"]),
+        start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
         start=start,
         group_title=get_group_title(db, "recipe"),
         category_label=get_category_label(db, "recipe"),

@@ -22,7 +22,7 @@
                onchange="this.nextElementSibling.disabled = this.checked; this.form.submit()">
         <input type="hidden" name="skip" value="{{ n.skip_key }}"{% if not n.skip %} disabled{% endif %}>
       </td>
-      <td style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
+      <td class="text-nowrap" style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
       <td class="text-end">{% if n.skip %}<s>{{ qty(n.total) }}</s>{% else %}{{ qty(n.total) }}{% endif %}</td>
       <td>
         {% if n.skip %}
@@ -44,6 +44,7 @@
       <td class="small">
         {% if n.children is not none %}
           {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
+          {% if n.recipe %} · {{ 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% endif %}
         {% elif n.sellers and not n.skip %}
           구입처 {{ n.sellers | length }}곳
         {% endif %}
@@ -73,7 +74,9 @@
           <button type="submit" class="btn btn-sm btn-primary">계산</button>
         </div>
         <p class="small text-body-secondary mb-2">
-          {% if recipe.skill %}{{ recipe.skill }} · {% endif %}재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 이미 있는 재료는 체크를 해제하면 계산에서 빠집니다.
+          {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
+          {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
+          재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 이미 있는 재료는 체크를 해제하면 계산에서 빠집니다.
         </p>
 
         <h2 class="h6 mt-3">재료</h2>
@@ -109,8 +112,10 @@
           <ol class="list-group list-group-numbered mb-2">
             {% for s in route.stops %}
               <li class="list-group-item">
-                <span class="fw-semibold">{% if s.city %}<a href="{{ url_for('item_detail', category='city', item_id=s.city.item_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</span>
+                <span class="fw-semibold">{% if s.city %}<a href="{{ url_for('item_detail', category=s.city.category, item_id=s.city.item_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</span>
+                {% if s.city and s.city.via %}<span class="small text-body-secondary">(입구 {{ s.city.via }} 기준)</span>{% endif %}
                 {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
+                {% if s.produces %}<span class="badge text-bg-primary ms-1">생산</span>{% endif %}
                 {% if loop.first %}
                   <span class="badge text-bg-light border">출발</span>
                 {% elif s.distance is none %}
@@ -127,8 +132,19 @@
                       </li>
                     {% endfor %}
                   </ul>
-                {% else %}
+                {% elif not s.produces %}
                   <div class="small text-body-secondary">살 재료 없음</div>
+                {% endif %}
+                {% if s.produces %}
+                  <ul class="small mb-0 mt-1">
+                    {% for p in s.produces %}
+                      <li>
+                        <span class="fw-semibold">생산</span>
+                        <a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a> {{ '{:,}'.format(p.crafts) }}회
+                        <span class="text-body-secondary">— {{ p.npcs | map(attribute='npc') | reject('none') | join(', ') }}</span>
+                      </li>
+                    {% endfor %}
+                  </ul>
                 {% endif %}
               </li>
             {% endfor %}
@@ -137,7 +153,7 @@
             총 거리 {{ '{:,}'.format(route.total_distance) }} (도시 좌표 직선거리 기준, 실제 항로와 다를 수 있음). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
           </p>
         {% else %}
-          <p class="small text-body-secondary mb-0">구입처가 있는 재료가 없습니다.</p>
+          <p class="small text-body-secondary mb-0">들러야 할 구입처나 생산 NPC가 없습니다.</p>
         {% endif %}
         {% if route.no_seller %}
           <p class="small mt-2 mb-0">

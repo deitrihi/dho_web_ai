@@ -16,3 +16,11 @@
 - [x] `produce.html` 재료 표 첫 열 체크박스 + hidden skip 토글, 제외 행 표시
 - [x] 로컬 서버 + Playwright 검증, 전체 레시피 렌더링 실패 0
 - [x] 커밋(ce4a6c3) + NAS 배포 + 실사이트 확인 — 철재/로프 해제·재체크 결과 로컬과 동일, JS 오류 없음
+
+## 추가 — NPC 생산 장소를 동선에 포함
+- [x] `load_produce_recipe`에 "NPC" 표(생산 NPC) 파싱, 헤더 3종 처리
+- [x] `collect_productions` + `plan_route`에 생산 정류지(하위 재료부터, 가까운 NPC)
+- [x] `get_place_coords` — 내륙 도시 입구 좌표, 개인 농장 해역 좌표
+- [x] 레시피 책 목록은 레시피 책 생산만
+- [x] 로컬 검증(28375/9440/10776, 전체 3,045건 실패 0), 스크린샷
+- [ ] 커밋 + NAS 배포 + 실사이트 확인
