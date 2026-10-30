@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 보유량 기능 NAS 배포 및 실사이트 확인 기록.
+
 ## 2026-10-31 | ff0b7c0
 
 - `dho_webapp.py` — 생산 페이지에 재료 보유량(`have_`) 추가. 부족분(필요량 − 보유량) 기준으로 중간재 제작 횟수와 구매량 계산.
