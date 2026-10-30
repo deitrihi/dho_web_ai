@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 체크박스 기능 NAS 배포 및 실사이트 확인 기록.
+
 ## 2026-10-31 | ce4a6c3
 
 - `dho_webapp.py` — 생산 페이지에 `skip` 파라미터 추가. 제외한 재료는 펼치지 않고 구매 목록/동선에서 뺌.
