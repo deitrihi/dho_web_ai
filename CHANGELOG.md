@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 생산 페이지 NAS 배포 및 실사이트 확인 기록.
+
 ## 2026-10-31 | d3e3ed0
 
 - `dho_webapp.py` — `/recipe/<id>/produce` 생산 페이지 추가. 재료를 하위 재료까지 재귀 전개(재료별 구매/제작

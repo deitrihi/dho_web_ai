@@ -9,4 +9,4 @@
 - [x] `python -m py_compile dho_webapp.py`
 - [x] CHANGELOG.md `[미커밋]` 항목
 - [x] 커밋 (d3e3ed0)
-- [ ] NAS 배포 + 실사이트 확인 (사용자 확인 후)
+- [x] NAS 배포 + 실사이트 확인 — 28375 시나리오 3종 로컬과 동일, 1128936/10618/11003 200
