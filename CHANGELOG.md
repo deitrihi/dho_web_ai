@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | dc0091d
+
 - `dho_webapp.py` — 생산 페이지에 창고 슬롯 4칸 계산 추가(`plan_storage_slots`, 직접 재료 기준, 레시피 계획과 같은 규칙).
 - `templates/produce.html` — 창고 수량 입력(입력 시 제작 횟수 최대로), 창고 적재 표.
 - `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
