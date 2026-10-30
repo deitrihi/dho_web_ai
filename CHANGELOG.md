@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | cfa719f
+
 - `checklist/context-notes-recipe-produce.md`/세션 로그 — 도착 도시·저장 기능 NAS 배포 및 실사이트 확인 기록.
 
 ## 2026-10-31 | e0357fc
