@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist/context-notes-recipe-produce.md`, `context-notes-recipe-planner.md`/세션 로그 — 경유지 최소화·창고 슬롯·교역품 한정 NAS 배포 및 실사이트 확인 기록.
+
 ## 2026-10-31 | 90e9ea3
 
 - `dho_webapp.py` — 생산 페이지 창고 계산을 교역품만으로(`is_storage_material`). 선박재료·추가장갑 등은 제외 안내.
