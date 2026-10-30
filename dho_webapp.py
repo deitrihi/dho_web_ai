@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from itertools import combinations, permutations
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -867,6 +868,10 @@ def build_recipe_plan(rows: list[dict]) -> None:
 # 두 도시 x 차이는 이 폭 기준으로 짧은 쪽을 쓴다.
 WORLD_WIDTH = 16384
 _COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
+# 생산 동선 탐색 상한 — 최소 도시 조합을 찾을 때 확인할 조합 수, 동선 후보(조합×순서×첫 도시)를 만들어 볼 수.
+# 넘으면 그때까지 찾은 것 중 가장 좋은 것(조합을 못 찾았으면 탐욕법)을 쓴다.
+PRODUCE_COVER_MAX_CHECKS = 200_000
+PRODUCE_ROUTE_MAX_TRIES = 3_000
 
 
 def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
@@ -1071,9 +1076,13 @@ def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None) -> dict:
-    """구매 재료를 도시 방문 순서로 묶는다. 현재 도시에서 (거리 ÷ 새로 살 수 있는 재료 수)가
-    가장 작은 도시로 옮겨 가는 탐욕법. 좌표 없는 도시는 거기서만 파는 재료가 남았을 때 마지막에 붙인다.
-    출발 도시가 없으면 구매 재료를 가장 많이 파는 도시에서 시작한다.
+    """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서 정류지 수를
+    1순위, 총 거리를 2순위로 한다.
+    1) 출발 도시에서 파는 재료는 출발 도시에서 산다.
+    2) 나머지 재료를 덮는 최소 도시 수를 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 다른 그룹의 부분집합인
+       그룹은 제외하고 그룹 조합을 1개, 2개, … 순으로 늘린다).
+    3) 최소 조합마다 방문 순서와 그룹 안 도시를 바꿔 가며 생산·도착까지 이은 전체 동선을 만들어
+       (정류지 수, 총 거리)가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
     구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다.
     도착 도시가 있으면 마지막 생산은 (현재→NPC→도착) 거리 합이 가장 작은 곳에서 하고, 도착 도시로 끝낸다."""
     places: dict[str, dict] = {}
@@ -1082,71 +1091,138 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             name = s["place_name"].removesuffix(" *").strip()
             place = places.setdefault(name, {"region": s["region"], "sells": {}})
             place["sells"].setdefault(p["key"], []).append(s)
-    remaining = {p["key"] for p in purchases.values() if p["sellers"]}
+    buyable = {p["key"] for p in purchases.values() if p["sellers"]}
 
     def xy(name):
         return (cities.get(name) or {}).get("xy")
 
-    def covered(name):
-        return sum(1 for k in places.get(name, {"sells": {}})["sells"] if k in remaining)
-
-    def stop(name, distance):
-        place = places.get(name) or {"region": None, "sells": {}}
-        keys = [k for k in place["sells"] if k in remaining]
-        remaining.difference_update(keys)
-        return {"name": name, "region": place["region"], "city": cities.get(name), "distance": distance,
-                "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys], "produces": []}
-
-    if start not in cities:
-        start = max((n for n in places if xy(n)), key=covered, default=None)
-    stops = [stop(start, 0)] if start else []
-    current = start
-    while remaining:
-        best = None
-        for name in places:
-            c = covered(name)
-            if not c or not xy(name):
-                continue
-            d = city_distance(xy(current), xy(name)) if xy(current) else 0
-            if best is None or d / c < best[0]:
-                best = (d / c, name, d)
-        if best is None:
-            break
-        stops.append(stop(best[1], round(best[2])))
-        current = best[1]
-    while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
-        stops.append(stop(max(places, key=covered), None))
-    if end not in cities or not xy(end):
-        end = None
-
     def leg(a, b):
         return city_distance(xy(a), xy(b)) if xy(a) and xy(b) else 0
 
-    for i, p in enumerate(productions):
-        npcs = p["recipe"]["npcs"]
-        here = [n for n in npcs if stops and n["place"] == stops[-1]["name"]]
-        if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
-            stops[-1]["produces"].append({**p, "npcs": here})
-            continue
-        last = end and i == len(productions) - 1
-        with_xy = [n for n in npcs if xy(n["place"])]
-        if with_xy:
-            near = min(with_xy, key=lambda n: leg(current, n["place"]) + (leg(n["place"], end) if last else 0))
-            name = near["place"]
-            distance = round(city_distance(xy(current), xy(name))) if xy(current) else 0
+    if start not in cities:
+        start = None
+    if end not in cities or not xy(end):
+        end = None
+    need = buyable - set(places.get(start, {"sells": {}})["sells"])
+    groups: dict[frozenset, list[str]] = {}
+    for name, place in places.items():
+        keys = frozenset(place["sells"]) & need
+        if keys and xy(name):
+            groups.setdefault(keys, []).append(name)
+    group_keys = [g for g in groups if not any(g < other for other in groups)]
+    coverable = set().union(*group_keys) if group_keys else set()
+
+    covers, checked = [], 0
+    for k in range(1, len(group_keys) + 1):
+        for c in combinations(group_keys, k):
+            checked += 1
+            if set().union(*c) == coverable:
+                covers.append(c)
+                if len(covers) >= PRODUCE_ROUTE_MAX_TRIES:
+                    break
+            if checked >= PRODUCE_COVER_MAX_CHECKS:
+                break
+        if covers or checked >= PRODUCE_COVER_MAX_CHECKS:
+            break
+    if not covers and coverable:  # 조합이 너무 많으면 가장 많이 덮는 그룹부터 고르는 탐욕법으로
+        left, greedy = set(coverable), []
+        while left:
+            g = max(group_keys, key=lambda g: len(g & left))
+            greedy.append(g)
+            left -= g
+        covers = [tuple(greedy)]
+
+    def build(order: list[str]) -> list[dict]:
+        """구매 도시 순서(order)를 받아 출발·구매·생산·도착 정류지를 잇는다."""
+        remaining = set(buyable)
+        current = None
+
+        def stop(name):
+            place = places.get(name) or {"region": None, "sells": {}}
+            keys = [k for k in place["sells"] if k in remaining]
+            remaining.difference_update(keys)
+            distance = round(leg(current, name)) if current and xy(name) else (0 if current is None else None)
+            return {"name": name, "region": place["region"], "city": cities.get(name), "distance": distance,
+                    "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys], "produces": []}
+
+        stops = []
+        for name in ([start] if start else []) + order:
+            stops.append(stop(name))
             current = name
-        else:  # 개인 농장/내륙 도시 등 좌표 없는 곳에서만 생산
-            name, distance = npcs[0]["place"], None
-        stops.append({"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
-                      "city": cities.get(name), "distance": distance, "buys": [],
-                      "produces": [{**p, "npcs": [n for n in npcs if n["place"] == name]}]})
-    if end:
-        if stops and stops[-1]["name"] == end:
-            stops[-1]["arrival"] = True
-        else:
-            stops.append({"name": end, "region": None, "city": cities.get(end),
-                          "distance": round(leg(current, end)) if xy(current) else 0,
-                          "buys": [], "produces": [], "arrival": True})
+        while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
+            name = max(places, key=lambda n: sum(1 for k in places[n]["sells"] if k in remaining))
+            stops.append(stop(name))
+        for i, p in enumerate(productions):
+            npcs = p["recipe"]["npcs"]
+            here = [n for n in npcs if stops and n["place"] == stops[-1]["name"]]
+            if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
+                stops[-1]["produces"].append({**p, "npcs": here})
+                continue
+            last = end and i == len(productions) - 1
+            with_xy = [n for n in npcs if xy(n["place"])]
+            if with_xy:
+                near = min(with_xy, key=lambda n: leg(current, n["place"]) + (leg(n["place"], end) if last else 0))
+                name = near["place"]
+                distance = round(leg(current, name)) if current else 0
+                current = name
+            else:  # 개인 농장/내륙 도시 등 좌표 없는 곳에서만 생산
+                name, distance = npcs[0]["place"], None
+            stops.append({"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
+                          "city": cities.get(name), "distance": distance, "buys": [],
+                          "produces": [{**p, "npcs": [n for n in npcs if n["place"] == name]}]})
+        if end:
+            if stops and stops[-1]["name"] == end:
+                stops[-1]["arrival"] = True
+            else:
+                stops.append({"name": end, "region": None, "city": cities.get(end),
+                              "distance": round(leg(current, end)) if current else 0,
+                              "buys": [], "produces": [], "arrival": True})
+        return stops
+
+    def nearest(frm, names):
+        return min(names, key=lambda n: leg(frm, n)) if frm else names[0]
+
+    def greedy_order() -> list[str]:
+        """예전 방식(현재 위치에서 거리 ÷ 새로 살 재료 수가 가장 작은 도시)의 구매 순서. 정류지 수가 같을 때
+        그룹 안 도시를 한 단계씩 가까운 곳으로 고르는 것보다 짧은 경우가 있어 후보에 같이 넣는다."""
+        left, order, prev = set(coverable), [], start
+        while left:
+            cands = [n for n in places if xy(n) and set(places[n]["sells"]) & left]
+            if prev is None:
+                name = max(cands, key=lambda n: len(set(places[n]["sells"]) & left))
+            else:
+                name = min(cands, key=lambda n: leg(prev, n) / len(set(places[n]["sells"]) & left))
+            order.append(name)
+            left -= set(places[name]["sells"])
+            prev = name
+        return order
+
+    stops = build(greedy_order())
+    best, tried = ((len(stops), sum(s["distance"] or 0 for s in stops)), stops), 0
+    for cover in covers or [()]:
+        orders = permutations(cover) if len(cover) <= 5 else [sorted(cover, key=len, reverse=True)]
+        for order in orders:
+            firsts = groups[order[0]] if order and not start else [None]
+            for first in firsts:
+                route, prev = [], start
+                for gi, g in enumerate(order):
+                    name = first if gi == 0 and first else nearest(prev, groups[g])
+                    route.append(name)
+                    prev = name
+                stops = build(route)
+                score = (len(stops), sum(s["distance"] or 0 for s in stops))
+                if best is None or score < best[0]:
+                    best = (score, stops)
+                tried += 1
+                if tried >= PRODUCE_ROUTE_MAX_TRIES:
+                    break
+            if tried >= PRODUCE_ROUTE_MAX_TRIES:
+                break
+        if tried >= PRODUCE_ROUTE_MAX_TRIES:
+            break
+    stops = best[1]
+    if stops and not start:
+        start = stops[0]["name"]
     return {"stops": stops, "start": start, "end": end,
             "no_seller": [p for p in purchases.values() if not p["sellers"]],
             "total_distance": sum(s["distance"] or 0 for s in stops)}

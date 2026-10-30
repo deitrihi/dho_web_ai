@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 동선을 정류지 수 1순위·거리 2순위로 변경. 같은 재료 묶음을 파는 도시를 그룹으로 묶어 최소 도시 조합(set cover)을 찾고, 순서/도시를 바꿔 생산·도착까지 이은 동선 중 가장 좋은 것을 고름(예전 탐욕법도 후보).
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
 ## 2026-10-31 | f1aadec
 
 - `checklist/context-notes-recipe-produce.md`/세션 로그 — 보유량 기능 NAS 배포 및 실사이트 확인 기록.
