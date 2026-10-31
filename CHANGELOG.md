@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `static/wiki_paste_image.js` (신규) — Wiki.js 편집기에서 클립보드 이미지 붙여넣기: 문서 경로별 에셋 폴더 생성/조회, `/u` 업로드, 자리 표시 → 이미지 링크 교체 (NAS nginx `sub_filter`로 `/e/` 페이지에 주입 예정)
+- `plan-wiki-paste-image.md`, `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-10-31 | 245bb4c
 
 - `wiki_refine.py` — 지시문 재작성: "~한다"체 통일, 섹션별 문서 유형(절차형/정보 정리형/설명·팁형) 판단 후 유형별 구조 적용. 절차형은 개요 안내 상자·시작 전 확인 체크리스트·놓치기 쉬운 점 주의 상자·"**장소** — 할 일" 진행 순서, 같은 내용 반복 금지. 분류가 문맥과 안 맞는 링크 금지
