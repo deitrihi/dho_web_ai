@@ -1742,14 +1742,38 @@ def wiki_refine_route():
         "COALESCE(l.label_ko, c.category) AS label "
         "FROM items_core c LEFT JOIN category_localization l ON l.slug = c.category"
     ).fetchall()
-    try:
-        result = wiki_refine.refine(
-            payload.get("content") or "", payload.get("path") or "", items,
-            DEEPSEEK_API_BASE_URL, DEEPSEEK_API_KEY, DEEPSEEK_MODEL,
-        )
-    except wiki_refine.RefineError as e:
-        return _wiki_cors(make_response({"error": str(e)}, 400))
-    return _wiki_cors(make_response(result, 200))
+    result: dict = {}
+
+    def work():
+        try:
+            result.update(wiki_refine.refine(
+                payload.get("content") or "", payload.get("path") or "", items,
+                DEEPSEEK_API_BASE_URL, DEEPSEEK_API_KEY, DEEPSEEK_MODEL,
+            ))
+        except wiki_refine.RefineError as e:
+            result["error"] = str(e)
+        except Exception:
+            app.logger.exception("wiki refine 실패")
+            result["error"] = "AI 다듬기 중 서버 오류가 났어요."
+
+    # 실서비스는 Cloudflare(응답 시작까지 100초 제한, 무료 플랜은 변경 불가) → nginx(기본 60초)
+    # 뒤에 있는데, DeepSeek 응답이 실측 70초 가까이 걸려서 끊길 수 있음 — 응답을 바로 시작하고
+    # 10초마다 공백을 보내 연결을 유지한 뒤 마지막에 JSON을 보낸다(앞 공백은 JSON 파싱 시 무시됨).
+    # 그래서 오류도 상태 코드 대신 200 + {"error"}로 돌려준다.
+    def stream():
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        yield " "  # 응답 헤더를 즉시 내보내도록 첫 바이트를 바로 보냄
+        while True:
+            worker.join(10)
+            if not worker.is_alive():
+                break
+            yield " "
+        yield json.dumps(result, ensure_ascii=False)
+
+    resp = app.response_class(stream(), mimetype="application/json")
+    resp.headers["X-Accel-Buffering"] = "no"  # nginx가 버퍼링하지 않고 공백을 바로 흘려보내게
+    return _wiki_cors(resp)
 
 
 @app.route("/<category>/new", methods=["GET", "POST"])
