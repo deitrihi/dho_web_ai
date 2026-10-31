@@ -16,6 +16,6 @@
       헤드리스 Chromium으로 비로그인 버튼 없음/관리자 버튼 표시/모달 표시/JS 에러 없음
 - [x] CHANGELOG.md `[미커밋]` 기록
 - [x] 세션 로그(`claude_logs/`, Obsidian) 기록
-- [ ] NAS 배포: `.env`에 `WEBAPP_PUBLIC_URL`(실제 도메인), `DEEPSEEK_*` 확인 → webapp 재빌드 →
+- [x] NAS 배포 (2026-10-31): `.env`에 `WIKIJS_PUBLIC_URL=https://wiki.deitrihi.dev`, `WEBAPP_PUBLIC_URL=https://dho.deitrihi.dev` 추가 → `./deploy.sh webapp` → 로컬 PC에서 실사이트 위키로 `install_wiki_refine.py` 실행 → 헤드리스 Chromium으로 실사이트 `/ko/guides` 버튼·모달 확인(저장은 안 함). 원래 항목: `.env`에 `WEBAPP_PUBLIC_URL`(실제 도메인), `DEEPSEEK_*` 확인 → webapp 재빌드 →
       `install_wiki_refine.py` 실행 → nginx `proxy_read_timeout`이 60초 기본값이면 긴 문서에서
       504 날 수 있으니 확인 → 실사이트 버튼 확인

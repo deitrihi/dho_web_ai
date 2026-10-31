@@ -24,3 +24,16 @@
 
 ### 미해결
 - NAS 배포: `WEBAPP_PUBLIC_URL` 설정, webapp 재빌드, `install_wiki_refine.py` 실행, nginx `proxy_read_timeout` 확인
+
+## 2026-10-31 | NAS 배포
+
+### 요청
+- `.env` 값 위치 확인, NAS 배포
+
+### 행동
+- `.env`가 deploy.sh로 그대로 복사되는 것 확인 → 사용자가 로컬 `.env`에 `WIKIJS_PUBLIC_URL`/`WEBAPP_PUBLIC_URL` 추가
+- `./deploy.sh webapp` 2회, 실사이트 위키에 `install_wiki_refine.py` 설치, 실사이트 브라우저 확인
+- 자유 문서가 표식 문자열을 오인하는 버그 수정·재배포
+
+### 미해결
+- `guides` 문서 문장 반복 버그(`build_wikijs_pages.py` 기존 버그) — 보고만 함

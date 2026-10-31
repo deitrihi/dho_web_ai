@@ -40,3 +40,16 @@
 - `.env`는 BOM이 있어서 bash `source`가 안 됨 — 로컬 실행은 파이썬 래퍼로 env를 읽어서 돌림.
 - 로컬 검증용 페이지 `test/ai-refine`은 확인 후 삭제. 로컬 Wiki.js의 injectBody에는 설치된
   상태(`http://localhost:5050/static/wiki_refine.js`)로 둠.
+
+## 2026-10-31 | NAS 배포와 실사이트에서 발견한 것
+
+- `deploy.sh`는 rsync 제외 목록에 `.env`가 없어서 로컬 `.env`가 그대로 NAS로 복사된다(양쪽 크기·mtime 동일
+  확인). 그래서 `.env`는 로컬에서 고치고 배포한다. 기존 `.env`엔 `WIKIJS_PUBLIC_URL`이 없어서 `/link/`
+  리다이렉트가 기본값 localhost로 가고 있었음 — 이번에 추가하면서 같이 해결(`/link/후추` → 실위키 302 확인).
+- `install_wiki_refine.py`는 NAS에 들어가지 않고 로컬 PC에서 `WIKIJS_URL=https://wiki.deitrihi.dev`로
+  실행(관리자 계정이 같은 `.env`라 동일).
+- 실사이트 `guides` 문서에서 버그 발견: 본문 설명에 표식 문자열이 들어 있어서 자유 문서인데 표식 뒤만
+  다듬었음 → 자유 문서는 표식을 무시하도록 수정·재배포.
+- **기존 버그(미수정)**: `build_wikijs_pages.py`의 `GUIDES_STUB_CONTENT` 자체에 표식 문자열이 들어 있어서,
+  `upsert_page`가 실행될 때마다 그 뒤 문장을 "사용자 작성 내용"으로 보존하며 하나씩 더 붙임 → 실사이트
+  `guides` 문서에 같은 문장이 수십 번 반복됨. 이번 범위 밖이라 사용자에게 보고만 함.

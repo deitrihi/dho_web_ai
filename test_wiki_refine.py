@@ -55,6 +55,10 @@ class SplitUserContentTest(unittest.TestCase):
     def test_free_page_whole_content(self):
         self.assertEqual(wiki_refine.split_user_content("본문", "guides/a"), ("", "본문"))
 
+    def test_free_page_ignores_marker_text(self):
+        content = f"설명: `{USER_CONTENT_MARKER}` 마커를 쓰세요\n본문"
+        self.assertEqual(wiki_refine.split_user_content(content, "guides"), ("", content))
+
     def test_marker_splits(self):
         content = f"자동\n{USER_CONTENT_MARKER}\n사용자"
         head, body = wiki_refine.split_user_content(content, "dho/ship/1")

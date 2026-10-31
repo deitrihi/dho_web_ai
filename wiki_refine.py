@@ -40,17 +40,19 @@ def is_generated_path(path: str) -> bool:
 
 
 def split_user_content(content: str, path: str) -> tuple[str, str]:
-    """(그대로 둘 앞부분, 다듬을 부분)을 반환한다. 자동 생성 문서는 표식 아래만 다듬는다."""
-    idx = content.find(USER_CONTENT_MARKER)
-    if idx != -1:
+    """(그대로 둘 앞부분, 다듬을 부분)을 반환한다. 자동 생성 문서는 표식 아래만 다듬는다.
+    자유 문서는 표식을 보지 않는다 — guides 문서처럼 본문에 표식 문자열을 설명으로 적어둔
+    경우 그 뒤만 다듬는 문제가 있었음."""
+    if not is_generated_path(path):
+        head, body = "", content
+    else:
+        idx = content.find(USER_CONTENT_MARKER)
+        if idx == -1:
+            raise RefineError(
+                f"자동 생성 문서는 {USER_CONTENT_MARKER} 표식 아래에 직접 작성한 내용만 다듬을 수 있어요."
+            )
         cut = idx + len(USER_CONTENT_MARKER)
         head, body = content[:cut], content[cut:]
-    elif is_generated_path(path):
-        raise RefineError(
-            f"자동 생성 문서는 {USER_CONTENT_MARKER} 표식 아래에 직접 작성한 내용만 다듬을 수 있어요."
-        )
-    else:
-        head, body = "", content
     if not body.strip():
         raise RefineError("다듬을 내용이 없어요.")
     return head, body
