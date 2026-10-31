@@ -64,3 +64,12 @@
 
 ### 미해결
 - NAS webapp 배포(권한 확인에서 거부됨 → 사용자 확인 대기), NAS nginx `sub_filter` 적용(사용자 승인 대기)
+
+## 2026-10-31 | 붙여넣기 NAS 적용
+
+### 행동
+- webapp NAS 배포, nginx `nas.conf`에 `/e/` sub_filter 블록 추가(백업 `nas.conf.bak-20261031`, CRLF 유지), `nginx -t` 후 reload
+- 실사이트 편집기 HTML 주입 확인, 기존 경로 영향 없음 확인
+
+### 미해결
+- 실사이트 실제 붙여넣기는 사용자 확인 필요(테스트 문서 생성이 권한 확인에서 거부됨)
