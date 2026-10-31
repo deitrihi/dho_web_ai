@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | ce0a42d
+
 - `static/wiki_paste_image.js` (신규) — Wiki.js 편집기에서 클립보드 이미지 붙여넣기: 문서 경로별 에셋 폴더 생성/조회, `/u` 업로드, 자리 표시 → 이미지 링크 교체 (NAS nginx `sub_filter`로 `/e/` 페이지에 주입 예정)
 - `plan-wiki-paste-image.md`, `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` (신규) — 계획/체크리스트/결정 기록
 
