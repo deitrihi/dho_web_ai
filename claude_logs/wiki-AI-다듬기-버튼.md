@@ -1,0 +1,26 @@
+# wiki-AI-다듬기-버튼
+
+## 2026-10-31 | Wiki.js 문서 AI 다듬기 기능
+
+### 요청
+- Wiki.js에 Markdown으로 쓴 글을 AI가 다듬어 주는 기능
+- 확정 사항: 보기 페이지에 수정 버튼처럼 별도 버튼 / 문서 전체 다듬기 + 위키 항목 링크 / DeepSeek 사용
+
+### 행동
+- Wiki.js 2.5.314 소스(`gh api`, 태그 `v2.5.314`)로 보기 페이지 구조, JWT 쿠키, 테마 주입, updatePage 동작 확인
+- `wiki_refine.py` 신규 — 링크 후보 추출/링크 검증/구역 분리/DeepSeek 호출
+- `dho_webapp.py` — `POST /wiki/refine`(CORS, Wiki.js JWT 확인)
+- `static/wiki_refine.js` 신규 — 버튼, 비교 모달, 사용자 JWT로 저장
+- `install_wiki_refine.py` 신규 — Wiki.js injectBody에 스크립트 태그 설치(멱등)
+- `Dockerfile` — wiki_refine.py COPY, gunicorn timeout 200
+- `.env.example` — `WEBAPP_PUBLIC_URL`
+- `test_wiki_refine.py` 13건 통과, 로컬 Docker + 헤드리스 Chromium으로 전체 흐름 확인
+
+### 결정
+- 저장은 webapp(관리자)이 아니라 브라우저에서 사용자 JWT로 → 권한 검사는 Wiki.js, 이력에 실제 사용자
+- 링크 경로는 LLM이 추측하지 않고 서버가 DB 이름 매칭으로 후보 제공, 후보 밖 링크는 제거
+- 자동 생성 문서(`dho/...`)는 `<!-- dho:user-content -->` 아래만 다듬음
+- 저장 시 기존 제목/설명/공개/태그/스크립트를 전부 다시 보냄 (Wiki.js updatePage가 안 보낸 값을 초기화)
+
+### 미해결
+- NAS 배포: `WEBAPP_PUBLIC_URL` 설정, webapp 재빌드, `install_wiki_refine.py` 실행, nginx `proxy_read_timeout` 확인

@@ -1,0 +1,42 @@
+# Context Notes — Wiki.js 문서 AI 다듬기
+
+## 2026-10-31 | 방식 결정
+
+사용자 확정: 보기 페이지 버튼 / 문서 전체 다듬기 + 위키 항목 링크 / DeepSeek.
+
+- Wiki.js 2.5.314 소스(`gh api repos/requarks/wiki/contents/...?ref=v2.5.314`, 태그는
+  `v` 접두어 필요)를 읽어서 확인한 것.
+  - `server/views/page.pug`: `injectCode.body`가 `#root` 뒤에 그대로 출력됨 → 사이트 전체
+    스크립트 주입 가능(`theming.setConfig(injectBody)`, `manage:theme` 권한).
+  - `client/client-app.js`: `window.WIKI = new Vue(...)`, JWT는 `js-cookie`의 `jwt`
+    쿠키(HttpOnly 아님) → 주입 스크립트가 사용자 권한으로 GraphQL 호출 가능.
+  - `page.vue`: 수정 버튼은 `editShortcuts` 설정(상단 바/FAB)에 따라 위치가 달라짐 →
+    DOM에 끼워 넣지 않고 독립된 고정 버튼으로 띄움. 권한은
+    `page/effectivePermissions@pages.write` 스토어 값으로 판단.
+  - `pages.update`는 `id` 외 인자가 전부 선택 → `content`만 보내면 됨.
+- 저장을 webapp(관리자 계정)이 아니라 **브라우저에서 사용자 JWT로** 하는 이유: 권한
+  검사를 Wiki.js에 맡기고, 페이지 이력에도 실제 사용자 이름이 남음.
+- webapp 엔드포인트는 Wiki.js와 origin이 달라(3001 vs 5050, NAS에서도 `WIKIJS_PUBLIC_URL`이
+  별도) CORS가 필요. flask-cors 의존성 없이 직접 헤더 처리.
+- 링크 후보는 LLM에게 경로를 추측시키지 않고 서버가 DB 이름 매칭으로 뽑아서 준다.
+  `items_core` 33,496건 중 1글자 이름 59건은 오탐이 심해서 제외, 2글자(977건, 인명 다수)는
+  포함하되 실제로 그 항목을 가리키는지는 LLM이 문맥으로 판단. 같은 이름이 여러
+  카테고리에 있으면 후보를 모두 주고 LLM이 고름.
+- 자동 생성 페이지(`dho/...`)는 `<!-- dho:user-content -->` 아래만 다듬음 — 위쪽은
+  `build_wikijs_pages.py`가 다시 생성하는 영역이라 다듬어도 의미가 없고 데이터와 어긋남.
+
+## 2026-10-31 | 구현 중 발견
+
+- **`pages.update`는 안 보낸 값을 초기화한다** (`server/models/pages.js` updatePage 확인):
+  `isPublished: opts.isPublished === true` → 안 보내면 비공개로 바뀜, `publish*Date`는 빈 값,
+  `write:styles/scripts` 권한이 있으면(관리자) `scriptCss/scriptJs`도 빈 값, `tags`가 없으면
+  `associateTags`에서 오류. 그래서 브라우저가 저장할 때 `pages.single`로 읽은 기존 값을 전부
+  그대로 다시 보낸다. 로컬에서 저장 후 제목/설명/공개/CSS/태그 유지 확인.
+  (참고: `build_wikijs_pages.py`의 UPDATE_PAGE도 publishDate/scriptCss/Js를 안 보내고 있음 —
+  자동 생성 페이지엔 해당 값이 없어서 지금까진 문제없었음. 이번 범위 밖이라 그대로 둠.)
+- gunicorn 기본 `--timeout 30`이면 DeepSeek 응답(로컬 짧은 문서도 수십 초) 중 워커가 죽을 수
+  있어 200초로 늘림. NAS nginx의 `proxy_read_timeout`(기본 60초)도 긴 문서에선 걸릴 수 있음 —
+  배포 시 확인 필요.
+- `.env`는 BOM이 있어서 bash `source`가 안 됨 — 로컬 실행은 파이썬 래퍼로 env를 읽어서 돌림.
+- 로컬 검증용 페이지 `test/ai-refine`은 확인 후 삭제. 로컬 Wiki.js의 injectBody에는 설치된
+  상태(`http://localhost:5050/static/wiki_refine.js`)로 둠.

@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 이미지가 수백MB 커짐 — /import에서 숨은 탭이 있는 항목을 등록할 때만 실제로 씀).
 RUN playwright install --with-deps chromium
 
-COPY dho_webapp.py pg_conn.py build_structured_db.py scrape_hidden_tabs.py ./
+COPY dho_webapp.py pg_conn.py build_structured_db.py scrape_hidden_tabs.py wiki_refine.py ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
@@ -22,4 +22,6 @@ COPY build_backlinks.py build_acquisition.py materialize_generic.py materialize_
      build_search_index.py build_embeddings.py build_wikijs_pages.py build_wiki_chunks.py ./
 
 EXPOSE 5050
-CMD ["gunicorn", "--bind", "0.0.0.0:5050", "--workers", "2", "dho_webapp:app"]
+# --timeout: /wiki/refine이 DeepSeek 응답을 기다리는 동안(긴 문서는 1분 이상) gunicorn 기본
+# 30초에 워커가 죽지 않게 늘림 — wiki_refine.call_deepseek의 timeout(180초)보다 길게.
+CMD ["gunicorn", "--bind", "0.0.0.0:5050", "--workers", "2", "--timeout", "200", "dho_webapp:app"]

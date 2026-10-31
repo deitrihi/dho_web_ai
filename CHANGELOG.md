@@ -2,6 +2,15 @@
 
 ## [미커밋]
 
+- `wiki_refine.py` (신규) — Wiki.js 문서 AI 다듬기 로직: DB 항목 이름으로 링크 후보 추출, DeepSeek 호출, 후보에 없는 `/dho/` 링크 제거, 자동 생성 문서는 `<!-- dho:user-content -->` 아래만 다듬기
+- `dho_webapp.py` — `POST /wiki/refine` 엔드포인트(Wiki.js JWT로 로그인 사용자 확인, `WIKIJS_PUBLIC_URL` origin만 CORS 허용)
+- `static/wiki_refine.js` (신규) — Wiki.js 보기 페이지에 "AI 다듬기" 버튼(쓰기 권한자만), 원문/결과 비교 모달, 사용자 JWT로 저장(기존 제목/공개/태그/스크립트 유지)
+- `install_wiki_refine.py` (신규) — Wiki.js Body HTML 주입에 스크립트 태그 설치(표식 블록 교체, 멱등)
+- `Dockerfile` — `wiki_refine.py` 포함, gunicorn `--timeout 200`(DeepSeek 응답 대기)
+- `.env.example` — `WEBAPP_PUBLIC_URL` 추가
+- `test_wiki_refine.py` (신규) — 링크 후보/링크 검증/구역 분리 단위 테스트 13건
+- `plan-wiki-ai-refine.md`, `checklist-wiki-ai-refine.md`, `context-notes-wiki-ai-refine.md` (신규) — 기능 계획/체크리스트/결정 기록
+
 ## 2026-10-31 | 22174aa
 
 - `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 제작 횟수 자동 채움 NAS 배포·실사이트 확인 기록

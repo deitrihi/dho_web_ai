@@ -22,7 +22,7 @@ import threading
 import time
 from itertools import combinations, permutations
 from pathlib import Path
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 import psycopg
 import requests
@@ -33,6 +33,7 @@ from playwright.sync_api import sync_playwright
 
 import build_structured_db
 import scrape_hidden_tabs
+import wiki_refine
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -88,6 +89,12 @@ CHAT_URL = os.environ.get("DHO_CHAT_URL", "/chat")
 # Wiki.js 주소. wikijs는 chat과 달리 별도 포트(3001)로 떠 있어 상대경로로 못 묶으므로
 # CHAT_URL과 달리 절대 URL이 필수.
 WIKIJS_PUBLIC_URL = os.environ.get("WIKIJS_PUBLIC_URL", "http://localhost:3001")
+# /wiki/refine이 브라우저가 보낸 Wiki.js JWT를 확인할 때 쓰는 내부 주소(컨테이너 안에선
+# docker-compose가 http://wikijs:3000으로 오버라이드). CORS 허용 origin은 WIKIJS_PUBLIC_URL.
+WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
+DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
+DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 
 app = Flask(__name__)
 # {% %} 블록 태그 주변 개행/들여쓰기를 렌더링 결과에 안 남기게 함. 안 그러면 표 셀/속성값에
@@ -1705,6 +1712,44 @@ def admin_known_items():
     for row in rows:
         result.setdefault(row["category"], []).append(row["item_id"])
     return result, 200
+
+
+def _wiki_cors(resp):
+    """Wiki.js 페이지(WIKIJS_PUBLIC_URL)에 주입된 static/wiki_refine.js만 호출할 수 있게 한다."""
+    parts = urlsplit(WIKIJS_PUBLIC_URL)
+    resp.headers["Access-Control-Allow-Origin"] = f"{parts.scheme}://{parts.netloc}"
+    resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+    resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    resp.headers["Vary"] = "Origin"
+    return resp
+
+
+@app.route("/wiki/refine", methods=["POST", "OPTIONS"])
+def wiki_refine_route():
+    """Wiki.js 보기 페이지의 "AI 다듬기" 버튼(static/wiki_refine.js)이 호출한다. 문서
+    Markdown을 DeepSeek으로 다듬고 본문에 나온 DHO 항목에 위키 링크를 걸어서 돌려준다.
+    저장은 하지 않는다 — 브라우저가 사용자 확인 후 사용자 JWT로 Wiki.js에 직접 저장.
+    `Authorization: Bearer <Wiki.js JWT>` 필요(로그인 사용자만, API 비용 보호)."""
+    if request.method == "OPTIONS":
+        return _wiki_cors(make_response("", 204))
+    if not DEEPSEEK_API_KEY:
+        return _wiki_cors(make_response({"error": "서버에 DEEPSEEK_API_KEY가 설정되지 않았어요."}, 503))
+    if not wiki_refine.is_wiki_user(WIKIJS_URL, request.headers.get("Authorization", "")):
+        return _wiki_cors(make_response({"error": "위키에 로그인한 사용자만 쓸 수 있어요."}, 401))
+    payload = request.get_json(silent=True) or {}
+    items = get_db().execute(
+        "SELECT c.category, c.item_id, COALESCE(c.name, c.title) AS name, "
+        "COALESCE(l.label_ko, c.category) AS label "
+        "FROM items_core c LEFT JOIN category_localization l ON l.slug = c.category"
+    ).fetchall()
+    try:
+        result = wiki_refine.refine(
+            payload.get("content") or "", payload.get("path") or "", items,
+            DEEPSEEK_API_BASE_URL, DEEPSEEK_API_KEY, DEEPSEEK_MODEL,
+        )
+    except wiki_refine.RefineError as e:
+        return _wiki_cors(make_response({"error": str(e)}, 400))
+    return _wiki_cors(make_response(result, 200))
 
 
 @app.route("/<category>/new", methods=["GET", "POST"])
