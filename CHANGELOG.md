@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 제작 횟수 자동 채움 NAS 배포·실사이트 확인 기록
+
 ## 2026-10-31 | e26086a
 
 - `templates/produce.html` — 보유량·계산 체크·조달을 바꾸면 제작 횟수를 창고 최대값으로 다시 채움(fill=1)
