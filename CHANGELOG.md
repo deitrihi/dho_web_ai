@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 22174aa
+
 - `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 제작 횟수 자동 채움 NAS 배포·실사이트 확인 기록
 
 ## 2026-10-31 | e26086a
