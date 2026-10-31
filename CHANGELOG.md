@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 44ef91f
+
 - `wiki_refine.py` — 자유 문서는 `<!-- dho:user-content -->` 표식을 무시하고 전체를 다듬음 (guides 본문의 설명 문구 속 표식을 진짜 표식으로 오인하던 문제)
 - `test_wiki_refine.py` — 자유 문서 표식 무시 테스트 추가
 - `checklist-wiki-ai-refine.md`, `context-notes-wiki-ai-refine.md` — NAS 배포·실사이트 확인 기록
