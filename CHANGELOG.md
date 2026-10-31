@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | 44656b8
+
 - `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` — NAS 배포·nginx `sub_filter` 적용 기록
 
 ## 2026-10-31 | ce0a42d
