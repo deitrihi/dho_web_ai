@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-10-31 | a5f03ea
+
 - `wiki_refine.py` (신규) — Wiki.js 문서 AI 다듬기 로직: DB 항목 이름으로 링크 후보 추출, DeepSeek 호출, 후보에 없는 `/dho/` 링크 제거, 자동 생성 문서는 `<!-- dho:user-content -->` 아래만 다듬기
 - `dho_webapp.py` — `POST /wiki/refine` 엔드포인트(Wiki.js JWT로 로그인 사용자 확인, `WIKIJS_PUBLIC_URL` origin만 CORS 허용)
 - `static/wiki_refine.js` (신규) — Wiki.js 보기 페이지에 "AI 다듬기" 버튼(쓰기 권한자만), 원문/결과 비교 모달, 사용자 JWT로 저장(기존 제목/공개/태그/스크립트 유지)
