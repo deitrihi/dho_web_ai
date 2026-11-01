@@ -48,6 +48,21 @@ class BuildCompareSectionsTest(unittest.TestCase):
         self.assertEqual(perf["rows"][0]["max"], {1})  # 1,200 > 847
         self.assertEqual(perf["rows"][1]["max"], set())  # 9 == 9
 
+    def test_below_shows_gap_from_max(self):
+        c = {"attrs": [], "tables": [table("기본 성능", ["내구도"], [["1,000"]], 0)]}
+        secs = build_compare_sections([SHIP_A, SHIP_B, c])
+        perf = next(s for s in secs if s["title"] == "기본 성능")  # 847, 1,200, 1,000
+        self.assertEqual(perf["rows"][0]["below"], {0: "▼353", 2: "▼200"})
+        same = next(s for s in build_compare_sections([SHIP_A, SHIP_B]) if s["title"] == "기본 성능")
+        self.assertEqual(same["rows"][1]["below"], {})  # 선회 9 == 9
+
+    def test_below_formats_thousands_and_decimals(self):
+        a = {"attrs": [attr("x", "5,000", 0), attr("y", "1.5", 1)], "tables": []}
+        b = {"attrs": [attr("x", "1,000", 0), attr("y", "1", 1)], "tables": []}
+        rows = build_compare_sections([a, b])[0]["rows"]
+        self.assertEqual(rows[0]["below"], {1: "▼4,000"})
+        self.assertEqual(rows[1]["below"], {1: "▼0.5"})
+
     def test_multi_row_table_becomes_one_row_of_lines(self):
         secs = build_compare_sections([SHIP_A, SHIP_B])
         rows = [r for s in secs if s["title"] is None for r in s["rows"]]

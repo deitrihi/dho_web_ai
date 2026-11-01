@@ -8,15 +8,18 @@
 /* 상세 페이지 속성/표 값 — 원본 텍스트의 의도된 줄바꿈을 보존 */
 .value-text { white-space: pre-wrap; }
 
-/* 비교 페이지 — 가로 스크롤 시 항목 이름 열은 왼쪽에 고정, 항목 열은 너무 좁아지지 않게 */
-.compare-table th, .compare-table td { min-width: 10rem; }
+/* 비교 페이지 — 가로 스크롤 시 첫 열(항목/속성 이름)은 왼쪽에 고정.
+   세로 표는 고정 레이아웃이라 블록이 여러 개여도 항목 열 너비가 맞춰진다. */
 .compare-table .compare-label {
   position: sticky;
   left: 0;
   z-index: 1;
-  min-width: 8rem;
   background-color: var(--bs-tertiary-bg);
 }
+.compare-vertical { table-layout: fixed; }
+.compare-vertical .compare-label { width: 8rem; }
+.compare-horizontal .compare-label { min-width: 12rem; }
+.compare-horizontal td { white-space: nowrap; }
 
 /* chat.ai 챗봇 임베드 (main의 p-3 패딩을 상쇄해서 iframe이 컨텐츠 영역을 꽉 채움) */
 .chat-frame {

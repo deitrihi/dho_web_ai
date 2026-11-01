@@ -35,7 +35,8 @@ def _merge_order(sequences: list[list]) -> list:
 
 
 def _mark_max(row: dict) -> dict:
-    """숫자 값이 2개 이상이고 서로 다르면 최대값 칸 번호를 row["max"]에 담는다."""
+    """숫자 값이 2개 이상이고 서로 다르면 최대값 칸 번호를 row["max"]에, 나머지 칸의
+    최대값 대비 차이를 row["below"]({칸 번호: "▼100"})에 담는다."""
     nums = {}
     for i, cell in enumerate(row["cells"]):
         if cell and len(cell) == 1 and len(cell[0]) == 1:
@@ -43,14 +44,16 @@ def _mark_max(row: dict) -> dict:
             if n is not None:
                 nums[i] = n
     row["max"] = set()
+    row["below"] = {}
     if len(nums) >= 2 and len(set(nums.values())) > 1:
         top = max(nums.values())
         row["max"] = {i for i, n in nums.items() if n == top}
+        row["below"] = {i: f"▼{top - n:,.10g}" for i, n in nums.items() if n != top}
     return row
 
 
 def build_compare_sections(items: list[dict]) -> list[dict]:
-    """[{"title": 표 이름 또는 None, "rows": [{"label", "cells", "max"}]}] 를 돌려준다.
+    """[{"title": 표 이름 또는 None, "rows": [{"label", "cells", "max", "below"}]}] 를 돌려준다.
 
     - 속성은 label 하나가 한 행.
     - 표는 비교 대상 전부에서 행이 1개 이하면 헤더마다 한 행으로 펼쳐 제목 있는 섹션이 된다
@@ -113,7 +116,7 @@ def build_compare_sections(items: list[dict]) -> list[dict]:
                     if parts:
                         lines.append(parts)
             cells.append(lines or None)
-        row = {"label": label, "cells": cells, "max": set()}
+        row = {"label": label, "cells": cells, "max": set(), "below": {}}
         if sections and sections[-1]["title"] is None:
             sections[-1]["rows"].append(row)
         else:
