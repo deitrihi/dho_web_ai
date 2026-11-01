@@ -1424,9 +1424,11 @@ def build_route_map(stops: list[dict], cities: dict) -> dict | None:
     w, h = max(x1 - x0, 120) * 1.12, max(y1 - y0, 60) * 1.2  # 여백
     w, h = max(w, h * 1.6), max(h, w / 2.6)  # 너무 길쭉하지 않게
     vx, vy = (x0 + x1 - w) / 2, (y0 + y1 - h) / 2
-    tiles = [k * MAP_W for k in range(int(vx // MAP_W), int((vx + w) // MAP_W) + 1)]
+    # 팝업에서 옆으로 옮겨 볼 수 있게 동선 범위 양옆으로 지도 한 장씩 더 깐다. bounds = 옮길 수 있는 범위(x0, x1, y0, y1)
+    tiles = [k * MAP_W for k in range(int(vx // MAP_W) - 1, int((vx + w) // MAP_W) + 2)]
     return {"view": [round(vx, 1), round(vy, 1), round(w, 1), round(h, 1)], "tiles": tiles, "map_w": MAP_W,
-            "map_h": MAP_H, "lines": lines, "marks": marks, "r": round(w / 110, 2), "font": round(w / 75, 2)}
+            "map_h": MAP_H, "bounds": [tiles[0], tiles[-1] + MAP_W, 0, MAP_H],
+            "lines": lines, "marks": marks}
 
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],

@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `templates/_produce_macros.html` — 페이지 안 동선 지도를 "동선 보기" 버튼 + 팝업으로, 확대/축소 버튼·안내
+- `static/route_map.js` (신규) — 팝업 지도 끌기 이동, 휠·두 손가락·더블클릭·버튼 확대/축소, 점·글자 화면 크기 유지
+- `dho_webapp.py` — 동선 지도 배경을 양옆 한 장씩 더, 이동 범위(bounds)
+- `checklist/context-notes-route-map.md` — 동선 보기 팝업 결정 기록
+
 ## 2026-11-01 | d391065
 
 - `build_sea_distances.py` — 장소 쌍별 바다 경로(Douglas-Peucker로 줄임) `sea_paths.json`과 동선 지도 배경 `static/worldmap_route.png`도 생성
