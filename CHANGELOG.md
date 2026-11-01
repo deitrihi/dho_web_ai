@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — `/produce` 생산 담기 라우트(담은 레시피 트리 여러 개, 구매·생산 합산, 동선, 창고 적재 확인), 생산 입력·출발/도착 쿠키 공용 함수로 분리, `/compare/search` category 필터
+- `templates/_produce_macros.html` (신규) — 재료 트리·구매 목록·동선·레시피 책·출발/도착 선택 매크로(단일 생산과 공용), 같은 재료 여러 행의 조달·체크 동기화
+- `templates/produce.html` — 매크로 사용으로 정리(출력 동일)
+- `templates/produce_cart.html`, `static/produce_cart.js` (신규) — 생산 담기 페이지, 담기 토글·개수·검색 추가·빼기·비우기(localStorage)
+- `templates/item.html`, `templates/base.html` — 레시피 "생산 담기" 버튼, 상단 "생산 (n)" 링크
+- `plan/checklist/context-notes-produce-cart.md` (신규) — 생산 담기 계획·결정 기록
+
 ## 2026-11-01 | 007ad22
 
 - `build_sea_distances.py`, `worldmap_mask.png` (신규) — 세계 지도 마스크(흰색 = 바다)의 8방향 격자 최단 경로로 장소 간 항로 거리표 생성

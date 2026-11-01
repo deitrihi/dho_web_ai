@@ -1,5 +1,6 @@
 {# 레시피 생산 계획 페이지 — 하위 재료 전개 트리, 구매 목록, 도시 방문 순서 #}
 {% extends "base.html" %}
+{% from "_produce_macros.html" import tree_table, purchases_table, route_section, books_list, end_city_selects %}
 {% block title %}{{ recipe.name }} 생산 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
@@ -7,65 +8,6 @@
   <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category='recipe', item_id=recipe.item_id) }}">{{ recipe.name }}</a></li>
   <li class="breadcrumb-item active" aria-current="page">생산</li>
 {% endblock %}
-{% macro item_link(name, link) -%}
-  {% if link %}<a href="{{ url_for('item_detail', category=link.category, item_id=link.item_id) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
-{%- endmacro %}
-{% macro qty(n) -%}
-  {% if n is none %}<span class="text-body-secondary">수량 미상</span>{% else %}{{ '{:,}'.format(n) }}{% endif %}
-{%- endmacro %}
-{% macro tree_rows(nodes, depth) %}
-  {% for n in nodes %}
-    <tr{% if n.skip %} class="text-body-secondary"{% endif %}>
-      <td class="text-center">
-        {# 체크 해제 = 이미 있는 재료. 해제된 칸만 hidden skip 값이 제출되도록 disabled를 토글한다 #}
-        <input type="checkbox" class="form-check-input" aria-label="{{ n.name }} 계산 포함"{% if not n.skip %} checked{% endif %}
-               onchange="this.nextElementSibling.disabled = this.checked; this.form.elements.fill.disabled = false; this.form.submit()">
-        <input type="hidden" name="skip" value="{{ n.skip_key }}"{% if not n.skip %} disabled{% endif %}>
-      </td>
-      <td class="text-nowrap" style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
-      <td class="text-end">{% if n.skip %}<s>{{ qty(n.total) }}</s>{% else %}{{ qty(n.total) }}{% endif %}</td>
-      <td class="text-end">
-        {# 보유량 입력은 그 재료가 처음 나온 행에만. 뒤에 다시 나오면 남은 보유량에서 쓴 양만 보여준다 #}
-        {% if n.have_input and not n.skip %}
-          <input type="number" name="have_{{ n.skip_key }}" class="form-control form-control-sm text-end ms-auto" style="width: 6rem;"
-                 min="0" step="1" value="{{ n.have_given or '' }}" placeholder="0" aria-label="{{ n.name }} 보유량" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
-        {% else %}
-          {% if n.have_input and n.have_given %}<input type="hidden" name="have_{{ n.skip_key }}" value="{{ n.have_given }}">{% endif %}
-          {% if n.have %}<span class="small text-body-secondary">보유분 {{ '{:,}'.format(n.have) }}</span>{% else %}<span class="text-body-secondary">-</span>{% endif %}
-        {% endif %}
-      </td>
-      <td class="text-end fw-semibold">{% if n.skip %}<span class="text-body-secondary fw-normal">-</span>{% else %}{{ qty(n.need) }}{% endif %}</td>
-      <td>
-        {% if n.skip %}
-          이미 있음 (제외)
-          {% if n.recipes %}<input type="hidden" name="src_{{ n.key }}" value="{{ n.choice }}">{% endif %}
-        {% elif n.recipes %}
-          <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
-            <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
-            {% for r in n.recipes %}
-              <option value="{{ r.value }}"{% if n.choice == r.value %} selected{% endif %}>{{ loop.index }}. {{ r.kind }} — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}{% if r.eras %} · 시대 {{ r.eras | join(' / ') }}{% endif %}</option>
-            {% endfor %}
-          </select>
-        {% elif n.sellers %}
-          구매
-        {% else %}
-          <span class="text-body-secondary">구입처 없음</span>
-        {% endif %}
-      </td>
-      <td class="small">
-        {% if n.children is not none %}
-          {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
-          {% if n.recipe %} · {{ 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% endif %}
-        {% elif n.need == 0 and not n.skip %}
-          보유량으로 충분
-        {% elif n.sellers and not n.skip %}
-          구입처 {{ n.sellers | length }}곳
-        {% endif %}
-      </td>
-    </tr>
-    {% if n.children %}{{ tree_rows(n.children, depth + 1) }}{% endif %}
-  {% endfor %}
-{% endmacro %}
 {% block content %}
   <form method="get">
     <div class="card mb-3">
@@ -77,20 +19,7 @@
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
           <label for="produce-count" class="small">제작 횟수</label>
           <input type="number" id="produce-count" name="count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="{{ count }}">
-          <label for="produce-start" class="small ms-2">출발 도시</label>
-          <select id="produce-start" name="start" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
-            <option value=""{% if not start %} selected{% endif %}>자동 (재료를 가장 많이 파는 도시)</option>
-            {% for name in start_options %}
-              <option value="{{ name }}"{% if name == start %} selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-          </select>
-          <label for="produce-end" class="small ms-2">도착 도시</label>
-          <select id="produce-end" name="end" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
-            <option value=""{% if not end %} selected{% endif %}>없음</option>
-            {% for name in start_options %}
-              <option value="{{ name }}"{% if name == end %} selected{% endif %}>{{ name }}</option>
-            {% endfor %}
-          </select>
+          {{ end_city_selects(start, end, start_options) }}
           <button type="submit" class="btn btn-sm btn-primary">계산</button>
           <span class="small text-body-secondary">출발/도착 도시는 이 브라우저에 저장됩니다.</span>
         </div>
@@ -112,14 +41,7 @@
         </p>
 
         <h2 class="h6 mt-3">재료</h2>
-        <div class="table-responsive">
-          <table class="table table-bordered table-sm mb-0 align-middle">
-            <thead class="table-light">
-              <tr><th class="text-center text-nowrap" style="width: 3rem;">계산</th><th>재료</th><th class="text-end text-nowrap">필요량</th><th class="text-end text-nowrap">보유량</th><th class="text-end text-nowrap">부족분</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
-            </thead>
-            <tbody>{{ tree_rows(tree, 0) }}</tbody>
-          </table>
-        </div>
+        {{ tree_table(tree) }}
         {# 재료(보유량·체크·조달)나 슬롯을 바꾸면 fill=1로 제출해서 서버가 제작 횟수를 창고 최대값으로 채운다(슬롯 없으면 무시) #}
         <input type="hidden" id="produce-fill" name="fill" value="1" disabled>
         {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
@@ -156,90 +78,9 @@
           </div>
         {% endif %}
 
-        <h2 class="h6 mt-4">구매 목록</h2>
-        <div class="table-responsive">
-          <table class="table table-bordered table-sm mb-0">
-            <thead class="table-light">
-              <tr><th>재료</th><th class="text-end">구매 수량</th><th class="text-end">구입처</th></tr>
-            </thead>
-            <tbody>
-              {% for p in purchases %}
-                <tr>
-                  <td>{{ item_link(p.name, p.link) }}</td>
-                  <td class="text-end fw-semibold">{{ qty(p.total) }}</td>
-                  <td class="text-end">{% if p.sellers %}{{ p.sellers | length }}곳{% else %}<span class="text-body-secondary">없음</span>{% endif %}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-
-        <h2 class="h6 mt-4">동선</h2>
-        {% if route.stops %}
-          <ol class="list-group list-group-numbered mb-2">
-            {% for s in route.stops %}
-              <li class="list-group-item">
-                <span class="fw-semibold">{% if s.city %}<a href="{{ url_for('item_detail', category=s.city.category, item_id=s.city.item_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</span>
-                {% if s.city and s.city.via %}<span class="small text-body-secondary">(입구 {{ s.city.via }} 기준)</span>{% endif %}
-                {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
-                {% if s.produces %}<span class="badge text-bg-primary ms-1">생산</span>{% endif %}
-                {% if s.arrival %}<span class="badge text-bg-success ms-1">도착</span>{% endif %}
-                {% if s.city and s.city.kind == '해적섬' %}<span class="badge text-bg-danger ms-1" title="들어갈 수 없는 도시 — 이곳 말고는 생산 NPC가 없음">해적섬</span>{% endif %}
-                {% if loop.first %}
-                  <span class="badge text-bg-light border">출발</span>
-                {% elif s.distance is none %}
-                  <span class="badge text-bg-warning">좌표 없음</span>
-                {% else %}
-                  <span class="small text-body-secondary">· 거리 {{ '{:,}'.format(s.distance) }}</span>
-                {% endif %}
-                {% if s.buys %}
-                  <ul class="small mb-0 mt-1">
-                    {% for b in s.buys %}
-                      <li>
-                        {{ item_link(b.purchase.name, b.purchase.link) }} {{ qty(b.purchase.total) }}
-                        <span class="text-body-secondary">— {% for sl in b.sellers %}{{ sl.seller_npc }}{% if sl.place_name.endswith(' *') %} *{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                      </li>
-                    {% endfor %}
-                  </ul>
-                {% elif not s.produces and not s.arrival %}
-                  <div class="small text-body-secondary">살 재료 없음</div>
-                {% endif %}
-                {% if s.produces %}
-                  <ul class="small mb-0 mt-1">
-                    {% for p in s.produces %}
-                      <li>
-                        <span class="fw-semibold">생산</span>
-                        <a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a> {{ '{:,}'.format(p.crafts) }}회
-                        <span class="text-body-secondary">— {% for n in p.npcs if n.npc %}{{ n.npc }}{% if n.era %} (시대 {{ n.era }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
-                      </li>
-                    {% endfor %}
-                  </ul>
-                {% endif %}
-              </li>
-            {% endfor %}
-          </ol>
-          <p class="small text-body-secondary mb-0">
-            총 거리 {{ '{:,}'.format(route.total_distance) }} (세계 지도에서 바다로만 가는 최단 항로 기준 근사값, 좌표 단위).
-            정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다(<a href="{{ url_for('settings') }}">설정</a>에서 변경). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
-          </p>
-        {% else %}
-          <p class="small text-body-secondary mb-0">들러야 할 구입처나 생산 NPC가 없습니다.</p>
-        {% endif %}
-        {% if route.no_seller %}
-          <p class="small mt-2 mb-0">
-            구입처 없음 — {% for p in route.no_seller %}{{ item_link(p.name, p.link) }}{% if not loop.last %}, {% endif %}{% endfor %}
-            <span class="text-body-secondary">(항목 페이지의 다른 획득 방법을 확인하세요)</span>
-          </p>
-        {% endif %}
-
-        {% if books %}
-          <h2 class="h6 mt-4">필요한 레시피 책</h2>
-          <ul class="small mb-0">
-            {% for b in books %}
-              <li>{{ item_link(b.text, b) }}</li>
-            {% endfor %}
-          </ul>
-        {% endif %}
+        {{ purchases_table(purchases) }}
+        {{ route_section(route, stop_penalty) }}
+        {{ books_list(books) }}
       </div>
     </div>
   </form>

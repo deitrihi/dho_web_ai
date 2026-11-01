@@ -640,14 +640,15 @@ def compare_search():
     q = request.args.get("q", "").strip()
     if not q:
         return {"results": []}
+    category = request.args.get("category") or None  # 생산 담기 페이지는 레시피만
     db = get_db()
     rows = db.execute(
         "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
         "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
-        "WHERE COALESCE(ic.name, ic.title) ILIKE %s "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text IS NULL OR ic.category = %s) "
         "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
         "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
-        (f"%{q}%", q, f"{q}%"),
+        (f"%{q}%", category, category, q, f"{q}%"),
     ).fetchall()
     return {
         "results": [
@@ -1623,16 +1624,7 @@ def recipe_produce(item_id):
     if recipe is None:
         abort(404)
     count = max(1, request.args.get("count", 1, type=int))
-    choices = {k[4:]: v for k, v in request.args.items() if k.startswith("src_")}
-    skip = set(request.args.getlist("skip"))
-    given = {}
-    for k, v in request.args.items():
-        if k.startswith("have_") and v.strip().isdigit() and int(v) > 0:
-            given[k[5:]] = int(v)
-    slot_caps = []
-    for i in range(1, 5):
-        v = (request.args.get(f"slot{i}") or "").strip()
-        slot_caps.append(int(v) if v.isdigit() else None)
+    choices, skip, given, slot_caps = parse_produce_args()
 
     def build(n):
         have = {"given": given, "left": dict(given), "shown": set()}
@@ -1648,12 +1640,7 @@ def recipe_produce(item_id):
     tree, have, purchases = build(count)
     storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
-    # 출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 쿠키에 저장(빈 값 = 자동/없음이면 쿠키 삭제),
-    # 없으면 지난번에 저장한 쿠키 값을 쓴다 — 다른 레시피 생산 페이지에서도 이어서 쓰도록.
-    ends = {}
-    for param in ("start", "end"):
-        arg = request.args.get(param)
-        ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
+    ends = produce_ends()
     productions = collect_productions(tree, {(item_id, bool(recipe["npcs"])): {"recipe": recipe, "crafts": count, "depth": 0}})
     productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
     stop_penalty = get_produce_stop_penalty(db)
@@ -1680,6 +1667,92 @@ def recipe_produce(item_id):
         group_title=get_group_title(db, "recipe"),
         category_label=get_category_label(db, "recipe"),
     ))
+    save_produce_ends(response, ends)
+    return response
+
+
+@app.route("/produce")
+def produce_cart():
+    """생산 담기 — 담은 레시피 여러 개를 레시피별 제작 횟수만큼 같이 생산하는 계획. items=레시피 id(쉼표, 담은 순서),
+    count_<id>=제작 횟수. 나머지 입력은 단일 생산 페이지와 같고 조달·제외·보유량은 레시피끼리 공유한다(보유량은
+    담은 순서대로 한 번만 차감). 구매 목록·생산(같은 중간재는 합산)을 합쳐 동선을 한 번 짠다. 창고 슬롯은 적재 확인만."""
+    db = get_db()
+    cache: dict = {}
+    entries, seen = [], set()
+    for part in request.args.get("items", "").split(","):
+        rid = int(part) if part.strip().isdigit() else None
+        recipe = load_produce_recipe(db, rid, cache) if rid and rid not in seen else None
+        if recipe:
+            seen.add(rid)
+            entries.append({"recipe": recipe, "count": max(1, request.args.get(f"count_{rid}", 1, type=int))})
+    choices, skip, given, slot_caps = parse_produce_args()
+    have = {"given": given, "left": dict(given), "shown": set()}
+    purchases, productions, books = {}, {}, {}
+    for e in entries:
+        r = e["recipe"]
+        e["tree"] = build_produce_tree(db, r["item_id"], e["count"], choices, skip, have, cache)
+        collect_purchases(e["tree"], purchases)
+        top = productions.setdefault((r["item_id"], bool(r["npcs"])), {"recipe": r, "crafts": 0, "depth": 0})
+        top["crafts"] += e["count"]
+        collect_productions(e["tree"], productions)
+        if r["book"] and not r["npcs"]:
+            books.setdefault(r["book"]["item_id"], r["book"])
+        collect_recipe_books(e["tree"], books)
+    productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
+    cities = get_place_coords(db)
+    ends = produce_ends()
+    stop_penalty = get_produce_stop_penalty(db)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty)
+    goods = storage_goods(purchases)
+    caps = [cap for cap in slot_caps if cap is not None]
+    storage = {"goods": goods, "total": sum(p["total"] for p in goods), "cap_sum": sum(caps),
+               "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
+    response = make_response(render_template(
+        "produce_cart.html",
+        entries=entries,
+        cart=[f"{e['recipe']['item_id']}:{e['count']}" for e in entries],
+        purchases=list(purchases.values()),
+        route=route,
+        stop_penalty=stop_penalty,
+        books=list(books.values()),
+        start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
+        start=ends["start"],
+        end=ends["end"],
+        hidden_have={k: v for k, v in given.items() if k not in have["shown"]},
+        slot_caps=slot_caps,
+        has_storage_goods=bool(caps) or bool(goods),
+        storage=storage,
+    ))
+    save_produce_ends(response, ends)
+    return response
+
+
+def parse_produce_args() -> tuple[dict, set, dict, list]:
+    """생산 페이지 공통 입력 — 재료별 조달 방법(src_<key>), 제외할 재료(skip), 보유량(have_<key>), 창고 슬롯(slot1~4)."""
+    choices = {k[4:]: v for k, v in request.args.items() if k.startswith("src_")}
+    skip = set(request.args.getlist("skip"))
+    given = {}
+    for k, v in request.args.items():
+        if k.startswith("have_") and v.strip().isdigit() and int(v) > 0:
+            given[k[5:]] = int(v)
+    slot_caps = []
+    for i in range(1, 5):
+        v = (request.args.get(f"slot{i}") or "").strip()
+        slot_caps.append(int(v) if v.isdigit() else None)
+    return choices, skip, given, slot_caps
+
+
+def produce_ends() -> dict:
+    """출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 쿠키에 저장(빈 값 = 자동/없음이면 쿠키 삭제),
+    없으면 지난번에 저장한 쿠키 값을 쓴다 — 다른 레시피 생산 페이지·생산 담기에서도 이어서 쓰도록."""
+    ends = {}
+    for param in ("start", "end"):
+        arg = request.args.get(param)
+        ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
+    return ends
+
+
+def save_produce_ends(response, ends: dict) -> None:
     for param in ("start", "end"):
         if param not in request.args:
             continue
@@ -1687,7 +1760,6 @@ def recipe_produce(item_id):
             response.set_cookie(f"produce_{param}", quote(ends[param]), max_age=365 * 24 * 3600, samesite="Lax")
         else:
             response.delete_cookie(f"produce_{param}")
-    return response
 
 
 def _merge_hidden_tabs(url: str, detail: dict) -> dict:
