@@ -991,7 +991,8 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
                 if "장소" in cells:
                     npcs.append({"region": cells["지역"]["text"] if "지역" in cells else None,
                                  "place": cells["장소"]["text"].removesuffix(" *").strip(),
-                                 "npc": cells["NPC"]["text"] if "NPC" in cells else None})
+                                 "npc": cells["NPC"]["text"] if "NPC" in cells else None,
+                                 "era": (cells["시대"]["text"].strip() or None) if "시대" in cells else None})
             elif t["label"] == "필요" and len(row) > 1:
                 if row[0]["text"] == "재료":
                     materials = parse_recipe_materials(row[1])
@@ -1078,9 +1079,12 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                         kinds = [(str(rid), "생산-길드" if sub["guild"] else "생산-NPC")]
                     else:
                         kinds = [(str(rid), "레시피-책")]
+                    # NPC 생산 선택지에는 생산 NPC의 시대(예: "15세기 : 2, 3, 4")를 같이 보여준다
+                    eras = list(dict.fromkeys(n["era"] for n in sub["npcs"] if n["era"])) if sub else []
                     for value, kind in kinds:
                         node["recipes"].append({"value": value, "kind": kind, "name": r["recipe_name"],
-                                                "book": r["recipe_book_name"]})
+                                                "book": r["recipe_book_name"],
+                                                "eras": [] if value.endswith("b") else eras})
             choice = choices.get(node["key"])
             if choice in {r["value"] for r in node["recipes"]}:
                 node["choice"] = choice

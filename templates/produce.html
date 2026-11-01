@@ -43,7 +43,7 @@
           <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
             <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
             {% for r in n.recipes %}
-              <option value="{{ r.value }}"{% if n.choice == r.value %} selected{% endif %}>{{ loop.index }}. {{ r.kind }} — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}</option>
+              <option value="{{ r.value }}"{% if n.choice == r.value %} selected{% endif %}>{{ loop.index }}. {{ r.kind }} — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}{% if r.eras %} · 시대 {{ r.eras | join(' / ') }}{% endif %}</option>
             {% endfor %}
           </select>
         {% elif n.sellers %}
@@ -107,7 +107,7 @@
         {% endif %}
         <p class="small text-body-secondary mb-2">
           {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
-          {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
+          {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳{% set eras = recipe.npcs | map(attribute='era') | reject('none') | unique | list %}{% if eras %}, 시대 {{ eras | join(' / ') }}{% endif %} — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
           재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 보유량을 적으면 부족분만 구매/제작하고, 체크를 해제하면 그 재료는 계산에서 빠집니다.
         </p>
 
@@ -209,7 +209,7 @@
                       <li>
                         <span class="fw-semibold">생산</span>
                         <a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a> {{ '{:,}'.format(p.crafts) }}회
-                        <span class="text-body-secondary">— {{ p.npcs | map(attribute='npc') | reject('none') | join(', ') }}</span>
+                        <span class="text-body-secondary">— {% for n in p.npcs if n.npc %}{{ n.npc }}{% if n.era %} (시대 {{ n.era }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
                       </li>
                     {% endfor %}
                   </ul>
