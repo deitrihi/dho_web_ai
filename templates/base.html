@@ -30,6 +30,8 @@
                value="{{ request.args.get('q', '') }}" style="width: 220px; max-width: 40vw;">
         <button class="btn btn-sm btn-outline-primary" type="submit">검색</button>
       </form>
+      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
+         href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
          href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
@@ -89,5 +91,7 @@
     </div>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='compare.js') }}"
+          data-compare-url="{{ url_for('compare_page') }}" data-search-url="{{ url_for('compare_search') }}"></script>
 </body>
 </html>

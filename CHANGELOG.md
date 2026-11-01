@@ -2,6 +2,15 @@
 
 ## [미커밋]
 
+- `compare.py`, `test_compare.py` (신규) — 여러 항목의 속성/표를 비교 섹션·행으로 합치는 순수 함수와 테스트 (한 행짜리 표는 헤더별로 펼침, 숫자 행 최대값 표시)
+- `dho_webapp.py` — `/compare` 비교 페이지, `/compare/search` 이름 검색 JSON
+- `templates/compare.html`, `static/compare.js` (신규) — 비교 표, 검색으로 추가, 빼기/모두 비우기, localStorage 비교 목록
+- `templates/base.html` — 상단 "비교 (n)" 링크, compare.js 로드
+- `templates/item.html` — 상세 페이지 "비교에 담기/빼기" 버튼
+- `static/style.css` — 비교 표 첫 열 고정
+- `Dockerfile` — `compare.py` 복사
+- `plan-compare.md`, `checklist-compare.md`, `context-notes-compare.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-10-31 | 44656b8
 
 - `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` — NAS 배포·nginx `sub_filter` 적용 기록

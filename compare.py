@@ -1,0 +1,131 @@
+# 여러 항목의 raw_attrs/raw_tables를 나란히 비교할 수 있는 섹션/행 구조로 합치는 순수 함수
+"""
+/compare 페이지용. DB 접근 없이 dho_webapp.py가 읽어 온 항목 dict 목록만 받는다
+(dho_webapp.py는 import 시점에 Postgres에 붙어서 단위 테스트가 어렵기 때문에 분리).
+
+항목 dict 형식
+    {"attrs": [{"label", "text", "links", "position"}],
+     "tables": [{"label", "headers", "rows": [[{"text", "links"}]], "position"}]}
+
+결과 칸(cell) 형식 — 줄(line) 목록, 줄은 {"text", "links"} 조각 목록. 항목에 값이 없으면 None.
+"""
+import re
+
+_NUMBER_RE = re.compile(r"^-?[\d,]+(?:\.\d+)?$")
+
+
+def parse_number(text: str | None) -> float | None:
+    text = (text or "").strip()
+    if not _NUMBER_RE.match(text):
+        return None
+    return float(text.replace(",", ""))
+
+
+def _merge_order(sequences: list[list]) -> list:
+    """항목마다 순서가 조금씩 다른 키 목록을 하나로 합친다. 새 키는 같은 항목에서 바로 앞에
+    나온 키 뒤에 끼워 넣어서, 어느 항목에만 있는 표도 원래 자리 근처에 오게 한다."""
+    merged: list = []
+    for seq in sequences:
+        prev = None
+        for key in seq:
+            if key not in merged:
+                merged.insert(merged.index(prev) + 1 if prev is not None else len(merged), key)
+            prev = key
+    return merged
+
+
+def _mark_max(row: dict) -> dict:
+    """숫자 값이 2개 이상이고 서로 다르면 최대값 칸 번호를 row["max"]에 담는다."""
+    nums = {}
+    for i, cell in enumerate(row["cells"]):
+        if cell and len(cell) == 1 and len(cell[0]) == 1:
+            n = parse_number(cell[0][0]["text"])
+            if n is not None:
+                nums[i] = n
+    row["max"] = set()
+    if len(nums) >= 2 and len(set(nums.values())) > 1:
+        top = max(nums.values())
+        row["max"] = {i for i, n in nums.items() if n == top}
+    return row
+
+
+def build_compare_sections(items: list[dict]) -> list[dict]:
+    """[{"title": 표 이름 또는 None, "rows": [{"label", "cells", "max"}]}] 를 돌려준다.
+
+    - 속성은 label 하나가 한 행.
+    - 표는 비교 대상 전부에서 행이 1개 이하면 헤더마다 한 행으로 펼쳐 제목 있는 섹션이 된다
+      (예: 선박 기본 성능 › 내구도). 어느 항목에서든 행이 여럿이면(획득 방법, 선박 스킬 등)
+      표 전체가 한 행이 되고 칸 안에 표의 행을 한 줄씩 나열한다.
+    - 펼치지 않은 행들은 연속된 것끼리 제목 없는 섹션으로 묶는다.
+    """
+    sequences = []
+    for it in items:
+        entries = [(a["position"], ("attr", a["label"])) for a in it["attrs"]]
+        entries += [(t["position"], ("table", t["label"])) for t in it["tables"]]
+        entries.sort(key=lambda e: e[0])
+        seq = []
+        for _, key in entries:
+            if key not in seq:
+                seq.append(key)
+        sequences.append(seq)
+
+    def tables_of(it, label):
+        return [t for t in it["tables"] if t["label"] == label]
+
+    sections: list[dict] = []
+    for kind, label in _merge_order(sequences):
+        if kind == "attr":
+            cells = []
+            for it in items:
+                lines = [[{"text": a["text"], "links": a["links"]}] for a in it["attrs"] if a["label"] == label]
+                cells.append(lines or None)
+            row = _mark_max({"label": label, "cells": cells})
+            if sections and sections[-1]["title"] is None:
+                sections[-1]["rows"].append(row)
+            else:
+                sections.append({"title": None, "rows": [row]})
+            continue
+
+        per_item = [tables_of(it, label) for it in items]
+        flat = all(len(ts) <= 1 and sum(len(t["rows"]) for t in ts) <= 1 for ts in per_item)
+        if flat:
+            headers = _merge_order([ts[0]["headers"] for ts in per_item if ts])
+            rows = []
+            for h in headers:
+                cells = []
+                for ts in per_item:
+                    t = ts[0] if ts else None
+                    if t is None or h not in t["headers"] or not t["rows"]:
+                        cells.append(None)
+                        continue
+                    c = t["rows"][0][t["headers"].index(h)]
+                    cells.append([[c]] if (c.get("text") or "").strip() else None)
+                rows.append(_mark_max({"label": h, "cells": cells}))
+            sections.append({"title": label, "rows": rows})
+            continue
+
+        cells = []
+        for ts in per_item:
+            lines = []
+            for t in ts:
+                for r in t["rows"]:
+                    parts = [c for c in r if (c.get("text") or "").strip()]
+                    if parts:
+                        lines.append(parts)
+            cells.append(lines or None)
+        row = {"label": label, "cells": cells, "max": set()}
+        if sections and sections[-1]["title"] is None:
+            sections[-1]["rows"].append(row)
+        else:
+            sections.append({"title": None, "rows": [row]})
+    return sections
+
+
+def parse_compare_keys(raw: str | None) -> list[tuple[str, int]]:
+    """URL의 items=ship:1,cannon:2 를 (category, item_id) 목록으로. 잘못된 조각과 중복은 버린다."""
+    keys: list[tuple[str, int]] = []
+    for part in (raw or "").split(","):
+        category, sep, item_id = part.strip().partition(":")
+        if sep and category and item_id.isdigit() and (category, int(item_id)) not in keys:
+            keys.append((category, int(item_id)))
+    return keys

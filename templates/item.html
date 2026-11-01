@@ -10,6 +10,7 @@
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ item['name'] or item['title'] }}</h1>
       <span class="badge text-bg-secondary">{{ category_label }}</span>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}">비교에 담기</button>
       <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
       {% if item['category'] == 'recipe' %}
         <a class="btn btn-sm btn-outline-primary" href="{{ url_for('recipe_produce', item_id=item['item_id']) }}">생산</a>

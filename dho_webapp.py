@@ -34,6 +34,7 @@ from playwright.sync_api import sync_playwright
 import build_structured_db
 import scrape_hidden_tabs
 import wiki_refine
+from compare import build_compare_sections, parse_compare_keys
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -578,6 +579,84 @@ def search():
     q = request.args.get("q", "").strip()
     results = get_search_results(db, q) if q else {"groups": [], "total": 0}
     return render_template("search.html", q=q, results=results)
+
+
+def load_compare_item(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
+    item = db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+        "WHERE category = %s AND item_id = %s",
+        (category, item_id),
+    ).fetchone()
+    if item is None:
+        return None
+    attrs = [
+        {"label": r["label"], "text": r["text"], "links": _parse_links(r["links_json"]), "position": r["position"]}
+        for r in db.execute(
+            "SELECT label, text, links_json, position FROM raw_attrs "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    tables = [
+        {
+            "label": r["label"],
+            "headers": json.loads(r["headers_json"]),
+            "rows": json.loads(r["rows_json"]),
+            "position": r["position"],
+        }
+        for r in db.execute(
+            "SELECT label, headers_json, rows_json, position FROM raw_tables "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    return {
+        "category": category,
+        "item_id": item_id,
+        "name": item["name"] or str(item_id),
+        "category_label": get_category_label(db, category),
+        "key": f"{category}:{item_id}",
+        "attrs": attrs,
+        "tables": tables,
+    }
+
+
+@app.route("/compare")
+def compare_page():
+    """여러 항목(카테고리 무관)을 나란히 비교한다. 비교 목록은 브라우저 localStorage에 있고
+    (static/compare.js), 이 페이지는 URL의 items=category:id,... 만 보고 그린다 — items가
+    없으면 compare.js가 localStorage 목록으로 다시 이동시킨다."""
+    db = get_db()
+    items = [it for c, i in parse_compare_keys(request.args.get("items")) if (it := load_compare_item(db, c, i))]
+    return render_template("compare.html", items=items, sections=build_compare_sections(items))
+
+
+@app.route("/compare/search")
+def compare_search():
+    """비교 페이지 검색창용. 상세 검색(/search)은 속성값까지 뒤져서 흔한 이름은 결과가 너무
+    많으므로, 여기선 이름만 보고 정확히 일치 > 앞부분 일치 > 짧은 이름 순으로 20건만 준다."""
+    q = request.args.get("q", "").strip()
+    if not q:
+        return {"results": []}
+    db = get_db()
+    rows = db.execute(
+        "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
+        "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s "
+        "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
+        "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
+        (f"%{q}%", q, f"{q}%"),
+    ).fetchall()
+    return {
+        "results": [
+            {
+                "key": f"{r['category']}:{r['item_id']}",
+                "name": r["name"],
+                "category_label": r["label_ko"] or r["category"],
+            }
+            for r in rows
+        ]
+    }
 
 
 def get_link_matches(db: psycopg.Connection, name: str) -> list[dict]:

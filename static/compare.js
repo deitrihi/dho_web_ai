@@ -1,0 +1,120 @@
+// 비교 목록(localStorage)을 관리하고 상세 페이지 담기 버튼·네비 개수·비교 페이지 검색/빼기를 처리
+// 목록은 "category:item_id" 문자열 배열. 비교 페이지에서는 URL(items=...)이 기준이고 목록이
+// URL을 따라간다. 사용자 구분이 없는 사이트라 서버에는 저장하지 않는다.
+(function () {
+  var KEY = 'dho-compare';
+  var script = document.currentScript;
+  var compareUrl = script.dataset.compareUrl;
+  var searchUrl = script.dataset.searchUrl;
+
+  function load() {
+    try {
+      var list = JSON.parse(localStorage.getItem(KEY) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function save(list) {
+    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+  }
+  function pageUrl(list) {
+    return list.length ? compareUrl + '?items=' + list.join(',') : compareUrl;
+  }
+  function go(list) {
+    save(list);
+    location.href = pageUrl(list);
+  }
+
+  function renderCount() {
+    var n = load().length;
+    document.querySelectorAll('[data-compare-count]').forEach(function (el) {
+      el.textContent = n;
+      el.hidden = !n;
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    // 상세 페이지: 비교에 담기 / 빼기 토글
+    document.querySelectorAll('[data-compare-toggle]').forEach(function (btn) {
+      var key = btn.dataset.compareToggle;
+      function render() {
+        var inList = load().indexOf(key) !== -1;
+        btn.textContent = inList ? '비교에서 빼기' : '비교에 담기';
+        btn.classList.toggle('btn-primary', inList);
+        btn.classList.toggle('btn-outline-primary', !inList);
+      }
+      btn.addEventListener('click', function () {
+        var list = load();
+        var i = list.indexOf(key);
+        if (i === -1) list.push(key); else list.splice(i, 1);
+        save(list);
+        render();
+        renderCount();
+      });
+      render();
+    });
+
+    var page = document.getElementById('compare-page');
+    if (page) {
+      var keys = JSON.parse(page.dataset.keys);
+      if (!new URLSearchParams(location.search).has('items')) {
+        var stored = load();
+        if (stored.length) { location.replace(pageUrl(stored)); return; }
+      } else {
+        save(keys);  // 없는 항목/잘못된 키는 서버가 이미 걸러냄
+      }
+
+      document.querySelectorAll('[data-compare-remove]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          go(keys.filter(function (k) { return k !== btn.dataset.compareRemove; }));
+        });
+      });
+      var clear = document.querySelector('[data-compare-clear]');
+      if (clear) clear.addEventListener('click', function () { go([]); });
+
+      var input = document.getElementById('compare-search');
+      var box = document.getElementById('compare-search-results');
+      var timer = null, seq = 0;
+      input.addEventListener('input', function () {
+        clearTimeout(timer);
+        var q = input.value.trim();
+        if (!q) { box.hidden = true; return; }
+        timer = setTimeout(function () {
+          var mine = ++seq;
+          fetch(searchUrl + '?q=' + encodeURIComponent(q))
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+              if (mine !== seq) return;  // 늦게 도착한 이전 검색 결과는 버림
+              box.replaceChildren();
+              data.results.forEach(function (it) {
+                var added = keys.indexOf(it.key) !== -1;
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-2';
+                b.disabled = added;
+                var name = document.createElement('span');
+                name.textContent = it.name;
+                var tag = document.createElement('span');
+                tag.className = 'badge text-bg-secondary fw-normal';
+                tag.textContent = added ? '담김' : it.category_label;
+                b.append(name, tag);
+                b.addEventListener('click', function () { go(keys.concat(it.key)); });
+                box.append(b);
+              });
+              if (!data.results.length) {
+                var empty = document.createElement('div');
+                empty.className = 'list-group-item small text-body-secondary';
+                empty.textContent = '결과 없음';
+                box.append(empty);
+              }
+              box.hidden = false;
+            });
+        }, 250);
+      });
+      document.addEventListener('click', function (e) {
+        if (!box.contains(e.target) && e.target !== input) box.hidden = true;
+      });
+    }
+
+    renderCount();
+  });
+})();
