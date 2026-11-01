@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+from array import array
 from itertools import combinations, permutations
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
@@ -1362,6 +1363,72 @@ def sea_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
     return city_distance(a, b)
 
 
+# 같은 스크립트가 만든 장소 쌍별 바다 경로(픽셀 좌표, 동선 지도용)와 그 배경(static/worldmap_route.png, 4096×2048).
+_SEA_PATHS_PATH = Path(__file__).parent / "sea_paths.json"
+_sea_paths = (json.loads(_SEA_PATHS_PATH.read_text(encoding="utf-8")) if _SEA_PATHS_PATH.exists()
+              else {"points": [], "node": [], "paths": {}})
+SEA_PATH_NODE = {tuple(p): n for p, n in zip(_sea_paths["points"], _sea_paths["node"])}
+# 경로 2만여 개를 파이썬 int 리스트로 두면 수십 MB라 2바이트 정수 배열로 둔다(픽셀 좌표는 ±8192 안).
+SEA_PATHS = {k: array("h", v) for k, v in _sea_paths["paths"].items()}
+del _sea_paths
+MAP_SCALE = 4  # 게임 좌표 / 지도 픽셀
+MAP_W, MAP_H = WORLD_WIDTH // MAP_SCALE, 2048
+
+
+def sea_path_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[float, float]]:
+    """좌표 a → b 바다 경로(지도 픽셀). 도시 점 → 바다 경로 → 도시 점, 가로 순환을 풀어 a의 x에서 이어진다.
+    표에 없으면(새 도시 등) 직선."""
+    line = [(a[0] / MAP_SCALE, a[1] / MAP_SCALE)]
+    na, nb = SEA_PATH_NODE.get(a), SEA_PATH_NODE.get(b)
+    if na is not None and nb is not None and na != nb:
+        flat = SEA_PATHS.get(f"{min(na, nb)},{max(na, nb)}") or []
+        mid = list(zip(flat[0::2], flat[1::2]))
+        line += mid if na < nb else mid[::-1]
+    line.append((b[0] / MAP_SCALE, b[1] / MAP_SCALE))
+    out = [line[0]]
+    for x, y in line[1:]:
+        out.append((x + MAP_W * round((out[-1][0] - x) / MAP_W), y))
+    return out
+
+
+def build_route_map(stops: list[dict], cities: dict) -> dict | None:
+    """동선 지도 — 정류지(좌표 있는 곳)를 번호 점으로, 정류지 사이를 바다 경로 선으로. 앞 구간 끝에 맞춰 다음 구간을
+    지도 폭만큼 옮겨 동선 전체가 이어지게 하고, 그 범위를 담는 viewBox와 배경을 깔 x 위치(가로 순환)를 정한다."""
+    marks, lines, prev = [], [], None
+    for no, s in enumerate(stops, 1):
+        xy = (cities.get(s["name"]) or {}).get("xy")
+        if not xy:
+            continue
+        if prev is None:
+            pos = (xy[0] / MAP_SCALE, xy[1] / MAP_SCALE)
+            pos = (pos[0] % MAP_W, pos[1])
+        else:
+            line = sea_path_px(prev[0], xy)
+            shift = prev[1][0] - line[0][0]
+            line = [(x + shift, y) for x, y in line]
+            lines.append(" ".join(f"{x:.1f},{y:.1f}" for x, y in line))
+            pos = line[-1]
+        same = next((m for m in marks if m["name"] == s["name"] and abs(m["x"] - pos[0]) < 1), None)
+        if same:  # 같은 도시를 다시 들르면(왕복 등) 번호를 합친다
+            same["label"] += f"·{no}"
+            same["produce"] = same["produce"] or bool(s["produces"])
+        else:
+            marks.append({"x": pos[0], "y": pos[1], "label": str(no), "name": s["name"], "produce": bool(s["produces"]),
+                          "start": no == 1})
+        prev = (xy, pos)
+    if not marks:
+        return None
+    xs = [m["x"] for m in marks] + [float(p.split(",")[0]) for l in lines for p in l.split()]
+    ys = [m["y"] for m in marks] + [float(p.split(",")[1]) for l in lines for p in l.split()]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = max(x1 - x0, 120) * 1.12, max(y1 - y0, 60) * 1.2  # 여백
+    w, h = max(w, h * 1.6), max(h, w / 2.6)  # 너무 길쭉하지 않게
+    vx, vy = (x0 + x1 - w) / 2, (y0 + y1 - h) / 2
+    tiles = [k * MAP_W for k in range(int(vx // MAP_W), int((vx + w) // MAP_W) + 1)]
+    return {"view": [round(vx, 1), round(vy, 1), round(w, 1), round(h, 1)], "tiles": tiles, "map_w": MAP_W,
+            "map_h": MAP_H, "lines": lines, "marks": marks, "r": round(w / 110, 2), "font": round(w / 75, 2)}
+
+
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
                pins: dict | None = None) -> dict:
@@ -1625,7 +1692,8 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     return {"stops": stops, "start": start, "end": end,
             "no_seller": [p for p in purchases.values() if p["key"] not in buyable],
             "total_distance": sum(s["distance"] or 0 for s in stops),
-            "buy_options": buy_options, "buy_pins": buy_pins, "productions": production_options}
+            "buy_options": buy_options, "buy_pins": buy_pins, "productions": production_options,
+            "map": build_route_map(stops, cities)}
 
 
 BACKLINKS_PER_CATEGORY = 30
