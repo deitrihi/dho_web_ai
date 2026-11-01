@@ -1261,21 +1261,24 @@ _SEA_COORD_RE = re.compile(r"\((\d+),\s*(\d+)\)\s*$")
 
 
 def get_place_coords(db: psycopg.Connection) -> dict:
-    """장소명 → {category, item_id, xy, via}. 도시는 "좌표", 개인 농장은 "해역" 텍스트 끝의 `(x, y)`.
+    """장소명 → {category, item_id, xy, via, kind}. 도시는 "좌표", 개인 농장은 "해역" 텍스트 끝의 `(x, y)`.
+    kind는 도시 "분류"(동맹항, 해적섬 등).
     좌표 없는 내륙 도시(피렌체 등)는 "입구"(도시 또는 필드 → 그 필드의 입구 도시)를 따라가 처음 나오는
     좌표 있는 도시의 좌표를 빌리고 via에 그 도시명을 남긴다. 끝까지 없으면(가상 도시 등) xy=None."""
     places, entrance = {}, {}
     for r in db.execute(
         "SELECT ic.category, ic.item_id, ic.name, ra.label, ra.text, ra.links_json FROM items_core ic "
         "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
-        "AND ra.label IN ('좌표', '해역', '입구') "
+        "AND ra.label IN ('좌표', '해역', '입구', '분류') "
         "WHERE ic.category IN ('city', 'privateFarm', 'field')"
     ):
         key = (r["category"], r["item_id"])
         if r["category"] != "field":
             place = places.setdefault(r["name"], {"category": r["category"], "item_id": r["item_id"],
-                                                  "xy": None, "via": None})
+                                                  "xy": None, "via": None, "kind": None})
             text = (r["text"] or "").strip()
+            if r["label"] == "분류":
+                place["kind"] = text
             m = (_COORD_RE.match(text) if r["label"] == "좌표" and r["category"] == "city"
                  else _SEA_COORD_RE.search(text) if r["label"] == "해역" and r["category"] == "privateFarm"
                  else None)
@@ -1315,13 +1318,18 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
        점수가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
     구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다.
     도착 도시가 있으면 마지막 생산은 (현재→NPC→도착) 거리 합이 가장 작은 곳에서 하고, 도착 도시로 끝낸다."""
+    def closed(name):  # 해적섬은 들어갈 수 없는 도시라 구매·생산 정류지로 쓰지 않는다
+        return (cities.get(name) or {}).get("kind") == "해적섬"
+
     places: dict[str, dict] = {}
     for p in purchases.values():
         for s in p["sellers"]:
             name = s["place_name"].removesuffix(" *").strip()
+            if closed(name):
+                continue
             place = places.setdefault(name, {"region": s["region"], "sells": {}})
             place["sells"].setdefault(p["key"], []).append(s)
-    buyable = {p["key"] for p in purchases.values() if p["sellers"]}
+    buyable = {k for place in places.values() for k in place["sells"]}
 
     def xy(name):
         return (cities.get(name) or {}).get("xy")
@@ -1388,8 +1396,8 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             name = max(places, key=lambda n: sum(1 for k in places[n]["sells"] if k in remaining))
             stops.append(stop(name))
         for i, p in enumerate(productions):
-            npcs = p["recipe"]["npcs"]
-            here = [n for n in npcs if stops and n["place"] == stops[-1]["name"]]
+            npcs = [n for n in p["recipe"]["npcs"] if not closed(n["place"])] or p["recipe"]["npcs"]
+            here =[n for n in npcs if stops and n["place"] == stops[-1]["name"]]
             if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
                 stops[-1]["produces"].append({**p, "npcs": here})
                 continue
@@ -1461,7 +1469,7 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     if stops and not start:
         start = stops[0]["name"]
     return {"stops": stops, "start": start, "end": end,
-            "no_seller": [p for p in purchases.values() if not p["sellers"]],
+            "no_seller": [p for p in purchases.values() if p["key"] not in buyable],
             "total_distance": sum(s["distance"] or 0 for s in stops)}
 
 

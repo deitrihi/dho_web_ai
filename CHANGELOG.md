@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 도시 "분류"를 읽어 해적섬(나소·홀로·포트 로얄) 판매처를 동선 구매 후보에서 제외, 생산 NPC도 다른 장소가 있으면 해적섬 제외
+- `checklist/context-notes-recipe-produce.md` — 해적섬 제외 결정과 검증 기록
+
 ## 2026-11-01 | 27592c7
 
 - `dho_webapp.py` — 생산 동선 점수를 (총 거리 + 정박 페널티 × 정류지 수)로, 부분집합 그룹·최소 조합+1까지 탐색, `app_settings` 테이블과 `/settings/produce-stop-penalty` 저장 라우트
