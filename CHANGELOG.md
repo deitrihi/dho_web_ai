@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 02ddb82
+
 - `dho_webapp.py` — 생산 NPC 표의 "시대" 열 파싱, 조달 선택지에 시대 전달
 - `templates/produce.html` — 드랍다운 NPC 선택지·설명줄·동선 생산 NPC에 시대 표시
 
