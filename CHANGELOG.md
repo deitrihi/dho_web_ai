@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 27592c7
+
 - `dho_webapp.py` — 생산 동선 점수를 (총 거리 + 정박 페널티 × 정류지 수)로, 부분집합 그룹·최소 조합+1까지 탐색, `app_settings` 테이블과 `/settings/produce-stop-penalty` 저장 라우트
 - `templates/settings.html` — 생산 동선 정박 페널티 입력 카드
 - `templates/produce.html` — 총 거리 줄에 정박 페널티 안내와 설정 링크
