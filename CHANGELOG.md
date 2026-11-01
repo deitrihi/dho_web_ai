@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 53bb760
+
 - `dho_webapp.py` — 생산 페이지 제작 방법 선택지를 레시피-NPC/레시피-책/생산-NPC/생산-길드로 구분, 레시피 책 생산 선택 시 동선 제외
 - `templates/produce.html` — 조달 드랍다운에 "번호. 종류 — 레시피 (책)" 표시
 - `plan/checklist/context-notes-recipe-produce.md` — 제작 방법 구분 결정 기록
