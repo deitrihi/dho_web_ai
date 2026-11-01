@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | d391065
+
 - `build_sea_distances.py` — 장소 쌍별 바다 경로(Douglas-Peucker로 줄임) `sea_paths.json`과 동선 지도 배경 `static/worldmap_route.png`도 생성
 - `sea_paths.json`, `static/worldmap_route.png` (신규) — 경로 22,366개, 바다·육지·해안선 배경
 - `dho_webapp.py` — 경로 로드(2바이트 정수 배열), 동선 결과에 지도 데이터(구간 선·정류지 번호·viewBox·가로 순환 배경)
