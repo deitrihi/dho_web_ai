@@ -1363,9 +1363,12 @@ def sea_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
 
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
-               end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT) -> dict:
+               end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
+               pins: dict | None = None) -> dict:
     """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서
     (총 거리 + stop_penalty × 정류지 수)가 가장 작은 동선을 고른다.
+    pins = {"buy": {구매 키: 도시}, "make": {레시피 id: 도시}} — 사용자가 고른 구입·생산 도시(국적·투자 등으로 다른
+    도시는 못 쓰는 경우). 고른 재료는 그 도시 판매처만, 고른 생산은 그 도시 NPC만 후보로 둔다. 선택지에 없는 값은 무시.
     1) 출발 도시에서 파는 재료는 출발 도시에서 산다.
     2) 나머지 재료를 덮는 도시 그룹 조합을 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 그룹 조합을 1개, 2개, …
        순으로 늘려 최소 개수와 그보다 하나 많은 개수까지 — 한 곳에서 몰아 사는 것보다 가까운 두 곳에서 따로 사는
@@ -1381,11 +1384,21 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     def closed(name):  # 해적섬은 들어갈 수 없는 도시라 구매·생산 정류지로 쓰지 않는다
         return (cities.get(name) or {}).get("kind") == "해적섬"
 
+    pins = pins or {}
+    buy_options = {}  # 구매 키 → [{place, region}] — 구입 도시 선택지
+    for p in purchases.values():
+        for s in p["sellers"]:
+            name = s["place_name"].removesuffix(" *").strip()
+            if not closed(name) and name not in {o["place"] for o in buy_options.get(p["key"], [])}:
+                buy_options.setdefault(p["key"], []).append({"place": name, "region": s["region"]})
+    buy_pins = {k: v for k, v in (pins.get("buy") or {}).items()
+                if v in {o["place"] for o in buy_options.get(k, [])}}
+
     places: dict[str, dict] = {}
     for p in purchases.values():
         for s in p["sellers"]:
             name = s["place_name"].removesuffix(" *").strip()
-            if closed(name):
+            if closed(name) or buy_pins.get(p["key"], name) != name:
                 continue
             place = places.setdefault(name, {"region": s["region"], "sells": {}})
             place["sells"].setdefault(p["key"], []).append(s)
@@ -1435,8 +1448,18 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             left -= g
         covers = [tuple(greedy)]
 
-    def npcs_of(p):
+    def open_npcs(p):
         return [n for n in p["recipe"]["npcs"] if not closed(n["place"])] or p["recipe"]["npcs"]
+
+    make_pins = {}
+    for p in productions:
+        pin = (pins.get("make") or {}).get(p["recipe"]["item_id"])
+        if pin in {n["place"] for n in open_npcs(p)}:
+            make_pins[p["recipe"]["item_id"]] = pin
+
+    def npcs_of(p):
+        pin = make_pins.get(p["recipe"]["item_id"])
+        return [n for n in open_npcs(p) if pin is None or n["place"] == pin]
 
     def build(order: list[str], insert: bool = False) -> list[dict]:
         """구매 도시 순서(order)를 받아 출발·구매·생산·도착 정류지를 잇는다. insert면 생산을 구매 사이에 끼워 넣고
@@ -1589,9 +1612,20 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     stops = best[1]
     if stops and not start:
         start = stops[0]["name"]
+    # 생산 도시 선택지 — NPC 생산마다 (도시, 지역, NPC들). 해적섬은 다른 장소가 있으면 뺀다.
+    production_options = []
+    for p in productions:
+        options = {}
+        for n in open_npcs(p):
+            o = options.setdefault(n["place"], {"place": n["place"], "region": n["region"], "npcs": []})
+            if n["npc"] and n["npc"] not in o["npcs"]:
+                o["npcs"].append(n["npc"])
+        production_options.append({"recipe": p["recipe"], "crafts": p["crafts"], "options": list(options.values()),
+                                   "pin": make_pins.get(p["recipe"]["item_id"])})
     return {"stops": stops, "start": start, "end": end,
             "no_seller": [p for p in purchases.values() if p["key"] not in buyable],
-            "total_distance": sum(s["distance"] or 0 for s in stops)}
+            "total_distance": sum(s["distance"] or 0 for s in stops),
+            "buy_options": buy_options, "buy_pins": buy_pins, "productions": production_options}
 
 
 BACKLINKS_PER_CATEGORY = 30
@@ -1748,7 +1782,7 @@ def recipe_produce(item_id):
     ends = produce_ends()
     productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
     stop_penalty = get_produce_stop_penalty(db)
-    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
     books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
     response = make_response(render_template(
@@ -1808,7 +1842,7 @@ def produce_cart():
     cities = get_place_coords(db)
     ends = produce_ends()
     stop_penalty = get_produce_stop_penalty(db)
-    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     goods = storage_goods(purchases)
     caps = [cap for cap in slot_caps if cap is not None]
     storage = {"goods": goods, "total": sum(p["total"] for p in goods), "cap_sum": sum(caps),
@@ -1846,6 +1880,17 @@ def parse_produce_args() -> tuple[dict, set, dict, list]:
         v = (request.args.get(f"slot{i}") or "").strip()
         slot_caps.append(int(v) if v.isdigit() else None)
     return choices, skip, given, slot_caps
+
+
+def parse_route_pins() -> dict:
+    """사용자가 고른 구입 도시(buy_at_<구매 키>)와 NPC 생산 도시(make_at_<레시피 id>). 빈 값 = 자동."""
+    pins = {"buy": {}, "make": {}}
+    for k, v in request.args.items():
+        if k.startswith("buy_at_") and v:
+            pins["buy"][k[7:]] = v
+        elif k.startswith("make_at_") and k[8:].isdigit() and v:
+            pins["make"][int(k[8:])] = v
+    return pins
 
 
 def produce_ends() -> dict:

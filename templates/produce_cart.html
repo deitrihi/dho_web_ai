@@ -1,6 +1,6 @@
 {# 생산 담기 페이지 — 담은 레시피 여러 개의 레시피별 재료 트리와 합친 창고 확인·구매 목록·동선 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import tree_table, purchases_table, route_section, books_list, end_city_selects %}
+{% from "_produce_macros.html" import tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
 {% block title %}생산 담기 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">생산 담기</li>
@@ -74,7 +74,8 @@
             </p>
           {% endif %}
 
-          {{ purchases_table(purchases) }}
+          {{ purchases_table(purchases, route) }}
+          {{ productions_table(route) }}
           {{ route_section(route, stop_penalty) }}
           {{ books_list(books) }}
         {% endif %}

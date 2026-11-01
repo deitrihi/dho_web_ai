@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 구입 도시(`buy_at_`)·NPC 생산 도시(`make_at_`) 지정: 지정한 재료는 그 도시에서만 사고 지정한 생산은 그 도시에서만, 선택지 반환
+- `templates/_produce_macros.html` — 구매 목록 "구입 도시" 선택, "생산 목록" 표와 "생산 도시" 선택
+- `templates/produce.html`, `templates/produce_cart.html` — 생산 목록 표 추가
+- `plan/checklist/context-notes-produce-cart.md` — 도시 지정 계획·결정 기록
+
 ## 2026-11-01 | 577e398
 
 - `templates/_produce_macros.html` — 동선 정류지마다 완료 체크박스, 진행 개수, 체크 초기화 버튼

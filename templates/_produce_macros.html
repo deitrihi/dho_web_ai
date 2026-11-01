@@ -70,24 +70,71 @@
     </table>
   </div>
 {% endmacro %}
-{% macro purchases_table(purchases) %}
+{# 구입 도시·생산 도시 선택(buy_at_/make_at_)은 국적·투자 등으로 못 쓰는 도시를 피하려고 고정하는 것. 빈 값 = 동선 최적 #}
+{% macro city_select(name, options, pin, label) %}
+  <select name="{{ name }}" class="form-select form-select-sm" aria-label="{{ label }}" onchange="this.form.submit()">
+    <option value=""{% if not pin %} selected{% endif %}>자동 (동선 최적)</option>
+    {% for o in options %}
+      <option value="{{ o.place }}"{% if o.place == pin %} selected{% endif %}>{{ o.place }}{% if o.region %} — {{ o.region }}{% endif %}{% if o.npcs %} ({{ o.npcs | join(', ') }}){% endif %}</option>
+    {% endfor %}
+  </select>
+{% endmacro %}
+{% macro purchases_table(purchases, route) %}
   <h2 class="h6 mt-4">구매 목록</h2>
   <div class="table-responsive">
-    <table class="table table-bordered table-sm mb-0">
+    <table class="table table-bordered table-sm mb-0 align-middle">
       <thead class="table-light">
-        <tr><th>재료</th><th class="text-end">구매 수량</th><th class="text-end">구입처</th></tr>
+        <tr><th>재료</th><th class="text-end">구매 수량</th><th class="text-end">구입처</th><th style="min-width: 12rem;">구입 도시</th></tr>
       </thead>
       <tbody>
         {% for p in purchases %}
+          {% set options = route.buy_options.get(p.key, []) %}
           <tr>
             <td>{{ item_link(p.name, p.link) }}</td>
             <td class="text-end fw-semibold">{{ qty(p.total) }}</td>
             <td class="text-end">{% if p.sellers %}{{ p.sellers | length }}곳{% else %}<span class="text-body-secondary">없음</span>{% endif %}</td>
+            <td>
+              {% if options | length > 1 %}
+                {{ city_select('buy_at_' ~ p.key, options, route.buy_pins.get(p.key), p.name ~ ' 구입 도시') }}
+              {% elif options %}
+                <span class="small">{{ options[0].place }}</span>
+              {% else %}
+                <span class="text-body-secondary">-</span>
+              {% endif %}
+            </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+{% endmacro %}
+{% macro productions_table(route) %}
+  {% if route.productions %}
+    <h2 class="h6 mt-4">생산 목록 <span class="small fw-normal text-body-secondary">(NPC 생산, 하위 재료부터)</span></h2>
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm mb-0 align-middle">
+        <thead class="table-light">
+          <tr><th>레시피</th><th class="text-end">제작 횟수</th><th class="text-end">생산 장소</th><th style="min-width: 12rem;">생산 도시</th></tr>
+        </thead>
+        <tbody>
+          {% for p in route.productions %}
+            <tr>
+              <td><a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a></td>
+              <td class="text-end fw-semibold">{{ '{:,}'.format(p.crafts) }}</td>
+              <td class="text-end">{{ p.options | length }}곳</td>
+              <td>
+                {% if p.options | length > 1 %}
+                  {{ city_select('make_at_' ~ p.recipe.item_id, p.options, p.pin, p.recipe.name ~ ' 생산 도시') }}
+                {% else %}
+                  <span class="small">{{ p.options[0].place }}{% if p.options[0].npcs %} ({{ p.options[0].npcs | join(', ') }}){% endif %}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
 {% endmacro %}
 {% macro route_section(route, stop_penalty) %}
   <h2 class="h6 mt-4 d-flex align-items-center gap-2">

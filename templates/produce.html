@@ -1,6 +1,6 @@
 {# 레시피 생산 계획 페이지 — 하위 재료 전개 트리, 구매 목록, 도시 방문 순서 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import tree_table, purchases_table, route_section, books_list, end_city_selects %}
+{% from "_produce_macros.html" import tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
 {% block title %}{{ recipe.name }} 생산 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
@@ -78,7 +78,8 @@
           </div>
         {% endif %}
 
-        {{ purchases_table(purchases) }}
+        {{ purchases_table(purchases, route) }}
+        {{ productions_table(route) }}
         {{ route_section(route, stop_penalty) }}
         {{ books_list(books) }}
       </div>
