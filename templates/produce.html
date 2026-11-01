@@ -184,6 +184,7 @@
                 {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
                 {% if s.produces %}<span class="badge text-bg-primary ms-1">생산</span>{% endif %}
                 {% if s.arrival %}<span class="badge text-bg-success ms-1">도착</span>{% endif %}
+                {% if s.city and s.city.kind == '해적섬' %}<span class="badge text-bg-danger ms-1" title="들어갈 수 없는 도시 — 이곳 말고는 생산 NPC가 없음">해적섬</span>{% endif %}
                 {% if loop.first %}
                   <span class="badge text-bg-light border">출발</span>
                 {% elif s.distance is none %}

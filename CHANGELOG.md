@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `templates/produce.html` — 해적섬에만 생산 NPC가 있어 남는 정류지에 "해적섬" 경고 배지
+- `checklist/context-notes-recipe-produce.md` — 해적섬 생산 처리 결정 기록
+
 ## 2026-11-01 | d7110cc
 
 - `dho_webapp.py` — 도시 "분류"를 읽어 해적섬(나소·홀로·포트 로얄) 판매처를 동선 구매 후보에서 제외, 생산 NPC도 다른 장소가 있으면 해적섬 제외
