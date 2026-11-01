@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | ce616f8
+
 - `templates/produce.html` — 해적섬에만 생산 NPC가 있어 남는 정류지에 "해적섬" 경고 배지
 - `checklist/context-notes-recipe-produce.md` — 해적섬 생산 처리 결정 기록
 
