@@ -983,6 +983,8 @@ _COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
 # 넘으면 그때까지 찾은 것 중 가장 좋은 것(조합을 못 찾았으면 탐욕법)을 쓴다.
 PRODUCE_COVER_MAX_CHECKS = 200_000
 PRODUCE_ROUTE_MAX_TRIES = 3_000
+# 생산을 구매 사이에 끼워 넣어 다시 만들어 볼 구매 순서 후보 수(구매 뒤에 붙이는 방식 점수 상위)
+PRODUCE_INSERT_CANDIDATES = 50
 # 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
 # /settings에서 바꾼 값이 app_settings에 있으면 그걸 쓴다.
 PRODUCE_STOP_PENALTY_DEFAULT = 500
@@ -1245,17 +1247,55 @@ def collect_recipe_books(nodes: list[dict], out: dict) -> dict:
 
 
 def collect_productions(nodes: list[dict], out: dict, depth: int = 1) -> dict:
-    """트리에서 제작하기로 한 중간재 레시피를 레시피별로 모은다(제작 횟수 합, 가장 깊은 깊이).
+    """트리에서 제작하기로 한 중간재 레시피를 레시피별로 모은다(제작 횟수 합, 가장 깊은 깊이, 바로 아래 재료 deps).
     동선에서 하위 재료부터 생산하도록 깊이를 같이 남긴다."""
     for n in nodes:
         if n["children"] is not None and n.get("recipe"):
             # 같은 레시피라도 NPC 생산과 레시피 책 생산은 따로 모은다
             key = (n["recipe"]["item_id"], bool(n["recipe"]["npcs"]))
-            p = out.setdefault(key, {"recipe": n["recipe"], "crafts": 0, "depth": depth})
+            p = out.setdefault(key, {"key": key, "recipe": n["recipe"], "crafts": 0, "depth": depth, "deps": set()})
             p["crafts"] += n["crafts"]
             p["depth"] = max(p["depth"], depth)
+            p["deps"] |= production_deps(n["children"])
             collect_productions(n["children"], out, depth + 1)
     return out
+
+
+def top_production(recipe: dict, crafts: int, tree: list[dict]) -> tuple:
+    """맨 위 레시피 생산(깊이 0) — collect_productions에 넘기는 시작 항목."""
+    key = (recipe["item_id"], bool(recipe["npcs"]))
+    return key, {"key": key, "recipe": recipe, "crafts": crafts, "depth": 0, "deps": production_deps(tree)}
+
+
+def production_deps(nodes: list[dict]) -> set:
+    """생산 하나에 바로 필요한 재료 — 사는 재료 ("buy", 구매 키)와 먼저 만들 하위 생산 ("prod", 생산 키).
+    제외했거나 보유량으로 충분한 재료는 기다릴 필요가 없어 뺀다."""
+    deps = set()
+    for n in nodes:
+        if n["skip"] or n["need"] == 0:
+            continue
+        if n["children"] is not None and n.get("recipe"):
+            deps.add(("prod", (n["recipe"]["item_id"], bool(n["recipe"]["npcs"]))))
+        elif n["children"] is None:
+            deps.add(("buy", n["key"] or n["name"]))
+    return deps
+
+
+def route_productions(productions: dict) -> list[dict]:
+    """동선에 넣을 NPC 생산(하위 재료부터). 레시피 책 생산은 어디서나 해서 정류지가 없으므로, 그 생산을 기다리는
+    대신 그 생산의 재료를 기다리도록 deps를 펼친다."""
+    def resolve(deps):
+        out = set()
+        for kind, key in deps:
+            p = productions.get(key) if kind == "prod" else None
+            if p is not None and not p["recipe"]["npcs"]:
+                out |= resolve(p["deps"])
+            else:
+                out.add((kind, key))
+        return out
+
+    return sorted(({**p, "deps": resolve(p["deps"])} for p in productions.values() if p["recipe"]["npcs"]),
+                  key=lambda p: -p["depth"])
 
 
 _SEA_COORD_RE = re.compile(r"\((\d+),\s*(\d+)\)\s*$")
@@ -1332,8 +1372,12 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
        게 나은 경우를 위해서다. 빼도 다 덮이는 그룹이 낀 조합은 버린다).
     3) 조합마다 방문 순서와 그룹 안 도시를 바꿔 가며 생산·도착까지 이은 전체 동선을 만들어
        점수가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
-    구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다.
-    도착 도시가 있으면 마지막 생산은 (현재→NPC→도착) 거리 합이 가장 작은 곳에서 하고, 도착 도시로 끝낸다."""
+    4) productions(하위 재료부터 정렬된 NPC 생산, deps = 기다릴 재료)는 두 방식으로 놓아 보고 점수가 작은 쪽을 쓴다.
+       - 붙이기: 구매가 끝나면 순서대로 가장 가까운 생산 NPC 장소를 들르고, 도착 도시가 있으면 마지막 생산은
+         (현재→NPC→도착) 거리 합이 가장 작은 곳에서 한다.
+       - 끼워 넣기(insert_productions): 재료가 모인 뒤 이미 들르는 생산 NPC 도시가 있으면 거기서, 없으면 가장 싼
+         위치에 생산 도시를 넣는다 — 붙이기 점수 상위 PRODUCE_INSERT_CANDIDATES개 구매 순서에 대해서만.
+    도착 도시가 있으면 도착 도시로 끝낸다."""
     def closed(name):  # 해적섬은 들어갈 수 없는 도시라 구매·생산 정류지로 쓰지 않는다
         return (cities.get(name) or {}).get("kind") == "해적섬"
 
@@ -1391,8 +1435,12 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             left -= g
         covers = [tuple(greedy)]
 
-    def build(order: list[str]) -> list[dict]:
-        """구매 도시 순서(order)를 받아 출발·구매·생산·도착 정류지를 잇는다."""
+    def npcs_of(p):
+        return [n for n in p["recipe"]["npcs"] if not closed(n["place"])] or p["recipe"]["npcs"]
+
+    def build(order: list[str], insert: bool = False) -> list[dict]:
+        """구매 도시 순서(order)를 받아 출발·구매·생산·도착 정류지를 잇는다. insert면 생산을 구매 사이에 끼워 넣고
+        (insert_productions), 아니면 구매를 다 마친 뒤 가까운 생산 NPC 순서로 붙인다."""
         remaining = set(buyable)
         current = None
 
@@ -1411,8 +1459,10 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
         while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
             name = max(places, key=lambda n: sum(1 for k in places[n]["sells"] if k in remaining))
             stops.append(stop(name))
+        if insert:
+            return insert_productions(stops)
         for i, p in enumerate(productions):
-            npcs = [n for n in p["recipe"]["npcs"] if not closed(n["place"])] or p["recipe"]["npcs"]
+            npcs = npcs_of(p)
             here =[n for n in npcs if stops and n["place"] == stops[-1]["name"]]
             if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
                 stops[-1]["produces"].append({**p, "npcs": here})
@@ -1438,6 +1488,52 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                               "buys": [], "produces": [], "arrival": True})
         return stops
 
+    def insert_productions(stops: list[dict]) -> list[dict]:
+        """구매 정류지 사이에 NPC 생산을 끼워 넣는다. 하위 생산부터, 재료(사는 재료·먼저 만들 하위 생산)가 다 모인
+        정류지 이후의 자리 중 가장 싼 곳 — 이미 들르는 도시에 생산 NPC가 있으면 거기서(추가 비용 0), 없으면
+        (늘어나는 거리 + 정박 페널티)가 가장 작은 위치에 생산 NPC 도시를 새로 넣는다. 도착 도시에서도 생산할 수 있다."""
+        if end:
+            stops.append({"name": end, "region": None, "city": cities.get(end), "buys": [], "produces": [],
+                          "arrival": True})
+        at = {("buy", b["purchase"]["key"]): s for s in stops for b in s["buys"]}
+        for p in productions:
+            npcs = npcs_of(p)
+            names = list(dict.fromkeys(n["place"] for n in npcs))
+            waits = [stops.index(at[d]) for d in p["deps"] if d in at]
+            # 새 정류지를 넣을 수 있는 위치: 재료가 모인 정류지(출발 도시 포함) 바로 뒤부터 도착 도시 앞까지
+            lower = max(waits) + 1 if waits else (1 if start and stops else 0)
+            upper = len(stops) - (1 if end else 0)
+            if lower > upper:  # 하위 생산을 도착 도시에서 했으면 그다음 생산 뒤에 도착 도시를 한 번 더 들른다
+                stops[-1].pop("arrival")
+                stops.append({"name": end, "region": None, "city": cities.get(end), "buys": [], "produces": [],
+                              "arrival": True})
+                upper += 1
+            best = None  # (비용, 넣을 위치, 장소명, 이미 들르는 정류지)
+            for s in stops[max(lower - 1, 0):]:
+                if s["name"] in names:
+                    best = (0, None, s["name"], s)
+                    break
+            if best is None:
+                for name in (n for n in names if xy(n)):
+                    for pos in range(lower, upper + 1):
+                        a = stops[pos - 1]["name"] if pos > 0 else None
+                        b = stops[pos]["name"] if pos < len(stops) else None
+                        cost = (leg(a, name) if a else 0) + (leg(name, b) if b else 0) - (leg(a, b) if a and b else 0)
+                        if best is None or cost + stop_penalty < best[0]:
+                            best = (cost + stop_penalty, pos, name, None)
+            if best is None:  # 좌표 없는 곳(개인 농장/내륙 도시 등)에서만 생산 — 재료 뒤, 도착 앞에 둔다
+                best = (0, upper, names[0], None)
+            _, pos, name, s = best
+            if s is None:
+                s = {"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
+                     "city": cities.get(name), "buys": [], "produces": []}
+                stops.insert(pos, s)
+            s["produces"].append({**p, "npcs": [n for n in npcs if n["place"] == name]})
+            at[("prod", p["key"])] = s
+        for i, s in enumerate(stops):
+            s["distance"] = 0 if i == 0 else round(leg(stops[i - 1]["name"], s["name"])) if xy(s["name"]) else None
+        return stops
+
     def nearest(frm, names):
         return min(names, key=lambda n: leg(frm, n)) if frm else names[0]
 
@@ -1459,8 +1555,9 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     def score(stops):
         return sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
 
-    stops = build(greedy_order())
-    best, tried = (score(stops), stops), 0
+    greedy = greedy_order()
+    stops = build(greedy)
+    best, tried, ranked = (score(stops), stops), 0, [(score(stops), greedy)]
     for cover in covers or [()]:
         orders = permutations(cover) if len(cover) <= 5 else [sorted(cover, key=len, reverse=True)]
         for order in orders:
@@ -1472,6 +1569,7 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                     route.append(name)
                     prev = name
                 stops = build(route)
+                ranked.append((score(stops), route))
                 if score(stops) < best[0]:
                     best = (score(stops), stops)
                 tried += 1
@@ -1481,6 +1579,13 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                 break
         if tried >= PRODUCE_ROUTE_MAX_TRIES:
             break
+    # 생산을 구매 사이에 끼워 넣는 건 느려서, 구매 뒤에 붙이는 방식 점수로 상위 후보만 다시 만들어 본다.
+    # 붙이는 방식 결과도 그대로 후보라 예전보다 나빠지지 않는다.
+    ranked.sort(key=lambda r: r[0])
+    for _, route in ranked[:PRODUCE_INSERT_CANDIDATES]:
+        stops = build(route, insert=True)
+        if score(stops) < best[0]:
+            best = (score(stops), stops)
     stops = best[1]
     if stops and not start:
         start = stops[0]["name"]
@@ -1641,8 +1746,7 @@ def recipe_produce(item_id):
     storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
     ends = produce_ends()
-    productions = collect_productions(tree, {(item_id, bool(recipe["npcs"])): {"recipe": recipe, "crafts": count, "depth": 0}})
-    productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
+    productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
     stop_penalty = get_produce_stop_penalty(db)
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty)
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
@@ -1692,13 +1796,15 @@ def produce_cart():
         r = e["recipe"]
         e["tree"] = build_produce_tree(db, r["item_id"], e["count"], choices, skip, have, cache)
         collect_purchases(e["tree"], purchases)
-        top = productions.setdefault((r["item_id"], bool(r["npcs"])), {"recipe": r, "crafts": 0, "depth": 0})
+        key, entry = top_production(r, 0, e["tree"])
+        top = productions.setdefault(key, entry)
         top["crafts"] += e["count"]
+        top["deps"] |= entry["deps"]
         collect_productions(e["tree"], productions)
         if r["book"] and not r["npcs"]:
             books.setdefault(r["book"]["item_id"], r["book"])
         collect_recipe_books(e["tree"], books)
-    productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
+    productions = route_productions(productions)
     cities = get_place_coords(db)
     ends = produce_ends()
     stop_penalty = get_produce_stop_penalty(db)

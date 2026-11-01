@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산마다 기다릴 재료(deps) 기록, 동선에서 재료가 모이면 이미 들르는 생산 NPC 도시에서 바로 생산하거나 가장 싼 위치에 생산 도시를 끼워 넣기(단일 생산·생산 담기 공통)
+- `checklist/context-notes-produce-cart.md` — 동선 중간 생산 결정·검증 기록
+
 ## 2026-11-01 | 915f0fc
 
 - `dho_webapp.py` — `/produce` 생산 담기 라우트(담은 레시피 트리 여러 개, 구매·생산 합산, 동선, 창고 적재 확인), 생산 입력·출발/도착 쿠키 공용 함수로 분리, `/compare/search` category 필터
