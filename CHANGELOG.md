@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 7266635
+
 - `compare.py`, `test_compare.py` (신규) — 여러 항목의 속성/표를 비교 섹션·행으로 합치는 순수 함수와 테스트 (한 행짜리 표는 헤더별로 펼침, 숫자 행 최대값 표시)
 - `dho_webapp.py` — `/compare` 비교 페이지, `/compare/search` 이름 검색 JSON
 - `templates/compare.html`, `static/compare.js` (신규) — 비교 표, 검색으로 추가, 빼기/모두 비우기, localStorage 비교 목록
