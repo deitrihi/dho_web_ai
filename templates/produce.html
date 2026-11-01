@@ -43,7 +43,7 @@
           <select name="src_{{ n.key }}" class="form-select form-select-sm" onchange="this.form.elements.fill.disabled = false; this.form.submit()">
             <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
             {% for r in n.recipes %}
-              <option value="{{ r.item_id }}"{% if n.choice == r.item_id %} selected{% endif %}>제작 — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}</option>
+              <option value="{{ r.value }}"{% if n.choice == r.value %} selected{% endif %}>{{ loop.index }}. {{ r.kind }} — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}</option>
             {% endfor %}
           </select>
         {% elif n.sellers %}

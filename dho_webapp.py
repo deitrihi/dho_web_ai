@@ -1003,15 +1003,24 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
                     key = (link["category"], link["item_id"])
                     if y and (key not in yields or y[0] < yields[key]):
                         yields[key] = y[0]
+    # 레시피 책에 "획득 방법"이 있으면 책을 얻어 어디서나 생산할 수도 있다(생산 NPC가 같이 있어도).
+    # "생산 NPC"만 있는 책은 그 NPC 전용(조선공, 길드 비서 등)이다.
+    book_owned = bool(book and db.execute(
+        "SELECT 1 FROM raw_tables WHERE category = 'recipeBook' AND item_id = %s AND label = '획득 방법'",
+        (book["item_id"],),
+    ).fetchone())
+    guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
     recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
-              "skill": skill, "materials": materials, "yields": yields, "npcs": npcs}
+              "skill": skill, "materials": materials, "yields": yields, "npcs": npcs,
+              "book_owned": book_owned, "guild": guild}
     cache[recipe_id] = recipe
     return recipe
 
 
 def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict, skip: set,
                        have: dict, cache: dict, path: tuple = ()) -> list[dict]:
-    """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy" 또는 레시피 id)이고,
+    """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy", 레시피 id, 또는
+    레시피 책으로 생산하는 "<레시피 id>b")이고,
     없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
     ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다.
     skip에 든 재료(이미 있는 재료)는 펼치지도 구매하지도 않는다.
@@ -1060,21 +1069,34 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                 rid = r["recipe_item_id"]
                 if rid and rid not in seen and rid not in path:
                     seen.add(rid)
-                    node["recipes"].append({"item_id": rid, "name": r["recipe_name"], "book": r["recipe_book_name"]})
+                    # 제작 방법별 선택지. 생산 NPC와 얻을 수 있는 레시피 책이 둘 다 있으면 "<id>"(NPC)와
+                    # "<id>b"(책, 어디서나) 두 개로 나눈다.
+                    sub = load_produce_recipe(db, rid, cache)
+                    if sub and sub["npcs"] and sub["book_owned"]:
+                        kinds = [(str(rid), "레시피-NPC"), (f"{rid}b", "레시피-책")]
+                    elif sub and sub["npcs"]:
+                        kinds = [(str(rid), "생산-길드" if sub["guild"] else "생산-NPC")]
+                    else:
+                        kinds = [(str(rid), "레시피-책")]
+                    for value, kind in kinds:
+                        node["recipes"].append({"value": value, "kind": kind, "name": r["recipe_name"],
+                                                "book": r["recipe_book_name"]})
             choice = choices.get(node["key"])
-            recipe_ids = {str(r["item_id"]): r["item_id"] for r in node["recipes"]}
-            if choice in recipe_ids:
-                node["choice"] = recipe_ids[choice]
+            if choice in {r["value"] for r in node["recipes"]}:
+                node["choice"] = choice
             elif choice != "buy" and not node["sellers"] and node["recipes"]:
-                node["choice"] = node["recipes"][0]["item_id"]
+                node["choice"] = node["recipes"][0]["value"]
         if node["skip"] or node["need"] == 0:
             pass  # 조달 선택(choice)은 다시 체크/보유량 변경 때를 위해 남기고 펼치지만 않는다
         elif node["choice"] != "buy" and node["need"] is not None:
-            sub = load_produce_recipe(db, node["choice"], cache)
+            rid = int(node["choice"].removesuffix("b"))
+            sub = load_produce_recipe(db, rid, cache)
+            if sub and node["choice"].endswith("b"):
+                sub = {**sub, "npcs": []}  # 레시피 책으로 생산 — 동선 제외, 필요한 레시피 책에 포함
             node["recipe"] = sub
             node["yield"] = (sub["yields"].get((link["category"], link["item_id"])) if sub else None) or 1
             node["crafts"] = -(-node["need"] // node["yield"])
-            node["children"] = build_produce_tree(db, node["choice"], node["crafts"], choices, skip, have, cache, path)
+            node["children"] = build_produce_tree(db, rid, node["crafts"], choices, skip, have, cache, path)
         elif node["choice"] != "buy":
             node["choice"] = "buy"  # 수량 미상이면 제작 횟수를 못 정하므로 펼치지 않는다
         nodes.append(node)
@@ -1190,7 +1212,9 @@ def collect_productions(nodes: list[dict], out: dict, depth: int = 1) -> dict:
     동선에서 하위 재료부터 생산하도록 깊이를 같이 남긴다."""
     for n in nodes:
         if n["children"] is not None and n.get("recipe"):
-            p = out.setdefault(n["recipe"]["item_id"], {"recipe": n["recipe"], "crafts": 0, "depth": depth})
+            # 같은 레시피라도 NPC 생산과 레시피 책 생산은 따로 모은다
+            key = (n["recipe"]["item_id"], bool(n["recipe"]["npcs"]))
+            p = out.setdefault(key, {"recipe": n["recipe"], "crafts": 0, "depth": depth})
             p["crafts"] += n["crafts"]
             p["depth"] = max(p["depth"], depth)
             collect_productions(n["children"], out, depth + 1)
@@ -1563,7 +1587,7 @@ def recipe_produce(item_id):
     for param in ("start", "end"):
         arg = request.args.get(param)
         ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
-    productions = collect_productions(tree, {item_id: {"recipe": recipe, "crafts": count, "depth": 0}})
+    productions = collect_productions(tree, {(item_id, bool(recipe["npcs"])): {"recipe": recipe, "crafts": count, "depth": 0}})
     productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"])
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
