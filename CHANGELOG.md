@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 동선 점수를 (총 거리 + 정박 페널티 × 정류지 수)로, 부분집합 그룹·최소 조합+1까지 탐색, `app_settings` 테이블과 `/settings/produce-stop-penalty` 저장 라우트
+- `templates/settings.html` — 생산 동선 정박 페널티 입력 카드
+- `templates/produce.html` — 총 거리 줄에 정박 페널티 안내와 설정 링크
+- `plan/checklist/context-notes-recipe-produce.md` — 정박 페널티 결정과 비교 결과 기록
+
 ## 2026-11-01 | 02ddb82
 
 - `dho_webapp.py` — 생산 NPC 표의 "시대" 열 파싱, 조달 선택지에 시대 전달

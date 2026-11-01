@@ -4,6 +4,24 @@
   <li class="breadcrumb-item active" aria-current="page">설정</li>
 {% endblock %}
 {% block content %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <h2 class="h5 mb-0">생산 동선</h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        레시피 생산 페이지의 동선은 (총 거리 + 정박 페널티 × 들르는 항구 수)가 가장 작은 것을 고릅니다.
+        정박 페널티는 항구에 한 번 들르는 시간(입출항·거래)을 도시 좌표 거리로 환산한 값입니다 — 값이 크면
+        멀어도 한 항구에서 몰아 사고, 작으면 가까운 항구 여러 곳에서 나눠 삽니다. 기본값 {{ '{:,}'.format(stop_penalty_default) }}.
+      </p>
+      <form method="post" action="{{ url_for('settings_produce_stop_penalty') }}" class="d-flex gap-2 align-items-center">
+        <label for="stop-penalty" class="form-label mb-0 text-nowrap">정박 페널티</label>
+        <input type="number" id="stop-penalty" name="value" class="form-control" style="max-width: 10rem"
+               min="0" max="100000" step="1" value="{{ stop_penalty|round|int }}" required>
+        <button type="submit" class="btn btn-primary text-nowrap">저장</button>
+      </form>
+    </div>
+  </div>
   <div class="card">
     <div class="card-header">
       <h1 class="h5 mb-0">검색 결과 정렬 순서</h1>

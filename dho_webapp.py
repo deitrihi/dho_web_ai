@@ -75,6 +75,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     # 기동 시점에 idempotent하게 추가한다(재크롤링으로 items_core가 통째로 재생성돼도 다음
     # webapp 기동 때 다시 붙는다). 목록 기본 정렬(최근 등록/수정순)에 쓴다.
     _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
+    # /settings에서 바꾸는 단일 값 설정(예: 생산 동선 정박 페널티). 위 정렬 테이블과 같은 이유로 앱 전용.
+    _init_conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -713,7 +715,29 @@ def settings():
             for slug in get_effective_category_order(db, title)
         ]
         groups.append({"title": title, "categories": categories, "customized": title in customized_groups})
-    return render_template("settings.html", groups=groups)
+    return render_template("settings.html", groups=groups, stop_penalty=get_produce_stop_penalty(db),
+                           stop_penalty_default=PRODUCE_STOP_PENALTY_DEFAULT)
+
+
+@app.route("/settings/produce-stop-penalty", methods=["POST"])
+def settings_produce_stop_penalty():
+    try:
+        value = float(request.form.get("value", ""))
+    except ValueError:
+        abort(400)
+    if not 0 <= value <= 100_000:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('produce_stop_penalty', %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            (str(value),),
+        )
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("settings"))
 
 
 @app.route("/settings/move-group", methods=["POST"])
@@ -958,6 +982,14 @@ _COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
 # 넘으면 그때까지 찾은 것 중 가장 좋은 것(조합을 못 찾았으면 탐욕법)을 쓴다.
 PRODUCE_COVER_MAX_CHECKS = 200_000
 PRODUCE_ROUTE_MAX_TRIES = 3_000
+# 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
+# /settings에서 바꾼 값이 app_settings에 있으면 그걸 쓴다.
+PRODUCE_STOP_PENALTY_DEFAULT = 500
+
+
+def get_produce_stop_penalty(db: psycopg.Connection) -> float:
+    row = db.execute("SELECT value FROM app_settings WHERE key = 'produce_stop_penalty'").fetchone()
+    return float(row["value"]) if row else PRODUCE_STOP_PENALTY_DEFAULT
 
 
 def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
@@ -1272,14 +1304,15 @@ def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
 
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
-               end: str | None = None) -> dict:
-    """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서 정류지 수를
-    1순위, 총 거리를 2순위로 한다.
+               end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT) -> dict:
+    """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서
+    (총 거리 + stop_penalty × 정류지 수)가 가장 작은 동선을 고른다.
     1) 출발 도시에서 파는 재료는 출발 도시에서 산다.
-    2) 나머지 재료를 덮는 최소 도시 수를 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 다른 그룹의 부분집합인
-       그룹은 제외하고 그룹 조합을 1개, 2개, … 순으로 늘린다).
-    3) 최소 조합마다 방문 순서와 그룹 안 도시를 바꿔 가며 생산·도착까지 이은 전체 동선을 만들어
-       (정류지 수, 총 거리)가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
+    2) 나머지 재료를 덮는 도시 그룹 조합을 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 그룹 조합을 1개, 2개, …
+       순으로 늘려 최소 개수와 그보다 하나 많은 개수까지 — 한 곳에서 몰아 사는 것보다 가까운 두 곳에서 따로 사는
+       게 나은 경우를 위해서다. 빼도 다 덮이는 그룹이 낀 조합은 버린다).
+    3) 조합마다 방문 순서와 그룹 안 도시를 바꿔 가며 생산·도착까지 이은 전체 동선을 만들어
+       점수가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
     구매가 끝나면 productions(하위 재료부터 정렬된 NPC 생산) 순서대로 가장 가까운 생산 NPC 장소를 들른다.
     도착 도시가 있으면 마지막 생산은 (현재→NPC→도착) 거리 합이 가장 작은 곳에서 하고, 도착 도시로 끝낸다."""
     places: dict[str, dict] = {}
@@ -1306,20 +1339,25 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
         keys = frozenset(place["sells"]) & need
         if keys and xy(name):
             groups.setdefault(keys, []).append(name)
-    group_keys = [g for g in groups if not any(g < other for other in groups)]
+    group_keys = list(groups)
     coverable = set().union(*group_keys) if group_keys else set()
 
-    covers, checked = [], 0
+    covers, checked, min_k = [], 0, None
     for k in range(1, len(group_keys) + 1):
+        if min_k is not None and k > min_k + 1:
+            break
         for c in combinations(group_keys, k):
             checked += 1
-            if set().union(*c) == coverable:
+            if set().union(*c) == coverable and not any(
+                    set().union(*(o for o in c if o is not g)) == coverable for g in c):
                 covers.append(c)
+                if min_k is None:
+                    min_k = k
                 if len(covers) >= PRODUCE_ROUTE_MAX_TRIES:
                     break
             if checked >= PRODUCE_COVER_MAX_CHECKS:
                 break
-        if covers or checked >= PRODUCE_COVER_MAX_CHECKS:
+        if len(covers) >= PRODUCE_ROUTE_MAX_TRIES or checked >= PRODUCE_COVER_MAX_CHECKS:
             break
     if not covers and coverable:  # 조합이 너무 많으면 가장 많이 덮는 그룹부터 고르는 탐욕법으로
         left, greedy = set(coverable), []
@@ -1394,8 +1432,11 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             prev = name
         return order
 
+    def score(stops):
+        return sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
+
     stops = build(greedy_order())
-    best, tried = ((len(stops), sum(s["distance"] or 0 for s in stops)), stops), 0
+    best, tried = (score(stops), stops), 0
     for cover in covers or [()]:
         orders = permutations(cover) if len(cover) <= 5 else [sorted(cover, key=len, reverse=True)]
         for order in orders:
@@ -1407,9 +1448,8 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                     route.append(name)
                     prev = name
                 stops = build(route)
-                score = (len(stops), sum(s["distance"] or 0 for s in stops))
-                if best is None or score < best[0]:
-                    best = (score, stops)
+                if score(stops) < best[0]:
+                    best = (score(stops), stops)
                 tried += 1
                 if tried >= PRODUCE_ROUTE_MAX_TRIES:
                     break
@@ -1593,7 +1633,8 @@ def recipe_produce(item_id):
         ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
     productions = collect_productions(tree, {(item_id, bool(recipe["npcs"])): {"recipe": recipe, "crafts": count, "depth": 0}})
     productions = sorted((p for p in productions.values() if p["recipe"]["npcs"]), key=lambda p: -p["depth"])
-    route = plan_route(purchases, cities, ends["start"], productions, ends["end"])
+    stop_penalty = get_produce_stop_penalty(db)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty)
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
     books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
     response = make_response(render_template(
@@ -1603,6 +1644,7 @@ def recipe_produce(item_id):
         tree=tree,
         purchases=list(purchases.values()),
         route=route,
+        stop_penalty=stop_penalty,
         books=list(books.values()),
         start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
         start=ends["start"],

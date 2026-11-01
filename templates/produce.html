@@ -218,7 +218,8 @@
             {% endfor %}
           </ol>
           <p class="small text-body-secondary mb-0">
-            총 거리 {{ '{:,}'.format(route.total_distance) }} (도시 좌표 직선거리 기준, 실제 항로와 다를 수 있음). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
+            총 거리 {{ '{:,}'.format(route.total_distance) }} (도시 좌표 직선거리 기준, 실제 항로와 다를 수 있음).
+            정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다(<a href="{{ url_for('settings') }}">설정</a>에서 변경). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
           </p>
         {% else %}
           <p class="small text-body-secondary mb-0">들러야 할 구입처나 생산 NPC가 없습니다.</p>
