@@ -1306,6 +1306,21 @@ def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
     return (min(dx, WORLD_WIDTH - dx) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
+# build_sea_distances.py가 세계 지도 마스크로 만든 장소(좌표) 간 실제 항로 거리표.
+# 파일이 없거나 표에 없는 좌표(새로 생긴 도시 등)는 직선거리로 폴백한다.
+_SEA_PATH = Path(__file__).parent / "sea_distances.json"
+_sea = json.loads(_SEA_PATH.read_text(encoding="utf-8")) if _SEA_PATH.exists() else {"points": [], "dist": []}
+SEA_INDEX = {tuple(p): i for i, p in enumerate(_sea["points"])}
+SEA_DIST = _sea["dist"]
+
+
+def sea_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
+    i, j = SEA_INDEX.get(a), SEA_INDEX.get(b)
+    if i is not None and j is not None and SEA_DIST[i][j] is not None:
+        return SEA_DIST[i][j]
+    return city_distance(a, b)
+
+
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT) -> dict:
     """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서
@@ -1335,7 +1350,7 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
         return (cities.get(name) or {}).get("xy")
 
     def leg(a, b):
-        return city_distance(xy(a), xy(b)) if xy(a) and xy(b) else 0
+        return sea_distance(xy(a), xy(b)) if xy(a) and xy(b) else 0
 
     if start not in cities:
         start = None

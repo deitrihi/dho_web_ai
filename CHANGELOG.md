@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `build_sea_distances.py`, `worldmap_mask.png` (신규) — 세계 지도 마스크(흰색 = 바다)의 8방향 격자 최단 경로로 장소 간 항로 거리표 생성
+- `sea_distances.json` (신규) — 장소 212곳 항로 거리표
+- `dho_webapp.py` — 생산 동선 구간 거리를 항로 거리표로, 표에 없는 좌표는 직선거리 폴백
+- `templates/produce.html` — 총 거리 안내를 항로 기준으로
+- `Dockerfile` — 웹앱 이미지에 `sea_distances.json` 포함
+- `plan/checklist/context-notes-sea-route.md` (신규) — 항로 거리 계획·결정 기록
+
 ## 2026-11-01 | ce616f8
 
 - `templates/produce.html` — 해적섬에만 생산 NPC가 있어 남는 정류지에 "해적섬" 경고 배지
