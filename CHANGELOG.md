@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 577e398
+
 - `templates/_produce_macros.html` — 동선 정류지마다 완료 체크박스, 진행 개수, 체크 초기화 버튼
 - `static/route_check.js` (신규) — 동선별 정류지 체크를 localStorage에 저장·복원
 - `checklist/context-notes-produce-cart.md` — 동선 정류지 체크 결정 기록
