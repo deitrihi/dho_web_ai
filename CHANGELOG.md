@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-01 | 915f0fc
+
 - `dho_webapp.py` — `/produce` 생산 담기 라우트(담은 레시피 트리 여러 개, 구매·생산 합산, 동선, 창고 적재 확인), 생산 입력·출발/도착 쿠키 공용 함수로 분리, `/compare/search` category 필터
 - `templates/_produce_macros.html` (신규) — 재료 트리·구매 목록·동선·레시피 책·출발/도착 선택 매크로(단일 생산과 공용), 같은 재료 여러 행의 조달·체크 동기화
 - `templates/produce.html` — 매크로 사용으로 정리(출력 동일)
