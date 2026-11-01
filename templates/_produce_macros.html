@@ -90,11 +90,20 @@
   </div>
 {% endmacro %}
 {% macro route_section(route, stop_penalty) %}
-  <h2 class="h6 mt-4">동선</h2>
+  <h2 class="h6 mt-4 d-flex align-items-center gap-2">
+    동선
+    {% if route.stops %}
+      <span class="small fw-normal text-body-secondary" data-route-progress></span>
+      <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-route-reset>체크 초기화</button>
+    {% endif %}
+  </h2>
   {% if route.stops %}
-    <ol class="list-group list-group-numbered mb-2">
+    {# 정류지 체크(진행 표시)는 route_check.js가 이 브라우저에 저장한다. 값은 정류지 내용이라 동선이 바뀌면 체크도 따로 간다 #}
+    <ol class="list-group list-group-numbered mb-2" data-route>
       {% for s in route.stops %}
         <li class="list-group-item">
+          <input type="checkbox" class="form-check-input me-1" aria-label="{{ s.name }} 완료"
+                 data-route-step="{{ loop.index }}|{{ s.name }}|{{ s.buys | map(attribute='purchase.key') | join(',') }}|{{ s.produces | map(attribute='recipe.item_id') | join(',') }}">
           <span class="fw-semibold">{% if s.city %}<a href="{{ url_for('item_detail', category=s.city.category, item_id=s.city.item_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</span>
           {% if s.city and s.city.via %}<span class="small text-body-secondary">(입구 {{ s.city.via }} 기준)</span>{% endif %}
           {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
@@ -137,7 +146,9 @@
     <p class="small text-body-secondary mb-0">
       총 거리 {{ '{:,}'.format(route.total_distance) }} (세계 지도에서 바다로만 가는 최단 항로 기준 근사값, 좌표 단위).
       정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다(<a href="{{ url_for('settings') }}">설정</a>에서 변경). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
+      정류지 체크는 이 브라우저에 저장됩니다.
     </p>
+    <script src="{{ url_for('static', filename='route_check.js') }}"></script>
   {% else %}
     <p class="small text-body-secondary mb-0">들러야 할 구입처나 생산 NPC가 없습니다.</p>
   {% endif %}
