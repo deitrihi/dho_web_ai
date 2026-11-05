@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-05 | fde9c54
+
 - `dho_webapp.py` — 생산 동선: 상위 후보를 지역 탐색(도시 빼기·교체·합치기, 옮기기, 구간 뒤집기)으로 다듬기
 - `plan/checklist/context-notes-route-improve.md` — 생산 동선 개선 플랜과 결정 기록
 
