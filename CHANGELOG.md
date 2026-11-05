@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산 동선: 상위 후보를 지역 탐색(도시 빼기·교체·합치기, 옮기기, 구간 뒤집기)으로 다듬기
+- `plan/checklist/context-notes-route-improve.md` — 생산 동선 개선 플랜과 결정 기록
+
 ## 2026-11-05 | 1fd0837
 
 - `templates/search.html` — 토글을 꺼도 상단 전체 건수는 그대로 유지

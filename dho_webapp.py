@@ -986,6 +986,9 @@ PRODUCE_COVER_MAX_CHECKS = 200_000
 PRODUCE_ROUTE_MAX_TRIES = 3_000
 # 생산을 구매 사이에 끼워 넣어 다시 만들어 볼 구매 순서 후보 수(구매 뒤에 붙이는 방식 점수 상위)
 PRODUCE_INSERT_CANDIDATES = 50
+# 지역 탐색으로 다듬을 상위 구매 순서 수와, 탐색 한 번에 새로 평가할 동선 수 상한(응답 시간 제한)
+PRODUCE_IMPROVE_STARTS = 3
+PRODUCE_IMPROVE_MAX_EVALS = 2_000
 # 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
 # /settings에서 바꾼 값이 app_settings에 있으면 그걸 쓴다.
 PRODUCE_STOP_PENALTY_DEFAULT = 500
@@ -1647,6 +1650,55 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     def score(stops):
         return sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
 
+    # 도시별로 사야 할 재료. 순회 순서가 프로세스마다 달라지지 않게 후보는 places 순서로 돈다.
+    sells_needed = {n: set(place["sells"]) & coverable for n, place in places.items() if xy(n)}
+    sells_needed = {n: keys for n, keys in sells_needed.items() if keys}
+
+    def cheapest_insert(route: list[str], name: str) -> list[str]:
+        """name을 늘어나는 거리가 가장 작은 위치에 넣은 구매 순서."""
+        ends = [start] + route + [end]
+        pos = min(range(len(route) + 1), key=lambda i: leg(ends[i], name) + leg(name, ends[i + 1]) - leg(ends[i], ends[i + 1]))
+        return route[:pos] + [name] + route[pos:]
+
+    def route_neighbors(route: list[str]):
+        """구매 순서를 조금 바꾼 후보들 — 도시 빼기, 도시 1~2곳을 다른 도시 하나로 교체, 도시 옮기기, 구간 뒤집기."""
+        for size in (1, 2):
+            for removed in combinations(range(len(route)), size):
+                rest = [n for i, n in enumerate(route) if i not in removed]
+                missing = coverable - set().union(*(sells_needed[n] for n in rest))
+                if not missing:
+                    yield rest
+                    continue
+                for name in sells_needed:
+                    if missing <= sells_needed[name] and name not in rest and (size > 1 or name != route[removed[0]]):
+                        yield cheapest_insert(rest, name)
+        for i, name in enumerate(route):
+            rest = route[:i] + route[i + 1:]
+            for pos in range(len(route)):
+                if pos != i:
+                    yield rest[:pos] + [name] + rest[pos:]
+        for i in range(len(route) - 1):
+            for j in range(i + 1, len(route)):
+                yield route[:i] + route[i:j + 1][::-1] + route[j + 1:]
+
+    def improve_route(route: list[str]) -> tuple[float, list[str]]:
+        """더 나은 이웃이 없을 때까지(또는 평가 상한까지) 구매 순서를 다듬는다. 무작위 없이 항상 같은 결과를 낸다."""
+        seen = {tuple(route): score(build(route))}
+        current, value = route, seen[tuple(route)]
+        moved = True
+        while moved and len(seen) < PRODUCE_IMPROVE_MAX_EVALS:
+            moved = False
+            for candidate in route_neighbors(current):
+                key = tuple(candidate)
+                if key not in seen:
+                    if len(seen) >= PRODUCE_IMPROVE_MAX_EVALS:
+                        break
+                    seen[key] = score(build(candidate))
+                if seen[key] < value:
+                    current, value, moved = candidate, seen[key], True
+                    break
+        return value, current
+
     greedy = greedy_order()
     stops = build(greedy)
     best, tried, ranked = (score(stops), stops), 0, [(score(stops), greedy)]
@@ -1674,7 +1726,17 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     # 생산을 구매 사이에 끼워 넣는 건 느려서, 구매 뒤에 붙이는 방식 점수로 상위 후보만 다시 만들어 본다.
     # 붙이는 방식 결과도 그대로 후보라 예전보다 나빠지지 않는다.
     ranked.sort(key=lambda r: r[0])
-    for _, route in ranked[:PRODUCE_INSERT_CANDIDATES]:
+    insert_routes = [route for _, route in ranked[:PRODUCE_INSERT_CANDIDATES]]
+    # 상위 후보를 지역 탐색으로 다듬어 끼워 넣기 후보에 더한다(기존 후보를 밀어내면 점수가 나빠질 수 있어 따로 더한다).
+    # 도시가 많으면 위 순열 탐색이 순서를 바꿔 보지 못해서다.
+    starts = list(dict.fromkeys(tuple(route) for route in insert_routes))[:PRODUCE_IMPROVE_STARTS]
+    for route in starts:
+        if route:
+            value, improved = improve_route(list(route))
+            insert_routes.append(improved)
+            if value < best[0]:
+                best = (value, build(improved))
+    for route in insert_routes:
         stops = build(route, insert=True)
         if score(stops) < best[0]:
             best = (score(stops), stops)
