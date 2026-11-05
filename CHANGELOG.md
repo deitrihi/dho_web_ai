@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `templates/search.html` — 토글을 꺼도 상단 전체 건수는 그대로 유지
+
 ## 2026-11-05 | cf0ff3e
 
 - `templates/search.html` — 검색 결과 카테고리 태그를 토글로 변경, 끄면 해당 결과 숨김·전체 건수 갱신
