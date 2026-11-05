@@ -86,8 +86,7 @@
           data-city-picker data-title="{{ title }}" data-empty-label="{{ empty_label }}">{{ text or value or empty_label }}</button>
 {% endmacro %}
 {% macro city_picker_modal(options) %}
-  {# 원본 데이터의 도시명은 "마르세이유"라 버튼 글자와 검색어 "마르세유"를 그 도시로 잇는다 #}
-  {% set quick = [('리스본', '리스본'), ('런던', '런던'), ('세비야', '세비야'), ('암스테르담', '암스테르담'), ('마르세유', '마르세이유'), ('베네치아', '베네치아')] %}
+  {% set quick = ['리스본', '런던', '세비야', '암스테르담', '마르세이유', '베네치아'] %}
   <div class="modal fade" id="city-picker-modal" tabindex="-1" aria-labelledby="city-picker-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-scrollable">
       <div class="modal-content">
@@ -97,8 +96,8 @@
         </div>
         <div class="modal-body d-flex flex-column gap-2" style="min-height: 0;">
           <div class="d-flex flex-wrap gap-1">
-            {% for label, city in quick if city in options %}
-              <button type="button" class="btn btn-sm btn-outline-primary" data-city-quick data-city="{{ city }}">{{ label }}</button>
+            {% for city in quick if city in options %}
+              <button type="button" class="btn btn-sm btn-outline-primary" data-city-quick data-city="{{ city }}">{{ city }}</button>
             {% endfor %}
           </div>
           <input type="search" class="form-control form-control-sm" placeholder="도시 이름 검색" aria-label="도시 이름 검색" autocomplete="off" data-city-search>
@@ -106,7 +105,7 @@
             <button type="button" class="list-group-item list-group-item-action py-1 small" data-city-clear></button>
             {% for name in options %}
               <button type="button" class="list-group-item list-group-item-action py-1 small" data-city-item data-city="{{ name }}"
-                      data-search="{{ name }}{% if name == '마르세이유' %} 마르세유{% endif %}">{{ name }}</button>
+                      data-search="{{ name }}">{{ name }}</button>
             {% endfor %}
             <div class="list-group-item small text-body-secondary" data-city-empty hidden>일치하는 도시가 없습니다.</div>
           </div>
