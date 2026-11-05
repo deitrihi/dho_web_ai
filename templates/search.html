@@ -16,18 +16,20 @@
     <div class="card mb-3">
       <div class="card-header d-flex align-items-center gap-2">
         <h1 class="h5 mb-0 flex-grow-1">"{{ q }}" 검색 결과</h1>
-        <span class="badge text-bg-secondary">{{ results.total }}건</span>
+        <span class="badge text-bg-secondary" id="search-total">{{ results.total }}건</span>
       </div>
       <div class="card-body">
         <div class="d-flex flex-wrap gap-2">
           {% for g in results.groups %}
-            <span class="badge text-bg-light border">{{ g.category_label }} <span class="text-body-secondary">{{ g.count }}</span></span>
+            <input type="checkbox" class="btn-check" id="search-toggle-{{ loop.index }}" checked
+                   data-search-toggle data-target="search-group-{{ loop.index }}" data-count="{{ g.count }}">
+            <label class="btn btn-sm btn-outline-primary" for="search-toggle-{{ loop.index }}">{{ g.category_label }} <span class="opacity-75">{{ g.count }}</span></label>
           {% endfor %}
         </div>
       </div>
     </div>
     {% for g in results.groups %}
-      <div class="card mb-3">
+      <div class="card mb-3" id="search-group-{{ loop.index }}">
         <div class="card-header d-flex align-items-center gap-2">
           <h2 class="h6 mb-0 flex-grow-1">{{ g.category_label }}</h2>
           <span class="badge text-bg-secondary">{{ g.count }}건</span>
@@ -42,5 +44,22 @@
         </div>
       </div>
     {% endfor %}
+    <script>
+      (function () {
+        var toggles = document.querySelectorAll('[data-search-toggle]');
+        var total = document.getElementById('search-total');
+        function apply() {
+          var sum = 0;
+          toggles.forEach(function (t) {
+            document.getElementById(t.dataset.target).hidden = !t.checked;
+            if (t.checked) sum += Number(t.dataset.count);
+          });
+          total.textContent = sum + '건';
+        }
+        toggles.forEach(function (t) { t.addEventListener('change', apply); });
+        // 상세 페이지에서 뒤로 왔을 때 브라우저가 복원한 체크 상태를 결과 목록에 반영한다.
+        window.addEventListener('pageshow', apply);
+      })();
+    </script>
   {% endif %}
 {% endblock %}
