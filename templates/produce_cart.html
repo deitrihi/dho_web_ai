@@ -1,12 +1,12 @@
 {# 생산 담기 페이지 — 담은 레시피 여러 개의 레시피별 재료 트리와 합친 창고 확인·구매 목록·동선 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
+{% from "_produce_macros.html" import recalc_button, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
 {% block title %}생산 담기 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">생산 담기</li>
 {% endblock %}
 {% block content %}
-  <form method="get" id="produce-cart-page"
+  <form method="get" id="produce-cart-page" data-produce-form
         data-entries='{{ cart | tojson }}'>
     <input type="hidden" name="items" value="{{ entries | map(attribute='recipe.item_id') | join(',') }}">
     <div class="card mb-3">
@@ -24,17 +24,17 @@
         {% else %}
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             {{ end_city_selects(start, end, start_options) }}
-            <button type="submit" class="btn btn-sm btn-primary">계산</button>
-            <span class="small text-body-secondary">출발/도착 도시는 이 브라우저에 저장됩니다.</span>
+            {{ recalc_button() }}
+            <span class="small text-body-secondary">입력을 바꾼 뒤 재계산을 누르세요. 출발/도착 도시는 이 브라우저에 저장됩니다.</span>
           </div>
           {% if has_storage_goods %}
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
               <span class="small">창고 수량</span>
               {% for cap in slot_caps %}
                 <input type="number" name="slot{{ loop.index }}" class="form-control form-control-sm" style="width: 6rem;" min="0" step="1"
-                       value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량"
-                       onchange="this.form.submit()">
+                       value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량">
               {% endfor %}
+              {{ recalc_button() }}
             </div>
           {% endif %}
           <p class="small text-body-secondary mb-2">
@@ -49,7 +49,8 @@
                 <h2 class="h6 mb-0 flex-grow-1"><a href="{{ url_for('item_detail', category='recipe', item_id=r.item_id) }}">{{ r.name }}</a></h2>
                 <label for="count-{{ r.item_id }}" class="small">제작 횟수</label>
                 <input type="number" id="count-{{ r.item_id }}" name="count_{{ r.item_id }}" class="form-control form-control-sm" style="width: 7rem;"
-                       min="1" step="1" value="{{ e.count }}" onchange="this.form.submit()">
+                       min="1" step="1" value="{{ e.count }}">
+                {{ recalc_button() }}
                 <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('recipe_produce', item_id=r.item_id, count=e.count) }}">따로 생산</a>
                 <button type="button" class="btn btn-sm btn-outline-danger" data-produce-remove="{{ r.item_id }}">빼기</button>
               </div>
@@ -60,7 +61,7 @@
               {{ tree_table(e.tree) }}
             </div>
           {% endfor %}
-          {# 재료 트리 입력칸이 fill을 켜고 제출한다 — 생산 담기는 창고 자동 채우기가 없어서 서버가 무시한다 #}
+          {# 재료 트리 입력칸을 바꾸면 fill이 켜진다 — 생산 담기는 창고 자동 채우기가 없어서 서버가 무시한다 #}
           <input type="hidden" name="fill" value="1" disabled>
           {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 

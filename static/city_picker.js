@@ -1,4 +1,4 @@
-// 생산 페이지의 도시 선택 팝업 — 빠른 선택 버튼, 검색, 목록 클릭으로 값을 넣고 다시 계산한다
+// 생산 페이지의 도시 선택 팝업 — 빠른 선택 버튼, 검색, 목록 클릭으로 값을 넣는다(계산은 재계산 버튼으로)
 (function () {
   var modalEl = document.getElementById('city-picker-modal');
   if (!modalEl) return;
@@ -26,7 +26,8 @@
     bootstrap.Modal.getOrCreateInstance(modalEl).hide();
     if (input.value === value) return;
     input.value = value;
-    input.form.submit();
+    trigger.textContent = value ? value + (trigger.dataset.suffix || '') : trigger.dataset.emptyLabel;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   document.addEventListener('click', function (e) {

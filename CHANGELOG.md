@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `static/produce_form.js` (신규) — 생산 페이지 입력 처리: 값을 바꿔도 제출하지 않고 같은 재료 행 동기화, 창고 자동 채우기 조건, 재계산 버튼 강조
+- `static/city_picker.js` — 도시를 골라도 바로 계산하지 않고 값과 버튼 글자만 변경
+- `static/produce_cart.js` — 빼기·레시피 추가 시 재계산 전 입력값도 유지
+- `templates/_produce_macros.html`, `templates/produce.html`, `templates/produce_cart.html` — 자동 계산 제거, 재계산 버튼을 입력 구역마다 배치
+
 ## 2026-11-05 | bd09564
 
 - `templates/_produce_macros.html` — 도시 선택 팝업: 빠른 선택 버튼 "마르세유"를 원본 도시명 "마르세이유"로, 검색 별칭 제거

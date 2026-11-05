@@ -69,9 +69,9 @@
         save(entries);  // 없는 레시피/잘못된 id는 서버가 이미 걸러냄
       }
 
-      // 빼기/추가는 지금 URL의 다른 입력(조달·보유량·도시 등)을 그대로 두고 items·count_만 바꾼다
+      // 빼기/추가는 화면의 다른 입력(아직 재계산하지 않은 값 포함)을 그대로 두고 items·count_만 바꾼다
       function goWith(newIds, removed) {
-        var params = new URLSearchParams(location.search);
+        var params = new URLSearchParams(new FormData(page));
         if (removed) params.delete('count_' + removed);
         if (!newIds.length) { save([]); location.href = produceUrl; return; }
         params.set('items', newIds.join(','));
