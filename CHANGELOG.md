@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-05 | 9f6a5e6
+
 - `static/city_picker.js` (신규) — 도시 선택 팝업(빠른 선택 버튼, 검색, 목록 클릭)
 - `templates/_produce_macros.html` — 출발·도착 도시와 싣는 도시를 드롭다운에서 팝업으로 변경
 
