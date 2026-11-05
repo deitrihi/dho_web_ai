@@ -79,7 +79,7 @@
     {% endfor %}
   </select>
 {% endmacro %}
-{% macro purchases_table(purchases, route) %}
+{% macro purchases_table(purchases, route, join_options=none) %}
   <h2 class="h6 mt-4">구매 목록</h2>
   <div class="table-responsive">
     <table class="table table-bordered table-sm mb-0 align-middle">
@@ -98,6 +98,15 @@
                 {{ city_select('buy_at_' ~ p.key, options, route.buy_pins.get(p.key), p.name ~ ' 구입 도시') }}
               {% elif options %}
                 <span class="small">{{ options[0].place }}</span>
+              {% elif join_options and not p.sellers %}
+                {# 구입처 없는 재료(수집 등)를 싣는 도시. 아무 데서나 실을 수 없어 사용자가 고른다 #}
+                {% set join_pin = route.join_pins.get(p.key) %}
+                <select name="join_at_{{ p.key }}" class="form-select form-select-sm" aria-label="{{ p.name }} 싣는 도시" onchange="this.form.submit()">
+                  <option value=""{% if not join_pin %} selected{% endif %}>싣는 도시 미정 (동선 제외)</option>
+                  {% for name in join_options %}
+                    <option value="{{ name }}"{% if name == join_pin %} selected{% endif %}>{{ name }}에서 싣기</option>
+                  {% endfor %}
+                </select>
               {% else %}
                 <span class="text-body-secondary">-</span>
               {% endif %}
@@ -221,6 +230,9 @@
                 <li>
                   {{ item_link(b.purchase.name, b.purchase.link) }} {{ qty(b.purchase.total) }}
                   <span class="text-body-secondary">— {% for sl in b.sellers %}{{ sl.seller_npc }}{% if sl.place_name.endswith(' *') %} *{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                  {% if b.slots and b.slots | length > 1 %}
+                    <span class="text-body-secondary">· 슬롯별 {% for q in b.slots %}{{ '{:,}'.format(q) }}{% if not loop.last %} / {% endif %}{% endfor %}</span>
+                  {% endif %}
                 </li>
               {% endfor %}
             </ul>
@@ -237,6 +249,17 @@
                 </li>
               {% endfor %}
             </ul>
+          {% endif %}
+          {% if s.cargo %}
+            {% if s.cargo.crafts %}
+              <div class="small mt-1">
+                <span class="fw-semibold">여기서 제작</span>
+                {% for c in s.cargo.crafts %}{{ c.name }} {{ '{:,}'.format(c.count) }}회{% if not loop.last %}, {% endif %}{% endfor %}
+              </div>
+            {% endif %}
+            <div class="small mt-1 {{ 'text-danger fw-semibold' if s.cargo.load > route.cargo.cap else 'text-body-secondary' }}">
+              출항 적재 {{ '{:,}'.format(s.cargo.load) }} / {{ '{:,}'.format(route.cargo.cap) }}
+            </div>
           {% endif %}
         </li>
       {% endfor %}

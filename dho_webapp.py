@@ -36,6 +36,7 @@ import build_structured_db
 import scrape_hidden_tabs
 import wiki_refine
 from compare import build_compare_sections, parse_compare_keys
+from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -989,6 +990,8 @@ PRODUCE_INSERT_CANDIDATES = 50
 # 지역 탐색으로 다듬을 상위 구매 순서 수와, 탐색 한 번에 새로 평가할 동선 수 상한(응답 시간 제한)
 PRODUCE_IMPROVE_STARTS = 3
 PRODUCE_IMPROVE_MAX_EVALS = 2_000
+# 창고를 넘는 교역품 1개를 거리로 환산한 벌점. 거리를 조금 줄이려고 창고를 넘는 동선을 고르지 않을 만큼 크게 잡는다.
+PRODUCE_CARGO_OVER_WEIGHT = 10
 # 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
 # /settings에서 바꾼 값이 app_settings에 있으면 그걸 쓴다.
 PRODUCE_STOP_PENALTY_DEFAULT = 500
@@ -1436,11 +1439,14 @@ def build_route_map(stops: list[dict], cities: dict) -> dict | None:
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
-               pins: dict | None = None) -> dict:
+               pins: dict | None = None, cargo: dict | None = None) -> dict:
     """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서
     (총 거리 + stop_penalty × 정류지 수)가 가장 작은 동선을 고른다.
-    pins = {"buy": {구매 키: 도시}, "make": {레시피 id: 도시}} — 사용자가 고른 구입·생산 도시(국적·투자 등으로 다른
-    도시는 못 쓰는 경우). 고른 재료는 그 도시 판매처만, 고른 생산은 그 도시 NPC만 후보로 둔다. 선택지에 없는 값은 무시.
+    pins = {"buy": {구매 키: 도시}, "make": {레시피 id: 도시}, "join": {구매 키: 도시}} — 사용자가 고른 구입·생산 도시
+    (국적·투자 등으로 다른 도시는 못 쓰는 경우)와 구입처 없는 재료를 싣는 도시. 고른 재료는 그 도시 판매처만, 고른 생산은
+    그 도시 NPC만 후보로 둔다. 선택지에 없는 값은 무시.
+    cargo = {"steps": 제작 단계, "caps": 슬롯 용량들} — 교역품이 창고를 넘을 때만 넘긴다. 중간 제작을 넣어도 창고를 넘는
+    양에 PRODUCE_CARGO_OVER_WEIGHT만큼 벌점을 더해 동선을 고르고, 결과에 정류지별 제작·적재량을 담는다.
     1) 출발 도시에서 파는 재료는 출발 도시에서 산다.
     2) 나머지 재료를 덮는 도시 그룹 조합을 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 그룹 조합을 1개, 2개, …
        순으로 늘려 최소 개수와 그보다 하나 많은 개수까지 — 한 곳에서 몰아 사는 것보다 가까운 두 곳에서 따로 사는
@@ -1474,6 +1480,14 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                 continue
             place = places.setdefault(name, {"region": s["region"], "sells": {}})
             place["sells"].setdefault(p["key"], []).append(s)
+    # 구입처 없는 재료를 싣는 도시를 고르면 그 도시에서 사는 재료처럼 동선에 넣는다
+    join_pins = {}
+    for p in purchases.values():
+        name = (pins.get("join") or {}).get(p["key"])
+        if name and not p["sellers"] and (cities.get(name) or {}).get("xy") and not closed(name):
+            join_pins[p["key"]] = name
+            place = places.setdefault(name, {"region": None, "sells": {}})
+            place["sells"][p["key"]] = [{"seller_npc": "수집 재료 싣기", "region": None, "place_name": name}]
     buyable = {k for place in places.values() for k in place["sells"]}
 
     def xy(name):
@@ -1647,8 +1661,15 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
             prev = name
         return order
 
+    def simulate(stops):
+        return simulate_cargo(
+            [{"buys": [(b["purchase"]["key"], b["purchase"]["total"]) for b in s["buys"] if b["purchase"]["total"]],
+              "npcs": {p["key"] for p in s["produces"]}} for s in stops],
+            cargo["steps"], sum(cargo["caps"]))
+
     def score(stops):
-        return sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
+        base = sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
+        return base + PRODUCE_CARGO_OVER_WEIGHT * simulate(stops)["over"] if cargo else base
 
     # 도시별로 사야 할 재료. 순회 순서가 프로세스마다 달라지지 않게 후보는 places 순서로 돈다.
     sells_needed = {n: set(place["sells"]) & coverable for n, place in places.items() if xy(n)}
@@ -1701,7 +1722,8 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
 
     greedy = greedy_order()
     stops = build(greedy)
-    best, tried, ranked = (score(stops), stops), 0, [(score(stops), greedy)]
+    value = score(stops)
+    best, tried, ranked = (value, stops), 0, [(value, greedy)]
     for cover in covers or [()]:
         orders = permutations(cover) if len(cover) <= 5 else [sorted(cover, key=len, reverse=True)]
         for order in orders:
@@ -1713,9 +1735,10 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                     route.append(name)
                     prev = name
                 stops = build(route)
-                ranked.append((score(stops), route))
-                if score(stops) < best[0]:
-                    best = (score(stops), stops)
+                value = score(stops)
+                ranked.append((value, route))
+                if value < best[0]:
+                    best = (value, stops)
                 tried += 1
                 if tried >= PRODUCE_ROUTE_MAX_TRIES:
                     break
@@ -1738,11 +1761,22 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
                 best = (value, build(improved))
     for route in insert_routes:
         stops = build(route, insert=True)
-        if score(stops) < best[0]:
-            best = (score(stops), stops)
+        value = score(stops)
+        if value < best[0]:
+            best = (value, stops)
     stops = best[1]
     if stops and not start:
         start = stops[0]["name"]
+    cargo_plan = None
+    if cargo:
+        cargo_plan = simulate(stops)
+        caps = [c for c in cargo["caps"] if c > 0]
+        for s, info in zip(stops, cargo_plan["stops"]):
+            s["cargo"] = info
+            for b in s["buys"]:
+                if b["purchase"]["total"] and is_goods(b["purchase"]["key"]):
+                    b["slots"] = split_by_caps(b["purchase"]["total"], caps)
+        cargo_plan["cap"] = sum(cargo["caps"])
     # 생산 도시 선택지 — NPC 생산마다 (도시, 지역, NPC들). 해적섬은 다른 장소가 있으면 뺀다.
     production_options = []
     for p in productions:
@@ -1756,8 +1790,8 @@ def plan_route(purchases: dict, cities: dict, start: str | None, productions: li
     return {"stops": stops, "start": start, "end": end,
             "no_seller": [p for p in purchases.values() if p["key"] not in buyable],
             "total_distance": sum(s["distance"] or 0 for s in stops),
-            "buy_options": buy_options, "buy_pins": buy_pins, "productions": production_options,
-            "map": build_route_map(stops, cities)}
+            "buy_options": buy_options, "buy_pins": buy_pins, "join_pins": join_pins, "cargo": cargo_plan,
+            "productions": production_options, "map": build_route_map(stops, cities)}
 
 
 BACKLINKS_PER_CATEGORY = 30
@@ -1974,9 +2008,12 @@ def produce_cart():
     cities = get_place_coords(db)
     ends = produce_ends()
     stop_penalty = get_produce_stop_penalty(db)
-    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     goods = storage_goods(purchases)
     caps = [cap for cap in slot_caps if cap is not None]
+    # 교역품이 창고를 넘을 때만 중간 제작을 계산에 넣는다. 다 들어가면 기존 동선 그대로다.
+    cargo = ({"steps": collect_craft_steps(entries), "caps": caps}
+             if caps and sum(p["total"] for p in goods) > sum(caps) else None)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins(), cargo)
     storage = {"goods": goods, "total": sum(p["total"] for p in goods), "cap_sum": sum(caps),
                "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
     response = make_response(render_template(
@@ -2015,11 +2052,14 @@ def parse_produce_args() -> tuple[dict, set, dict, list]:
 
 
 def parse_route_pins() -> dict:
-    """사용자가 고른 구입 도시(buy_at_<구매 키>)와 NPC 생산 도시(make_at_<레시피 id>). 빈 값 = 자동."""
-    pins = {"buy": {}, "make": {}}
+    """사용자가 고른 구입 도시(buy_at_<구매 키>), NPC 생산 도시(make_at_<레시피 id>), 구입처 없는 재료를 싣는
+    도시(join_at_<구매 키>). 빈 값 = 자동(싣는 도시는 동선에 넣지 않음)."""
+    pins = {"buy": {}, "make": {}, "join": {}}
     for k, v in request.args.items():
         if k.startswith("buy_at_") and v:
             pins["buy"][k[7:]] = v
+        elif k.startswith("join_at_") and v:
+            pins["join"][k[8:]] = v
         elif k.startswith("make_at_") and k[8:].isdigit() and v:
             pins["make"][int(k[8:])] = v
     return pins

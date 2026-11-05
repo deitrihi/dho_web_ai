@@ -66,15 +66,28 @@
 
           {% if storage %}
             <h2 class="h6 mt-4">창고 적재 확인 <span class="small fw-normal text-body-secondary">(구매할 교역품 기준, 하위 재료 포함)</span></h2>
-            <p class="small mb-0 {{ 'text-danger' if storage.total > storage.cap_sum else 'text-body-secondary' }}">
+            <p class="small mb-0 {{ 'text-danger' if (route.cargo and route.cargo.over) else 'text-body-secondary' }}">
               교역품 {{ '{:,}'.format(storage.total) }} / 창고 {{ '{:,}'.format(storage.cap_sum) }}
-              {%- if storage.total > storage.cap_sum %} — {{ '{:,}'.format(storage.total - storage.cap_sum) }}개가 창고에 안 들어갑니다. 제작 횟수를 줄이세요.{% else %} — 다 들어갑니다.{% endif %}
+              {%- if route.cargo %} — 한 번에는 안 들어가서 중간에 제작하며 이동합니다. 최대 적재 {{ '{:,}'.format(route.cargo.peak) }}
+                {%- if route.cargo.over %}, 창고보다 {{ '{:,}'.format(route.cargo.over) }}개 많습니다. 제작 횟수를 줄이세요.{% else %}로 창고에 들어갑니다.{% endif %}
+              {%- else %} — 다 들어갑니다.{% endif %}
               {%- if storage.unknown %} 수량 미상 재료는 제외했습니다.{% endif %}
               {% if storage.goods %}<br>{% for p in storage.goods %}{{ p.name }} {{ '{:,}'.format(p.total) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
             </p>
+            {% if route.cargo %}
+              <p class="small text-body-secondary mt-1 mb-0">
+                레시피 책 생산은 재료가 모이는 정류지에서 바로 합니다. 제작할 재료는 한 슬롯에 모여 있어야 하므로, 동선의 슬롯별 수량대로 나눠 실으면 슬롯마다 재료 구성이 같아져 제작할 수 있습니다(낱개 차이는 있을 수 있음).
+              </p>
+              {% if route.cargo.unfinished %}
+                <p class="small text-danger mt-1 mb-0">
+                  재료가 모이지 않거나 결과물이 창고에 안 들어가서 동선 안에서 못 끝내는 제작 — {% for u in route.cargo.unfinished %}{{ u.name }} {{ '{:,}'.format(u.count) }}회{% if not loop.last %}, {% endif %}{% endfor %}.
+                  이 제작의 재료는 창고에 남습니다. 구입처 없는 재료는 구매 목록에서 싣는 도시를 고르면 동선에 들어갑니다.
+                </p>
+              {% endif %}
+            {% endif %}
           {% endif %}
 
-          {{ purchases_table(purchases, route) }}
+          {{ purchases_table(purchases, route, start_options) }}
           {{ productions_table(route) }}
           {{ route_section(route, stop_penalty) }}
           {{ books_list(books) }}

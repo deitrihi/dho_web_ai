@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `produce_cargo.py` (신규) — 동선을 따라 구매·중간 제작 시 창고 적재량 계산, 슬롯 비율 나누기
+- `test_produce_cargo.py` (신규) — 적재 계산 단위 테스트 15개
+- `dho_webapp.py` — 생산 담기: 교역품이 창고를 넘으면 초과량 벌점으로 동선 선택, 구입처 없는 재료의 싣는 도시(`join_at_`)
+- `templates/_produce_macros.html`, `templates/produce_cart.html` — 정류지별 제작·출항 적재량, 슬롯별 구매량, 못 끝내는 제작 안내, 싣는 도시 선택
+- `Dockerfile` — `produce_cargo.py` 복사 추가
+- `plan/checklist/context-notes-cargo-craft.md` — 창고 초과 중간 제작 플랜과 결정 기록
+
 ## 2026-11-05 | fde9c54
 
 - `dho_webapp.py` — 생산 동선: 상위 후보를 지역 탐색(도시 빼기·교체·합치기, 옮기기, 구간 뒤집기)으로 다듬기
