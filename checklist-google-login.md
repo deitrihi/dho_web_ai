@@ -47,10 +47,10 @@
 - [x] 검증: 다른 브라우저에서 같은 저장 항목 체크 유지 (Playwright)
 
 ## 5. chat 접근 제한
-- [ ] webapp `GET /auth/check` (허용 이메일이면 200, 아니면 401/403)
-- [ ] `chat/proxy.ts`에서 webapp 내부 주소로 확인, 실패 시 로그인 안내
-- [ ] docker-compose chat 환경변수에 webapp 내부 주소 추가
-- [ ] 검증: 비로그인·비허용·허용 3가지 경우
+- [x] webapp `GET /auth/check` (허용 이메일이면 200, 아니면 401/403)
+- [x] `chat/proxy.ts`에서 webapp 내부 주소로 확인, 실패 시 로그인 안내
+- [x] docker-compose chat 환경변수에 webapp 내부 주소 추가
+- [x] 검증: 비로그인·비허용·허용 3가지 경우 (standalone 빌드로 화면·API·logs 확인)
 
 ## 6. 테스트·배포
 - [ ] 인증·권한 단위 테스트 추가, 기존 테스트 통과

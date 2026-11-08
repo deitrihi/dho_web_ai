@@ -93,6 +93,12 @@ class AuthTest(unittest.TestCase):
         c.post("/logout", base_url=BASE)
         self.assertEqual(c.get("/import", base_url=BASE).status_code, 302)
 
+    def test_auth_check_for_chat(self):
+        self.assertEqual(self.client().get("/auth/check", base_url=BASE).status_code, 401)
+        r = self.client(self.viewer_id).get("/auth/check", base_url=BASE)
+        self.assertEqual((r.status_code, r.json["email"]), (403, "viewer@example.com"))
+        self.assertEqual(self.client(self.editor_id).get("/auth/check", base_url=BASE).status_code, 200)
+
     def test_safe_next(self):
         with dho_webapp.app.test_request_context():
             self.assertEqual(dho_webapp._safe_next("/produce?a=1"), "/produce?a=1")

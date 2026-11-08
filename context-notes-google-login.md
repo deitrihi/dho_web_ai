@@ -46,3 +46,11 @@
 - 저장 막대는 지금 주소(마지막으로 계산한 입력)를 저장한다. 입력을 고치고 재계산 안 한 값은 저장되지 않는다고 안내 문구에 적었다.
 - 정박 페널티는 저장 입력에 넣지 않았다. "같은 입력으로 다시 계산"은 그때의 계정 페널티를 쓴다.
 - 시각은 UTC+9 고정 오프셋으로 표시한다. `zoneinfo`는 Windows에 tzdata가 없어 실패할 수 있다.
+
+## 2026-11-08 5단계 chat 접근 제한
+
+- `chat/proxy.ts`가 요청 쿠키를 붙여 webapp `/auth/check`(내부 주소 `WEBAPP_INTERNAL_URL`)를 호출한다. 로그인 안내 링크는 `.env`의 `WEBAPP_PUBLIC_URL` 기준 `/login?next=/chat-ai`다. chat은 webapp `/chat-ai`의 iframe으로 열리는데 Google 로그인은 iframe 안에 뜰 수 없어서 `target="_top"`으로 연다.
+- `next start`는 `output: standalone`에서 동작하지 않는다(경고 후 basePath 루트가 404). 로컬 확인도 운영 Dockerfile처럼 `.next/standalone/server.js`에 `static`, `public`을 복사해서 돌렸다. Git Bash에서는 `NEXT_BASE_PATH=/chat`이 Windows 경로로 바뀌므로 `MSYS_NO_PATHCONV=1`이 필요하다.
+- matcher `/((?!_next/static|_next/image|favicon.ico).*)` 하나로는 basePath 루트(`/chat`)가 걸리지 않았다(쿠키 없이 200). `"/"`를 따로 넣어 해결했다.
+- `request.nextUrl.pathname`은 basePath를 뺀 경로다(`/api/chat`). API는 JSON으로 거절해서 모델 호출 비용이 생기지 않게 한다.
+- NAS의 3000 포트를 LAN IP로 직접 열면 도메인 쿠키가 안 실려 항상 401이 된다. 의도한 동작이다.

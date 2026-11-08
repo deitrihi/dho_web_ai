@@ -680,6 +680,18 @@ def auth_callback():
     return redirect(next_url)
 
 
+@app.route("/auth/check")
+def auth_check():
+    """chat(chat/proxy.ts)이 요청 쿠키를 그대로 붙여 호출한다 — 같은 도메인이라 webapp 세션 쿠키가
+    chat 요청에도 실려 온다. 200 허용 이메일, 401 비로그인, 403 로그인했지만 허용 목록에 없음."""
+    user = current_user()
+    if user is None:
+        return {"status": "login"}, 401
+    if not is_allowed(user):
+        return {"status": "forbidden", "email": user["email"]}, 403
+    return {"status": "ok", "email": user["email"]}, 200
+
+
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
