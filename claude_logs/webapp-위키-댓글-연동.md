@@ -16,5 +16,5 @@
 - 상세: `plan-wiki-comments.md`, `context-notes-wiki-comments.md`
 
 ## 미해결
-- NAS 배포: NAS `.env`에 봇 계정 변수 추가 → 배포 → `docker exec dho-webapp python setup_wiki_comment_bot.py` 1회
+- (완료) NAS 배포: NAS `.env`에 봇 계정 추가(백업 `.env.bak_before_comment_bot`) → `./deploy.sh webapp` → NAS Wiki.js에 댓글봇 그룹(id=3)·계정 생성. 공개 페이지에서 위키 버튼·댓글 카드·로그인 안내 확인. 운영 위키에 테스트 댓글은 쓰지 않음(사용자 확인 필요)
 - 봇 계정 공유로 30초 연속 작성 제한이 모든 사용자에게 공유됨(필요 시 위키 관리에서 minDelay 조정)
