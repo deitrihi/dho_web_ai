@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `claude_logs/웹앱-속도-저하-진단.md` — 웹앱 속도 저하 원인 진단(Cloudflare LAX 라우팅, 검색 N+1 쿼리) 및 다음 작업 기록
+
 ## 2026-11-08 | ac32e81
 
 - `templates/compare.html` — 최대값 대비 낮은 차이(▼n) 표시 색을 빨강에서 파랑(`text-primary`)으로
