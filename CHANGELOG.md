@@ -2,6 +2,23 @@
 
 ## [미커밋]
 
+## 2026-11-08 | 2ef3717
+
+- `dho_webapp.py` — 저장 목록: `saved_results`/`saved_versions` 테이블, 서버에서 결과 블록을 떠 저장(`render_snapshot`), 새로 저장·새 버전·같은 입력 재계산·이름 변경·삭제·항로 체크 저장 경로, 시각 표시 `kst` 필터
+- `templates/saved_list.html`, `templates/saved_view.html`, `templates/_save_bar.html` (신규) — 저장 목록, 저장 항목 보기(버전 선택), 생산 담기·레시피 생산·비교 페이지 저장 막대
+- `static/saved_view.js` (신규) — 저장 화면의 계산 폼을 원래 페이지로(`saved=<id>`)
+- `static/route_check.js` — 저장 화면에서는 정류지 체크를 저장 항목(계정)에 저장
+- `static/compare.js`, `static/produce_cart.js`, `static/style.css` — 저장 화면에서는 작업 목록을 건드리지 않고 빼기·검색 숨김
+- `templates/base.html` — 결과 블록 표시, 저장 막대, 저장 목록 메뉴
+- `templates/produce.html`, `templates/produce_cart.html`, `templates/_produce_macros.html` — 저장 위치 안내 문구(계정/브라우저/저장 항목)
+- `test_saved.py` (신규) — 저장 목록 테스트 7개
+
+## 2026-11-08 | 586d6ca
+
+- `dho_webapp.py` — `user_client_state` 테이블, `PUT /me/state/<key>`(더 최신 값만 반영), 페이지에 로그인 사용자 목록 심기
+- `static/user_state.js` (신규) — 작업 중 목록을 브라우저·계정 중 최신 쪽으로 맞추고 바뀌면 업로드, 로그아웃 시 브라우저 목록 비우기
+- `static/compare.js`, `static/produce_cart.js`, `templates/base.html` — 계정 동기화 연결
+- `test_user_settings.py` — 목록 동기화 API 테스트 3개
 ## 2026-11-08 | 54d4212
 
 - `dho_webapp.py` — `user_settings` 테이블, 로그인 사용자별 검색 정렬·정박 페널티·생산 출발/도착지 저장(전역 설정은 기본값으로 유지), `/settings` 저장은 로그인 필요

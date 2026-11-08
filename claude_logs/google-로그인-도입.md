@@ -66,3 +66,20 @@
 
 ### 행동
 - 사용자 브라우저 확인 후 ./deploy.sh webapp, 기동 에러 0, user_settings 테이블 생성, 운영 /, /settings, /produce 200, 비로그인 안내 표시 확인
+
+## 2026-11-08 | 4단계 작업 목록 동기화와 저장 목록
+
+### 요청
+- 4단계를 "저장 내용을 목록화, 결과까지 저장, 목록에서는 계산 없이 보기, 필요하면 재계산하고 그 결과도 저장"으로 확장
+
+### 결정 (사용자 선택)
+- 저장 대상: 생산 담기, 레시피 생산, 비교
+- 재계산은 버전으로 쌓기, 작업 중 목록도 계정 동기화, 항로 체크는 저장 항목별
+
+### 행동
+- 4-1: user_client_state + PUT /me/state/<key> + static/user_state.js, Playwright 두 브라우저 확인, 커밋 586d6ca
+- 4-2·4-3: saved_results/saved_versions, render_snapshot(서버에서 결과 블록 HTML 뜨기), /saved 목록·보기·재계산·새 버전·이름 변경·삭제, 저장 막대, 저장 화면 항로 체크 계정 저장, test_saved.py 7개(전체 65개 통과), Playwright E2E(저장→열기→체크 다른 브라우저 유지→입력 바꿔 새 버전) 통과, 커밋 2ef3717
+
+### 미해결
+- 사용자 브라우저 확인, NAS 배포
+- 5단계 chat 접근 제한, Wiki.js 설정
