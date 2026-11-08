@@ -83,3 +83,9 @@
 ### 미해결
 - 사용자 브라우저 확인, NAS 배포
 - 5단계 chat 접근 제한, Wiki.js 설정
+
+## 2026-11-08 | 4단계 NAS 배포
+
+### 행동
+- ./deploy.sh webapp, 기동 에러 0, user_client_state·saved_results·saved_versions 생성 확인
+- 운영 /, /produce, /compare 200, /saved는 비로그인 시 로그인으로 302, 새 정적 파일 200, 비로그인 저장 막대 안내 확인
