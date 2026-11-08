@@ -2,7 +2,7 @@
 # webapp에서 위키 댓글을 대신 올릴 Wiki.js 봇 그룹·계정을 만드는 1회성 설정 스크립트
 """관리자 계정으로 Wiki.js에 접속해서 다음을 만든다(이미 있으면 그대로 둔다 — 여러 번 실행해도 됨).
 
-- 그룹 "댓글봇": 전체 경로에 read:pages, read:comments, write:comments만 허용
+- 그룹 "댓글봇": 전체 경로에 read:pages, read:comments, write:comments, read:assets, write:assets만 허용
 - 사용자 WIKI_COMMENT_BOT_EMAIL / WIKI_COMMENT_BOT_PASS (local 로그인, 그룹 "댓글봇")
 
 사용법
@@ -20,7 +20,8 @@ sys.stdout.reconfigure(encoding="utf-8")
 WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
 GROUP_NAME = "댓글봇"
 BOT_NAME = "webapp 댓글봇"
-ROLES = ["read:pages", "read:comments", "write:comments"]
+# read/write:assets — 댓글 입력칸에 붙여넣은 이미지 업로드(plan-comment-paste-image.md)
+ROLES = ["read:pages", "read:comments", "write:comments", "read:assets", "write:assets"]
 
 
 def gql(query: str, variables: dict | None = None, token: str | None = None) -> dict:

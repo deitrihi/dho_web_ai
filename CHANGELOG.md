@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `wiki_comments.py`, `dho_webapp.py` — 댓글 이미지 업로드 `POST /<category>/<id>/comments/image`: 댓글봇이 문서별 에셋 폴더(`dho/<category>/<id>/`)에 올리고 절대 주소 Markdown 반환(png/jpeg/gif/webp, 5MB)
+- `static/comment_paste_image.js` (신규), `templates/item.html`, `static/style.css` — webapp 댓글 입력칸 Ctrl+V 이미지 붙여넣기, 댓글 이미지 폭 제한
+- `static/wiki_paste_image.js` — 위키 보기 페이지 댓글 입력칸에서도 이미지 붙여넣기(사용자 본인 권한, 절대 주소)
+- `install_wiki_refine.py` — injectBody 블록에 `wiki_paste_image.js` 추가
+- `setup_wiki_comment_bot.py` — 댓글봇 권한에 `read:assets`, `write:assets` 추가
+- `test_wiki_comments.py` — 폴더 이름·파일명·업로드 테스트
+
 ## 2026-11-08 | d8c9b52
 
 - `wiki_comments.py` (신규) — Wiki.js 댓글 조회(비인증)·봇 계정 댓글 작성 GraphQL 클라이언트

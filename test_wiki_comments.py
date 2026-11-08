@@ -98,5 +98,62 @@ class PostCommentTest(unittest.TestCase):
         post.assert_not_called()
 
 
+class ImageHelpersTest(unittest.TestCase):
+    def test_folder_slugs_follow_wiki_folder_rules(self):
+        self.assertEqual(wiki_comments.folder_slugs("ship", 4086537), ["dho", "ship", "4086537"])
+        self.assertEqual(wiki_comments.folder_slugs("tradeGoods", 5), ["dho", "tradegoods", "5_"])
+
+    def test_image_file_name(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 11, 8, 14, 3, 4, 56000, tzinfo=timezone.utc)
+        self.assertEqual(wiki_comments.image_file_name("image/jpeg", now), "paste-20261108-230304-056.jpg")
+        with self.assertRaises(CommentError) as c:
+            wiki_comments.image_file_name("image/svg+xml")
+        self.assertEqual(c.exception.code, "image_type")
+
+
+def folders(*pairs):
+    return resp({"data": {"assets": {"folders": [{"id": i, "slug": s} for i, s in pairs]}}})
+
+
+class UploadImageTest(unittest.TestCase):
+    @mock.patch("wiki_comments.requests.post")
+    def test_creates_missing_folder_and_returns_absolute_markdown(self, post):
+        ok = mock.Mock(ok=True)
+        post.side_effect = [
+            resp(LOGIN_OK),
+            folders((1, "dho")),                      # dho 있음
+            folders((2, "ship")),                     # ship 있음
+            folders(),                                # 4086537 없음
+            resp({"data": {"assets": {"createFolder": {"responseResult": {"succeeded": True}}}}}),
+            folders((9, "4086537")),
+            ok,                                       # /u 업로드
+        ]
+        md = BotClient("http://w", "bot@x", "pw").upload_image("ship", 4086537, b"PNG", "image/png", "https://wiki.example/")
+        self.assertRegex(md, r"^!\[(paste-[\d-]+\.png)\]\(https://wiki\.example/dho/ship/4086537/\1\)$")
+        upload = post.call_args_list[-1]
+        self.assertEqual(upload.args[0], "http://w/u")
+        self.assertEqual(upload.kwargs["files"][0], ("mediaUpload", (None, '{"folderId":9}')))
+        self.assertEqual(upload.kwargs["headers"], {"Authorization": "Bearer tok"})
+
+    @mock.patch("wiki_comments.requests.post")
+    def test_rejects_large_and_svg_before_request(self, post):
+        bot = BotClient("http://w", "bot@x", "pw")
+        for data, mime, code in [(b"x" * (wiki_comments.MAX_IMAGE_BYTES + 1), "image/png", "image_too_large"),
+                                 (b"<svg/>", "image/svg+xml", "image_type"), (b"", "image/png", "image_empty")]:
+            with self.assertRaises(CommentError) as c:
+                bot.upload_image("ship", 1, data, mime, "https://w")
+            self.assertEqual(c.exception.code, code)
+        post.assert_not_called()
+
+    @mock.patch("wiki_comments.requests.post")
+    def test_upload_http_error(self, post):
+        post.side_effect = [resp(LOGIN_OK), folders((1, "dho")), folders((2, "ship")), folders((3, "10")),
+                            mock.Mock(ok=False, status_code=403, text="Forbidden")]
+        with self.assertRaises(CommentError) as c:
+            BotClient("http://w", "bot@x", "pw").upload_image("ship", 10, b"x", "image/png", "https://w")
+        self.assertEqual(c.exception.code, "upload_failed")
+
+
 if __name__ == "__main__":
     unittest.main()

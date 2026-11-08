@@ -1,6 +1,8 @@
 // Wiki.js 마크다운 편집기에서 클립보드 이미지를 붙여넣으면 문서별 에셋 폴더에 업로드하고 이미지 링크를 넣는 주입 스크립트
 // Wiki.js 관리자 코드 주입은 편집기 페이지에 출력되지 않아서, NAS nginx가 /e/ 응답의 </body> 앞에
 // <script src=".../static/wiki_paste_image.js">를 끼워 넣는다(sub_filter, plan-wiki-paste-image.md).
+// 문서 보기 페이지의 댓글 입력칸에도 동작한다 — 보기 페이지엔 install_wiki_refine.py가 관리자 코드 주입(Body)으로
+// 이 스크립트를 넣는다(plan-comment-paste-image.md).
 (function () {
   // Wiki.js 에셋 폴더 이름 제한(editor-modal-media.vue의 disallowedFolderChars/localeSegmentRegex)
   var DISALLOWED = /[A-Z()=.!@#$%?&*+`~<>,;:\\/[\]¬{| ]/g;
@@ -23,9 +25,10 @@
     });
   }
 
-  // /e/<locale>/<path> → 폴더 이름 목록
+  // /e/<locale>/<path>(편집기) 또는 /<locale>/<path>(보기) → 폴더 이름 목록
   function folderSlugs() {
-    var parts = decodeURIComponent(location.pathname).split('/').filter(Boolean).slice(1);
+    var parts = decodeURIComponent(location.pathname).split('/').filter(Boolean);
+    if (parts[0] === 'e') parts.shift();
     if (parts.length && LOCALE.test(parts[0])) parts.shift();
     return parts.map(function (p) {
       var s = p.toLowerCase().replace(DISALLOWED, '-');
@@ -118,6 +121,47 @@
         alert('이미지 붙여넣기에 실패했어요: ' + e.message);
       });
   }
+
+  function imageFromClipboard(ev) {
+    var items = (ev.clipboardData && ev.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].kind === 'file' && items[i].type.indexOf('image/') === 0) return items[i].getAsFile();
+    }
+    return null;
+  }
+
+  // 댓글 입력칸(Vuetify v-textarea, v-model) — 값을 바꾼 뒤 input 이벤트를 보내야 Vue에 반영된다.
+  function setTextarea(ta, value) {
+    ta.value = value;
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function onCommentPaste(ev) {
+    var ta = ev.target;
+    if (!ta || ta.tagName !== 'TEXTAREA' || !ta.closest('.comments-main')) return;
+    var file = imageFromClipboard(ev);
+    if (!file) return;
+    ev.preventDefault();
+    var slugs = folderSlugs();
+    var name = fileName(file.type);
+    var placeholder = '![업로드 중: ' + name + ']()';
+    setTextarea(ta, ta.value.slice(0, ta.selectionStart) + placeholder + ta.value.slice(ta.selectionEnd));
+    function swap(text) {
+      var idx = ta.value.indexOf(placeholder);
+      if (idx !== -1) setTextarea(ta, ta.value.slice(0, idx) + text + ta.value.slice(idx + placeholder.length));
+    }
+    ensureFolderPath(slugs)
+      .then(function (folderId) { return upload(folderId, file, name); })
+      .then(function () {
+        // 위키 댓글은 webapp 항목 페이지에도 표시되므로 절대 주소로 넣는다(상대 주소면 webapp에서 깨짐).
+        swap('![' + name + '](' + location.origin + '/' + slugs.concat(name).join('/') + ')');
+      })
+      .catch(function (e) {
+        swap('');
+        alert('이미지 붙여넣기에 실패했어요: ' + e.message);
+      });
+  }
+  document.addEventListener('paste', onCommentPaste, true);
 
   // 편집기는 Vue가 그린 뒤에 생기고(편집기 종류 선택 후 생기기도 함) 다시 만들어질 수 있어서 계속 살핀다.
   setInterval(function () {

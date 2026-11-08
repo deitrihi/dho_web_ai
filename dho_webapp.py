@@ -2244,6 +2244,39 @@ def item_comment_create(category, item_id):
     return redirect(f"{item_url}#wiki-comment-{comment_id}")
 
 
+COMMENT_IMAGE_ERRORS = {
+    "image_type": "PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.",
+    "image_too_large": "이미지는 5MB까지 올릴 수 있습니다.",
+    "image_empty": "이미지가 비어 있습니다.",
+    "not_configured": "이 서버에서는 댓글 이미지 업로드가 설정되지 않았습니다.",
+}
+
+
+@app.route("/<category>/<int:item_id>/comments/image", methods=["POST"])
+def item_comment_image(category, item_id):
+    """댓글 입력칸에 붙여넣은 이미지(static/comment_paste_image.js)를 위키 문서별 에셋 폴더에 올리고
+    댓글에 넣을 Markdown을 돌려준다. 올리는 건 댓글봇 계정이다."""
+    if current_user() is None:
+        return {"error": "로그인이 필요합니다."}, 401
+    exists = get_db().execute(
+        "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+    ).fetchone()
+    if exists is None:
+        abort(404)
+    file = request.files.get("image")
+    if file is None:
+        return {"error": COMMENT_IMAGE_ERRORS["image_empty"]}, 400
+    data = file.read(wiki_comments.MAX_IMAGE_BYTES + 1)
+    try:
+        markdown = wiki_comment_bot.upload_image(category, item_id, data, file.mimetype, WIKIJS_PUBLIC_URL)
+    except wiki_comments.CommentError as e:
+        if e.code not in COMMENT_IMAGE_ERRORS:
+            app.logger.warning("댓글 이미지 업로드 실패: %s/%s %s", category, item_id, e)
+            return {"error": "이미지를 올리지 못했습니다. 잠시 후 다시 시도하세요."}, 502
+        return {"error": COMMENT_IMAGE_ERRORS[e.code]}, 400
+    return {"markdown": markdown}
+
+
 @app.route("/recipe/<int:item_id>/produce")
 def recipe_produce(item_id):
     """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.

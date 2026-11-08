@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Wiki.js 사이트 Body HTML 주입 설정에 "AI 다듬기" 스크립트(static/wiki_refine.js) 태그를 설치하는 스크립트
-"""Wiki.js 관리자 → 테마 → 코드 주입(Body)에 webapp이 내려주는 static/wiki_refine.js를
-<script> 태그로 넣는다. 표식 주석 사이 블록만 교체하므로 재실행해도 안전하고, 관리자가
+"""Wiki.js 관리자 → 테마 → 코드 주입(Body)에 webapp이 내려주는 static/wiki_refine.js와
+static/wiki_paste_image.js(보기 페이지 댓글 입력칸 이미지 붙여넣기)를 <script> 태그로 넣는다. 표식 주석 사이 블록만 교체하므로 재실행해도 안전하고, 관리자가
 직접 넣어둔 다른 주입 코드는 보존된다.
 
 사용법
@@ -39,7 +39,11 @@ mutation($theme:String!,$iconset:String!,$darkMode:Boolean!,$tocPosition:String,
 def main() -> None:
     client = WikiClient()
     config = client.gql(THEMING_QUERY)["data"]["theming"]["config"]
-    block = f'{BEGIN}\n<script src="{WEBAPP_PUBLIC_URL}/static/wiki_refine.js" defer></script>\n{END}'
+    # wiki_paste_image.js — 보기 페이지 댓글 입력칸 이미지 붙여넣기(편집기 쪽은 nginx가 따로 넣음)
+    block = (
+        f'{BEGIN}\n<script src="{WEBAPP_PUBLIC_URL}/static/wiki_refine.js" defer></script>\n'
+        f'<script src="{WEBAPP_PUBLIC_URL}/static/wiki_paste_image.js" defer></script>\n{END}'
+    )
     body = config.get("injectBody") or ""
     pattern = re.compile(re.escape(BEGIN) + r".*?" + re.escape(END), re.S)
     new_body = pattern.sub(lambda _: block, body) if pattern.search(body) else f"{body.rstrip()}\n{block}".lstrip()

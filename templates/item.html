@@ -287,10 +287,12 @@
         {% elif current_user %}
           <form method="post" action="{{ url_for('item_comment_create', category=item['category'], item_id=item['item_id']) }}">
             <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="2000" required
-                      placeholder="위키 문서에 댓글로 남습니다 (Markdown 사용 가능)"></textarea>
+                      data-image-url="{{ url_for('item_comment_image', category=item['category'], item_id=item['item_id']) }}"
+                      placeholder="위키 문서에 댓글로 남습니다 (Markdown 사용 가능, Ctrl+V로 이미지 붙여넣기)"></textarea>
             <button type="submit" class="btn btn-sm btn-primary">댓글 쓰기</button>
             <span class="small text-body-secondary ms-2">{{ current_user['name'] or current_user['email'] }} 이름으로 남습니다.</span>
           </form>
+          <script src="{{ url_for('static', filename='comment_paste_image.js') }}"></script>
         {% elif login_enabled %}
           <p class="small mb-0"><a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 댓글을 쓸 수 있습니다.</p>
         {% endif %}
