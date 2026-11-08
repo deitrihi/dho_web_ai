@@ -9,4 +9,4 @@
 - [x] 로컬 실검증(브라우저): webapp 붙여넣기 → 업로드 → 댓글 표시(webapp·위키), 위키 댓글창 붙여넣기
 - [x] 전체 테스트, Docker 빌드
 - [x] CHANGELOG, 로그, 커밋
-- [ ] NAS: 배포 → 봇 설정 재실행 → injectBody 재설치 → 공개 페이지 확인
+- [x] NAS: 배포 → 봇 설정 재실행 → injectBody 재설치 → 공개 페이지 확인

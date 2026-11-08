@@ -34,4 +34,4 @@
 - 사이드: 지난 작업에서 NAS `.env`를 직접 고친 것이 배포 때 로컬 `.env`로 덮어써진 것을 발견(동작엔 문제 없음), NAS 백업 파일 삭제, 메모리에 기록
 
 ### 미해결
-- NAS 반영(운영 배포 권한 확인에서 거부 → 사용자 승인 필요): `./deploy.sh webapp` → `docker exec dho-webapp python setup_wiki_comment_bot.py` → 로컬에서 `WIKIJS_URL=https://wiki.deitrihi.dev`로 `install_wiki_refine.py`
+- (완료, 사용자 승인 후) NAS 배포 → 봇 권한 갱신 → 실위키 injectBody 재설치. 공개 페이지에서 스크립트 서빙·주입 확인. 실제 붙여넣기는 사용자 확인 필요
