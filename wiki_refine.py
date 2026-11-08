@@ -205,19 +205,21 @@ def refine(content: str, path: str, items: list[dict], base_url: str, api_key: s
     return {"content": result, "candidates": len(candidates), "partial": bool(head)}
 
 
-def is_wiki_user(wikijs_url: str, authorization: str) -> bool:
-    """브라우저가 보낸 Wiki.js JWT가 로그인 사용자 것인지 Wiki.js에 직접 물어본다."""
+def is_wiki_editor(wikijs_url: str, authorization: str, editor_groups: set[str]) -> bool:
+    """브라우저가 보낸 Wiki.js JWT가 편집 그룹(editor_groups) 사용자 것인지 Wiki.js에 직접 물어본다.
+    Wiki.js에 Google 자가 가입을 열면 누구나 로그인 사용자가 되므로, 로그인만으로는 허용하지 않는다
+    (DeepSeek 호출 비용 보호)."""
     if not authorization.startswith("Bearer "):
         return False
     try:
         resp = requests.post(
             f"{wikijs_url}/graphql",
             headers={"Authorization": authorization},
-            json={"query": "{ users { profile { id } } }"},
+            json={"query": "{ users { profile { id groups } } }"},
             timeout=10,
         )
         data = resp.json()
     except (requests.RequestException, ValueError):
         return False
     profile = ((data.get("data") or {}).get("users") or {}).get("profile")
-    return bool(profile and profile.get("id"))
+    return bool(profile and profile.get("id") and editor_groups & set(profile.get("groups") or []))

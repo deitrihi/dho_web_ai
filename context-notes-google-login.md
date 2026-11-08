@@ -54,3 +54,8 @@
 - matcher `/((?!_next/static|_next/image|favicon.ico).*)` 하나로는 basePath 루트(`/chat`)가 걸리지 않았다(쿠키 없이 200). `"/"`를 따로 넣어 해결했다.
 - `request.nextUrl.pathname`은 basePath를 뺀 경로다(`/api/chat`). API는 JSON으로 거절해서 모델 호출 비용이 생기지 않게 한다.
 - NAS의 3000 포트를 LAN IP로 직접 열면 도메인 쿠키가 안 실려 항상 401이 된다. 의도한 동작이다.
+
+## 2026-11-08 Wiki.js AI 다듬기 권한
+
+- Wiki.js에 Google 자가 가입을 열면 누구나 Wiki.js 로그인 사용자가 된다. 기존 `/wiki/refine`은 로그인만 확인해서 DeepSeek 비용이 열리게 된다. Wiki.js GraphQL `users.profile.groups`(그룹 이름 목록)로 편집 그룹 소속인지 확인하도록 바꿨다. 그룹 이름은 `WIKI_EDITOR_GROUPS`(기본 `Administrators,편집자`).
+- 로컬 Wiki.js 관리자 JWT로 허용/거절을 확인했다. 버튼은 그대로 보이고 누르면 거절 메시지가 나온다.

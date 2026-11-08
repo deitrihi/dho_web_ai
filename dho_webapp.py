@@ -146,6 +146,9 @@ WIKIJS_PUBLIC_URL = os.environ.get("WIKIJS_PUBLIC_URL", "http://localhost:3001")
 # /wiki/refine이 브라우저가 보낸 Wiki.js JWT를 확인할 때 쓰는 내부 주소(컨테이너 안에선
 # docker-compose가 http://wikijs:3000으로 오버라이드). CORS 허용 origin은 WIKIJS_PUBLIC_URL.
 WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
+# /wiki/refine(AI 다듬기)을 쓸 수 있는 Wiki.js 그룹 이름(쉼표 구분). Google 자가 가입자는 읽기 전용
+# 그룹에 들어가므로 여기 없는 한 못 쓴다.
+WIKI_EDITOR_GROUPS = {g.strip() for g in os.environ.get("WIKI_EDITOR_GROUPS", "Administrators,편집자").split(",") if g.strip()}
 DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
@@ -2561,13 +2564,13 @@ def wiki_refine_route():
     """Wiki.js 보기 페이지의 "AI 다듬기" 버튼(static/wiki_refine.js)이 호출한다. 문서
     Markdown을 DeepSeek으로 다듬고 본문에 나온 DHO 항목에 위키 링크를 걸어서 돌려준다.
     저장은 하지 않는다 — 브라우저가 사용자 확인 후 사용자 JWT로 Wiki.js에 직접 저장.
-    `Authorization: Bearer <Wiki.js JWT>` 필요(로그인 사용자만, API 비용 보호)."""
+    `Authorization: Bearer <Wiki.js JWT>` 필요(편집 그룹 사용자만, API 비용 보호)."""
     if request.method == "OPTIONS":
         return _wiki_cors(make_response("", 204))
     if not DEEPSEEK_API_KEY:
         return _wiki_cors(make_response({"error": "서버에 DEEPSEEK_API_KEY가 설정되지 않았어요."}, 503))
-    if not wiki_refine.is_wiki_user(WIKIJS_URL, request.headers.get("Authorization", "")):
-        return _wiki_cors(make_response({"error": "위키에 로그인한 사용자만 쓸 수 있어요."}, 401))
+    if not wiki_refine.is_wiki_editor(WIKIJS_URL, request.headers.get("Authorization", ""), WIKI_EDITOR_GROUPS):
+        return _wiki_cors(make_response({"error": "위키 편집 그룹 사용자만 쓸 수 있어요."}, 401))
     payload = request.get_json(silent=True) or {}
     items = get_db().execute(
         "SELECT c.category, c.item_id, COALESCE(c.name, c.title) AS name, "
