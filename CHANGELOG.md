@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+## 2026-11-08 | 8f354b1
+
+- `dho_webapp.py` — 기동 시 테이블 생성을 advisory lock으로 직렬화(gunicorn 워커 동시 기동 시 SERIAL 시퀀스 충돌로 워커가 죽던 문제)
+
 ## 2026-11-08 | bb38d9f
 
 - `dho_webapp.py` — Google 로그인(`/login`, `/auth/callback`, `/logout`), `users` 테이블, 허용 이메일만 항목 편집·신규·링크 등록(ADMIN_TOKEN 요청은 통과), ProxyFix·세션 쿠키 설정

@@ -32,3 +32,17 @@
 
 ### 미해결
 - 3단계(사용자별 설정)부터 진행, NAS 배포 전 .env 갱신과 nginx X-Forwarded-Proto 확인 필요
+
+## 2026-11-08 | 1·2단계 NAS 배포
+
+### 행동
+- 로컬 .env가 deploy.sh로 NAS에 그대로 복사되는 구조라 별도 수정 없이 사용
+- ./deploy.sh webapp → .env 변경으로 dho-postgres도 재생성됨
+- 첫 기동에서 gunicorn 워커 2개가 동시에 users 테이블(SERIAL) 생성 → UniqueViolation으로 워커 사망, 자동 재시작 후 정상
+- 기동 DDL을 pg_advisory_lock(0x44484F30)으로 직렬화, 로컬에서 users 없는 상태 동시 4프로세스 기동 확인, 커밋 8f354b1, 재배포(에러 0)
+- 운영 /login의 redirect_uri가 https://dho.deitrihi.dev/auth/callback으로 생성됨(nginx X-Forwarded-Proto 정상), 쿠키 Secure·HttpOnly·SameSite=Lax 확인
+- chat 200, wiki 200 확인(wikijs는 postgres 재시작 순간 연결 에러 1회 후 복구)
+
+### 미해결
+- 운영 도메인 실제 로그인은 사용자 확인 필요
+- Google 인증 플랫폼 게시 상태(프로덕션) 확인 필요
