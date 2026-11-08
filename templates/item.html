@@ -10,6 +10,7 @@
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ item['name'] or item['title'] }}</h1>
       <span class="badge text-bg-secondary">{{ category_label }}</span>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ wiki_url }}" target="_blank" rel="noopener">위키</a>
       <button type="button" class="btn btn-sm btn-outline-primary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}">비교에 담기</button>
       {% if user_allowed %}
       <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
@@ -250,4 +251,50 @@
       </div>
     </div>
   {% endif %}
+
+  {# 같은 항목 위키 문서(wiki_url)의 댓글. html은 Wiki.js가 DOMPurify로 정리한 render 값이다 #}
+  <div class="card mt-3" id="wiki-comments">
+    <div class="card-header d-flex align-items-center gap-2">
+      <h2 class="h6 mb-0 flex-grow-1">위키 댓글</h2>
+      {% if comments %}<span class="badge text-bg-secondary">{{ comments | length }}건</span>{% endif %}
+      <a class="small" href="{{ wiki_url }}" target="_blank" rel="noopener">위키에서 보기</a>
+    </div>
+    <div class="card-body">
+      {% if comments is none %}
+        <p class="text-body-secondary small mb-0">위키 댓글을 불러오지 못했습니다.</p>
+      {% else %}
+        {% for c in comments %}
+          <div class="border-bottom pb-2 mb-2" id="wiki-comment-{{ c.id }}">
+            <div class="small"><strong>{{ c.author }}</strong> <span class="text-body-secondary">{{ c.created }}</span></div>
+            <div class="wiki-comment-body">{{ c.html | safe }}</div>
+          </div>
+        {% else %}
+          <p class="text-body-secondary small">아직 댓글이 없습니다.</p>
+        {% endfor %}
+
+        {% if comment_error %}
+          <div class="alert alert-warning py-2 small">
+            {% if comment_error == 'empty' %}댓글 내용을 입력하세요.
+            {% elif comment_error == 'too_long' %}댓글은 2,000자까지 쓸 수 있습니다.
+            {% elif comment_error == 'rate' %}방금 다른 댓글이 올라가서 잠시 막혔습니다. 30초쯤 뒤에 다시 시도하세요.
+            {% elif comment_error == 'no_page' %}이 항목의 위키 문서가 아직 만들어지지 않았습니다.
+            {% else %}댓글을 올리지 못했습니다. 잠시 후 다시 시도하세요.{% endif %}
+          </div>
+        {% endif %}
+
+        {% if not comment_bot_ready %}
+          <p class="text-body-secondary small mb-0">이 서버에서는 댓글 작성이 설정되지 않았습니다. 위키에서 직접 작성하세요.</p>
+        {% elif current_user %}
+          <form method="post" action="{{ url_for('item_comment_create', category=item['category'], item_id=item['item_id']) }}">
+            <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="2000" required
+                      placeholder="위키 문서에 댓글로 남습니다 (Markdown 사용 가능)"></textarea>
+            <button type="submit" class="btn btn-sm btn-primary">댓글 쓰기</button>
+            <span class="small text-body-secondary ms-2">{{ current_user['name'] or current_user['email'] }} 이름으로 남습니다.</span>
+          </form>
+        {% elif login_enabled %}
+          <p class="small mb-0"><a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 댓글을 쓸 수 있습니다.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
 {% endblock %}

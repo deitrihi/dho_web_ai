@@ -39,6 +39,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
 import scrape_hidden_tabs
+import wiki_comments
 import wiki_refine
 from compare import build_compare_sections, parse_compare_keys
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
@@ -149,6 +150,12 @@ WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
 # /wiki/refine(AI 다듬기)을 쓸 수 있는 Wiki.js 그룹 이름(쉼표 구분). Google 자가 가입자는 읽기 전용
 # 그룹에 들어가므로 여기 없는 한 못 쓴다.
 WIKI_EDITOR_GROUPS = {g.strip() for g in os.environ.get("WIKI_EDITOR_GROUPS", "Administrators,편집자").split(",") if g.strip()}
+# 항목 페이지의 위키 댓글 작성 — 봇 계정으로 올린 뒤 wikidb에서 작성자 이름을 webapp 사용자로 바꾼다
+# (plan-wiki-comments.md). 봇 계정은 setup_wiki_comment_bot.py로 만든다.
+WIKI_DATABASE_URL = os.environ.get("WIKI_DATABASE_URL")
+wiki_comment_bot = wiki_comments.BotClient(
+    WIKIJS_URL, os.environ.get("WIKI_COMMENT_BOT_EMAIL"), os.environ.get("WIKI_COMMENT_BOT_PASS")
+)
 DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
@@ -2164,6 +2171,12 @@ def item_detail(category, item_id):
     if category == "recipe":
         build_recipe_plan(rows)
 
+    try:
+        comments = wiki_comments.fetch_comments(WIKIJS_URL, category, item_id)
+    except wiki_comments.CommentError:
+        app.logger.warning("위키 댓글 조회 실패: %s/%s", category, item_id, exc_info=True)
+        comments = None  # 템플릿에서 "불러오지 못함"만 표시하고 페이지는 그대로 보여준다
+
     return render_template(
         "item.html",
         item=item,
@@ -2172,7 +2185,63 @@ def item_detail(category, item_id):
         group_title=get_group_title(db, category),
         rows=rows,
         backlinks=get_backlinks(db, category, item_id),
+        wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
+        comments=comments,
+        comment_error=request.args.get("comment_error"),
+        comment_bot_ready=bool(WIKI_DATABASE_URL and wiki_comment_bot.email and wiki_comment_bot.password),
     )
+
+
+@app.route("/<category>/<int:item_id>/comments", methods=["POST"])
+def item_comment_create(category, item_id):
+    """항목 페이지 하단 폼 — 같은 항목의 위키 문서에 댓글을 단다. Google 로그인 사용자 누구나."""
+    item_url = url_for("item_detail", category=category, item_id=item_id)
+    user = current_user()
+    if user is None:
+        if not LOGIN_ENABLED:
+            abort(403)
+        return redirect(url_for("login", next=item_url))
+    exists = get_db().execute(
+        "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+    ).fetchone()
+    if exists is None:
+        abort(404)
+
+    def fail(code: str):
+        return redirect(f"{item_url}?{urlencode({'comment_error': code})}#wiki-comments")
+
+    if not WIKI_DATABASE_URL:
+        return fail("not_configured")
+    try:
+        with psycopg.connect(WIKI_DATABASE_URL) as wconn:
+            page = wconn.execute(
+                'SELECT id FROM pages WHERE path = %s AND "localeCode" = %s',
+                (wiki_comments.page_path(category, item_id), wiki_comments.LOCALE),
+            ).fetchone()
+    except psycopg.Error:
+        app.logger.exception("wikidb 페이지 조회 실패: %s/%s", category, item_id)
+        return fail("unavailable")
+    if page is None:
+        return fail("no_page")
+
+    try:
+        comment_id = wiki_comment_bot.post_comment(page[0], request.form.get("content"))
+    except wiki_comments.CommentError as e:
+        if e.code not in ("empty", "too_long", "rate"):
+            app.logger.warning("위키 댓글 작성 실패: %s/%s %s", category, item_id, e)
+        return fail(e.code)
+
+    author = user["name"] or user["email"].split("@")[0]
+    try:
+        with psycopg.connect(WIKI_DATABASE_URL) as wconn:
+            wconn.execute(
+                "UPDATE comments SET name = %s, email = %s WHERE id = %s",
+                (author, user["email"], comment_id),
+            )
+    except psycopg.Error:
+        # 댓글은 이미 올라갔으므로 실패로 돌리지 않는다 — 작성자만 봇 이름으로 남는다
+        app.logger.exception("위키 댓글 작성자 이름 변경 실패: comment_id=%s", comment_id)
+    return redirect(f"{item_url}#wiki-comment-{comment_id}")
 
 
 @app.route("/recipe/<int:item_id>/produce")
