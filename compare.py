@@ -9,6 +9,7 @@
 
 결과 칸(cell) 형식 — 줄(line) 목록, 줄은 {"text", "links"} 조각 목록. 항목에 값이 없으면 None.
 """
+import math
 import re
 
 _NUMBER_RE = re.compile(r"^-?[\d,]+(?:\.\d+)?$")
@@ -80,7 +81,8 @@ def build_compare_sections(items: list[dict]) -> list[dict]:
         if kind == "attr":
             cells = []
             for it in items:
-                lines = [[{"text": a["text"], "links": a["links"]}] for a in it["attrs"] if a["label"] == label]
+                lines = [[{"text": a["text"], "links": a["links"], "orig": a.get("orig")}]
+                         for a in it["attrs"] if a["label"] == label]
                 cells.append(lines or None)
             row = _mark_max({"label": label, "cells": cells})
             if sections and sections[-1]["title"] is None:
@@ -122,6 +124,77 @@ def build_compare_sections(items: list[dict]) -> list[dict]:
         else:
             sections.append({"title": None, "rows": [row]})
     return sections
+
+
+MATERIAL_STATS = ("내구도", "세로돛", "가로돛")  # 선박 기본 재질이 %로 바꾸는 기본 성능 항목
+
+
+def parse_material_choices(raw: str | None) -> dict[int, int]:
+    """URL의 materials=251175:33797,... 를 {선박 item_id: 재질 item_id}로. 잘못된 조각은 버린다."""
+    choices: dict[int, int] = {}
+    for part in (raw or "").split(","):
+        ship_id, sep, material_id = part.strip().partition(":")
+        if sep and ship_id.isdigit() and material_id.isdigit():
+            choices[int(ship_id)] = int(material_id)
+    return choices
+
+
+def ship_material_id(item: dict) -> int | None:
+    """선박의 원래 기본 재질(shipBaseMaterial) item_id. 재질 attr이 없으면 None."""
+    for a in item["attrs"]:
+        if a["label"] == "기본 재질":
+            for link in a["links"]:
+                if link.get("category") == "shipBaseMaterial":
+                    return link["item_id"]
+    return None
+
+
+def group_materials(materials: dict[int, dict]) -> list[dict]:
+    """재질 선택 목록용. 효과(내구도/세로돛/가로돛 %)가 같은 재질끼리 처음 나온 순서대로 묶는다.
+    materials 형식: {item_id: {"item_id", "name", "pct": {"내구도": 140, ...}}}"""
+    groups: dict[tuple, dict] = {}
+    for m in materials.values():
+        key = tuple(m["pct"].get(s) for s in MATERIAL_STATS)
+        if key not in groups:
+            dur, vert, horiz = key
+            sails = f"돛 {vert}%" if vert == horiz else f"세로돛 {vert}% · 가로돛 {horiz}%"
+            groups[key] = {"label": f"내구 {dur}% · {sails}", "materials": []}
+        groups[key]["materials"].append(m)
+    return list(groups.values())
+
+
+def apply_material(item: dict, materials: dict[int, dict], material_id: int) -> dict:
+    """선박 item을 다른 기본 재질로 바꾼 복사본을 돌려준다. 기본 성능의 내구도/세로돛/가로돛은
+    표시값 × 새 재질% ÷ 원래 재질% 를 반올림한다(원래 기준값을 정확히 모르므로 ±1 오차 가능).
+    바뀐 칸에는 원래 값을 "orig"로 남긴다. 바꿀 수 없으면 item을 그대로 돌려준다."""
+    orig_id = ship_material_id(item)
+    if orig_id == material_id or orig_id not in materials or material_id not in materials:
+        return item
+    old, new = materials[orig_id], materials[material_id]
+
+    attrs = []
+    for a in item["attrs"]:
+        if a["label"] == "기본 재질":
+            link = {"category": "shipBaseMaterial", "item_id": material_id, "text": new["name"]}
+            a = {**a, "text": new["name"], "links": [link], "orig": a["text"]}
+        attrs.append(a)
+
+    tables = []
+    for t in item["tables"]:
+        if t["label"] == "기본 성능" and t["rows"]:
+            row = list(t["rows"][0])
+            for stat in MATERIAL_STATS:
+                if stat not in t["headers"]:
+                    continue
+                i = t["headers"].index(stat)
+                value = parse_number(row[i].get("text"))
+                if value is None or not old["pct"].get(stat) or not new["pct"].get(stat):
+                    continue
+                converted = math.floor(value * new["pct"][stat] / old["pct"][stat] + 0.5)
+                row[i] = {**row[i], "text": f"{converted:,}", "orig": row[i]["text"]}
+            t = {**t, "rows": [row] + t["rows"][1:]}
+        tables.append(t)
+    return {**item, "attrs": attrs, "tables": tables}
 
 
 def parse_compare_keys(raw: str | None) -> list[tuple[str, int]]:

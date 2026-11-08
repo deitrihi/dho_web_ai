@@ -11,7 +11,7 @@
   {% else %}
     <td{% if i in r.max %} class="fw-bold"{% endif %}>
       {% for line in c %}
-        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% endfor %}{% if i in r.below %} <span class="small text-danger fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
+        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-danger fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
       {% endfor %}
     </td>
   {% endif %}
@@ -35,8 +35,20 @@
       {% if items %}
         <div class="d-flex flex-wrap gap-2 mt-3">
           {% for it in items %}
-            <span class="d-inline-flex align-items-center gap-1 border rounded px-2 py-1">
+            <span class="d-inline-flex flex-wrap align-items-center gap-1 border rounded px-2 py-1 mw-100">
               {{ item_name(it) }}
+              {% if it.material %}
+                {# 선박 기본 재질 바꾸기 — 내구도/세로돛/가로돛을 이 재질 기준으로 환산 #}
+                <select class="form-select form-select-sm w-auto mw-100" data-compare-material="{{ it.item_id }}" data-original="{{ it.material.original }}" aria-label="{{ it.name }} 재질" title="기본 재질 (바꾸면 내구도·돛 환산)">
+                  {% for g in material_groups %}
+                    <optgroup label="{{ g.label }}">
+                      {% for m in g.materials %}
+                        <option value="{{ m.item_id }}"{% if m.item_id == it.material.selected %} selected{% endif %}>{{ m.name }}{% if m.item_id == it.material.original %} (원래){% endif %}</option>
+                      {% endfor %}
+                    </optgroup>
+                  {% endfor %}
+                </select>
+              {% endif %}
               <button type="button" class="btn-close btn-sm" data-compare-remove="{{ it.key }}" aria-label="{{ it.name }} 빼기" title="빼기"></button>
             </span>
           {% endfor %}

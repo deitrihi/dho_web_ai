@@ -19,8 +19,17 @@
     try { before = localStorage.getItem(KEY); localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
     window.DHOState.changed(KEY, before, list);  // 로그인 사용자면 계정에도 저장
   }
+  // 비교 페이지에서 고른 선박 재질 {선박 id: 재질 id} (URL materials=...). 다른 페이지에선 비어 있음
+  var materials = {};
+  (new URLSearchParams(location.search).get('materials') || '').split(',').forEach(function (part) {
+    var p = part.split(':');
+    if (p.length === 2) materials[p[0]] = p[1];
+  });
   function pageUrl(list) {
-    return list.length ? compareUrl + '?items=' + list.join(',') : compareUrl;
+    if (!list.length) return compareUrl;
+    var mat = Object.keys(materials).filter(function (id) { return list.indexOf('ship:' + id) !== -1; })
+      .map(function (id) { return id + ':' + materials[id]; });
+    return compareUrl + '?items=' + list.join(',') + (mat.length ? '&materials=' + mat.join(',') : '');
   }
   function go(list) {
     save(list);
@@ -70,6 +79,13 @@
       document.querySelectorAll('[data-compare-remove]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           go(keys.filter(function (k) { return k !== btn.dataset.compareRemove; }));
+        });
+      });
+      document.querySelectorAll('[data-compare-material]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          var id = sel.dataset.compareMaterial;
+          if (sel.value === sel.dataset.original) delete materials[id]; else materials[id] = sel.value;
+          go(keys);
         });
       });
       var clear = document.querySelector('[data-compare-clear]');

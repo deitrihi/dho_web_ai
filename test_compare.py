@@ -1,7 +1,10 @@
 # compare.py의 비교 섹션/행 생성과 URL 키 파싱 테스트
 import unittest
 
-from compare import build_compare_sections, parse_compare_keys, parse_number
+from compare import (
+    apply_material, build_compare_sections, group_materials, parse_compare_keys, parse_material_choices,
+    parse_number, ship_material_id,
+)
 
 
 def cell(text, links=None):
@@ -97,6 +100,56 @@ class BuildCompareSectionsTest(unittest.TestCase):
         b = {"attrs": [attr("x", "1", 0), attr("y", "1", 1), attr("z", "1", 2)], "tables": []}
         rows = build_compare_sections([a, b])[0]["rows"]
         self.assertEqual([r["label"] for r in rows], ["x", "y", "z"])
+
+
+MATERIALS = {
+    33797: {"item_id": 33797, "name": "너도밤나무", "pct": {"내구도": 100, "세로돛": 100, "가로돛": 100}},
+    33821: {"item_id": 33821, "name": "철", "pct": {"내구도": 140, "세로돛": 95, "가로돛": 95}},
+    33845: {"item_id": 33845, "name": "제례용 금속 소재", "pct": {"내구도": 140, "세로돛": 95, "가로돛": 95}},
+}
+IRON_SHIP = {  # /ship/251175 — 기본 재질 철
+    "attrs": [{"label": "기본 재질", "text": "철", "position": 10,
+               "links": [{"category": "shipBaseMaterial", "item_id": 33821, "text": "철"}]}],
+    "tables": [table("기본 성능", ["내구도", "세로돛", "가로돛", "선회"], [["1,064", "308", "170", "5"]], 4)],
+}
+
+
+class MaterialTest(unittest.TestCase):
+    def test_iron_to_beech_divides_out_material_pct(self):
+        it = apply_material(IRON_SHIP, MATERIALS, 33797)
+        perf = it["tables"][0]["rows"][0]
+        self.assertEqual([c["text"] for c in perf], ["760", "324", "179", "5"])  # 1064/1.4, 308/0.95, 170/0.95
+        self.assertEqual([c.get("orig") for c in perf], ["1,064", "308", "170", None])
+        mat = it["attrs"][0]
+        self.assertEqual((mat["text"], mat["orig"], mat["links"][0]["item_id"]), ("너도밤나무", "철", 33797))
+        self.assertEqual(IRON_SHIP["tables"][0]["rows"][0][0]["text"], "1,064")  # 원본은 그대로
+
+    def test_same_or_unknown_material_is_noop(self):
+        self.assertIs(apply_material(IRON_SHIP, MATERIALS, 33821), IRON_SHIP)
+        self.assertIs(apply_material(IRON_SHIP, MATERIALS, 999), IRON_SHIP)
+        cannon = {"attrs": [attr("사정거리", "500", 0)], "tables": []}
+        self.assertIs(apply_material(cannon, MATERIALS, 33797), cannon)
+
+    def test_converted_values_feed_compare_and_orig(self):
+        beech = apply_material(IRON_SHIP, MATERIALS, 33797)
+        secs = build_compare_sections([beech, IRON_SHIP])
+        perf = next(s for s in secs if s["title"] == "기본 성능")
+        self.assertEqual(perf["rows"][0]["below"], {0: "▼304"})  # 760 vs 1,064
+        rows = {r["label"]: r for s in secs for r in s["rows"]}
+        self.assertEqual(rows["기본 재질"]["cells"][0][0][0]["orig"], "철")
+
+    def test_ship_material_id(self):
+        self.assertEqual(ship_material_id(IRON_SHIP), 33821)
+        self.assertIsNone(ship_material_id({"attrs": [], "tables": []}))
+
+    def test_group_materials_by_effect(self):
+        groups = group_materials(MATERIALS)
+        self.assertEqual([g["label"] for g in groups], ["내구 100% · 돛 100%", "내구 140% · 돛 95%"])
+        self.assertEqual([m["name"] for m in groups[1]["materials"]], ["철", "제례용 금속 소재"])
+
+    def test_parse_material_choices(self):
+        self.assertEqual(parse_material_choices("251175:33797, 1:2,bad,3:x,:4"), {251175: 33797, 1: 2})
+        self.assertEqual(parse_material_choices(None), {})
 
 
 class ParseTest(unittest.TestCase):

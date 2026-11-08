@@ -41,7 +41,10 @@ import build_structured_db
 import scrape_hidden_tabs
 import wiki_comments
 import wiki_refine
-from compare import build_compare_sections, parse_compare_keys
+from compare import (
+    MATERIAL_STATS, apply_material, build_compare_sections, group_materials, parse_compare_keys,
+    parse_material_choices, parse_number, ship_material_id,
+)
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
@@ -923,7 +926,36 @@ def compare_page():
     없으면 compare.js가 localStorage 목록으로 다시 이동시킨다."""
     db = get_db()
     items = [it for c, i in parse_compare_keys(request.args.get("items")) if (it := load_compare_item(db, c, i))]
-    return render_template("compare.html", items=items, sections=build_compare_sections(items))
+    # 선박은 materials=<선박id>:<재질id> 로 기본 재질을 바꿔 내구도/돛을 환산해서 비교한다
+    material_groups = []
+    if any(it["category"] == "ship" for it in items):
+        materials = load_ship_materials(db)
+        material_groups = group_materials(materials)
+        choices = parse_material_choices(request.args.get("materials"))
+        for n, it in enumerate(items):
+            original = ship_material_id(it) if it["category"] == "ship" else None
+            if original in materials:
+                selected = choices.get(it["item_id"], original)
+                items[n] = {**apply_material(it, materials, selected),
+                            "material": {"original": original, "selected": selected}}
+    return render_template("compare.html", items=items, sections=build_compare_sections(items),
+                           material_groups=material_groups)
+
+
+def load_ship_materials(db: psycopg.Connection) -> dict[int, dict]:
+    """선박 기본 재질(shipBaseMaterial) 전부와 내구도/세로돛/가로돛 % — {item_id: {item_id, name, pct}}."""
+    materials: dict[int, dict] = {}
+    for r in db.execute(
+        "SELECT ic.item_id, COALESCE(ic.name, ic.title) AS name, ra.label, ra.text "
+        "FROM items_core ic JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
+        "WHERE ic.category = 'shipBaseMaterial' AND ra.label = ANY(%s) ORDER BY ic.item_id",
+        (list(MATERIAL_STATS),),
+    ):
+        m = materials.setdefault(r["item_id"], {"item_id": r["item_id"], "name": r["name"], "pct": {}})
+        pct = parse_number((r["text"] or "").replace("%", ""))
+        if pct is not None:
+            m["pct"][r["label"]] = int(pct) if pct.is_integer() else pct  # 목록에 "140%"로 보이게
+    return materials
 
 
 @app.route("/compare/search")

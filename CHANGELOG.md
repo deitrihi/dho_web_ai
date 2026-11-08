@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `compare.py` — 선박 기본 재질 바꾸기: `parse_material_choices`, `ship_material_id`, `group_materials`, `apply_material`(내구도/세로돛/가로돛을 `표시값 × 새 재질% ÷ 원래 재질%`로 환산, 원래 값은 `orig`로 보존)
+- `dho_webapp.py` — `/compare`에 `materials=<선박id>:<재질id>` 파라미터, 선박 기본 재질(shipBaseMaterial) 97종 로드
+- `templates/compare.html` — 선박별 재질 선택(효과별 optgroup), 환산된 칸에 "(원래 n)" 표시, 모바일에서 항목 칸 줄바꿈
+- `static/compare.js` — 재질 변경 시 URL 갱신, 항목 추가/빼기 때 남은 선박의 재질 선택 유지
+- `test_compare.py` — 재질 환산·그룹·파라미터 파싱 테스트
+- `plan-compare-material.md`, `checklist-compare-material.md`, `context-notes-compare-material.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-11-08 | 2cfbbf8
 
 - `wiki_comments.py`, `dho_webapp.py` — 댓글 이미지 업로드 `POST /<category>/<id>/comments/image`: 댓글봇이 문서별 에셋 폴더(`dho/<category>/<id>/`)에 올리고 절대 주소 Markdown 반환(png/jpeg/gif/webp, 5MB)
