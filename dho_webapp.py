@@ -66,6 +66,11 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
 # 사용자 설정이 크롤링 데이터 갱신에 영향받지 않게 한다. 크롤링 파이프라인
 # (run_pipeline_async)과 무관한 앱 설정값이라 재생성 스크립트에도 안 넣는다.
 with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
+    # gunicorn 워커 여러 개가 동시에 기동하면서 아래 DDL을 같이 돌리면, CREATE TABLE IF NOT
+    # EXISTS라도 SERIAL 시퀀스 생성이 겹쳐 UniqueViolation으로 워커가 죽는다(2026-11-08 NAS
+    # 배포 때 users 테이블에서 실제 발생). 세션 advisory lock으로 한 워커씩 돌게 한다 —
+    # 커넥션이 닫히면 자동으로 풀린다. 키는 PIPELINE_LOCK_KEY(0x44484F31)와 다른 임의 상수.
+    _init_conn.execute("SELECT pg_advisory_lock(%s)", (0x44484F30,))
     _init_conn.execute(
         "CREATE TABLE IF NOT EXISTS search_group_order "
         "(group_title TEXT PRIMARY KEY, sort_order INTEGER NOT NULL)"
