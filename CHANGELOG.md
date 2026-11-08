@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+## 2026-11-08 | a95ee30
+
+- `wiki_refine.py`, `dho_webapp.py` — Wiki.js AI 다듬기를 로그인 사용자 전체가 아니라 편집 그룹(`WIKI_EDITOR_GROUPS`, 기본 Administrators·편집자)만 쓰게 제한(Google 자가 가입 대비)
 ## 2026-11-08 | ef3a07b
 
 - `chat/proxy.ts` (신규) — chat 접근 제한: webapp `/auth/check`로 세션 확인, 허용 이메일만 통과, 비로그인·비허용은 안내 화면(API는 JSON 401/403)

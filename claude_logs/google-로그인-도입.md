@@ -102,3 +102,13 @@
 
 ### 미해결
 - 사용자 브라우저 확인, NAS 배포(webapp + chat), Wiki.js 설정 안내
+
+## 2026-11-08 | Wiki.js AI 다듬기 권한 제한, webapp·chat NAS 배포
+
+### 행동
+- Wiki.js Google 자가 가입 대비 /wiki/refine을 편집 그룹(WIKI_EDITOR_GROUPS 기본 Administrators,편집자)만 허용, 로컬 Wiki.js JWT로 확인, 커밋 a95ee30
+- ./deploy.sh webapp, ./deploy.sh chat — 운영 /chat·/chat/logs 401, API JSON 401, 로그인 링크 https://dho.deitrihi.dev/login?next=/chat-ai, chat 환경변수 확인, 에러 0
+- 계정 추가 방법 안내(ALLOWED_EMAILS + 배포, .env 변경 시 postgres 재생성 주의)
+
+### 미해결
+- Wiki.js 관리 화면 설정(사용자 작업), 운영에서 허용 계정 chat 사용 확인
