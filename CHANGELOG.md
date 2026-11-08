@@ -2,6 +2,14 @@
 
 ## [미커밋]
 
+## 2026-11-08 | bb38d9f
+
+- `dho_webapp.py` — Google 로그인(`/login`, `/auth/callback`, `/logout`), `users` 테이블, 허용 이메일만 항목 편집·신규·링크 등록(ADMIN_TOKEN 요청은 통과), ProxyFix·세션 쿠키 설정
+- `templates/base.html`, `templates/category.html`, `templates/item.html` — 로그인/로그아웃 버튼, 편집 버튼은 허용 사용자에게만 표시
+- `requirements.txt` — Authlib 추가
+- `test_auth.py` (신규) — 로그인 세션·편집 권한 테스트 9개
+- `plan/checklist/context-notes-google-login.md` (신규) — Google 로그인과 사용자별 데이터 플랜과 결정 기록
+
 ## 2026-11-05 | 29cf908
 
 - `static/produce_form.js` (신규) — 생산 페이지 입력 처리: 값을 바꿔도 제출하지 않고 같은 재료 행 동기화, 창고 자동 채우기 조건, 재계산 버튼 강조

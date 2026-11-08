@@ -17,3 +17,18 @@
 
 ### 미해결
 - 사용자가 Google Cloud Console에서 OAuth 클라이언트 발급 필요
+
+## 2026-11-08 | 1·2단계 로그인 기반과 편집 권한
+
+### 행동
+- dho_webapp.py에 Authlib Google 로그인, users 테이블, allowed_required(허용 이메일 + ADMIN_TOKEN 예외)
+- 템플릿 로그인/로그아웃, 편집 버튼 허용 사용자만, test_auth.py 9개 추가(전체 49개 통과)
+- .env에 SECRET_KEY 추가
+- 로컬 Docker webapp 컨테이너를 멈추고 수정 코드로 로컬 서버 실행, 사용자 브라우저로 로그인·로그아웃 확인, 커밋 bb38d9f
+
+### 문제
+- localhost가 ::1로 먼저 연결되는데 서버가 IPv4만 받아 ERR_CONNECTION_REFUSED → 실행기에서 ::1도 대기
+- 첫 실행 종료 시 디버그 리로더 자식 프로세스가 남아 포트 중복 점유 → 전부 종료 후 재실행
+
+### 미해결
+- 3단계(사용자별 설정)부터 진행, NAS 배포 전 .env 갱신과 nginx X-Forwarded-Proto 확인 필요
