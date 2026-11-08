@@ -38,6 +38,10 @@
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
          href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
       {% endif %}
+      {% if current_user %}
+      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
+         href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
+      {% endif %}
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
       {% if current_user %}
@@ -98,7 +102,9 @@
         </nav>
       {% endblock %}
       <main class="p-3 flex-grow-1">
-        {% block content %}{% endblock %}
+        {% if save_bar %}{% include "_save_bar.html" %}{% endif %}
+        {# 저장 목록(render_snapshot)이 이 표시 사이의 결과 블록만 떠서 저장한다 #}
+        <!--snapshot-start-->{% block content %}{% endblock %}<!--snapshot-end-->
       </main>
     </div>
   </div>

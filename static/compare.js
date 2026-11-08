@@ -57,6 +57,7 @@
     });
 
     var page = document.getElementById('compare-page');
+    if (page && page.closest('[data-saved-snapshot]')) page = null;  // 저장 화면: 작업 목록을 건드리지 않음
     if (page) {
       var keys = JSON.parse(page.dataset.keys);
       if (!new URLSearchParams(location.search).has('items')) {

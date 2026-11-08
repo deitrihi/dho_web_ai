@@ -48,3 +48,8 @@
     overflow-y: auto !important;
   }
 }
+
+/* 저장 화면(/saved/<id>)의 스냅샷에서는 작업 목록을 바꾸는 빼기·비우기·검색을 숨긴다 — 입력을 바꾸려면 "입력 바꿔서 계산" */
+[data-saved-snapshot] [data-produce-remove], [data-saved-snapshot] [data-produce-clear],
+[data-saved-snapshot] [data-compare-remove], [data-saved-snapshot] [data-compare-clear],
+[data-saved-snapshot] #produce-cart-search, [data-saved-snapshot] #compare-search { display: none !important; }

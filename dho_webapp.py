@@ -12,6 +12,7 @@ items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨�
 ------
     python dho_webapp.py                # http://localhost:5050 에서 실행 (DATABASE_URL 필요)
 """
+import html as html_lib
 import json
 import os
 import queue
@@ -21,11 +22,11 @@ import sys
 import threading
 import time
 from array import array
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 from itertools import combinations, permutations
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import psycopg
 import requests
@@ -110,6 +111,23 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
         "value JSONB NOT NULL, client_ts BIGINT NOT NULL, PRIMARY KEY (user_id, key))"
     )
+    # 저장 목록 — 생산 담기/레시피 생산/비교 계산 결과를 여러 건 저장한다. 다시 계산할 때마다
+    # saved_versions에 버전이 쌓이고, 각 버전은 입력(path+query)과 그때 그린 결과 블록 HTML을 가진다.
+    # route_done은 생산 동선 정류지 체크([{route, done}], static/route_check.js와 같은 구조).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS saved_results ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "kind TEXT NOT NULL, title TEXT NOT NULL, route_done JSONB NOT NULL DEFAULT '[]', "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS saved_versions ("
+        "id SERIAL PRIMARY KEY, saved_id INTEGER NOT NULL REFERENCES saved_results(id) ON DELETE CASCADE, "
+        "path TEXT NOT NULL, query TEXT NOT NULL, page_title TEXT NOT NULL, snapshot_html TEXT NOT NULL, "
+        "computed_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_results_user_idx ON saved_results (user_id, updated_at DESC)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_versions_saved_idx ON saved_versions (saved_id, id)")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -197,6 +215,15 @@ def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
 
 
 app.jinja_env.filters["with_links"] = render_text_with_links
+
+_KST = timezone(timedelta(hours=9))  # 한국은 서머타임이 없어 고정 오프셋으로 충분(zoneinfo는 Windows에 tzdata가 없음)
+
+
+def format_kst(dt: datetime) -> str:
+    return dt.astimezone(_KST).strftime("%Y-%m-%d %H:%M")
+
+
+app.jinja_env.filters["kst"] = format_kst
 
 
 def get_db() -> psycopg.Connection:
@@ -2296,6 +2323,8 @@ def produce_ends() -> dict:
 
 
 def save_produce_ends(response, ends: dict) -> None:
+    if g.get("snapshot"):  # 저장 목록용으로 다시 그릴 때는 사용자의 현재 출발/도착지를 건드리지 않는다
+        return
     for param in ("start", "end"):
         if param not in request.args:
             continue
@@ -2662,6 +2691,280 @@ def item_edit(category, item_id):
         attrs=attrs,
         tables=tables,
     )
+
+
+# ---------------------------------------------------------------------------
+# 저장 목록 — 계산 결과를 입력과 함께 저장해 두고, 목록에서 열면 다시 계산하지 않고 그때 화면을
+# 그대로 보여준다. "다시 계산"하면 새 버전이 쌓인다.
+# ---------------------------------------------------------------------------
+
+# 저장할 수 있는 페이지(엔드포인트) → 종류 이름
+SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교"}
+_SNAPSHOT_RE = re.compile(r"<!--snapshot-start-->(.*)<!--snapshot-end-->", re.S)
+_TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
+_SITE_TITLE_SUFFIX = " - DHO 아카이브 미러"
+
+
+def login_required(view):
+    """로그인 사용자만. 비로그인 GET은 로그인 후 그 페이지로, POST는 로그인 후 저장 목록으로."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_user() is not None:
+            return view(*args, **kwargs)
+        if not LOGIN_ENABLED:
+            abort(403)
+        target = request.full_path.rstrip("?") if request.method == "GET" else url_for("saved_list")
+        return redirect(url_for("login", next=target))
+    return wrapper
+
+
+def _normalized_query(endpoint: str) -> str:
+    """저장할 입력. saved는 빼고, 생산 페이지는 출발/도착지를 항상 명시한다 — 계정 설정이
+    나중에 바뀌어도 같은 입력으로 다시 계산되게."""
+    args = request.args.copy()
+    args.pop("saved", None)
+    if endpoint in ("produce_cart", "recipe_produce"):
+        ends = produce_ends()
+        for param in ("start", "end"):
+            args.setlist(param, [ends[param] or ""])
+    return urlencode(list(args.items(multi=True)))
+
+
+def _default_saved_title(endpoint: str, page_title: str) -> str:
+    db = get_db()
+    if endpoint == "produce_cart":
+        ids = [int(x) for x in request.args.get("items", "").split(",") if x.isdigit()]
+        rows = db.execute(
+            "SELECT item_id, COALESCE(name, title) AS name FROM items_core "
+            "WHERE category = 'recipe' AND item_id = ANY(%s)", (ids,)
+        ).fetchall()
+        by_id = {r["item_id"]: r["name"] for r in rows}
+        names = [by_id[i] for i in ids if i in by_id]
+    elif endpoint == "compare_page":
+        names = []
+        for c, i in parse_compare_keys(request.args.get("items")):
+            row = db.execute(
+                "SELECT COALESCE(name, title) AS name FROM items_core WHERE category = %s AND item_id = %s", (c, i)
+            ).fetchone()
+            if row:
+                names.append(row["name"])
+    else:
+        return page_title
+    if not names:
+        return SAVE_KINDS[endpoint]
+    head = ", ".join(names[:3]) + (f" 외 {len(names) - 3}개" if len(names) > 3 else "")
+    return f"{SAVE_KINDS[endpoint]}: {head}"
+
+
+def render_snapshot(path: str, query: str) -> dict:
+    """path?query 페이지를 지금 사용자로 서버에서 한 번 그려서 결과 블록 HTML을 뜬다.
+    브라우저가 보낸 HTML을 저장하지 않는 이유는 그걸 다시 보여주면 XSS가 되기 때문."""
+    user = current_user()
+    with app.test_request_context(path, query_string=query, base_url=request.host_url):
+        endpoint = request.url_rule.endpoint if request.url_rule else None
+        if endpoint not in SAVE_KINDS:
+            abort(400)
+        g.user = user
+        g.snapshot = True
+        try:
+            html_text = app.make_response(app.dispatch_request()).get_data(as_text=True)
+            normalized = _normalized_query(endpoint)
+            m = _TITLE_RE.search(html_text)
+            page_title = html_lib.unescape(m.group(1)).replace(_SITE_TITLE_SUFFIX, "").strip() if m else ""
+            default_title = _default_saved_title(endpoint, page_title)
+        finally:
+            g.pop("snapshot", None)
+    body = _SNAPSHOT_RE.search(html_text)
+    if body is None:
+        abort(500)
+    return {
+        "kind": endpoint, "path": path, "query": normalized, "page_title": page_title or SAVE_KINDS[endpoint],
+        "default_title": default_title, "html": body.group(1),
+    }
+
+
+def _add_version(wdb, saved_id: int, snap: dict) -> None:
+    wdb.execute(
+        "INSERT INTO saved_versions (saved_id, path, query, page_title, snapshot_html) VALUES (%s, %s, %s, %s, %s)",
+        (saved_id, snap["path"], snap["query"], snap["page_title"], snap["html"]),
+    )
+    wdb.execute("UPDATE saved_results SET updated_at = now() WHERE id = %s", (saved_id,))
+
+
+def get_owned_saved(saved_id: int) -> dict:
+    row = get_db().execute(
+        "SELECT id, kind, title, route_done FROM saved_results WHERE id = %s AND user_id = %s",
+        (saved_id, current_user()["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+def _form_path_query() -> tuple[str, str]:
+    path = request.form.get("path", "")
+    if not path.startswith("/") or path.startswith("//"):
+        abort(400)
+    return path, request.form.get("query", "")
+
+
+@app.context_processor
+def inject_save_bar():
+    """저장할 수 있는 페이지 위쪽 저장 막대. saved=<id>로 들어왔으면 그 항목에 새 버전 저장도 보인다."""
+    if request.endpoint not in SAVE_KINDS or g.get("snapshot"):
+        return {"save_bar": None}
+    target = None
+    saved_arg = request.args.get("saved", "")
+    if current_user() is not None and saved_arg.isdigit():
+        target = get_db().execute(
+            "SELECT id, title FROM saved_results WHERE id = %s AND user_id = %s AND kind = %s",
+            (int(saved_arg), current_user()["id"], request.endpoint),
+        ).fetchone()
+    return {"save_bar": {"kind": SAVE_KINDS[request.endpoint], "target": target}}
+
+
+@app.route("/saved")
+@login_required
+def saved_list():
+    kind = request.args.get("kind")
+    if kind not in SAVE_KINDS:
+        kind = None
+    rows = get_db().execute(
+        "SELECT s.id, s.kind, s.title, s.updated_at, COUNT(v.id) AS versions, MAX(v.computed_at) AS computed_at "
+        "FROM saved_results s JOIN saved_versions v ON v.saved_id = s.id "
+        "WHERE s.user_id = %s AND (%s::text IS NULL OR s.kind = %s) "
+        "GROUP BY s.id ORDER BY s.updated_at DESC",
+        (current_user()["id"], kind, kind),
+    ).fetchall()
+    return render_template("saved_list.html", rows=rows, kind=kind, kinds=SAVE_KINDS)
+
+
+@app.route("/saved", methods=["POST"])
+@login_required
+def saved_create():
+    snap = render_snapshot(*_form_path_query())
+    title = request.form.get("title", "").strip()[:200] or snap["default_title"]
+    wdb = get_write_db()
+    try:
+        saved_id = wdb.execute(
+            "INSERT INTO saved_results (user_id, kind, title) VALUES (%s, %s, %s) RETURNING id",
+            (current_user()["id"], snap["kind"], title),
+        ).fetchone()[0]
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>")
+@login_required
+def saved_view(saved_id):
+    saved = get_owned_saved(saved_id)
+    db = get_db()
+    versions = db.execute(
+        "SELECT id, path, query, page_title, computed_at FROM saved_versions WHERE saved_id = %s ORDER BY id DESC",
+        (saved_id,),
+    ).fetchall()
+    selected = next((v for v in versions if str(v["id"]) == request.args.get("v")), versions[0])
+    snapshot = db.execute("SELECT snapshot_html FROM saved_versions WHERE id = %s", (selected["id"],)).fetchone()
+    live_url = selected["path"] + "?" + urlencode([*parse_qsl(selected["query"], keep_blank_values=True), ("saved", saved_id)])
+    return render_template(
+        "saved_view.html", saved=saved, kind_label=SAVE_KINDS[saved["kind"]], versions=versions,
+        selected=selected, snapshot=Markup(snapshot["snapshot_html"]), live_url=live_url,
+    )
+
+
+@app.route("/saved/<int:saved_id>/versions", methods=["POST"])
+@login_required
+def saved_add_version(saved_id):
+    """원래 페이지에서 입력을 바꿔 계산한 결과를 이 항목의 새 버전으로 저장."""
+    saved = get_owned_saved(saved_id)
+    snap = render_snapshot(*_form_path_query())
+    if snap["kind"] != saved["kind"]:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>/recompute", methods=["POST"])
+@login_required
+def saved_recompute(saved_id):
+    """보고 있던 버전의 입력 그대로 지금 데이터·설정으로 다시 계산해 새 버전으로 쌓는다."""
+    get_owned_saved(saved_id)
+    base = get_db().execute(
+        "SELECT path, query FROM saved_versions WHERE saved_id = %s AND id = %s",
+        (saved_id, request.form.get("version_id", type=int)),
+    ).fetchone()
+    if base is None:
+        abort(400)
+    snap = render_snapshot(base["path"], base["query"])
+    wdb = get_write_db()
+    try:
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>/rename", methods=["POST"])
+@login_required
+def saved_rename(saved_id):
+    get_owned_saved(saved_id)
+    title = request.form.get("title", "").strip()[:200]
+    if title:
+        wdb = get_write_db()
+        try:
+            wdb.execute("UPDATE saved_results SET title = %s WHERE id = %s", (title, saved_id))
+            wdb.commit()
+        finally:
+            wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id, v=request.form.get("v")))
+
+
+@app.route("/saved/<int:saved_id>/delete", methods=["POST"])
+@login_required
+def saved_delete(saved_id):
+    get_owned_saved(saved_id)
+    wdb = get_write_db()
+    try:
+        wdb.execute("DELETE FROM saved_results WHERE id = %s", (saved_id,))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_list"))
+
+
+@app.route("/saved/<int:saved_id>/route-done", methods=["PUT"])
+def saved_route_done(saved_id):
+    """저장 화면의 생산 동선 정류지 체크 저장 — static/route_check.js가 [{route, done}] 전체를 보낸다."""
+    if current_user() is None:
+        return {"error": "login required"}, 401
+    get_owned_saved(saved_id)
+    value = request.get_json(silent=True)
+    ok = isinstance(value, list) and len(value) <= 100 and all(
+        isinstance(r, dict) and isinstance(r.get("route"), str) and len(r["route"]) <= 20_000
+        and isinstance(r.get("done"), list) and all(isinstance(d, str) and len(d) <= 2_000 for d in r["done"])
+        for r in value
+    )
+    if not ok:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute(
+            "UPDATE saved_results SET route_done = %s WHERE id = %s",
+            (json.dumps([{"route": r["route"], "done": r["done"]} for r in value], ensure_ascii=False), saved_id),
+        )
+        wdb.commit()
+    finally:
+        wdb.close()
+    return "", 204
 
 
 if __name__ == "__main__":

@@ -34,17 +34,17 @@
 - [x] 검증: 다른 브라우저에서 로그인해도 같은 목록 (Playwright 두 컨텍스트, 단위 테스트 3개)
 
 ## 4-2. 저장 목록
-- [ ] `saved_results`, `saved_versions` 생성
-- [ ] 서버에서 결과 블록 HTML 뜨기(`render_snapshot`), 출발/도착지 명시한 입력 정규화
-- [ ] `POST /saved`(새로 저장), `POST /saved/<id>/versions`(새 버전), `POST /saved/<id>/recompute`
-- [ ] `/saved` 목록, `/saved/<id>` 보기(버전 선택, 이름 변경, 삭제)
-- [ ] 세 페이지 저장 막대, 저장 화면 폼을 원래 페이지로(`saved=<id>`)
-- [ ] 저장 화면에서 작업 중 목록을 덮어쓰지 않게 막기
-- [ ] 검증: 저장 → 목록에서 계산 없이 열림, 재계산 시 버전 추가, 다른 사용자 항목 접근 404
+- [x] `saved_results`, `saved_versions` 생성
+- [x] 서버에서 결과 블록 HTML 뜨기(`render_snapshot`), 출발/도착지 명시한 입력 정규화
+- [x] `POST /saved`(새로 저장), `POST /saved/<id>/versions`(새 버전), `POST /saved/<id>/recompute`
+- [x] `/saved` 목록, `/saved/<id>` 보기(버전 선택, 이름 변경, 삭제)
+- [x] 세 페이지 저장 막대, 저장 화면 폼을 원래 페이지로(`saved=<id>`)
+- [x] 저장 화면에서 작업 중 목록을 덮어쓰지 않게 막기
+- [x] 검증: 저장 → 목록에서 계산 없이 열림, 재계산 시 버전 추가, 다른 사용자 항목 접근 404 (`test_saved.py` 7개, Playwright E2E)
 
 ## 4-3. 항로 체크 저장 항목별
-- [ ] `route_check.js`가 저장 화면에서는 계정(`saved_results.route_done`)에 저장
-- [ ] 검증: 다른 브라우저에서 같은 저장 항목 체크 유지
+- [x] `route_check.js`가 저장 화면에서는 계정(`saved_results.route_done`)에 저장
+- [x] 검증: 다른 브라우저에서 같은 저장 항목 체크 유지 (Playwright)
 
 ## 5. chat 접근 제한
 - [ ] webapp `GET /auth/check` (허용 이메일이면 200, 아니면 401/403)

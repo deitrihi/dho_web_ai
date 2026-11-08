@@ -62,6 +62,7 @@
     });
 
     var page = document.getElementById('produce-cart-page');
+    if (page && page.closest('[data-saved-snapshot]')) page = null;  // 저장 화면: 작업 목록을 건드리지 않음
     if (page) {
       var entries = JSON.parse(page.dataset.entries);
       var ids = entries.map(idOf);

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}{{ saved['title'] }} - 저장 목록 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item"><a href="{{ url_for('saved_list') }}">저장 목록</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ saved['title'] }}</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3 border-primary-subtle">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <span class="badge text-bg-secondary">{{ kind_label }}</span>
+      <form method="post" action="{{ url_for('saved_rename', saved_id=saved['id']) }}" class="d-flex gap-2 flex-grow-1" style="max-width: 32rem">
+        <input type="hidden" name="v" value="{{ selected['id'] }}">
+        <input type="text" name="title" class="form-control form-control-sm" value="{{ saved['title'] }}" maxlength="200" required aria-label="이름">
+        <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">이름 변경</button>
+      </form>
+      <form method="post" action="{{ url_for('saved_delete', saved_id=saved['id']) }}" class="ms-auto"
+            onsubmit="return confirm('이 저장 항목과 모든 버전을 지울까요?');">
+        <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
+      </form>
+    </div>
+    <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+      <form method="get" class="d-flex gap-2 align-items-center">
+        <label for="saved-version" class="small text-nowrap">버전</label>
+        <select id="saved-version" name="v" class="form-select form-select-sm" onchange="this.form.submit()">
+          {% for v in versions %}
+            <option value="{{ v['id'] }}" {% if v['id'] == selected['id'] %}selected{% endif %}>
+              {{ versions | length - loop.index0 }} · {{ v['computed_at'] | kst }}{% if loop.first %} (최신){% endif %}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+      <form method="post" action="{{ url_for('saved_recompute', saved_id=saved['id']) }}">
+        <input type="hidden" name="version_id" value="{{ selected['id'] }}">
+        <button type="submit" class="btn btn-sm btn-primary text-nowrap">같은 입력으로 다시 계산</button>
+      </form>
+      <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ live_url }}">입력 바꿔서 계산</a>
+      <span class="small text-body-secondary">
+        {{ selected['computed_at'] | kst }}에 계산한 결과입니다. 다시 계산하면 새 버전으로 쌓입니다.
+      </span>
+    </div>
+  </div>
+  <div data-saved-snapshot data-live-path="{{ selected['path'] }}" data-saved-id="{{ saved['id'] }}"
+       data-route-done="{{ saved['route_done'] | tojson | forceescape }}"
+       data-route-done-url="{{ url_for('saved_route_done', saved_id=saved['id']) }}">
+    {{ snapshot }}
+  </div>
+  <script src="{{ url_for('static', filename='saved_view.js') }}"></script>
+{% endblock %}
