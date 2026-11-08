@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+## 2026-11-08 | ef3a07b
+
+- `chat/proxy.ts` (신규) — chat 접근 제한: webapp `/auth/check`로 세션 확인, 허용 이메일만 통과, 비로그인·비허용은 안내 화면(API는 JSON 401/403)
+- `dho_webapp.py` — `GET /auth/check`(200 허용, 401 비로그인, 403 비허용)
+- `docker-compose.yml` — chat에 `WEBAPP_INTERNAL_URL` 추가
+- `test_auth.py` — `/auth/check` 테스트
+
 ## 2026-11-08 | 2ef3717
 
 - `dho_webapp.py` — 저장 목록: `saved_results`/`saved_versions` 테이블, 서버에서 결과 블록을 떠 저장(`render_snapshot`), 새로 저장·새 버전·같은 입력 재계산·이름 변경·삭제·항로 체크 저장 경로, 시각 표시 `kst` 필터

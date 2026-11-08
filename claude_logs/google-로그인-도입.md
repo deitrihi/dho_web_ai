@@ -89,3 +89,16 @@
 ### 행동
 - ./deploy.sh webapp, 기동 에러 0, user_client_state·saved_results·saved_versions 생성 확인
 - 운영 /, /produce, /compare 200, /saved는 비로그인 시 로그인으로 302, 새 정적 파일 200, 비로그인 저장 막대 안내 확인
+
+## 2026-11-08 | 5단계 chat 접근 제한
+
+### 행동
+- webapp /auth/check, chat/proxy.ts, compose WEBAPP_INTERNAL_URL, 테스트 66개 통과, 커밋 ef3a07b
+- standalone 빌드로 비로그인 401·비허용 403·허용 200(화면·API·logs) 확인
+
+### 문제
+- next start는 standalone 설정에서 동작 안 함 → standalone server.js로 확인
+- matcher가 basePath 루트(/chat)를 못 잡음 → "/" 추가
+
+### 미해결
+- 사용자 브라우저 확인, NAS 배포(webapp + chat), Wiki.js 설정 안내
