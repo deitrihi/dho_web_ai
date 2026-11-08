@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-08 | d8c9b52
+
 - `wiki_comments.py` (신규) — Wiki.js 댓글 조회(비인증)·봇 계정 댓글 작성 GraphQL 클라이언트
 - `dho_webapp.py`, `templates/item.html` — 항목 페이지에 위키 문서 링크(위키 버튼), 하단 위키 댓글 목록, Google 로그인 사용자 댓글 작성(`POST /<category>/<id>/comments`, 봇으로 올린 뒤 wikidb에서 작성자 이름을 webapp 사용자로 변경)
 - `setup_wiki_comment_bot.py` (신규) — Wiki.js 댓글봇 그룹(읽기+댓글 쓰기)·봇 계정 멱등 생성
