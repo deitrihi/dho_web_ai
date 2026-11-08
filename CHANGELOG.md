@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `wiki_refine.py` — AI 다듬기 지시문: 링크 규칙의 중복 문장 제거, 정보 정리형(표)·설명·팁형 예시 추가
+
 ## 2026-11-08 | a95ee30
 
 - `wiki_refine.py`, `dho_webapp.py` — Wiki.js AI 다듬기를 로그인 사용자 전체가 아니라 편집 그룹(`WIKI_EDITOR_GROUPS`, 기본 Administrators·편집자)만 쓰게 제한(Google 자가 가입 대비)
