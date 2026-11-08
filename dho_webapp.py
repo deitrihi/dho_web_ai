@@ -95,6 +95,14 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "id SERIAL PRIMARY KEY, google_sub TEXT UNIQUE NOT NULL, email TEXT NOT NULL, name TEXT, "
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_login_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # 로그인 사용자별 설정. 위 전역 설정(search_*_order, app_settings)은 비로그인·설정 안 한
+    # 사용자의 기본값으로 남는다. 키: search_group_order(JSON 목록),
+    # search_category_order:<대분류>(JSON 목록), produce_stop_penalty, produce_start, produce_end.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_settings ("
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
+        "value TEXT NOT NULL, PRIMARY KEY (user_id, key))"
+    )
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -506,6 +514,46 @@ def allowed_required(view):
     return wrapper
 
 
+def login_required_for_settings(view):
+    """/settings 저장(POST)용 — 비로그인이면 로그인 후 설정 화면으로 돌아오게 한다."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_user() is not None:
+            return view(*args, **kwargs)
+        if LOGIN_ENABLED:
+            return redirect(url_for("login", next=url_for("settings")))
+        abort(403)
+    return wrapper
+
+
+def get_user_setting(key: str) -> str | None:
+    user = current_user()
+    if user is None:
+        return None
+    row = get_db().execute(
+        "SELECT value FROM user_settings WHERE user_id = %s AND key = %s", (user["id"], key)
+    ).fetchone()
+    return row["value"] if row else None
+
+
+def set_user_setting(key: str, value: str | None) -> None:
+    """로그인 사용자 설정 저장. value가 None이면 지운다."""
+    user_id = current_user()["id"]
+    wdb = get_write_db()
+    try:
+        if value is None:
+            wdb.execute("DELETE FROM user_settings WHERE user_id = %s AND key = %s", (user_id, key))
+        else:
+            wdb.execute(
+                "INSERT INTO user_settings (user_id, key, value) VALUES (%s, %s, %s) "
+                "ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
+                (user_id, key, value),
+            )
+        wdb.commit()
+    finally:
+        wdb.close()
+
+
 @app.context_processor
 def inject_user():
     user = current_user()
@@ -602,7 +650,10 @@ SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검�
 def get_search_group_order(db: psycopg.Connection) -> list[str]:
     """검색 결과에서 카테고리를 묶는 대분류 표시 순서. /settings에서 사용자가 저장한
     값이 있으면 그걸 쓰고, 없으면(최초 상태) category_localization의 기본 순서
-    (사이드바 내비게이션과 동일한 순서)로 폴백한다."""
+    (사이드바 내비게이션과 동일한 순서)로 폴백한다. 로그인 사용자는 자기 설정이 우선."""
+    mine = get_user_setting("search_group_order")
+    if mine:
+        return json.loads(mine)
     custom = db.execute("SELECT group_title FROM search_group_order ORDER BY sort_order").fetchall()
     if custom:
         return [r["group_title"] for r in custom]
@@ -616,7 +667,11 @@ def get_search_group_order(db: psycopg.Connection) -> list[str]:
 def get_effective_category_order(db: psycopg.Connection, group_title: str) -> list[str]:
     """대분류 하나(group_title) 안에서 카테고리(소분류) 표시 순서. /settings에서 저장한
     커스텀 순서가 있으면 그걸, 없으면 category_localization의 기본 순서(order_in_group)를
-    반환한다. 설정 페이지 초기 표시값과 move-category의 스왑 대상 목록으로 함께 쓰인다."""
+    반환한다. 설정 페이지 초기 표시값과 move-category의 스왑 대상 목록으로 함께 쓰인다.
+    로그인 사용자는 자기 설정이 우선."""
+    mine = get_user_setting(f"search_category_order:{group_title}")
+    if mine:
+        return json.loads(mine)
     custom = db.execute(
         "SELECT sco.category FROM search_category_order sco "
         "JOIN category_localization cl ON cl.slug = sco.category "
@@ -641,7 +696,15 @@ def get_customized_search_groups(db: psycopg.Connection) -> set[str]:
         "SELECT DISTINCT cl.group_title_ko FROM search_category_order sco "
         "JOIN category_localization cl ON cl.slug = sco.category"
     ).fetchall()
-    return {r["group_title_ko"] for r in rows}
+    groups = {r["group_title_ko"] for r in rows}
+    user = current_user()
+    if user is not None:
+        prefix = "search_category_order:"
+        mine = db.execute(
+            "SELECT key FROM user_settings WHERE user_id = %s AND key LIKE %s", (user["id"], prefix + "%")
+        ).fetchall()
+        groups |= {r["key"][len(prefix):] for r in mine}
+    return groups
 
 
 def get_search_results(db: psycopg.Connection, q: str) -> dict:
@@ -850,6 +913,7 @@ def settings():
 
 
 @app.route("/settings/produce-stop-penalty", methods=["POST"])
+@login_required_for_settings
 def settings_produce_stop_penalty():
     try:
         value = float(request.form.get("value", ""))
@@ -857,20 +921,12 @@ def settings_produce_stop_penalty():
         abort(400)
     if not 0 <= value <= 100_000:
         abort(400)
-    wdb = get_write_db()
-    try:
-        wdb.execute(
-            "INSERT INTO app_settings (key, value) VALUES ('produce_stop_penalty', %s) "
-            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-            (str(value),),
-        )
-        wdb.commit()
-    finally:
-        wdb.close()
+    set_user_setting("produce_stop_penalty", str(value))
     return redirect(url_for("settings"))
 
 
 @app.route("/settings/move-group", methods=["POST"])
+@login_required_for_settings
 def settings_move_group():
     db = get_db()
     order = get_search_group_order(db)
@@ -881,21 +937,12 @@ def settings_move_group():
         j = i - 1 if direction == "up" else i + 1
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
-
-    wdb = get_write_db()
-    try:
-        wdb.execute("DELETE FROM search_group_order")
-        for idx, t in enumerate(order):
-            wdb.execute(
-                "INSERT INTO search_group_order (group_title, sort_order) VALUES (%s, %s)", (t, idx)
-            )
-        wdb.commit()
-    finally:
-        wdb.close()
+    set_user_setting("search_group_order", json.dumps(order, ensure_ascii=False))
     return redirect(url_for("settings"))
 
 
 @app.route("/settings/move-category", methods=["POST"])
+@login_required_for_settings
 def settings_move_category():
     db = get_db()
     category = request.form.get("category")
@@ -913,21 +960,7 @@ def settings_move_category():
         j = i - 1 if direction == "up" else i + 1
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
-
-    wdb = get_write_db()
-    try:
-        wdb.execute(
-            "DELETE FROM search_category_order WHERE category IN "
-            "(SELECT slug FROM category_localization WHERE group_title_ko = %s)",
-            (group_title,),
-        )
-        for idx, cat in enumerate(order):
-            wdb.execute(
-                "INSERT INTO search_category_order (category, sort_order) VALUES (%s, %s)", (cat, idx)
-            )
-        wdb.commit()
-    finally:
-        wdb.close()
+    set_user_setting(f"search_category_order:{group_title}", json.dumps(order, ensure_ascii=False))
     return redirect(url_for("settings"))
 
 
@@ -1120,11 +1153,14 @@ PRODUCE_IMPROVE_MAX_EVALS = 2_000
 # 창고를 넘는 교역품 1개를 거리로 환산한 벌점. 거리를 조금 줄이려고 창고를 넘는 동선을 고르지 않을 만큼 크게 잡는다.
 PRODUCE_CARGO_OVER_WEIGHT = 10
 # 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
-# /settings에서 바꾼 값이 app_settings에 있으면 그걸 쓴다.
+# 로그인 사용자가 /settings에서 바꾼 값 → 전역 app_settings 값 → 기본값 순으로 쓴다.
 PRODUCE_STOP_PENALTY_DEFAULT = 500
 
 
 def get_produce_stop_penalty(db: psycopg.Connection) -> float:
+    mine = get_user_setting("produce_stop_penalty")
+    if mine is not None:
+        return float(mine)
     row = db.execute("SELECT value FROM app_settings WHERE key = 'produce_stop_penalty'").fetchone()
     return float(row["value"]) if row else PRODUCE_STOP_PENALTY_DEFAULT
 
@@ -2193,12 +2229,17 @@ def parse_route_pins() -> dict:
 
 
 def produce_ends() -> dict:
-    """출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 쿠키에 저장(빈 값 = 자동/없음이면 쿠키 삭제),
-    없으면 지난번에 저장한 쿠키 값을 쓴다 — 다른 레시피 생산 페이지·생산 담기에서도 이어서 쓰도록."""
+    """출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 저장(빈 값 = 자동/없음이면 삭제),
+    없으면 지난번에 저장한 값을 쓴다 — 다른 레시피 생산 페이지·생산 담기에서도 이어서 쓰도록.
+    로그인 사용자는 계정(user_settings)에, 비로그인은 쿠키에 저장한다. 로그인 사용자도 계정에
+    값이 없으면 쿠키를 읽어서, 로그인 전에 고른 도시가 그대로 이어진다."""
     ends = {}
     for param in ("start", "end"):
         arg = request.args.get(param)
-        ends[param] = (arg if arg is not None else unquote(request.cookies.get(f"produce_{param}", ""))) or None
+        if arg is None:
+            mine = get_user_setting(f"produce_{param}")
+            arg = mine if mine is not None else unquote(request.cookies.get(f"produce_{param}", ""))
+        ends[param] = arg or None
     return ends
 
 
@@ -2206,7 +2247,10 @@ def save_produce_ends(response, ends: dict) -> None:
     for param in ("start", "end"):
         if param not in request.args:
             continue
-        if ends[param]:
+        if current_user() is not None:
+            # 빈 값(자동)도 ""로 남겨야 다음 요청에서 예전 쿠키 값으로 되살아나지 않는다
+            set_user_setting(f"produce_{param}", ends[param] or "")
+        elif ends[param]:
             response.set_cookie(f"produce_{param}", quote(ends[param]), max_age=365 * 24 * 3600, samesite="Lax")
         else:
             response.delete_cookie(f"produce_{param}")

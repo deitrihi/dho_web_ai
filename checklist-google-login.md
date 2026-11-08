@@ -20,12 +20,12 @@
 - [x] 검증: 비허용 계정 403, sync 방식(Bearer) `/import` 성공 (`test_auth.py`)
 
 ## 3. 사용자별 설정 (서버 저장 값)
-- [ ] `user_search_group_order`, `user_search_category_order`, `user_settings` 생성
-- [ ] 검색 정렬 조회: 로그인 사용자 값 → 없으면 전역 기본값
-- [ ] `/settings` 저장을 사용자별로, 비로그인은 읽기 전용 + 로그인 안내
-- [ ] 정박 페널티 사용자별
-- [ ] 생산 출발/도착지: 로그인은 user_settings, 비로그인은 쿠키
-- [ ] 검증: 두 계정의 설정이 서로 독립
+- [x] `user_settings(user_id, key, value)` 하나로 생성 (정렬 테이블 2개 대신 키별 JSON)
+- [x] 검색 정렬 조회: 로그인 사용자 값 → 없으면 전역 기본값
+- [x] `/settings` 저장을 사용자별로, 비로그인은 읽기 전용 + 로그인 안내
+- [x] 정박 페널티 사용자별
+- [x] 생산 출발/도착지: 로그인은 user_settings, 비로그인은 쿠키
+- [x] 검증: 두 계정의 설정이 서로 독립 (`test_user_settings.py`)
 
 ## 4. 사용자별 브라우저 데이터 (카트·비교·항로)
 - [ ] `user_client_state` 생성, `GET/PUT /me/state/<key>` API

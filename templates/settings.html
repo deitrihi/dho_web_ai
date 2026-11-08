@@ -4,6 +4,13 @@
   <li class="breadcrumb-item active" aria-current="page">설정</li>
 {% endblock %}
 {% block content %}
+  {% if not current_user %}
+    <div class="alert alert-info">
+      설정은 계정별로 저장됩니다. 지금은 기본값을 보여주고 있어요.
+      {% if login_enabled %}<a href="{{ url_for('login', next=url_for('settings')) }}">로그인</a>하면 내 설정을 바꿀 수 있습니다.{% endif %}
+    </div>
+  {% endif %}
+  {% set ro = 'disabled' if not current_user else '' %}
   <div class="card mb-3">
     <div class="card-header">
       <h2 class="h5 mb-0">생산 동선</h2>
@@ -17,8 +24,8 @@
       <form method="post" action="{{ url_for('settings_produce_stop_penalty') }}" class="d-flex gap-2 align-items-center">
         <label for="stop-penalty" class="form-label mb-0 text-nowrap">정박 페널티</label>
         <input type="number" id="stop-penalty" name="value" class="form-control" style="max-width: 10rem"
-               min="0" max="100000" step="1" value="{{ stop_penalty|round|int }}" required>
-        <button type="submit" class="btn btn-primary text-nowrap">저장</button>
+               min="0" max="100000" step="1" value="{{ stop_penalty|round|int }}" required {{ ro }}>
+        <button type="submit" class="btn btn-primary text-nowrap" {{ ro }}>저장</button>
       </form>
     </div>
   </div>
@@ -46,12 +53,12 @@
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="up">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %}>▲</button>
+                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                 </form>
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="down">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %}>▼</button>
+                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                 </form>
               </span>
             </h2>
@@ -65,12 +72,12 @@
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="up">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %}>▲</button>
+                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                         </form>
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="down">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %}>▼</button>
+                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                         </form>
                       </span>
                     </li>

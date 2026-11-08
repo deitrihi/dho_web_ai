@@ -1,0 +1,142 @@
+# 로그인 사용자별 설정(검색 정렬, 정박 페널티, 생산 출발/도착지) 저장 테스트 (DATABASE_URL의 Postgres 필요)
+import os
+import unittest
+
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("ALLOWED_EMAILS", "Editor@Example.com")
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+
+import psycopg
+from flask import session
+
+import dho_webapp
+
+BASE = "https://dho.test"
+
+
+def make_user(sub):
+    with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+        return conn.execute(
+            "INSERT INTO users (google_sub, email, name) VALUES (%s, %s, %s) "
+            "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email RETURNING id",
+            (sub, f"{sub}@example.com", sub),
+        ).fetchone()[0]
+
+
+def global_state():
+    with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+        return (
+            conn.execute("SELECT group_title, sort_order FROM search_group_order ORDER BY 1").fetchall(),
+            conn.execute("SELECT category, sort_order FROM search_category_order ORDER BY 1").fetchall(),
+            conn.execute("SELECT key, value FROM app_settings ORDER BY 1").fetchall(),
+        )
+
+
+class UserSettingsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.a = make_user("test-sub-settings-a")
+        cls.b = make_user("test-sub-settings-b")
+        cls.global_before = global_state()
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-settings-%'")  # user_settings는 CASCADE
+
+    def client(self, user_id=None):
+        c = dho_webapp.app.test_client()
+        if user_id:
+            with c.session_transaction(base_url=BASE) as s:
+                s["user_id"] = user_id
+        return c
+
+    def group_order(self, user_id=None):
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            if user_id:
+                session["user_id"] = user_id
+            return dho_webapp.get_search_group_order(dho_webapp.get_db())
+
+    def test_group_order_is_per_user_and_global_untouched(self):
+        default = self.group_order()
+        first = default[0]
+        self.client(self.a).post("/settings/move-group", data={"group_title": first, "direction": "down"}, base_url=BASE)
+        a_order = self.group_order(self.a)
+        self.assertEqual(a_order[1], first)
+        self.assertEqual(self.group_order(self.b), default)
+        self.assertEqual(self.group_order(), default)
+        self.assertEqual(global_state(), self.global_before)
+
+    def test_category_order_is_per_user(self):
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            db = dho_webapp.get_db()
+            group = dho_webapp.get_search_group_order(db)[0]
+            cats = dho_webapp.get_effective_category_order(db, group)
+        self.client(self.a).post("/settings/move-category", data={"category": cats[0], "direction": "down"}, base_url=BASE)
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            session["user_id"] = self.a
+            db = dho_webapp.get_db()
+            self.assertEqual(dho_webapp.get_effective_category_order(db, group)[1], cats[0])
+            self.assertIn(group, dho_webapp.get_customized_search_groups(db))
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            session["user_id"] = self.b
+            self.assertEqual(dho_webapp.get_effective_category_order(dho_webapp.get_db(), group), cats)
+        self.assertEqual(global_state(), self.global_before)
+
+    def test_stop_penalty_is_per_user(self):
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            default = dho_webapp.get_produce_stop_penalty(dho_webapp.get_db())
+        self.client(self.b).post("/settings/produce-stop-penalty", data={"value": "1234"}, base_url=BASE)
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            session["user_id"] = self.b
+            self.assertEqual(dho_webapp.get_produce_stop_penalty(dho_webapp.get_db()), 1234)
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            self.assertEqual(dho_webapp.get_produce_stop_penalty(dho_webapp.get_db()), default)
+
+    def test_anonymous_cannot_save_settings(self):
+        r = self.client().post("/settings/produce-stop-penalty", data={"value": "1"}, base_url=BASE)
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/login?next=/settings", r.headers["Location"])
+        self.assertEqual(global_state(), self.global_before)
+        html = self.client().get("/settings", base_url=BASE).get_data(as_text=True)
+        self.assertIn("계정별로 저장됩니다", html)
+
+    def test_produce_ends_logged_in_saved_to_account(self):
+        app = dho_webapp.app
+        # 로그인 전 쿠키에 남은 값은 계정에 값이 없을 때 이어서 쓴다
+        with app.test_request_context("/produce", base_url=BASE, headers={"Cookie": "produce_start=Lisboa"}):
+            session["user_id"] = self.a
+            self.assertEqual(dho_webapp.produce_ends()["start"], "Lisboa")
+        # 계정에 저장하고 쿠키는 건드리지 않는다
+        with app.test_request_context("/produce?start=Sevilla", base_url=BASE):
+            session["user_id"] = self.a
+            resp = app.make_response("")
+            dho_webapp.save_produce_ends(resp, dho_webapp.produce_ends())
+            self.assertNotIn("Set-Cookie", resp.headers)
+        with app.test_request_context("/produce", base_url=BASE, headers={"Cookie": "produce_start=Lisboa"}):
+            session["user_id"] = self.a
+            self.assertEqual(dho_webapp.produce_ends()["start"], "Sevilla")
+        # 자동(빈 값)으로 바꾸면 예전 쿠키 값으로 되살아나지 않는다
+        with app.test_request_context("/produce?start=", base_url=BASE):
+            session["user_id"] = self.a
+            dho_webapp.save_produce_ends(app.make_response(""), dho_webapp.produce_ends())
+        with app.test_request_context("/produce", base_url=BASE, headers={"Cookie": "produce_start=Lisboa"}):
+            session["user_id"] = self.a
+            self.assertIsNone(dho_webapp.produce_ends()["start"])
+        # 다른 사용자는 영향 없음
+        with app.test_request_context("/produce", base_url=BASE):
+            session["user_id"] = self.b
+            self.assertIsNone(dho_webapp.produce_ends()["start"])
+
+    def test_produce_ends_anonymous_uses_cookie(self):
+        app = dho_webapp.app
+        with app.test_request_context("/produce?end=Sevilla", base_url=BASE):
+            resp = app.make_response("")
+            dho_webapp.save_produce_ends(resp, dho_webapp.produce_ends())
+            self.assertIn("produce_end=Sevilla", resp.headers.get("Set-Cookie", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
