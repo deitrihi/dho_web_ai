@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `templates/compare.html` — 최대값 대비 낮은 차이(▼n) 표시 색을 빨강에서 파랑(`text-primary`)으로
+
 ## 2026-11-08 | 1dd539b
 
 - `dho_webapp.py` — 정적 파일 주소에 `?v=<수정 시각>` 자동 부여(`url_defaults`). 정적 파일 4시간 캐시 때문에 배포 후에도 옛 `compare.js`가 쓰여 재질 선택이 동작하지 않던 문제

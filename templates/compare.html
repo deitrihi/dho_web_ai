@@ -11,7 +11,7 @@
   {% else %}
     <td{% if i in r.max %} class="fw-bold"{% endif %}>
       {% for line in c %}
-        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-danger fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
+        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-primary fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
       {% endfor %}
     </td>
   {% endif %}
