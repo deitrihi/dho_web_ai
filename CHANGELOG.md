@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-08 | ff62505
+
 - `compare.py` — 선박 기본 재질 바꾸기: `parse_material_choices`, `ship_material_id`, `group_materials`, `apply_material`(내구도/세로돛/가로돛을 `표시값 × 새 재질% ÷ 원래 재질%`로 환산, 원래 값은 `orig`로 보존)
 - `dho_webapp.py` — `/compare`에 `materials=<선박id>:<재질id>` 파라미터, 선박 기본 재질(shipBaseMaterial) 97종 로드
 - `templates/compare.html` — 선박별 재질 선택(효과별 optgroup), 환산된 칸에 "(원래 n)" 표시, 모바일에서 항목 칸 줄바꿈
