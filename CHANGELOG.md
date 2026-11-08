@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-08 | 2cfbbf8
+
 - `wiki_comments.py`, `dho_webapp.py` — 댓글 이미지 업로드 `POST /<category>/<id>/comments/image`: 댓글봇이 문서별 에셋 폴더(`dho/<category>/<id>/`)에 올리고 절대 주소 Markdown 반환(png/jpeg/gif/webp, 5MB)
 - `static/comment_paste_image.js` (신규), `templates/item.html`, `static/style.css` — webapp 댓글 입력칸 Ctrl+V 이미지 붙여넣기, 댓글 이미지 폭 제한
 - `static/wiki_paste_image.js` — 위키 보기 페이지 댓글 입력칸에서도 이미지 붙여넣기(사용자 본인 권한, 절대 주소)
