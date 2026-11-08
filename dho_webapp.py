@@ -229,6 +229,16 @@ def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
 
 app.jinja_env.filters["with_links"] = render_text_with_links
 
+
+@app.url_defaults
+def static_version(endpoint: str, values: dict) -> None:
+    """정적 파일 주소에 ?v=<수정 시각>을 붙인다. 정적 파일은 4시간 캐시되므로(Cloudflare 경유)
+    배포 직후에도 브라우저가 옛 JS/CSS를 쓰지 않게 하려고."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        path = os.path.join(app.static_folder, values["filename"])
+        if os.path.isfile(path):
+            values["v"] = int(os.path.getmtime(path))
+
 _KST = timezone(timedelta(hours=9))  # 한국은 서머타임이 없어 고정 오프셋으로 충분(zoneinfo는 Windows에 tzdata가 없음)
 
 

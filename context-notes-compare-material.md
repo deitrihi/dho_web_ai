@@ -11,3 +11,4 @@
 - 주의: 재질 선택칸이 들어가면서 모바일에서 항목 칸 이름이 한 글자씩 줄바꿈됨 → 칸에 `flex-wrap mw-100`, select에 `mw-100`.
 - 주의: 로컬 실행 시 `.env`는 BOM과 괄호 주석 때문에 셸 `source`가 안 됨. Python으로 읽어 `DATABASE_URL`(localhost:5434)을 만들어 띄웠다. Flask는 비디버그 모드라 템플릿 수정 후 재시작 필요.
 - 테스트: test_compare 17건 포함 전체 통과(DB 테스트는 로컬 DATABASE_URL로).
+- 버그(배포 후 사용자 제보): 재질을 바꿔도 URL이 안 바뀜. 원인은 정적 파일 `Cache-Control: max-age=14400`이라 브라우저가 옛 `compare.js`를 씀(Playwright는 새 브라우저라 재현 안 됨). `url_defaults`로 정적 주소에 `?v=<mtime>`을 붙여 배포마다 새 주소가 되게 함.

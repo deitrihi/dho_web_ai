@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 정적 파일 주소에 `?v=<수정 시각>` 자동 부여(`url_defaults`). 정적 파일 4시간 캐시 때문에 배포 후에도 옛 `compare.js`가 쓰여 재질 선택이 동작하지 않던 문제
+
 ## 2026-11-08 | ff62505
 
 - `compare.py` — 선박 기본 재질 바꾸기: `parse_material_choices`, `ship_material_id`, `group_materials`, `apply_material`(내구도/세로돛/가로돛을 `표시값 × 새 재질% ÷ 원래 재질%`로 환산, 원래 값은 `orig`로 보존)
