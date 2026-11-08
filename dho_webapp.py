@@ -21,6 +21,8 @@ import sys
 import threading
 import time
 from array import array
+from datetime import timedelta
+from functools import wraps
 from itertools import combinations, permutations
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
@@ -28,9 +30,11 @@ from urllib.parse import quote, unquote, urlsplit
 import psycopg
 import requests
 from psycopg.rows import dict_row
-from flask import Flask, g, render_template, request, abort, url_for, redirect, make_response
+from authlib.integrations.flask_client import OAuth
+from flask import Flask, g, render_template, request, abort, url_for, redirect, make_response, session
 from markupsafe import Markup, escape
 from playwright.sync_api import sync_playwright
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
 import scrape_hidden_tabs
@@ -79,6 +83,13 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
     # /settings에서 바꾸는 단일 값 설정(예: 생산 동선 정박 페널티). 위 정렬 테이블과 같은 이유로 앱 전용.
     _init_conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    # Google 로그인 사용자. google_sub(Google 계정 고유 ID)로 식별하고, 이메일은 로그인할
+    # 때마다 갱신한다(허용 이메일 판정은 이 값으로).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS users ("
+        "id SERIAL PRIMARY KEY, google_sub TEXT UNIQUE NOT NULL, email TEXT NOT NULL, name TEXT, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_login_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -108,6 +119,31 @@ app = Flask(__name__)
 # 줄바꿈되던 문제, .row-value에 pre-wrap 추가 후 속성 행마다 빈 줄이 생기던 문제).
 app.jinja_env.trim_blocks = True
 app.jinja_env.lstrip_blocks = True
+
+# Google 로그인. nginx(https) 뒤에서 돌기 때문에 ProxyFix로 X-Forwarded-Proto/Host를 믿어야
+# url_for(_external=True)가 https 콜백 주소를 만든다(Google은 등록된 URI와 정확히 같아야 받음).
+# 세션 쿠키는 Secure라 http로는 localhost에서만 로그인된다(LAN IP 직접 접속은 열람만).
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+app.secret_key = os.environ.get("SECRET_KEY")
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+)
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+# 항목 편집·등록과 chat을 쓸 수 있는 이메일(쉼표 구분). 로그인 자체는 누구나 된다.
+ALLOWED_EMAILS = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+LOGIN_ENABLED = bool(GOOGLE_CLIENT_ID and app.secret_key)
+oauth = OAuth(app)
+if LOGIN_ENABLED:
+    oauth.register(
+        "google",
+        client_id=GOOGLE_CLIENT_ID,
+        client_secret=os.environ.get("GOOGLE_CLIENT_SECRET"),
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
 
 
 def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
@@ -430,6 +466,92 @@ def get_nav_groups(db: psycopg.Connection) -> list[dict]:
 @app.context_processor
 def inject_nav_groups():
     return {"nav_groups": get_nav_groups(get_db())}
+
+
+def current_user() -> dict | None:
+    """세션의 로그인 사용자(id, email, name). 비로그인이면 None."""
+    if "user" not in g:
+        uid = session.get("user_id")
+        g.user = (
+            get_db().execute("SELECT id, email, name FROM users WHERE id = %s", (uid,)).fetchone()
+            if uid else None
+        )
+    return g.user
+
+
+def is_allowed(user: dict | None) -> bool:
+    """허용 이메일(ALLOWED_EMAILS) 사용자인지 — 항목 편집·등록과 chat 접근 권한."""
+    return user is not None and user["email"].lower() in ALLOWED_EMAILS
+
+
+def _has_admin_token() -> bool:
+    return bool(ADMIN_TOKEN) and request.headers.get("Authorization", "") == f"Bearer {ADMIN_TOKEN}"
+
+
+def allowed_required(view):
+    """허용 이메일 사용자만 통과. sync 서비스처럼 ADMIN_TOKEN을 보낸 요청도 통과.
+    비로그인 GET은 로그인으로 보내고, 그 외(POST, 비허용 계정)는 403."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if _has_admin_token() or is_allowed(current_user()):
+            return view(*args, **kwargs)
+        if current_user() is None and request.method == "GET" and LOGIN_ENABLED:
+            return redirect(url_for("login", next=request.full_path.rstrip("?")))
+        abort(403)
+    return wrapper
+
+
+@app.context_processor
+def inject_user():
+    user = current_user()
+    return {"current_user": user, "user_allowed": is_allowed(user), "login_enabled": LOGIN_ENABLED}
+
+
+def _safe_next(target: str | None) -> str:
+    """로그인 후 돌아갈 경로. 같은 사이트 안 경로만 허용(오픈 리다이렉트 방지)."""
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return url_for("index")
+
+
+@app.route("/login")
+def login():
+    if not LOGIN_ENABLED:
+        abort(404)
+    session["login_next"] = _safe_next(request.args.get("next"))
+    return oauth.google.authorize_redirect(url_for("auth_callback", _external=True))
+
+
+@app.route("/auth/callback")
+def auth_callback():
+    if not LOGIN_ENABLED:
+        abort(404)
+    token = oauth.google.authorize_access_token()
+    info = token.get("userinfo") or {}
+    if not info.get("sub") or not info.get("email") or not info.get("email_verified"):
+        abort(403)
+    wdb = get_write_db()
+    try:
+        with wdb.transaction():
+            row = wdb.execute(
+                "INSERT INTO users (google_sub, email, name) VALUES (%s, %s, %s) "
+                "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, "
+                "last_login_at = now() RETURNING id",
+                (info["sub"], info["email"], info.get("name")),
+            ).fetchone()
+    finally:
+        wdb.close()
+    next_url = _safe_next(session.get("login_next"))
+    session.clear()  # 로그인 전 세션 값(OAuth state 등)을 버리고 새로 시작
+    session.permanent = True
+    session["user_id"] = row[0]
+    return redirect(next_url)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
 
 
 def get_recent_items(db: psycopg.Connection, limit: int = 20) -> list[dict]:
@@ -2172,6 +2294,7 @@ def _merge_hidden_tabs(url: str, detail: dict) -> dict:
 
 
 @app.route("/import", methods=["GET", "POST"])
+@allowed_required
 def item_import():
     """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
     기본은 추가 전용(이미 등록된 항목은 덮어쓰지 않고 안내만) — "덮어쓰기" 체크박스를
@@ -2344,6 +2467,7 @@ def wiki_refine_route():
 
 
 @app.route("/<category>/new", methods=["GET", "POST"])
+@allowed_required
 def item_new(category):
     db = get_db()
     if not db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone():
@@ -2380,6 +2504,7 @@ def item_new(category):
 
 
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])
+@allowed_required
 def item_edit(category, item_id):
     db = get_db()
     item = db.execute(

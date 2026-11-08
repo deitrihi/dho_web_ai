@@ -34,10 +34,20 @@
          href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
       <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
          href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
+      {% if user_allowed %}
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
          href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
+      {% endif %}
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
+      {% if current_user %}
+      <form class="ms-2" action="{{ url_for('logout') }}" method="post">
+        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit"
+                title="{{ current_user['email'] }} 로그아웃">{{ current_user['name'] or current_user['email'] }} · 로그아웃</button>
+      </form>
+      {% elif login_enabled %}
+      <a class="btn btn-sm btn-outline-primary ms-2 text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
+      {% endif %}
     </div>
   </nav>
   <div class="d-flex flex-grow-1 overflow-hidden shell-row">
