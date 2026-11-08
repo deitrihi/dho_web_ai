@@ -1,9 +1,10 @@
 // 생산 담기 목록(localStorage)을 관리하고 레시피 페이지 담기 버튼·네비 개수·생산 담기 페이지 검색/빼기를 처리
 // 목록은 "레시피 id:제작 횟수" 문자열 배열. 생산 담기 페이지에서는 URL(items=, count_<id>=)이 기준이고 목록이
-// URL을 따라간다. 사용자 구분이 없는 사이트라 서버에는 저장하지 않는다.
+// URL을 따라간다. 로그인 사용자는 static/user_state.js로 계정에도 저장한다.
 (function () {
   var KEY = 'dho-produce';
   var script = document.currentScript;
+  window.DHOState.sync(KEY);  // 로그인 사용자면 계정 목록과 브라우저 목록 중 최신 쪽으로 맞춤
   var produceUrl = script.dataset.produceUrl;
   var searchUrl = script.dataset.searchUrl;
 
@@ -14,7 +15,9 @@
     } catch (e) { return []; }
   }
   function save(list) {
-    try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+    var before = null;
+    try { before = localStorage.getItem(KEY); localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
+    window.DHOState.changed(KEY, before, list);  // 로그인 사용자면 계정에도 저장
   }
   function idOf(entry) { return String(entry).split(':')[0]; }
   function pageUrl(list) {

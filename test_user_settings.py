@@ -138,5 +138,54 @@ class UserSettingsTest(unittest.TestCase):
             self.assertIn("produce_end=Sevilla", resp.headers.get("Set-Cookie", ""))
 
 
+class ClientStateTest(unittest.TestCase):
+    """작업 중 목록(생산 담기·비교) 계정 동기화 API"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.a = make_user("test-sub-settings-state-a")
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-settings-state-%'")
+
+    def put(self, c, key, body):
+        return c.put(f"/me/state/{key}", json=body, base_url=BASE)
+
+    def client(self, user_id=None):
+        c = dho_webapp.app.test_client()
+        if user_id:
+            with c.session_transaction(base_url=BASE) as s:
+                s["user_id"] = user_id
+        return c
+
+    def state(self):
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            return dho_webapp.get_client_state({"id": self.a})
+
+    def test_anonymous_rejected(self):
+        self.assertEqual(self.put(self.client(), "dho-compare", {"value": [], "ts": 1}).status_code, 401)
+
+    def test_validation(self):
+        c = self.client(self.a)
+        self.assertEqual(self.put(c, "other-key", {"value": [], "ts": 1}).status_code, 404)
+        self.assertEqual(self.put(c, "dho-compare", {"value": "x", "ts": 1}).status_code, 400)
+        self.assertEqual(self.put(c, "dho-compare", {"value": [1], "ts": 1}).status_code, 400)
+        self.assertEqual(self.put(c, "dho-compare", {"value": [], "ts": "1"}).status_code, 400)
+
+    def test_newer_wins_and_embedded_in_page(self):
+        c = self.client(self.a)
+        self.assertEqual(self.put(c, "dho-produce", {"value": ["10:2"], "ts": 200}).status_code, 204)
+        self.put(c, "dho-produce", {"value": ["old"], "ts": 100})  # 늦게 도착한 예전 요청은 무시
+        self.assertEqual(self.state()["dho-produce"], {"value": ["10:2"], "ts": 200})
+        self.put(c, "dho-produce", {"value": ["10:2", "11:1"], "ts": 300})
+        self.assertEqual(self.state()["dho-produce"]["value"], ["10:2", "11:1"])
+        html = c.get("/", base_url=BASE).get_data(as_text=True)
+        self.assertIn('id="dho-user-state"', html)
+        self.assertIn('"11:1"', html)
+        self.assertNotIn('id="dho-user-state"', self.client().get("/", base_url=BASE).get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()

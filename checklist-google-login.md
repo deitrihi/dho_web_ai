@@ -27,11 +27,24 @@
 - [x] 생산 출발/도착지: 로그인은 user_settings, 비로그인은 쿠키
 - [x] 검증: 두 계정의 설정이 서로 독립 (`test_user_settings.py`)
 
-## 4. 사용자별 브라우저 데이터 (카트·비교·항로)
-- [ ] `user_client_state` 생성, `GET/PUT /me/state/<key>` API
-- [ ] `compare.js`, `produce_cart.js`, `route_check.js`에 로그인 시 서버 동기화
-- [ ] 첫 로그인 때 서버가 비어 있으면 브라우저 값 업로드
-- [ ] 검증: 다른 브라우저에서 로그인해도 같은 목록
+## 4. 작업 중 목록 동기화 (생산 담기·비교)
+- [x] `user_client_state` 생성, `PUT /me/state/<key>`
+- [x] 페이지에 서버 값 심기, `static/user_state.js`로 최신 쪽 선택·업로드
+- [x] `compare.js`, `produce_cart.js` 연결, 로그아웃 시 브라우저 목록 비우기
+- [x] 검증: 다른 브라우저에서 로그인해도 같은 목록 (Playwright 두 컨텍스트, 단위 테스트 3개)
+
+## 4-2. 저장 목록
+- [ ] `saved_results`, `saved_versions` 생성
+- [ ] 서버에서 결과 블록 HTML 뜨기(`render_snapshot`), 출발/도착지 명시한 입력 정규화
+- [ ] `POST /saved`(새로 저장), `POST /saved/<id>/versions`(새 버전), `POST /saved/<id>/recompute`
+- [ ] `/saved` 목록, `/saved/<id>` 보기(버전 선택, 이름 변경, 삭제)
+- [ ] 세 페이지 저장 막대, 저장 화면 폼을 원래 페이지로(`saved=<id>`)
+- [ ] 저장 화면에서 작업 중 목록을 덮어쓰지 않게 막기
+- [ ] 검증: 저장 → 목록에서 계산 없이 열림, 재계산 시 버전 추가, 다른 사용자 항목 접근 404
+
+## 4-3. 항로 체크 저장 항목별
+- [ ] `route_check.js`가 저장 화면에서는 계정(`saved_results.route_done`)에 저장
+- [ ] 검증: 다른 브라우저에서 같은 저장 항목 체크 유지
 
 ## 5. chat 접근 제한
 - [ ] webapp `GET /auth/check` (허용 이메일이면 200, 아니면 401/403)

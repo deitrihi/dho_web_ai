@@ -103,6 +103,13 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
         "value TEXT NOT NULL, PRIMARY KEY (user_id, key))"
     )
+    # 로그인 사용자의 작업 중 목록(브라우저 localStorage의 dho-compare/dho-produce)을 계정에도 둔다.
+    # client_ts는 브라우저가 목록을 바꾼 시각(ms) — 서버 값과 브라우저 값 중 최신 쪽을 고르는 기준.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_client_state ("
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
+        "value JSONB NOT NULL, client_ts BIGINT NOT NULL, PRIMARY KEY (user_id, key))"
+    )
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -554,10 +561,55 @@ def set_user_setting(key: str, value: str | None) -> None:
         wdb.close()
 
 
+CLIENT_STATE_KEYS = ("dho-compare", "dho-produce")
+
+
+def get_client_state(user: dict) -> dict:
+    rows = get_db().execute(
+        "SELECT key, value, client_ts FROM user_client_state WHERE user_id = %s", (user["id"],)
+    ).fetchall()
+    return {r["key"]: {"value": r["value"], "ts": r["client_ts"]} for r in rows}
+
+
 @app.context_processor
 def inject_user():
     user = current_user()
-    return {"current_user": user, "user_allowed": is_allowed(user), "login_enabled": LOGIN_ENABLED}
+    return {
+        "current_user": user,
+        "user_allowed": is_allowed(user),
+        "login_enabled": LOGIN_ENABLED,
+        # static/user_state.js가 브라우저 목록과 비교할 서버 값(로그인 사용자만)
+        "user_state": get_client_state(user) if user else None,
+    }
+
+
+@app.route("/me/state/<key>", methods=["PUT"])
+def me_state(key):
+    """작업 중 목록 업로드. 더 최신(client_ts가 크거나 같은) 값만 반영해서, 늦게 도착한
+    예전 요청이 새 목록을 덮지 않게 한다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    if key not in CLIENT_STATE_KEYS:
+        abort(404)
+    body = request.get_json(silent=True) or {}
+    value, ts = body.get("value"), body.get("ts")
+    if (not isinstance(value, list) or len(value) > 500
+            or not all(isinstance(v, str) and len(v) <= 100 for v in value)
+            or not isinstance(ts, int) or isinstance(ts, bool)):
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute(
+            "INSERT INTO user_client_state (user_id, key, value, client_ts) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, client_ts = EXCLUDED.client_ts "
+            "WHERE user_client_state.client_ts <= EXCLUDED.client_ts",
+            (user["id"], key, json.dumps(value, ensure_ascii=False), ts),
+        )
+        wdb.commit()
+    finally:
+        wdb.close()
+    return "", 204
 
 
 def _safe_next(target: str | None) -> str:
