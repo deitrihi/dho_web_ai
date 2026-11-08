@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+## 2026-11-08 | 54d4212
+
+- `dho_webapp.py` — `user_settings` 테이블, 로그인 사용자별 검색 정렬·정박 페널티·생산 출발/도착지 저장(전역 설정은 기본값으로 유지), `/settings` 저장은 로그인 필요
+- `templates/settings.html` — 비로그인 시 안내 문구와 읽기 전용
+- `test_user_settings.py` (신규) — 사용자별 설정 테스트 6개
 ## 2026-11-08 | 8f354b1
 
 - `dho_webapp.py` — 기동 시 테이블 생성을 advisory lock으로 직렬화(gunicorn 워커 동시 기동 시 SERIAL 시퀀스 충돌로 워커가 죽던 문제)
