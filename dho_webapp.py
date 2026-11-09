@@ -827,16 +827,32 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
     search_text를 대상으로 하므로 챗봇 검색과 결과가 일관된다. 카테고리 그룹(대분류)
     표시 순서는 get_search_group_order()를 따른다. 같은 그룹 안에서는 사용자가
     소분류 순서를 커스터마이징한 적 있으면 그 순서를, 아니면 매칭 건수 내림차순을
-    쓴다."""
+    쓴다. 건수·카테고리당 상위 SEARCH_PER_CATEGORY건·라벨을 쿼리 한 번으로 가져온다
+    (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다)."""
     pattern = f"%{q}%"
-    counts = db.execute(
-        "SELECT s.category, COUNT(*) AS cnt, cl.group_title_ko FROM items_search s "
-        "LEFT JOIN category_localization cl ON cl.slug = s.category "
-        "WHERE s.search_text ILIKE %s GROUP BY s.category, cl.group_title_ko",
-        (pattern,),
+    rows = db.execute(
+        "SELECT s.category, s.item_id, s.name, s.title, s.cnt, cl.group_title_ko, cl.label_ko FROM ("
+        "  SELECT category, item_id, name, title,"
+        "         COUNT(*) OVER (PARTITION BY category) AS cnt,"
+        "         ROW_NUMBER() OVER (PARTITION BY category ORDER BY item_id) AS rn"
+        "  FROM items_search WHERE search_text ILIKE %s"
+        ") s LEFT JOIN category_localization cl ON cl.slug = s.category "
+        "WHERE s.rn <= %s ORDER BY s.category, s.rn",
+        (pattern, SEARCH_PER_CATEGORY),
     ).fetchall()
-    if not counts:
+    if not rows:
         return {"groups": [], "total": 0}
+
+    counts = []
+    entries_by_category: dict[str, list[dict]] = {}
+    for r in rows:
+        category = r["category"]
+        if category not in entries_by_category:
+            entries_by_category[category] = []
+            counts.append(r)
+        entries_by_category[category].append(
+            {"item_id": r["item_id"], "name": r["name"] or r["title"] or r["item_id"]}
+        )
 
     group_rank = {title: i for i, title in enumerate(get_search_group_order(db))}
     customized_groups = get_customized_search_groups(db)
@@ -861,21 +877,14 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
         category = c["category"]
         cnt = c["cnt"]
         total += cnt
-        items = db.execute(
-            "SELECT item_id, name, title FROM items_search "
-            "WHERE category = %s AND search_text ILIKE %s ORDER BY item_id LIMIT %s",
-            (category, pattern, SEARCH_PER_CATEGORY),
-        ).fetchall()
+        entries = entries_by_category[category]
         groups.append(
             {
                 "category": category,
-                "category_label": get_category_label(db, category),
+                "category_label": c["label_ko"] or category,
                 "count": cnt,
-                "entries": [
-                    {"item_id": it["item_id"], "name": it["name"] or it["title"] or it["item_id"]}
-                    for it in items
-                ],
-                "more": cnt - len(items),
+                "entries": entries,
+                "more": cnt - len(entries),
             }
         )
     return {"groups": groups, "total": total}
