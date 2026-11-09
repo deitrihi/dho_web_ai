@@ -2,6 +2,15 @@
 
 ## [미커밋]
 
+- `wiki_comments.py` — 위키 댓글 수정/삭제(봇), wikidb 접근(`WikiDb`), webapp·위키 댓글 병합(`merge_comments`), webapp 댓글 → 위키 사본 동기화(`sync_comment`, 행 잠금), 최소 2자 검사
+- `dho_webapp.py` — `item_comments` 테이블(webapp 댓글 원본), 댓글 작성을 webapp 저장 + 봇 사본으로 변경, 본인 댓글 수정/삭제 라우트, 항목 페이지 병합 목록과 미반영 댓글 백그라운드 재시도
+- `templates/item.html` — 댓글 카드: 본인 댓글 수정/삭제, "위키 미반영"·"위키" 배지, 위키 조회 실패 시에도 webapp 댓글 표시
+- `setup_wiki_comment_bot.py` — 봇 권한에 `manage:comments` 추가
+- `migrate_wiki_bot_comments.py` (신규) — 봇이 직접 올렸던 위키 댓글을 webapp 댓글로 이전(멱등)
+- `Dockerfile` — 이전 스크립트 포함
+- `test_wiki_comments.py`, `test_webapp_comments.py` (신규) — 병합·수정/삭제·동기화·권한 테스트
+- `plan-webapp-comments.md`, `checklist-webapp-comments.md`, `context-notes-webapp-comments.md` (신규), `claude_logs/webapp-댓글-소유권-전환.md` (신규) — 계획/체크리스트/결정/세션 기록
+
 ## 2026-11-09 | def745a
 
 - `checklist-letsencrypt.md`, `context-notes-letsencrypt.md`, `claude_logs/웹앱-속도-저하-진단.md` — 회색 구름 전환 완료와 속도 측정 결과 기록

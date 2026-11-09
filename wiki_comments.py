@@ -3,8 +3,9 @@
 테스트 가능한 부분을 여기로 분리했다(wiki_refine.py와 같은 이유).
 
 - 읽기: 인증 없이 호출한다(Wiki.js Guests 그룹에 read:pages/read:comments가 있음).
-- 쓰기: 댓글 전용 봇 계정(setup_wiki_comment_bot.py로 생성)으로 로그인해서 올린다. 페이지 id 조회와
-  작성자 이름을 webapp 사용자로 바꾸는 wikidb 작업은 호출하는 쪽(dho_webapp.py)이 한다.
+- 쓰기: webapp 댓글의 원본은 webapp DB `item_comments`이고(작성자 = webapp 계정, plan-webapp-comments.md),
+  위키에는 댓글 전용 봇 계정(setup_wiki_comment_bot.py로 생성)이 사본을 올리고/고치고/지운다(sync_comment).
+  페이지 id 조회와 사본 작성자 이름 변경은 wikidb를 직접 쓴다(WikiDb).
 - 이미지: 댓글 입력칸에 붙여넣은 이미지를 봇 계정으로 문서별 에셋 폴더에 올린다(plan-comment-paste-image.md).
 """
 import re
@@ -12,9 +13,11 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 import requests
 
 LOCALE = "ko"
+MIN_CONTENT_CHARS = 2  # Wiki.js가 2자 미만 댓글을 거절한다(CommentContentMissing)
 MAX_CONTENT_CHARS = 2000
 REQUEST_TIMEOUT = 5
 READ_TIMEOUT = 3  # 항목 페이지 렌더링을 막으므로 짧게 — 넘으면 댓글 영역만 "불러오지 못함"
@@ -45,6 +48,12 @@ CREATE_MUTATION = (
     "mutation($pageId:Int!,$content:String!){ comments { create(pageId:$pageId, content:$content) "
     "{ responseResult { succeeded message } id } } }"
 )
+# update/delete는 manage:comments 권한이 필요하다(작성자 본인인지는 보지 않음, Wiki.js models/comments.js)
+UPDATE_MUTATION = (
+    "mutation($id:Int!,$content:String!){ comments { update(id:$id, content:$content) "
+    "{ responseResult { succeeded message } render } } }"
+)
+DELETE_MUTATION = "mutation($id:Int!){ comments { delete(id:$id) { responseResult { succeeded message } } } }"
 
 
 class CommentError(Exception):
@@ -78,19 +87,61 @@ def image_file_name(mimetype: str, now: datetime | None = None) -> str:
     return f"paste-{now:%Y%m%d-%H%M%S}-{now.microsecond // 1000:03d}.{IMAGE_TYPES[mimetype]}"
 
 
-def format_time(iso: str) -> str:
-    """Wiki.js의 UTC ISO 시각을 한국 시각 'YYYY-MM-DD HH:MM'으로."""
+def parse_time(iso: str | datetime | None) -> datetime | None:
+    """Wiki.js의 ISO 시각 문자열(GraphQL 응답, wikidb 컬럼)을 aware datetime으로."""
+    if isinstance(iso, datetime):
+        return iso if iso.tzinfo else iso.replace(tzinfo=timezone.utc)
     try:
-        dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        return datetime.fromisoformat(iso.replace("Z", "+00:00"))
     except (ValueError, AttributeError):
-        return iso or ""
+        return None
+
+
+def format_time(value: str | datetime | None) -> str:
+    """Wiki.js의 UTC ISO 시각(또는 datetime)을 한국 시각 'YYYY-MM-DD HH:MM'으로."""
+    dt = parse_time(value)
+    if dt is None:
+        return value or ""
     return dt.astimezone(KST).strftime("%Y-%m-%d %H:%M")
+
+
+def wiki_author_name(name: str) -> str:
+    """위키 사본의 작성자 이름 — webapp에서 쓴 댓글임을 표시한다."""
+    return f"{name} (webapp)"
+
+
+def merge_comments(webapp_rows: list[dict], wiki_list: list[dict] | None, mirrored_ids: set[int],
+                   user_id: int | None) -> list[dict]:
+    """webapp 댓글과 위키에서 직접 쓴 댓글을 시간순으로 합친다. 봇이 올린 사본(mirrored_ids)은 webapp
+    댓글과 중복이라 뺀다. webapp 댓글은 위키 반영 전이면 render(html) 대신 원문(text)을 쓴다."""
+    merged = [
+        {
+            "kind": "webapp",
+            "id": r["id"],
+            "author": r["author"],
+            "created": format_time(r["created_at"]),
+            "created_at": r["created_at"],
+            "html": r["render_html"] if r["wiki_synced"] and r["render_html"] else None,
+            "text": r["content"],
+            "synced": bool(r["wiki_synced"]),
+            "mine": user_id is not None and r["user_id"] == user_id,
+        }
+        for r in webapp_rows
+    ]
+    for c in wiki_list or []:
+        if c["id"] not in mirrored_ids:
+            merged.append({**c, "kind": "wiki", "mine": False})
+    far_past = datetime.min.replace(tzinfo=timezone.utc)
+    merged.sort(key=lambda c: c["created_at"] or far_past)
+    return merged
 
 
 def validate_content(content: str | None) -> str:
     text = (content or "").strip()
     if not text:
         raise CommentError("empty")
+    if len(text) < MIN_CONTENT_CHARS:
+        raise CommentError("too_short")
     if len(text) > MAX_CONTENT_CHARS:
         raise CommentError("too_long")
     return text
@@ -124,6 +175,7 @@ def fetch_comments(wikijs_url: str, category: str, item_id: int) -> list[dict]:
             "id": c["id"],
             "author": c.get("authorName") or "",
             "created": format_time(c.get("createdAt")),
+            "created_at": parse_time(c.get("createdAt")),
             "html": c.get("render") or "",
         }
         for c in comments
@@ -153,6 +205,21 @@ class BotClient:
                 self._jwt = login["jwt"]
                 self._jwt_at = time.time()
             return self._jwt
+
+    def _mutate(self, mutation: str, variables: dict, field: str) -> dict:
+        data = _gql(self.wikijs_url, mutation, variables, self._token())
+        result = ((data.get("data") or {}).get("comments") or {}).get(field)
+        if not result or not (result.get("responseResult") or {}).get("succeeded"):
+            raise CommentError("failed", str((result or {}).get("responseResult") or data.get("errors")))
+        return result
+
+    def update_comment(self, comment_id: int, content: str) -> str:
+        """위키 댓글 내용을 바꾸고 Wiki.js가 정리한 render HTML을 돌려준다."""
+        result = self._mutate(UPDATE_MUTATION, {"id": comment_id, "content": validate_content(content)}, "update")
+        return result.get("render") or ""
+
+    def delete_comment(self, comment_id: int) -> None:
+        self._mutate(DELETE_MUTATION, {"id": comment_id}, "delete")
 
     def post_comment(self, page_id: int, content: str) -> int:
         """봇 계정으로 위키 문서(page_id)에 댓글을 올리고 새 댓글 id를 돌려준다.
@@ -216,3 +283,82 @@ class BotClient:
         if not resp.ok:
             raise CommentError("upload_failed", f"{resp.status_code} {resp.text[:200]}")
         return f"![{name}]({public_wiki_url.rstrip('/')}/{'/'.join(slugs)}/{name})"
+
+
+class WikiDb:
+    """webapp이 wikidb에 직접 하는 일 — 봇 권한(manage:pages 없음)으로 GraphQL로는 못 하거나 없는 기능."""
+
+    def __init__(self, url: str | None):
+        self.url = url
+
+    def _run(self, sql: str, params: tuple):
+        if not self.url:
+            raise CommentError("not_configured")
+        try:
+            with psycopg.connect(self.url) as conn:
+                return conn.execute(sql, params).fetchone()
+        except psycopg.Error as e:
+            raise CommentError("unavailable", str(e)) from e
+
+    def page_id(self, category: str, item_id: int) -> int | None:
+        """GraphQL pages.singleByPath는 manage:pages가 있어야 해서 wikidb에서 찾는다."""
+        row = self._run('SELECT id FROM pages WHERE path = %s AND "localeCode" = %s',
+                        (page_path(category, item_id), LOCALE))
+        return row[0] if row else None
+
+    def comment_exists(self, comment_id: int) -> bool:
+        return self._run("SELECT 1 FROM comments WHERE id = %s", (comment_id,)) is not None
+
+    def set_author(self, comment_id: int, name: str, email: str) -> str | None:
+        """위키 사본의 작성자 이름/이메일을 바꾸고 render를 돌려준다(comments.list의 authorName은 name 컬럼).
+        이메일은 authorEmail이 manage:system 전용이라 다른 사용자에겐 안 보인다."""
+        row = self._run("UPDATE comments SET name = %s, email = %s WHERE id = %s RETURNING render",
+                        (wiki_author_name(name), email, comment_id))
+        return row[0] if row else None
+
+
+def sync_comment(conn, comment_id: int, bot: BotClient, wiki: WikiDb) -> str:
+    """webapp 댓글 하나를 위키 사본에 반영한다. conn은 autocommit + dict_row인 webapp DB 연결.
+
+    돌려주는 값: "synced" | "deleted" | "busy"(다른 워커가 처리 중이거나 이미 없음) | CommentError 코드.
+    여러 gunicorn 워커가 같은 댓글을 동시에 올리지 않게 행을 FOR UPDATE SKIP LOCKED로 잡고 한다.
+    """
+    with conn.transaction():
+        row = conn.execute(
+            "SELECT c.*, COALESCE(NULLIF(u.name, ''), split_part(u.email, '@', 1)) AS author, u.email "
+            "FROM item_comments c JOIN users u ON u.id = c.user_id "
+            "WHERE c.id = %s FOR UPDATE OF c SKIP LOCKED",
+            (comment_id,),
+        ).fetchone()
+        if row is None:
+            return "busy"
+        if row["wiki_synced"] and row["deleted_at"] is None:
+            return "synced"
+        conn.execute("UPDATE item_comments SET sync_attempted_at = now() WHERE id = %s", (comment_id,))
+        try:
+            wid = row["wiki_comment_id"]
+            if row["deleted_at"] is not None:
+                if wid and wiki.comment_exists(wid):
+                    bot.delete_comment(wid)
+                conn.execute("DELETE FROM item_comments WHERE id = %s", (comment_id,))
+                return "deleted"
+            if wid and not wiki.comment_exists(wid):
+                wid = None  # 위키에서 사본이 지워졌으면 다시 올린다
+            if wid:
+                render = bot.update_comment(wid, row["content"])
+            else:
+                page_id = wiki.page_id(row["category"], row["item_id"])
+                if page_id is None:
+                    raise CommentError("no_page")
+                wid = bot.post_comment(page_id, row["content"])
+                render = None
+                # 이름 변경이 실패해도 다음 재시도 때 같은 댓글을 또 올리지 않도록 위키 id부터 남긴다
+                conn.execute("UPDATE item_comments SET wiki_comment_id = %s WHERE id = %s", (wid, comment_id))
+            created_render = wiki.set_author(wid, row["author"], row["email"])
+            conn.execute(
+                "UPDATE item_comments SET render_html = %s, wiki_synced = true WHERE id = %s",
+                (render or created_render, comment_id),
+            )
+            return "synced"
+        except CommentError as e:
+            return e.code

@@ -130,6 +130,19 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "path TEXT NOT NULL, query TEXT NOT NULL, page_title TEXT NOT NULL, snapshot_html TEXT NOT NULL, "
         "computed_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # 항목 페이지 댓글 — 원본은 여기(작성자 = webapp 계정, 본인만 수정/삭제), 위키 문서엔 봇이 사본을
+    # 올린다(plan-webapp-comments.md, wiki_comments.sync_comment). wiki_synced=false면 사본이 아직 지금
+    # 내용과 다르고, deleted_at이 있으면 사용자는 지웠고 위키 사본 삭제를 기다리는 중이다.
+    # render_html은 위키 사본의 render(Wiki.js가 DOMPurify로 정리한 HTML).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS item_comments ("
+        "id SERIAL PRIMARY KEY, category TEXT NOT NULL, item_id INTEGER NOT NULL, "
+        "user_id INTEGER NOT NULL REFERENCES users(id), content TEXT NOT NULL, render_html TEXT, "
+        "wiki_comment_id INTEGER UNIQUE, wiki_synced BOOLEAN NOT NULL DEFAULT false, "
+        "deleted_at TIMESTAMPTZ, sync_attempted_at TIMESTAMPTZ, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS item_comments_item_idx ON item_comments (category, item_id, created_at)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_results_user_idx ON saved_results (user_id, updated_at DESC)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_versions_saved_idx ON saved_versions (saved_id, id)")
 
@@ -153,12 +166,14 @@ WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
 # /wiki/refine(AI 다듬기)을 쓸 수 있는 Wiki.js 그룹 이름(쉼표 구분). Google 자가 가입자는 읽기 전용
 # 그룹에 들어가므로 여기 없는 한 못 쓴다.
 WIKI_EDITOR_GROUPS = {g.strip() for g in os.environ.get("WIKI_EDITOR_GROUPS", "Administrators,편집자").split(",") if g.strip()}
-# 항목 페이지의 위키 댓글 작성 — 봇 계정으로 올린 뒤 wikidb에서 작성자 이름을 webapp 사용자로 바꾼다
-# (plan-wiki-comments.md). 봇 계정은 setup_wiki_comment_bot.py로 만든다.
+# 항목 페이지 댓글 — webapp DB(item_comments)가 원본이고, 봇 계정이 위키 문서에 사본을 올린다
+# (plan-webapp-comments.md). 봇 계정은 setup_wiki_comment_bot.py로 만든다.
 WIKI_DATABASE_URL = os.environ.get("WIKI_DATABASE_URL")
 wiki_comment_bot = wiki_comments.BotClient(
     WIKIJS_URL, os.environ.get("WIKI_COMMENT_BOT_EMAIL"), os.environ.get("WIKI_COMMENT_BOT_PASS")
 )
+wiki_comment_db = wiki_comments.WikiDb(WIKI_DATABASE_URL)
+COMMENT_RETRY_SECONDS = 30  # Wiki.js 댓글 minDelay(봇 계정 연속 작성 제한)와 같게
 DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
@@ -2223,10 +2238,25 @@ def item_detail(category, item_id):
         build_recipe_plan(rows)
 
     try:
-        comments = wiki_comments.fetch_comments(WIKIJS_URL, category, item_id)
+        wiki_list = wiki_comments.fetch_comments(WIKIJS_URL, category, item_id)
     except wiki_comments.CommentError:
         app.logger.warning("위키 댓글 조회 실패: %s/%s", category, item_id, exc_info=True)
-        comments = None  # 템플릿에서 "불러오지 못함"만 표시하고 페이지는 그대로 보여준다
+        wiki_list = None  # 템플릿에서 "위키 댓글을 불러오지 못함"만 표시하고 webapp 댓글은 그대로 보여준다
+    comment_rows = db.execute(
+        "SELECT c.id, c.user_id, c.content, c.render_html, c.wiki_synced, c.wiki_comment_id, c.deleted_at, "
+        "c.created_at, c.sync_attempted_at, COALESCE(NULLIF(u.name, ''), split_part(u.email, '@', 1)) AS author "
+        "FROM item_comments c JOIN users u ON u.id = c.user_id "
+        "WHERE c.category = %s AND c.item_id = %s ORDER BY c.created_at",
+        (category, item_id),
+    ).fetchall()
+    user = current_user()
+    comments = wiki_comments.merge_comments(
+        [r for r in comment_rows if r["deleted_at"] is None],
+        wiki_list,
+        {r["wiki_comment_id"] for r in comment_rows if r["wiki_comment_id"]},
+        user["id"] if user else None,
+    )
+    retry_comment_sync(comment_rows)
 
     return render_template(
         "item.html",
@@ -2238,61 +2268,114 @@ def item_detail(category, item_id):
         backlinks=get_backlinks(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,
+        wiki_comments_failed=wiki_list is None,
         comment_error=request.args.get("comment_error"),
-        comment_bot_ready=bool(WIKI_DATABASE_URL and wiki_comment_bot.email and wiki_comment_bot.password),
+        comment_max_chars=wiki_comments.MAX_CONTENT_CHARS,
     )
 
 
-@app.route("/<category>/<int:item_id>/comments", methods=["POST"])
-def item_comment_create(category, item_id):
-    """항목 페이지 하단 폼 — 같은 항목의 위키 문서에 댓글을 단다. Google 로그인 사용자 누구나."""
+def sync_comments(comment_ids: list[int]) -> None:
+    """webapp 댓글들을 위키 사본에 반영한다. 실패하면 행이 미반영으로 남고 나중에 retry_comment_sync가
+    다시 시도한다 — 사용자 요청은 실패로 돌리지 않는다."""
+    if not comment_ids or not (WIKI_DATABASE_URL and wiki_comment_bot.email and wiki_comment_bot.password):
+        return
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
+        for cid in comment_ids:
+            result = wiki_comments.sync_comment(conn, cid, wiki_comment_bot, wiki_comment_db)
+            if result not in ("synced", "deleted", "busy", "rate"):
+                app.logger.warning("위키 댓글 사본 반영 실패: comment_id=%s %s", cid, result)
+
+
+def retry_comment_sync(comment_rows: list[dict]) -> None:
+    """항목 페이지를 열 때, 위키에 아직 반영 안 된 댓글이 있으면 백그라운드로 다시 시도한다.
+    페이지 렌더링은 기다리지 않는다. 같은 댓글은 COMMENT_RETRY_SECONDS에 한 번만."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=COMMENT_RETRY_SECONDS)
+    pending = [
+        r["id"] for r in comment_rows
+        if (not r["wiki_synced"] or r["deleted_at"] is not None)
+        and (r["sync_attempted_at"] is None or r["sync_attempted_at"] < cutoff)
+    ]
+    if pending:
+        threading.Thread(target=sync_comments, args=(pending,), daemon=True).start()
+
+
+def _comment_user(category: str, item_id: int):
+    """댓글 작성/수정/삭제 공통 — (사용자, 항목 주소). 비로그인이면 로그인 후 항목 페이지로 돌아오게 한다."""
     item_url = url_for("item_detail", category=category, item_id=item_id)
     user = current_user()
     if user is None:
         if not LOGIN_ENABLED:
             abort(403)
-        return redirect(url_for("login", next=item_url))
-    exists = get_db().execute(
-        "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+        abort(redirect(url_for("login", next=item_url)))
+    return user, item_url
+
+
+def _comment_fail(item_url: str, code: str):
+    return redirect(f"{item_url}?{urlencode({'comment_error': code})}#wiki-comments")
+
+
+def _own_comment(category: str, item_id: int, comment_id: int, user: dict) -> None:
+    """본인 댓글이 아니면 404/403."""
+    row = get_db().execute(
+        "SELECT user_id FROM item_comments WHERE id = %s AND category = %s AND item_id = %s AND deleted_at IS NULL",
+        (comment_id, category, item_id),
     ).fetchone()
-    if exists is None:
+    if row is None:
         abort(404)
+    if row["user_id"] != user["id"]:
+        abort(403)
 
-    def fail(code: str):
-        return redirect(f"{item_url}?{urlencode({'comment_error': code})}#wiki-comments")
 
-    if not WIKI_DATABASE_URL:
-        return fail("not_configured")
+@app.route("/<category>/<int:item_id>/comments", methods=["POST"])
+def item_comment_create(category, item_id):
+    """항목 페이지 하단 폼 — webapp 계정으로 댓글을 저장하고 위키 문서에 봇 사본을 올린다.
+    Google 로그인 사용자 누구나."""
+    user, item_url = _comment_user(category, item_id)
+    db = get_db()
+    if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone() is None:
+        abort(404)
     try:
-        with psycopg.connect(WIKI_DATABASE_URL) as wconn:
-            page = wconn.execute(
-                'SELECT id FROM pages WHERE path = %s AND "localeCode" = %s',
-                (wiki_comments.page_path(category, item_id), wiki_comments.LOCALE),
-            ).fetchone()
-    except psycopg.Error:
-        app.logger.exception("wikidb 페이지 조회 실패: %s/%s", category, item_id)
-        return fail("unavailable")
-    if page is None:
-        return fail("no_page")
-
-    try:
-        comment_id = wiki_comment_bot.post_comment(page[0], request.form.get("content"))
+        content = wiki_comments.validate_content(request.form.get("content"))
     except wiki_comments.CommentError as e:
-        if e.code not in ("empty", "too_long", "rate"):
-            app.logger.warning("위키 댓글 작성 실패: %s/%s %s", category, item_id, e)
-        return fail(e.code)
+        return _comment_fail(item_url, e.code)
+    comment_id = db.execute(
+        "INSERT INTO item_comments (category, item_id, user_id, content) VALUES (%s, %s, %s, %s) RETURNING id",
+        (category, item_id, user["id"], content),
+    ).fetchone()["id"]
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#comment-{comment_id}")
 
-    author = user["name"] or user["email"].split("@")[0]
+
+@app.route("/<category>/<int:item_id>/comments/<int:comment_id>/edit", methods=["POST"])
+def item_comment_edit(category, item_id, comment_id):
+    """본인 댓글 수정 — 저장 후 위키 사본도 고친다."""
+    user, item_url = _comment_user(category, item_id)
+    _own_comment(category, item_id, comment_id, user)
     try:
-        with psycopg.connect(WIKI_DATABASE_URL) as wconn:
-            wconn.execute(
-                "UPDATE comments SET name = %s, email = %s WHERE id = %s",
-                (author, user["email"], comment_id),
-            )
-    except psycopg.Error:
-        # 댓글은 이미 올라갔으므로 실패로 돌리지 않는다 — 작성자만 봇 이름으로 남는다
-        app.logger.exception("위키 댓글 작성자 이름 변경 실패: comment_id=%s", comment_id)
-    return redirect(f"{item_url}#wiki-comment-{comment_id}")
+        content = wiki_comments.validate_content(request.form.get("content"))
+    except wiki_comments.CommentError as e:
+        return _comment_fail(item_url, e.code)
+    db = get_db()
+    db.execute(
+        "UPDATE item_comments SET content = %s, wiki_synced = false, updated_at = now() WHERE id = %s",
+        (content, comment_id),
+    )
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#comment-{comment_id}")
+
+
+@app.route("/<category>/<int:item_id>/comments/<int:comment_id>/delete", methods=["POST"])
+def item_comment_delete(category, item_id, comment_id):
+    """본인 댓글 삭제 — webapp 목록에선 바로 사라지고, 위키 사본이 지워지면 행도 지운다."""
+    user, item_url = _comment_user(category, item_id)
+    _own_comment(category, item_id, comment_id, user)
+    db = get_db()
+    db.execute("UPDATE item_comments SET deleted_at = now() WHERE id = %s", (comment_id,))
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#wiki-comments")
 
 
 COMMENT_IMAGE_ERRORS = {
