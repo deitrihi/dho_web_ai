@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-09 | 8dafe6e
+
 - `checklist-webapp-comments.md`, `context-notes-webapp-comments.md`, `claude_logs/webapp-댓글-소유권-전환.md` — NAS 배포·기존 댓글 2건 이전 기록
 
 ## 2026-11-09 | 1cd3f7d
