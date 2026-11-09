@@ -13,3 +13,6 @@
 - 주의: nginx compose 프로젝트 이름이 `nginx-proxy`(폴더명 nginx와 다름). `docker compose -p nginx-proxy up -d`로 해야 한다. 그냥 `up`하면 컨테이너 이름 충돌.
 - 확인: Cloudflare 경유 / 집 IP 직접(--resolve 222.98.226.165) 모두 인증서 신뢰(ssl_verify 0). 직접 접속 TTFB 0.12초.
 - 롤백: nas.conf를 백업본으로 되돌리고 `docker exec nginx-proxy nginx -s reload`.
+- 완료: 사용자가 dho/wiki/nas/webui를 DNS only로 전환. 1.1.1.1·시스템 DNS 모두 222.98.226.165, 인증서 신뢰(ssl_verify 0).
+- 측정(집 PC → 공인 IP, 3회): / 0.09초(이전 Cloudflare 경유 0.8~4.3초), /search?q=대포 0.32초(이전 1.3~1.6초), style.css 0.03초(이전 1.1초), wiki 0.08초. /chat 401은 비로그인 정상 응답(NAS 직접도 401).
+- 남은 점: 집 밖(모바일 데이터 등)에서의 속도는 측정 못 함. Cloudflare DDoS 방어·정적 파일 캐시는 이제 없음.

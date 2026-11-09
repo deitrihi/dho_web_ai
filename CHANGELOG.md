@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-letsencrypt.md`, `context-notes-letsencrypt.md`, `claude_logs/웹앱-속도-저하-진단.md` — 회색 구름 전환 완료와 속도 측정 결과 기록
+
 ## 2026-11-09 | 9e3e754
 
 - `plan-letsencrypt.md`, `checklist-letsencrypt.md`, `context-notes-letsencrypt.md` (신규) — Let's Encrypt 와일드카드 인증서 전환 계획/체크리스트/결정 기록

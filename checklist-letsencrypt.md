@@ -7,4 +7,4 @@
 - [x] nas.conf 백업 후 인증서 경로 교체, `nginx -t`, reload
 - [x] nginx-proxy 12시간 주기 reload 적용
 - [x] Cloudflare 경유 접속 정상, NAS 직접 접속 시 인증서 신뢰 확인
-- [ ] 사용자: 회색 구름 전환 → 속도 측정
+- [x] 사용자: 회색 구름 전환 → 속도 측정
