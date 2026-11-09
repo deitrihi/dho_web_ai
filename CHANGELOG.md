@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `plan-letsencrypt.md`, `checklist-letsencrypt.md`, `context-notes-letsencrypt.md` (신규) — Let's Encrypt 와일드카드 인증서 전환 계획/체크리스트/결정 기록
+- `claude_logs/웹앱-속도-저하-진단.md` — Let's Encrypt 인증서 교체 기록
+
 ## 2026-11-09 | 94357e7
 
 - `dho_webapp.py` — 검색 `get_search_results`를 카테고리별 반복 쿼리(N+1)에서 윈도 함수(`COUNT/ROW_NUMBER OVER PARTITION BY category`) 단일 쿼리로 변경, 라벨도 조인으로 함께 조회. 짧은 검색어 2~5초 → 0.2~0.3초
