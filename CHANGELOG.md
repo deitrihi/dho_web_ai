@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-09 | 1cd3f7d
+
 - `wiki_comments.py` — 위키 댓글 수정/삭제(봇), wikidb 접근(`WikiDb`), webapp·위키 댓글 병합(`merge_comments`), webapp 댓글 → 위키 사본 동기화(`sync_comment`, 행 잠금), 최소 2자 검사
 - `dho_webapp.py` — `item_comments` 테이블(webapp 댓글 원본), 댓글 작성을 webapp 저장 + 봇 사본으로 변경, 본인 댓글 수정/삭제 라우트, 항목 페이지 병합 목록과 미반영 댓글 백그라운드 재시도
 - `templates/item.html` — 댓글 카드: 본인 댓글 수정/삭제, "위키 미반영"·"위키" 배지, 위키 조회 실패 시에도 webapp 댓글 표시
