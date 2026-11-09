@@ -12,3 +12,4 @@
 - 비로그인 POST는 `abort(redirect(login))`로 항목 페이지로 돌아오게 했다(기존 동작 유지).
 - 테스트: `test_wiki_comments.py`(순수 로직, 21개), `test_webapp_comments.py`(실제 로컬 DB + 가짜 봇/wikidb, 9개 — 본인만 수정/삭제, 위키 다운 시 저장 후 재시도, 위키에서 사본이 지워졌을 때 재게시, 봇 사본 중복 숨김). 전체 105개 통과.
 - 로컬 실연동(실제 Wiki.js, `ship/14167`): 작성 → 위키 이름 `E2E사용자 (webapp)`, 수정 → 위키 content/render 반영, 삭제 → 위키 행 삭제, 기존 방식 봇 댓글 → `migrate_wiki_bot_comments.py` 이전(재실행 시 0건) → 삭제까지 확인. 테스트 데이터 정리함.
+- NAS 배포(`./deploy.sh webapp`) → 컨테이너에서 `setup_wiki_comment_bot.py`(manage:comments 반영) → `migrate_wiki_bot_comments.py` dry-run 2건 확인 후 이전 2건(`ship/4086537`, wiki#1·#2 → webapp #1·#2, 위키 이름 `Deitrihi Kim (webapp)`). 공개 페이지에 webapp 댓글 2건, 봇 사본 중복 없음 확인. 실제 수정/삭제 클릭은 사용자 확인 필요.

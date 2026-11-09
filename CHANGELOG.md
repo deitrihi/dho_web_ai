@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-webapp-comments.md`, `context-notes-webapp-comments.md`, `claude_logs/webapp-댓글-소유권-전환.md` — NAS 배포·기존 댓글 2건 이전 기록
+
 ## 2026-11-09 | 1cd3f7d
 
 - `wiki_comments.py` — 위키 댓글 수정/삭제(봇), wikidb 접근(`WikiDb`), webapp·위키 댓글 병합(`merge_comments`), webapp 댓글 → 위키 사본 동기화(`sync_comment`, 행 잠금), 최소 2자 검사
