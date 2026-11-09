@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-09 | 94357e7
+
 - `dho_webapp.py` — 검색 `get_search_results`를 카테고리별 반복 쿼리(N+1)에서 윈도 함수(`COUNT/ROW_NUMBER OVER PARTITION BY category`) 단일 쿼리로 변경, 라벨도 조인으로 함께 조회. 짧은 검색어 2~5초 → 0.2~0.3초
 - `test_search.py` (신규) — 검색 결과 묶음(건수 합계, 카테고리당 상위 30건, more, 라벨) 테스트
 - `plan-search-n1.md`, `checklist-search-n1.md`, `context-notes-search-n1.md` (신규) — 계획/체크리스트/결정 기록
