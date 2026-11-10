@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — NAS 배포·운영 확인 기록
+
 ## 2026-11-10 | 169cc86
 
 - `dho_webapp.py` — 외부 공개 범위 게이트(`PUBLIC_ENDPOINTS` + `before_request`): 허용 계정 외에는 비교·생산·레시피 생산 계획, 목록·상세 열람, 로그인·저장 목록만 허용

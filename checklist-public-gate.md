@@ -8,4 +8,4 @@
 - [x] `.env` ALLOWED_EMAILS에 deitrihi@gmail.com 포함 확인
 
 검증: 전체 단위 테스트 111개 통과(기준선 105개 + 게이트 6개). 비허용 계정으로 `/recipe/<id>`, `/recipe/<id>/produce`, `/produce` 200, 댓글 폼·설정 링크 숨김 확인.
-- [ ] NAS 배포 후 운영에서 비로그인 확인 (사용자 확인 후)
+- [x] NAS 배포 후 운영에서 비로그인 확인
