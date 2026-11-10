@@ -1252,6 +1252,18 @@ def category_list(category):
     columns = get_list_columns(db, category)
     col_labels = [c["label"] for c in columns]
 
+    # 이름 검색(q) — 공개 레시피 목록 요청으로 추가. 이름(없으면 title)에 포함되면 남긴다.
+    q = request.args.get("q", "").strip()[:100]
+    name_filter = ""
+    filter_params: list = []
+    if q:
+        name_filter = " AND COALESCE(ic.name, ic.title) ILIKE %s"
+        # LIKE 특수문자(\ % _)는 글자 그대로 찾게 이스케이프한다
+        filter_params = ["%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"]
+        total = db.execute(
+            "SELECT COUNT(*) AS total FROM items_core ic WHERE ic.category = %s" + name_filter, [category, *filter_params]
+        ).fetchone()["total"]
+
     # 기본 정렬은 최근 등록/수정순(updated_at desc) — 명시적으로 다른 컬럼을 클릭해
     # 정렬한 경우(sort 파라미터가 온 경우)에는 그 컬럼 기준 asc가 기본(기존 동작 유지).
     sort_param = request.args.get("sort")
@@ -1291,20 +1303,20 @@ def category_list(category):
         sql = (
             f"SELECT ic.item_id, ic.name, ic.title, {pivot_sql} FROM items_core ic "
             "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
-            "WHERE ic.category = %s GROUP BY ic.item_id, ic.name, ic.title, ic.updated_at "
+            f"WHERE ic.category = %s{name_filter} GROUP BY ic.item_id, ic.name, ic.title, ic.updated_at "
             f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, ic.item_id ASC LIMIT %s OFFSET %s"
         )
-        params = col_labels + [category, PER_PAGE, offset]
+        params = col_labels + [category, *filter_params, PER_PAGE, offset]
     else:
         order_col = "name" if sort == "name" else "updated_at" if sort == "updated_at" else "item_id"
         sql = (
-            "SELECT item_id, name, title FROM items_core WHERE category = %s "
+            f"SELECT item_id, name, title FROM items_core ic WHERE category = %s{name_filter} "
             f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, item_id ASC LIMIT %s OFFSET %s"
         )
-        params = [category, PER_PAGE, offset]
+        params = [category, *filter_params, PER_PAGE, offset]
 
     items = db.execute(sql, params).fetchall()
-    total_pages = (total + PER_PAGE - 1) // PER_PAGE
+    total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)  # 검색 결과가 0건이어도 "1 / 1"
     return render_template(
         "category.html",
         category=category,
@@ -1317,6 +1329,7 @@ def category_list(category):
         page=page,
         total_pages=total_pages,
         total=total,
+        q=q,
     )
 
 

@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py`, `templates/category.html` — 카테고리 목록 이름 검색(`q`, 공개 레시피 목록 포함), 정렬·페이지 이동에 검색어 유지
+- `test_public.py` — 레시피 목록 검색 테스트
+- `context-notes-public-page.md`, `claude_logs/공개-레시피-검색.md` — 작업 기록
+
 ## 2026-11-10 | 33e790d
 
 - `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — 저장 결과 공유 NAS 배포·운영 확인 기록

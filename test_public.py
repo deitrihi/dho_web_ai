@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from urllib.parse import quote, urlencode
 
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
@@ -140,6 +141,22 @@ class PublicPageTest(unittest.TestCase):
             self.assertNotIn("googletagmanager", self.client().get("/public/", base_url=BASE).get_data(as_text=True))
         finally:
             dho_webapp.GA_MEASUREMENT_ID = old
+
+    def test_recipe_list_search(self):
+        name = q("SELECT COALESCE(name, title) FROM items_core WHERE category = 'recipe' AND item_id = %s",
+                 (self.recipe,))[0][0]
+        word = name.split()[0]
+        expected = q("SELECT COUNT(*) FROM items_core WHERE category = 'recipe' AND COALESCE(name, title) ILIKE %s",
+                     (f"%{word}%",))[0][0]
+        c = self.client()
+        html = c.get("/public/recipe?" + urlencode({"q": word}), base_url=BASE).get_data(as_text=True)
+        self.assertIn(f"{expected}건", html)
+        self.assertIn(f'href="/public/recipe/{self.recipe}"', html) if expected <= dho_webapp.PER_PAGE else None
+        self.assertIn("&amp;q=" + quote(word), html)  # 정렬·페이지 링크에 검색어 유지(HTML에서 & → &amp;)
+        html = c.get("/public/recipe?" + urlencode({"q": "없는레시피zz%_"}), base_url=BASE).get_data(as_text=True)
+        self.assertIn("검색 결과가 없습니다", html)
+        self.assertIn("0건", html)
+        self.assertIn('role="search"', c.get("/public/recipe", base_url=BASE).get_data(as_text=True))
 
     def test_viewer_state_sync_on_public(self):
         c = self.client(self.viewer)
