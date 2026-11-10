@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `build_wiki_chunks.py` — 바뀐 위키 문서를 Wiki.js `pages.hash` 대신 제목+본문 md5로 감지(hash는 내용이 바뀌어도 그대로라 갱신이 청크에 반영되지 않았음)
+
 ## 2026-11-11 | 5c1a45d
 
 - `checklist/context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 운영 적용 결과와 위키 청크 변경 감지 문제 기록

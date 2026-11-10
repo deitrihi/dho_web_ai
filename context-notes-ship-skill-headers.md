@@ -10,3 +10,4 @@
 - 로컬 dho_structured.sqlite3(예전 SQLite)는 고치지 않았다. 지금 webapp·chat은 Postgres만 본다.
 - 운영 선박 스킬 표는 741개(로컬 732개). 운영에서 모두 고쳤고 재실행 시 0개.
 - `build_wiki_chunks.py`는 Wiki.js `pages.hash`로 변경을 감지하는데, 로컬에서 선박 문서 내용(md5)이 바뀐 뒤에도 hash가 그대로였다. 내용 해시가 아니라서 위키 문서 갱신이 청크에 반영되지 않는다(기존부터 있던 문제). 운영 실행도 '변경 0건'.
+- 청크 변경 감지는 Postgres `md5(title || 줄바꿈 || content)`로 한다. 제목도 임베딩 입력에 들어가서 같이 넣었다. sync_state 열 이름(content_hash)과 테이블 구조는 그대로 두어 마이그레이션이 필요 없다. 첫 실행에서 모든 페이지가 바뀐 것으로 잡혀 한 번 전부 재청킹된다.

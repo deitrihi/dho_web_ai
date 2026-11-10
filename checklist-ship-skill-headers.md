@@ -7,3 +7,5 @@
 - [x] `test_structured_parse.py`, 전체 125개 통과
 - [x] 운영 배포·데이터 고침(741건)·materialize_generic·선박 위키 741개 갱신·화면 확인
 - [ ] 검색 청크(wiki_chunks) 재생성 — Wiki.js `pages.hash`가 내용 해시가 아니라 변경 감지 안 됨(사용자 결정 필요)
+- [x] `build_wiki_chunks.py` 변경 감지를 제목+본문 md5로 변경, 테스트 125개 통과
+- [ ] 운영 배포 후 build_wiki_chunks 전체 재청킹(첫 실행은 전 페이지)
