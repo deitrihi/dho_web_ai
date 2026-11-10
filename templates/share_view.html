@@ -9,7 +9,7 @@
     <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
       <span class="badge text-bg-secondary">{{ kind_label }}</span>
       <h1 class="h6 mb-0">{{ shared['title'] }}</h1>
-      <span class="small text-body-secondary">{{ shared['created_at'] | kst }}에 계산한 결과입니다(읽기 전용).</span>
+      <span class="small text-body-secondary">{{ shared['computed_at'] | kst }}에 계산한 결과입니다(읽기 전용).</span>
       <a class="btn btn-sm btn-outline-primary text-nowrap ms-auto" href="{{ live_url }}">같은 입력으로 직접 계산해 보기</a>
     </div>
   </div>

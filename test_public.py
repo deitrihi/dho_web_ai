@@ -218,6 +218,58 @@ class ShareTest(unittest.TestCase):
         finally:
             dho_webapp.SHARE_LIMIT_PER_HOUR = old
 
+    def test_share_saved_version(self):
+        viewer = make_user("test-sub-public-share-a", "share-a@example.com")
+        other = make_user("test-sub-public-share-b", "share-b@example.com")
+        editor = make_user("test-sub-public-share-e", "share-e@example.com")
+        dho_webapp.ALLOWED_EMAILS.add("share-e@example.com")
+        try:
+            def client(uid):
+                c = dho_webapp.app.test_client()
+                with c.session_transaction(base_url=BASE) as s:
+                    s["user_id"] = uid
+                return c
+
+            c = client(viewer)
+            r = c.post("/public/saved", data={"path": "/public/produce", "query": f"items={self.recipe}",
+                                              "title": "내 생산 계획"}, base_url=BASE)
+            sid = int(r.headers["Location"].rsplit("/", 1)[1])
+            (vid, computed_at, saved_html), = q(
+                "SELECT id, computed_at, snapshot_html FROM saved_versions WHERE saved_id = %s", (sid,))
+            page = c.get(f"/public/saved/{sid}", base_url=BASE).get_data(as_text=True)
+            self.assertIn(f'data-saved-version="{vid}"', page)
+            self.assertIn("share.js", page)
+
+            share = lambda cl: cl.post("/public/share", json={"saved_version_id": vid}, base_url=BASE)
+            self.assertEqual(share(dho_webapp.app.test_client()).status_code, 401)
+            self.assertEqual(share(client(other)).status_code, 404)  # 남의 저장 항목
+            r = share(c)
+            self.assertEqual(r.status_code, 200)
+            self.tokens.append(r.json["url"].rsplit("/", 1)[1])
+            (title, html, shared_at), = q("SELECT title, snapshot_html, computed_at FROM shared_results WHERE token = %s",
+                                          (self.tokens[-1],))
+            self.assertEqual((title, html, shared_at), ("내 생산 계획", saved_html, computed_at))  # 저장 결과 그대로
+            view = dho_webapp.app.test_client().get(r.json["url"].removeprefix(BASE), base_url=BASE).get_data(as_text=True)
+            self.assertIn("내 생산 계획", view)
+            self.assertIn(dho_webapp.format_kst(computed_at), view)
+
+            # 기존 webapp 화면에서 저장한 버전은 공개 화면 기준으로 다시 그려 링크가 /public 안에 머문다
+            e = client(editor)
+            r = e.post("/saved", data={"path": "/compare", "query": f"items=ship:{self.ships[0]}"}, base_url=BASE)
+            esid = int(r.headers["Location"].rsplit("/", 1)[1])
+            (evid,), = q("SELECT id FROM saved_versions WHERE saved_id = %s", (esid,))
+            r = e.post("/public/share", json={"saved_version_id": evid}, base_url=BASE)
+            self.assertEqual(r.status_code, 200)
+            self.tokens.append(r.json["url"].rsplit("/", 1)[1])
+            (path, html), = q("SELECT path, snapshot_html FROM shared_results WHERE token = %s", (self.tokens[-1],))
+            self.assertEqual(path, "/public/compare")
+            self.assertNotIn(f'href="/ship/{self.ships[0]}"', html)
+            self.assertEqual(e.post("/public/share", json={"saved_version_id": "x"}, base_url=BASE).status_code, 400)
+        finally:
+            dho_webapp.ALLOWED_EMAILS.discard("share-e@example.com")
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-public-share-%'")
+
     def test_share_button_on_result_pages(self):
         c = dho_webapp.app.test_client()
         for path in ["/public/compare", f"/public/produce?items={self.recipe}", f"/public/recipe/{self.recipe}/produce"]:

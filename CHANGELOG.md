@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 저장 결과 화면에서 보고 있는 버전 공유(`saved_version_id`, 공개 화면 저장분은 저장 결과 그대로), `shared_results.computed_at`
+- `templates/saved_view.html`, `static/share.js` — 저장 결과 화면 공유하기 버튼
+- `templates/share_view.html` — 계산 시각을 `computed_at` 기준으로 표시
+- `test_public.py` — 저장 결과 공유 테스트
+- `checklist-share-link.md`, `context-notes-share-link.md`, `claude_logs/결과-공유-링크.md` — 작업 기록
+
 ## 2026-11-10 | c27752f
 
 - `checklist-ga4.md`, `claude_logs/ga4-공개페이지.md` — NAS 배포·운영 확인 기록

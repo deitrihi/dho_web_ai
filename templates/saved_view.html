@@ -37,6 +37,16 @@
       <span class="small text-body-secondary">
         {{ selected['computed_at'] | kst }}에 계산한 결과입니다. 다시 계산하면 새 버전으로 쌓입니다.
       </span>
+      {# 공유하기 — 보고 있는 버전을 읽기 전용 공유 페이지로(static/share.js, plan-share-link.md) #}
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto" data-share
+           data-share-url="{{ url_for('public.share_create') }}" data-saved-version="{{ selected['id'] }}">
+        <button type="button" class="btn btn-sm btn-outline-success text-nowrap" data-share-button>공유하기</button>
+        <div class="input-group input-group-sm" style="max-width: 24rem" data-share-result hidden>
+          <input type="text" class="form-control" readonly aria-label="공유 주소" data-share-link>
+          <button type="button" class="btn btn-outline-secondary text-nowrap" data-share-copy>복사</button>
+        </div>
+        <span class="small text-body-secondary" data-share-status></span>
+      </div>
     </div>
   </div>
   <div data-saved-snapshot data-live-path="{{ selected['path'] }}" data-saved-id="{{ saved['id'] }}"
@@ -45,4 +55,5 @@
     {{ snapshot }}
   </div>
   <script src="{{ url_for('static', filename='saved_view.js') }}"></script>
+  <script src="{{ url_for('static', filename='share.js') }}" defer></script>
 {% endblock %}

@@ -142,6 +142,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS shared_results_created_at ON shared_results (created_at)")
+    # 저장 결과를 그대로 공유하면 그 버전을 계산한 시각. NULL이면 공유할 때 계산한 것(created_at).
+    _init_conn.execute("ALTER TABLE shared_results ADD COLUMN IF NOT EXISTS computed_at TIMESTAMPTZ")
     # 항목 페이지 댓글 — 원본은 여기(작성자 = webapp 계정, 본인만 수정/삭제), 위키 문서엔 봇이 사본을
     # 올린다(plan-webapp-comments.md, wiki_comments.sync_comment). wiki_synced=false면 사본이 아직 지금
     # 내용과 다르고, deleted_at이 있으면 사용자는 지웠고 위키 사본 삭제를 기다리는 중이다.
@@ -3304,16 +3306,45 @@ SHARE_LIMIT_PER_HOUR = int(os.environ.get("SHARE_LIMIT_PER_HOUR", "100"))
 SHARE_MAX_HTML_BYTES = 2_000_000
 
 
+def _saved_version_snapshot(version_id) -> dict:
+    """저장 결과 화면의 공유하기 — 내 저장 항목의 그 버전. 공개 화면에서 저장한 버전은 저장된 결과를
+    그대로 쓰고, 기존 webapp 화면에서 저장한 버전(허용 계정만 있음)은 스냅샷 안 링크가 /public 밖을
+    가리키므로 같은 입력으로 공개 화면 기준으로 다시 그린다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    if not isinstance(version_id, int) or isinstance(version_id, bool):
+        abort(400)
+    row = get_db().execute(
+        "SELECT s.kind, s.title, v.path, v.query, v.snapshot_html, v.computed_at "
+        "FROM saved_versions v JOIN saved_results s ON s.id = v.saved_id WHERE v.id = %s AND s.user_id = %s",
+        (version_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    if row["path"].startswith("/public/"):
+        return {"kind": row["kind"], "path": row["path"], "query": row["query"], "default_title": row["title"],
+                "html": row["snapshot_html"], "computed_at": row["computed_at"]}
+    snap = render_snapshot("/public" + row["path"], row["query"])
+    return {**snap, "default_title": row["title"], "computed_at": None}
+
+
 def share_create():
     """저장 막대의 "공유하기"(static/share.js). 입력(path+query)을 공개 화면 경로로 바꿔 서버가 다시 그려서
-    저장하고 공유 주소를 준다. 기존 webapp 화면에서 눌러도 공개 화면 기준으로 그려 링크가 /public 안에 머문다."""
+    저장하고 공유 주소를 준다. 기존 webapp 화면에서 눌러도 공개 화면 기준으로 그려 링크가 /public 안에 머문다.
+    저장 결과 화면에서는 {saved_version_id}로 그 버전을 공유한다(_saved_version_snapshot)."""
     body = request.get_json(silent=True) or {}
-    path, query = body.get("path"), body.get("query", "")
-    if not isinstance(path, str) or not isinstance(query, str) or not path.startswith("/") or path.startswith("//"):
-        abort(400)
-    if not path.startswith("/public/"):
-        path = "/public" + path
-    snap = render_snapshot(path, query)
+    if "saved_version_id" in body:
+        snap = _saved_version_snapshot(body["saved_version_id"])
+        if isinstance(snap, tuple):
+            return snap
+    else:
+        path, query = body.get("path"), body.get("query", "")
+        if not isinstance(path, str) or not isinstance(query, str) or not path.startswith("/") or path.startswith("//"):
+            abort(400)
+        if not path.startswith("/public/"):
+            path = "/public" + path
+        snap = {**render_snapshot(path, query), "computed_at": None}
     html_text = snap["html"]
     if len(html_text.encode("utf-8")) > SHARE_MAX_HTML_BYTES:
         return {"error": "too_large"}, 413
@@ -3332,10 +3363,10 @@ def share_create():
             for _ in range(5):  # 토큰 충돌은 거의 없지만 나면 다시 뽑는다
                 token = secrets.token_urlsafe(6)
                 cur = wdb.execute(
-                    "INSERT INTO shared_results (token, kind, path, query, title, snapshot_html, html_hash, created_by) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING token",
+                    "INSERT INTO shared_results (token, kind, path, query, title, snapshot_html, html_hash, created_by, "
+                    "computed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING token",
                     (token, snap["kind"], snap["path"], snap["query"], snap["default_title"][:200], html_text,
-                     html_hash, user["id"] if user else None),
+                     html_hash, user["id"] if user else None, snap["computed_at"]),
                 )
                 if cur.fetchone():
                     break
@@ -3356,7 +3387,8 @@ def share_create():
 
 def share_view(token):
     row = get_db().execute(
-        "SELECT kind, path, query, title, snapshot_html, created_at FROM shared_results WHERE token = %s", (token,)
+        "SELECT kind, path, query, title, snapshot_html, COALESCE(computed_at, created_at) AS computed_at "
+        "FROM shared_results WHERE token = %s", (token,)
     ).fetchone()
     if row is None:
         abort(404)

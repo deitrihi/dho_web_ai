@@ -23,7 +23,9 @@
     status.textContent = '공유 주소를 만드는 중…';
     fetch(box.dataset.shareUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
-      body: JSON.stringify({ path: box.dataset.path, query: box.dataset.query }),
+      // 저장 결과 화면은 보고 있는 버전을, 그 밖의 화면은 지금 주소의 입력을 공유한다
+      body: JSON.stringify(box.dataset.savedVersion ? { saved_version_id: Number(box.dataset.savedVersion) }
+                                                    : { path: box.dataset.path, query: box.dataset.query }),
     }).then(function (r) {
       if (!r.ok) throw new Error(MESSAGES[r.status] || '공유 주소를 만들지 못했습니다.');
       return r.json();
