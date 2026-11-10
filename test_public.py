@@ -126,6 +126,21 @@ class PublicPageTest(unittest.TestCase):
         self.assertEqual(len(q("SELECT id FROM saved_versions WHERE saved_id = %s", (sid,))), 2)
         self.assertIn(f"/public/saved/{sid}", c.get("/public/saved", base_url=BASE).get_data(as_text=True))
 
+    def test_ga4_only_on_public_pages(self):
+        old = dho_webapp.GA_MEASUREMENT_ID
+        dho_webapp.GA_MEASUREMENT_ID = "G-TEST123"
+        try:
+            for path in ["/public/", f"/public/recipe/{self.recipe}"]:
+                html = self.client().get(path, base_url=BASE).get_data(as_text=True)
+                self.assertIn("googletagmanager.com/gtag/js?id=G-TEST123", html, path)
+                self.assertIn('gtag(\'config\', "G-TEST123")', html, path)
+            html = self.client(self.editor).get("/", base_url=BASE).get_data(as_text=True)
+            self.assertNotIn("googletagmanager", html)
+            dho_webapp.GA_MEASUREMENT_ID = None
+            self.assertNotIn("googletagmanager", self.client().get("/public/", base_url=BASE).get_data(as_text=True))
+        finally:
+            dho_webapp.GA_MEASUREMENT_ID = old
+
     def test_viewer_state_sync_on_public(self):
         c = self.client(self.viewer)
         r = c.put("/public/me/state/dho-compare", json={"value": ["ship:1"], "ts": 5}, base_url=BASE)

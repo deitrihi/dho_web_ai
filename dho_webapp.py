@@ -240,6 +240,8 @@ GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
 # 항목 편집·등록과 chat을 쓸 수 있는 이메일(쉼표 구분). 로그인 자체는 누구나 된다.
 ALLOWED_EMAILS = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
 LOGIN_ENABLED = bool(GOOGLE_CLIENT_ID and app.secret_key)
+# Google Analytics 4 측정 ID. 외부 공개 페이지(/public)에만 붙인다 — 비우면 붙이지 않는다.
+GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip() or None
 oauth = OAuth(app)
 if LOGIN_ENABLED:
     oauth.register(
@@ -713,6 +715,7 @@ def inject_user():
         "user_allowed": is_allowed(user),
         "login_enabled": LOGIN_ENABLED,
         "public": public_mode(),
+        "ga_measurement_id": GA_MEASUREMENT_ID if public_mode() else None,  # GA4는 공개 페이지에만(plan-ga4.md)
         # static/user_state.js가 브라우저 목록과 비교할 서버 값(로그인 사용자만)
         "user_state": get_client_state(user) if user else None,
     }
