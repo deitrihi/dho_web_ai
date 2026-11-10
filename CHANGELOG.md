@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 6c8b1d4
+
 - `dho_webapp.py` — 외부 공개 페이지 Blueprint(`/public`: 홈·비교·생산·레시피 목록/상세/생산 계획·저장 목록), 공개 화면 링크를 `/public` 주소로 바꾸는 `DhoFlask.url_for`, 항목 링크 `item_link`(공개 화면은 레시피만 링크), 저장 종류 `save_kind`, `/public` 밖은 허용 계정 전용 게이트
 - `templates/public_index.html` — 공개 페이지 첫 화면(신규)
 - `templates/base.html` — 공개 화면용 상단 메뉴, 사이드바 숨김
