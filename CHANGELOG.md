@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 182cf20
+
 - `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — NAS 배포·운영 확인 기록
 
 ## 2026-11-10 | 3f05d62
