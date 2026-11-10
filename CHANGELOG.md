@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — 저장 결과 공유 NAS 배포·운영 확인 기록
+
 ## 2026-11-10 | 62fcef8
 
 - `dho_webapp.py` — 저장 결과 화면에서 보고 있는 버전 공유(`saved_version_id`, 공개 화면 저장분은 저장 결과 그대로), `shared_results.computed_at`
