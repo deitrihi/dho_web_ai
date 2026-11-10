@@ -13,4 +13,4 @@
 - `.env` `GA_MEASUREMENT_ID`, `dho_webapp.py`·`base.html` gtag, 테스트 120개 통과
 
 ### 미해결
-- NAS 배포 (사용자 확인 후)
+- 없음 (배포 완료: 운영 /public/, /public/compare, 공유 페이지 소스에 gtag 코드 확인. GA4 실시간 보고서는 사용자 확인)
