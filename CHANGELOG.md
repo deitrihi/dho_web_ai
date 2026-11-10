@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 78b3f59
+
 - `checklist-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — NAS 배포·운영 확인 기록
 
 ## 2026-11-10 | 169cc86
