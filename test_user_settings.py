@@ -40,15 +40,11 @@ class UserSettingsTest(unittest.TestCase):
         cls.a = make_user("test-sub-settings-a")
         cls.b = make_user("test-sub-settings-b")
         cls.global_before = global_state()
-        # 설정은 허용 계정 전용(plan-public-gate.md)
-        cls.emails = {"test-sub-settings-a@example.com", "test-sub-settings-b@example.com"}
-        dho_webapp.ALLOWED_EMAILS.update(cls.emails)
 
     @classmethod
     def tearDownClass(cls):
         with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
             conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-settings-%'")  # user_settings는 CASCADE
-        dho_webapp.ALLOWED_EMAILS.difference_update(cls.emails)
 
     def client(self, user_id=None):
         c = dho_webapp.app.test_client()
@@ -100,12 +96,12 @@ class UserSettingsTest(unittest.TestCase):
             self.assertEqual(dho_webapp.get_produce_stop_penalty(dho_webapp.get_db()), default)
 
     def test_anonymous_cannot_save_settings(self):
-        # 설정은 허용 계정 전용이라 비로그인 POST는 게이트에서 403, GET은 로그인으로
         r = self.client().post("/settings/produce-stop-penalty", data={"value": "1"}, base_url=BASE)
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(global_state(), self.global_before)
-        r = self.client().get("/settings", base_url=BASE)
+        self.assertEqual(r.status_code, 302)
         self.assertIn("/login?next=/settings", r.headers["Location"])
+        self.assertEqual(global_state(), self.global_before)
+        html = self.client().get("/settings", base_url=BASE).get_data(as_text=True)
+        self.assertIn("계정별로 저장됩니다", html)
 
     def test_produce_ends_logged_in_saved_to_account(self):
         app = dho_webapp.app

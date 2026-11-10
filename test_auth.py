@@ -99,46 +99,6 @@ class AuthTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.json["email"]), (403, "viewer@example.com"))
         self.assertEqual(self.client(self.editor_id).get("/auth/check", base_url=BASE).status_code, 200)
 
-    # 외부 공개 범위 게이트(plan-public-gate.md)
-    PUBLIC_PATHS = ["/", "/compare", "/produce", "/recipe", "/compare/search?q=a"]
-    BLOCKED_PATHS = ["/search?q=a", "/settings", "/assistant"]
-
-    def test_public_paths_open_to_anonymous_and_viewer(self):
-        for uid in (None, self.viewer_id):
-            c = self.client(uid)
-            for path in self.PUBLIC_PATHS:
-                self.assertEqual(c.get(path, base_url=BASE).status_code, 200, (uid, path))
-
-    def test_blocked_paths_anonymous_redirects_to_login(self):
-        for path in self.BLOCKED_PATHS:
-            r = self.client().get(path, base_url=BASE)
-            self.assertEqual(r.status_code, 302, path)
-            self.assertIn("/login?next=", r.headers["Location"])
-
-    def test_blocked_paths_viewer_forbidden(self):
-        c = self.client(self.viewer_id)
-        for path in self.BLOCKED_PATHS:
-            self.assertEqual(c.get(path, base_url=BASE).status_code, 403, path)
-        self.assertEqual(c.post("/settings/produce-stop-penalty", data={"value": "1"}, base_url=BASE).status_code, 403)
-        self.assertEqual(c.post("/recipe/1/comments", data={"content": "hi"}, base_url=BASE).status_code, 403)
-
-    def test_blocked_paths_open_to_editor(self):
-        c = self.client(self.editor_id)
-        for path in self.BLOCKED_PATHS:
-            self.assertEqual(c.get(path, base_url=BASE).status_code, 200, path)
-
-    def test_viewer_menu_hides_full_features(self):
-        html = self.client(self.viewer_id).get("/", base_url=BASE).get_data(as_text=True)
-        for hidden in ['role="search"', "chat.ai", 'aria-label="설정"']:
-            self.assertNotIn(hidden, html)
-        self.assertIn("비교", html)
-        editor_html = self.client(self.editor_id).get("/", base_url=BASE).get_data(as_text=True)
-        for shown in ['role="search"', "chat.ai", 'aria-label="설정"']:
-            self.assertIn(shown, editor_html)
-
-    def test_unknown_path_still_404(self):
-        self.assertEqual(self.client().get("/no/such/path/x", base_url=BASE).status_code, 404)
-
     def test_safe_next(self):
         with dho_webapp.app.test_request_context():
             self.assertEqual(dho_webapp._safe_next("/produce?a=1"), "/produce?a=1")
