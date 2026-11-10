@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — NAS 배포·운영 확인 기록
+
 ## 2026-11-10 | 3f05d62
 
 - `dho_webapp.py` — 결과 공유 링크: `shared_results` 테이블, `POST /public/share`(공개 화면 기준 스냅샷 저장, 같은 결과 재사용, 시간당 한도·크기 상한), `GET /public/s/<token>` 공유 페이지
