@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 외부 공개 범위 게이트(`PUBLIC_ENDPOINTS` + `before_request`): 허용 계정 외에는 비교·생산·레시피 생산 계획, 목록·상세 열람, 로그인·저장 목록만 허용
+- `templates/base.html`, `templates/item.html`, `templates/_produce_macros.html` — 비허용 사용자에게 검색창·설정·chat.ai·댓글 폼·설정 링크 숨김
+- `test_auth.py`, `test_user_settings.py`, `test_webapp_comments.py` — 게이트 테스트 추가, 설정·댓글 테스트를 허용 계정 기준으로 조정
+- `plan-public-gate.md`, `checklist-public-gate.md`, `context-notes-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — 작업 문서
+
 ## 2026-11-10 | f0ca057
 
 - `claude_logs/챗봇-로그인-후-404-수정.md` — NAS 배포 확인 기록

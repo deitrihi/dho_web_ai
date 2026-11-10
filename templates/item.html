@@ -269,7 +269,7 @@
             <span class="text-body-secondary">{{ c.created }}</span>
             {% if c.kind == 'wiki' %}<span class="badge text-bg-light border">위키</span>
             {% elif not c.synced %}<span class="badge text-bg-warning" title="위키 문서에 아직 올라가지 않았습니다. 잠시 후 자동으로 다시 시도합니다.">위키 미반영</span>{% endif %}
-            {% if c.mine %}
+            {% if c.mine and user_allowed %}
               <span class="ms-auto d-flex gap-2">
                 <a href="#" class="link-secondary" data-comment-edit="{{ c.id }}">수정</a>
                 <form method="post" class="d-inline" action="{{ url_for('item_comment_delete', category=item['category'], item_id=item['item_id'], comment_id=c.id) }}"
@@ -281,7 +281,7 @@
           </div>
           {% if c.html %}<div class="wiki-comment-body">{{ c.html | safe }}</div>
           {% else %}<div class="wiki-comment-body value-text">{{ c.text }}</div>{% endif %}
-          {% if c.mine %}
+          {% if c.mine and user_allowed %}
             <form method="post" class="mt-2" id="comment-edit-{{ c.id }}" hidden
                   action="{{ url_for('item_comment_edit', category=item['category'], item_id=item['item_id'], comment_id=c.id) }}">
               <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="{{ comment_max_chars }}" required
@@ -307,7 +307,7 @@
         </div>
       {% endif %}
 
-      {% if current_user %}
+      {% if user_allowed %}
         <form method="post" action="{{ url_for('item_comment_create', category=item['category'], item_id=item['item_id']) }}">
           <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="{{ comment_max_chars }}" required
                     data-image-url="{{ image_url }}"
@@ -327,8 +327,6 @@
             });
           });
         </script>
-      {% elif login_enabled %}
-        <p class="small mb-0"><a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 댓글을 쓸 수 있습니다.</p>
       {% endif %}
     </div>
   </div>

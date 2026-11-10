@@ -25,12 +25,14 @@
       <a class="navbar-brand" href="{{ url_for('index') }}">
         대항해시대 온라인 <small class="text-body-secondary fs-6">DB 아카이브 (로컬)</small>
       </a>
+      {% if user_allowed %}
       <form class="d-flex ms-auto" action="{{ url_for('search') }}" method="get" role="search">
         <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="검색어 입력"
                value="{{ request.args.get('q', '') }}" style="width: 220px; max-width: 40vw;">
         <button class="btn btn-sm btn-outline-primary" type="submit">검색</button>
       </form>
-      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
+      {% endif %}
+      <a class="btn btn-sm btn-outline-secondary {{ 'ms-2' if user_allowed else 'ms-auto' }} text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
          href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
       <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
          href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
@@ -42,8 +44,10 @@
       <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
          href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
       {% endif %}
+      {% if user_allowed %}
       <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
+      {% endif %}
       {% if current_user %}
       <form class="ms-2" action="{{ url_for('logout') }}" method="post" data-logout-form>
         <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit"
@@ -88,8 +92,10 @@
             </div>
           {% endfor %}
         </div>
+        {% if user_allowed %}
         <a class="btn btn-sm btn-outline-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
+        {% endif %}
       </div>
     </div>
     <div class="d-flex flex-column flex-grow-1 overflow-auto">

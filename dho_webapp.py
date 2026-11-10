@@ -586,6 +586,32 @@ def allowed_required(view):
     return wrapper
 
 
+# 허용 계정이 아니어도(비로그인 포함) 쓸 수 있는 엔드포인트 — 외부 공개 범위(plan-public-gate.md).
+# 비교·생산·레시피 생산 계획과 링크가 깨지지 않게 하는 목록·상세 열람, 로그인·저장 목록만 연다.
+# 여기 없는 엔드포인트는 허용 계정이나 ADMIN_TOKEN만 통과한다(새 라우트는 기본적으로 닫힘).
+PUBLIC_ENDPOINTS = {
+    "static", "index", "category_list", "item_detail",
+    "compare_page", "compare_search", "recipe_produce", "produce_cart",
+    "login", "auth_callback", "auth_check", "logout", "me_state",
+    "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
+    "saved_rename", "saved_delete", "saved_route_done",
+    "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
+    "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
+}
+
+
+@app.before_request
+def gate_public_scope():
+    """허용 계정 외에는 PUBLIC_ENDPOINTS만. 막을 때 응답은 allowed_required와 같다."""
+    if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
+        return None  # 없는 경로는 그대로 404
+    if _has_admin_token() or is_allowed(current_user()):
+        return None
+    if current_user() is None and request.method == "GET" and LOGIN_ENABLED:
+        return redirect(url_for("login", next=request.full_path.rstrip("?")))
+    abort(403)
+
+
 def login_required_for_settings(view):
     """/settings 저장(POST)용 — 비로그인이면 로그인 후 설정 화면으로 돌아오게 한다."""
     @wraps(view)

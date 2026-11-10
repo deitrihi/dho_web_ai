@@ -78,11 +78,15 @@ class WebappCommentsTest(unittest.TestCase):
                 "ON CONFLICT (google_sub) DO UPDATE SET name = EXCLUDED.name RETURNING id",
                 (sub, f"{sub}@example.com", name),
             ).fetchone()["id"])
+        # 댓글 작성은 허용 계정 전용(plan-public-gate.md)
+        cls.emails = {"test-comment-a@example.com", "test-comment-b@example.com"}
+        dho_webapp.ALLOWED_EMAILS.update(cls.emails)
 
     @classmethod
     def tearDownClass(cls):
         cls.conn.execute("DELETE FROM item_comments WHERE user_id = ANY(%s)", (cls.users,))
         cls.conn.execute("DELETE FROM users WHERE id = ANY(%s)", (cls.users,))
+        dho_webapp.ALLOWED_EMAILS.difference_update(cls.emails)
         cls.conn.close()
 
     def setUp(self):
@@ -147,8 +151,7 @@ class WebappCommentsTest(unittest.TestCase):
 
     def test_anonymous_is_sent_to_login(self):
         r = self.client.post(self.url("/comments"), data={"content": "익명"})
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("/login", r.headers["Location"])
+        self.assertEqual(r.status_code, 403)  # 댓글 작성은 허용 계정 전용 — 게이트에서 막힘
         self.assertEqual(self.rows(), [])
 
     def test_too_short_rejected(self):
