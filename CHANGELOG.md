@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | f8ad1e7
+
 - `checklist-public-page.md`, `claude_logs/외부-공개-페이지.md` — NAS 배포·운영 확인 기록
 
 ## 2026-11-10 | 6c8b1d4
