@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 62fcef8
+
 - `dho_webapp.py` — 저장 결과 화면에서 보고 있는 버전 공유(`saved_version_id`, 공개 화면 저장분은 저장 결과 그대로), `shared_results.computed_at`
 - `templates/saved_view.html`, `static/share.js` — 저장 결과 화면 공유하기 버튼
 - `templates/share_view.html` — 계산 시각을 `computed_at` 기준으로 표시
