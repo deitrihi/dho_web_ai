@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 15f6190
+
 - `dho_webapp.py`, `templates/base.html`, `templates/item.html`, `templates/_produce_macros.html`, `test_auth.py`, `test_user_settings.py`, `test_webapp_comments.py` — 외부 공개 범위 게이트(169cc86) 되돌림
 - `checklist-public-gate.md`, `context-notes-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — 되돌림 기록
 
