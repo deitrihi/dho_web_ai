@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-public-page.md`, `claude_logs/외부-공개-페이지.md` — NAS 배포·운영 확인 기록
+
 ## 2026-11-10 | 6c8b1d4
 
 - `dho_webapp.py` — 외부 공개 페이지 Blueprint(`/public`: 홈·비교·생산·레시피 목록/상세/생산 계획·저장 목록), 공개 화면 링크를 `/public` 주소로 바꾸는 `DhoFlask.url_for`, 항목 링크 `item_link`(공개 화면은 레시피만 링크), 저장 종류 `save_kind`, `/public` 밖은 허용 계정 전용 게이트
