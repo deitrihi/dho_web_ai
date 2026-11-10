@@ -21,7 +21,7 @@
           <input type="number" id="produce-count" name="count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="{{ count }}" data-count>
           {{ end_city_selects(start, end, start_options) }}
           {{ recalc_button() }}
-          <span class="small text-body-secondary">입력을 바꾼 뒤 재계산을 누르세요. 출발/도착 도시는 {{ '계정' if current_user else '이 브라우저' }}에 저장됩니다.</span>
+          <span class="small text-body-secondary" data-input-hint>입력을 바꾼 뒤 재계산을 누르세요. 출발/도착 도시는 {{ '계정' if current_user else '이 브라우저' }}에 저장됩니다.</span>
         </div>
         {% if has_storage_goods %}
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">

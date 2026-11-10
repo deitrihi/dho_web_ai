@@ -12,11 +12,13 @@ items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨�
 ------
     python dho_webapp.py                # http://localhost:5050 에서 실행 (DATABASE_URL 필요)
 """
+import hashlib
 import html as html_lib
 import json
 import os
 import queue
 import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -130,6 +132,16 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "path TEXT NOT NULL, query TEXT NOT NULL, page_title TEXT NOT NULL, snapshot_html TEXT NOT NULL, "
         "computed_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # 결과 공유 링크(plan-share-link.md) — 공유한 순간의 비교·생산 결과 스냅샷. 계정에 묶이지 않고
+    # /public/s/<token>으로 누구나 본다. 같은 결과(html_hash)는 한 건만 둔다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS shared_results ("
+        "token TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, query TEXT NOT NULL, "
+        "title TEXT NOT NULL, snapshot_html TEXT NOT NULL, html_hash TEXT NOT NULL UNIQUE, "
+        "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS shared_results_created_at ON shared_results (created_at)")
     # 항목 페이지 댓글 — 원본은 여기(작성자 = webapp 계정, 본인만 수정/삭제), 위키 문서엔 봇이 사본을
     # 올린다(plan-webapp-comments.md, wiki_comments.sync_comment). wiki_synced=false면 사본이 아직 지금
     # 내용과 다르고, deleted_at이 있으면 사용자는 지웠고 위키 사본 삭제를 기다리는 중이다.
@@ -3283,6 +3295,75 @@ def saved_route_done(saved_id):
     return "", 204
 
 
+# 결과 공유 링크(plan-share-link.md). 누구나 만들 수 있어서 같은 결과는 재사용하고, 사이트 전체
+# 시간당 건수와 스냅샷 크기에 상한을 둔다(클라이언트 IP를 믿을 수 있는지 확인되지 않아 IP별 제한은 안 함).
+SHARE_LIMIT_PER_HOUR = int(os.environ.get("SHARE_LIMIT_PER_HOUR", "100"))
+SHARE_MAX_HTML_BYTES = 2_000_000
+
+
+def share_create():
+    """저장 막대의 "공유하기"(static/share.js). 입력(path+query)을 공개 화면 경로로 바꿔 서버가 다시 그려서
+    저장하고 공유 주소를 준다. 기존 webapp 화면에서 눌러도 공개 화면 기준으로 그려 링크가 /public 안에 머문다."""
+    body = request.get_json(silent=True) or {}
+    path, query = body.get("path"), body.get("query", "")
+    if not isinstance(path, str) or not isinstance(query, str) or not path.startswith("/") or path.startswith("//"):
+        abort(400)
+    if not path.startswith("/public/"):
+        path = "/public" + path
+    snap = render_snapshot(path, query)
+    html_text = snap["html"]
+    if len(html_text.encode("utf-8")) > SHARE_MAX_HTML_BYTES:
+        return {"error": "too_large"}, 413
+    html_hash = hashlib.sha256(html_text.encode("utf-8")).hexdigest()
+    db = get_db()
+    row = db.execute("SELECT token FROM shared_results WHERE html_hash = %s", (html_hash,)).fetchone()
+    if row is None:
+        recent = db.execute(
+            "SELECT COUNT(*) AS n FROM shared_results WHERE created_at > now() - interval '1 hour'"
+        ).fetchone()["n"]
+        if recent >= SHARE_LIMIT_PER_HOUR:
+            return {"error": "rate_limited"}, 429
+        user = current_user()
+        wdb = get_write_db()
+        try:
+            for _ in range(5):  # 토큰 충돌은 거의 없지만 나면 다시 뽑는다
+                token = secrets.token_urlsafe(6)
+                cur = wdb.execute(
+                    "INSERT INTO shared_results (token, kind, path, query, title, snapshot_html, html_hash, created_by) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING token",
+                    (token, snap["kind"], snap["path"], snap["query"], snap["default_title"][:200], html_text,
+                     html_hash, user["id"] if user else None),
+                )
+                if cur.fetchone():
+                    break
+                # 같은 결과를 동시에 공유한 경우(html_hash 충돌)면 그 행을 쓴다
+                existing = wdb.execute("SELECT token FROM shared_results WHERE html_hash = %s", (html_hash,)).fetchone()
+                if existing:
+                    token = existing[0]
+                    break
+            else:
+                abort(500)
+            wdb.commit()
+        finally:
+            wdb.close()
+    else:
+        token = row["token"]
+    return {"url": url_for("public.share_view", token=token, _external=True)}
+
+
+def share_view(token):
+    row = get_db().execute(
+        "SELECT kind, path, query, title, snapshot_html, created_at FROM shared_results WHERE token = %s", (token,)
+    ).fetchone()
+    if row is None:
+        abort(404)
+    live_url = row["path"] + ("?" + row["query"] if row["query"] else "")
+    return render_template(
+        "share_view.html", shared=row, kind_label=SAVE_KINDS[row["kind"]], live_url=live_url,
+        snapshot=Markup(row["snapshot_html"]),
+    )
+
+
 # 외부 공개 페이지 — 기존 뷰를 /public 아래에 다시 등록한다(plan-public-page.md).
 # 공개 화면 안 링크는 DhoFlask.url_for가 public.* 주소로 바꾸고, base.html이 공개용 메뉴를 쓴다.
 public_bp = Blueprint("public", __name__, url_prefix="/public")
@@ -3309,6 +3390,8 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/saved/<int:saved_id>/rename", "saved_rename", saved_rename, ["POST"], None),
     ("/saved/<int:saved_id>/delete", "saved_delete", saved_delete, ["POST"], None),
     ("/saved/<int:saved_id>/route-done", "saved_route_done", saved_route_done, ["PUT"], None),
+    ("/share", "share_create", share_create, ["POST"], None),
+    ("/s/<token>", "share_view", share_view, None, None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)

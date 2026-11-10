@@ -23,8 +23,19 @@
         <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 이 계산 결과를 저장해 두고 나중에 다시 볼 수 있어요.
       </span>
     {% endif %}
+    {# 공유하기 — 지금 결과를 읽기 전용 공유 페이지로 만들고 주소를 보여준다(static/share.js, plan-share-link.md) #}
+    <div class="d-flex flex-wrap align-items-center gap-2 ms-auto" data-share
+         data-share-url="{{ url_for('public.share_create') }}" data-path="{{ request.path }}" data-query="{{ request.query_string.decode() }}">
+      <button type="button" class="btn btn-sm btn-outline-success text-nowrap" data-share-button>공유하기</button>
+      <div class="input-group input-group-sm" style="max-width: 24rem" data-share-result hidden>
+        <input type="text" class="form-control" readonly aria-label="공유 주소" data-share-link>
+        <button type="button" class="btn btn-outline-secondary text-nowrap" data-share-copy>복사</button>
+      </div>
+      <span class="small text-body-secondary" data-share-status></span>
+    </div>
   </div>
 </div>
+<script src="{{ url_for('static', filename='share.js') }}" defer></script>
 {% if save_bar.target %}
   <script>
     // 입력을 바꿔 재계산해도 어느 저장 항목을 고치는 중인지 유지

@@ -1,0 +1,20 @@
+{# 결과 공유 페이지(/public/s/<token>) — 공유한 순간의 비교·생산 결과 스냅샷을 읽기 전용으로 보여준다 #}
+{% extends "base.html" %}
+{% block title %}{{ shared['title'] }} - 공유 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">공유된 결과</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3 border-primary-subtle">
+    <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+      <span class="badge text-bg-secondary">{{ kind_label }}</span>
+      <h1 class="h6 mb-0">{{ shared['title'] }}</h1>
+      <span class="small text-body-secondary">{{ shared['created_at'] | kst }}에 계산한 결과입니다(읽기 전용).</span>
+      <a class="btn btn-sm btn-outline-primary text-nowrap ms-auto" href="{{ live_url }}">같은 입력으로 직접 계산해 보기</a>
+    </div>
+  </div>
+  <div data-share-snapshot>
+    {{ snapshot }}
+  </div>
+  <script src="{{ url_for('static', filename='share_view.js') }}"></script>
+{% endblock %}

@@ -2,6 +2,14 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 결과 공유 링크: `shared_results` 테이블, `POST /public/share`(공개 화면 기준 스냅샷 저장, 같은 결과 재사용, 시간당 한도·크기 상한), `GET /public/s/<token>` 공유 페이지
+- `templates/share_view.html`, `static/share_view.js` — 읽기 전용 공유 페이지(신규)
+- `templates/_save_bar.html`, `static/share.js` — 공유하기 버튼과 주소 표시·복사(share.js 신규)
+- `static/compare.js`, `static/produce_cart.js`, `static/route_check.js` — 공유 스냅샷 안에서는 작업 목록·정류지 체크를 건드리지 않음
+- `templates/produce.html`, `templates/produce_cart.html` — 입력 안내문에 `data-input-hint`(공유 화면에서 숨김)
+- `test_public.py` — 공유 테스트 추가
+- `plan-share-link.md`, `checklist-share-link.md`, `context-notes-share-link.md`, `claude_logs/결과-공유-링크.md` — 작업 문서
+
 ## 2026-11-10 | f8ad1e7
 
 - `checklist-public-page.md`, `claude_logs/외부-공개-페이지.md` — NAS 배포·운영 확인 기록

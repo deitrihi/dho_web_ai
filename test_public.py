@@ -133,5 +133,82 @@ class PublicPageTest(unittest.TestCase):
         self.assertIn('data-url="/public/me/state/__KEY__"', c.get("/public/", base_url=BASE).get_data(as_text=True))
 
 
+class ShareTest(unittest.TestCase):
+    """결과 공유 링크(plan-share-link.md)"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.recipe = q(
+            "SELECT item_id FROM items_core WHERE category = 'recipe' ORDER BY item_id LIMIT 1 OFFSET 50")[0][0]
+        cls.ships = [r[0] for r in q("SELECT item_id FROM items_core WHERE category = 'ship' ORDER BY item_id LIMIT 3")]
+        cls.tokens = []
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM shared_results WHERE token = ANY(%s)", (cls.tokens,))
+
+    def share(self, path, query, client=None):
+        r = (client or dho_webapp.app.test_client()).post(
+            "/public/share", json={"path": path, "query": query}, base_url=BASE)
+        if r.status_code == 200:
+            self.tokens.append(r.json["url"].rsplit("/", 1)[1])
+        return r
+
+    def test_share_compare_and_view_read_only(self):
+        query = f"items=ship:{self.ships[0]},ship:{self.ships[1]}"
+        r = self.share("/public/compare", query)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        url = r.json["url"]
+        self.assertTrue(url.startswith(f"{BASE}/public/s/"), url)
+        view = dho_webapp.app.test_client().get(url.removeprefix(BASE), base_url=BASE)
+        self.assertEqual(view.status_code, 200)
+        html = view.get_data(as_text=True)
+        self.assertIn("data-share-snapshot", html)
+        self.assertIn("share_view.js", html)
+        self.assertIn(f'href="/public/compare?{query}"', html.replace("&amp;", "&").replace("%3A", ":").replace("%2C", ","))
+        self.assertNotIn("data-share-button", html)  # 공유 페이지 자체에는 공유 막대가 없다
+        leaks = {h for h in LINK_RE.findall(html) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+        self.assertEqual(leaks, set())
+
+    def test_same_result_reuses_token(self):
+        query = f"items=ship:{self.ships[1]},ship:{self.ships[2]}"
+        first = self.share("/public/compare", query).json["url"]
+        self.assertEqual(self.share("/public/compare", query).json["url"], first)
+        # 기존 webapp 경로로 공유해도 공개 화면 기준으로 그려 같은 결과가 된다
+        self.assertEqual(self.share("/compare", query).json["url"], first)
+
+    def test_share_produce_pages(self):
+        for path, query in [("/public/produce", f"items={self.recipe}"),
+                            (f"/recipe/{self.recipe}/produce", "count=2")]:
+            r = self.share(path, query)
+            self.assertEqual(r.status_code, 200, path)
+            row = q("SELECT kind, path FROM shared_results WHERE token = %s", (self.tokens[-1],))[0]
+            self.assertTrue(row[1].startswith("/public/"), row)
+            html = dho_webapp.app.test_client().get(r.json["url"].removeprefix(BASE), base_url=BASE).get_data(as_text=True)
+            self.assertIn("data-route", html)
+
+    def test_bad_requests(self):
+        for path in ["/settings", "//evil.com/compare", "/public/recipe", "https://evil.com"]:
+            self.assertIn(self.share(path, "").status_code, (400, 404), path)
+        self.assertEqual(dho_webapp.app.test_client().post("/public/share", data="x", base_url=BASE).status_code, 400)
+        self.assertEqual(dho_webapp.app.test_client().get("/public/s/nope-token", base_url=BASE).status_code, 404)
+
+    def test_rate_limit(self):
+        old = dho_webapp.SHARE_LIMIT_PER_HOUR
+        dho_webapp.SHARE_LIMIT_PER_HOUR = 0
+        try:
+            r = self.share("/public/compare", f"items=ship:{self.ships[0]},ship:{self.ships[2]}")
+            self.assertEqual(r.status_code, 429)
+        finally:
+            dho_webapp.SHARE_LIMIT_PER_HOUR = old
+
+    def test_share_button_on_result_pages(self):
+        c = dho_webapp.app.test_client()
+        for path in ["/public/compare", f"/public/produce?items={self.recipe}", f"/public/recipe/{self.recipe}/produce"]:
+            html = c.get(path, base_url=BASE).get_data(as_text=True)
+            self.assertIn('data-share-url="/public/share"', html, path)
+
+
 if __name__ == "__main__":
     unittest.main()

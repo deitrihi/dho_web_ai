@@ -6,7 +6,7 @@
   var KEY = 'dho-route-done';
   var MAX = 30;
   var list = document.querySelector('[data-route]');
-  if (!list) return;
+  if (!list || list.closest('[data-share-snapshot]')) return;  // 공유 화면은 읽기 전용 — 체크를 불러오거나 저장하지 않음
   var boxes = Array.prototype.slice.call(list.querySelectorAll('[data-route-step]'));
   var route = boxes.map(function (b) { return b.dataset.routeStep; }).join('\n');
   var progress = document.querySelector('[data-route-progress]');
