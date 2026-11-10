@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-11 | 5c1a45d
+
 - `checklist/context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 운영 적용 결과와 위키 청크 변경 감지 문제 기록
 
 ## 2026-11-10 | c54ef8a
