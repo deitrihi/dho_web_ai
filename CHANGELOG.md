@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-10 | 2042d25
+
 - `dho_webapp.py`, `templates/base.html` — Google Analytics 4(gtag)를 외부 공개 페이지(/public)에만 붙임(`GA_MEASUREMENT_ID`)
 - `test_public.py` — GA4가 공개 페이지에만 붙는지 테스트
 - `plan-ga4.md`, `checklist-ga4.md`, `context-notes-ga4.md`, `claude_logs/ga4-공개페이지.md` — 작업 문서
