@@ -90,6 +90,19 @@ def init_structured_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+# 원본 사이트의 선박 "선박 스킬" 표는 머리글이 한 칸씩 밀려 있다 — 첫 열(선박 스킬)에 "돛", 돛 열에 "포문"…,
+# 마지막 열에 자리표시 "c5"가 붙는다(2026-11-10 확인, 선박 전체 동일). 열 순서는 스킬·돛·포문·선박 재료 1·2.
+SHIP_SKILL_HEADER_FIX = {"돛": "스킬", "포문": "돛", "선박 재료 1": "포문", "선박 재료 2": "선박 재료 1", "c5": "선박 재료 2"}
+
+
+def fix_shifted_headers(label: str, headers: list[str]) -> list[str]:
+    """밀린 형태(돛으로 시작해 c5로 끝남)일 때만 바로잡는다. 원본이 고쳐지거나 이미 고친 머리글은 그대로 둔다."""
+    if (label == "선박 스킬" and len(headers) >= 2 and headers[0] == "돛" and headers[-1] == "c5"
+            and all(h in SHIP_SKILL_HEADER_FIX for h in headers)):
+        return [SHIP_SKILL_HEADER_FIX[h] for h in headers]
+    return headers
+
+
 def parse_cell(td) -> dict:
     # 셀 안에 중첩 <table>이 들어있는 경우(예: discovery "논전 콤보"/"장식품"의 발견물
     # 카드 목록, quest "필요"의 스킬 목록 — 여러 항목을 한 칸에 나열할 때 씀). 원본 소스가
@@ -166,7 +179,7 @@ def extract_detail(html: str) -> dict | None:
         value_div = divs[1]
         table = value_div.find("table")
         if table:
-            headers = [th.get_text(strip=True) for th in table.find_all("th")]
+            headers = fix_shifted_headers(label, [th.get_text(strip=True) for th in table.find_all("th")])
             rows = []
             # find_all(recursive=True, 기본값)로 tr/td를 찾으면 셀 안에 중첩된 표(예: discovery
             # "논전 콤보"의 발견물 카드 목록)의 tr/td까지 같이 딸려와서 열 개수가 안 맞거나

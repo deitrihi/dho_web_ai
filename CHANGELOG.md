@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `build_structured_db.py` — 원본 선박 스킬 표의 한 칸 밀린 머리글(돛…c5)을 스킬·돛·포문·선박 재료 1·2로 바로잡는 `fix_shifted_headers`
+- `fix_ship_skill_headers.py` — 저장된 선박 스킬 표 머리글을 고치는 일회성 스크립트(신규), `Dockerfile`에 포함
+- `test_structured_parse.py` — 머리글 바로잡기 테스트(신규)
+- `plan-ship-skill-headers.md`, `checklist-ship-skill-headers.md`, `context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 작업 문서
+
 ## 2026-11-10 | 63ce80b
 
 - `claude_logs/공개-레시피-검색.md` — NAS 배포·운영 확인 기록
