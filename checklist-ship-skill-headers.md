@@ -5,4 +5,5 @@
 - [x] `fix_ship_skill_headers.py`, Dockerfile에 포함
 - [x] 로컬 적용(732건) → materialize_generic → `ship__선박 스킬` 열 확인, 화면 확인
 - [x] `test_structured_parse.py`, 전체 125개 통과
-- [ ] 운영 배포·데이터 고침·파생 재생성 (사용자 확인 후)
+- [x] 운영 배포·데이터 고침(741건)·materialize_generic·선박 위키 741개 갱신·화면 확인
+- [ ] 검색 청크(wiki_chunks) 재생성 — Wiki.js `pages.hash`가 내용 해시가 아니라 변경 감지 안 됨(사용자 결정 필요)

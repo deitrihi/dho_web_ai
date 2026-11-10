@@ -8,3 +8,5 @@
 - sync 컨테이너는 파싱하지 않고 webapp `/import`를 부르므로 webapp 배포만으로 앞으로의 동기화에 반영된다.
 - `materialize_generic.py`는 테이블을 DROP 후 다시 만든다(로컬 약 50초). 위키 문서는 내용 해시가 바뀐 선박만 갱신된다.
 - 로컬 dho_structured.sqlite3(예전 SQLite)는 고치지 않았다. 지금 webapp·chat은 Postgres만 본다.
+- 운영 선박 스킬 표는 741개(로컬 732개). 운영에서 모두 고쳤고 재실행 시 0개.
+- `build_wiki_chunks.py`는 Wiki.js `pages.hash`로 변경을 감지하는데, 로컬에서 선박 문서 내용(md5)이 바뀐 뒤에도 hash가 그대로였다. 내용 해시가 아니라서 위키 문서 갱신이 청크에 반영되지 않는다(기존부터 있던 문제). 운영 실행도 '변경 0건'.

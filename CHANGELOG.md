@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist/context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 운영 적용 결과와 위키 청크 변경 감지 문제 기록
+
 ## 2026-11-10 | c54ef8a
 
 - `build_structured_db.py` — 원본 선박 스킬 표의 한 칸 밀린 머리글(돛…c5)을 스킬·돛·포문·선박 재료 1·2로 바로잡는 `fix_shifted_headers`
