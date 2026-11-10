@@ -2,7 +2,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 function page(status: number, message: string, loginUrl: string | null): NextResponse {
-  // chat은 webapp /chat-ai 안의 iframe으로 열리므로, 로그인 링크는 iframe이 아니라 바깥 창(_top)에서 연다
+  // chat은 webapp /assistant 안의 iframe으로 열리므로, 로그인 링크는 iframe이 아니라 바깥 창(_top)에서 연다
   // (Google 로그인 화면은 iframe 안에 뜰 수 없다)
   const link = loginUrl ? `<p><a href="${loginUrl}" target="_top">로그인하기</a></p>` : "";
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
@@ -47,7 +47,9 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith("/api/")) {
     return NextResponse.json({ error: message }, { status });
   }
-  return page(status, message, status === 401 ? `${publicUrl}/login?next=/chat-ai` : null);
+  // 돌아갈 곳은 webapp의 챗봇 래퍼 페이지 /assistant — "/chat"으로 시작하는 경로(/chat-ai 등)는
+  // nginx `location /chat` 접두어 매칭에 걸려 chat 컨테이너로 가서 404가 난다(dho_webapp.py chat_ai 참고)
+  return page(status, message, status === 401 ? `${publicUrl}/login?next=/assistant` : null);
 }
 
 export const config = {

@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `chat/proxy.ts` — 비로그인 안내의 "로그인하기" 복귀 경로를 `/chat-ai` → `/assistant`로 수정(로그인 후 nginx `/chat` 접두어 매칭으로 chat 컨테이너에 가서 404 나던 문제)
+
 ## 2026-11-09 | 8dafe6e
 
 - `checklist-webapp-comments.md`, `context-notes-webapp-comments.md`, `claude_logs/webapp-댓글-소유권-전환.md` — NAS 배포·기존 댓글 2건 이전 기록
