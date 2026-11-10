@@ -17,7 +17,7 @@
   {% endif %}
 {% endmacro %}
 {% macro item_name(it) %}
-  <a href="{{ url_for('item_detail', category=it.category, item_id=it.item_id) }}">{{ it.name }}</a>
+  {{ item_anchor(it.category, it.item_id, it.name) }}
   <span class="badge text-bg-secondary fw-normal">{{ it.category_label }}</span>
 {% endmacro %}
 {% block content %}

@@ -2,6 +2,14 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 외부 공개 페이지 Blueprint(`/public`: 홈·비교·생산·레시피 목록/상세/생산 계획·저장 목록), 공개 화면 링크를 `/public` 주소로 바꾸는 `DhoFlask.url_for`, 항목 링크 `item_link`(공개 화면은 레시피만 링크), 저장 종류 `save_kind`, `/public` 밖은 허용 계정 전용 게이트
+- `templates/public_index.html` — 공개 페이지 첫 화면(신규)
+- `templates/base.html` — 공개 화면용 상단 메뉴, 사이드바 숨김
+- `templates/item.html`, `templates/compare.html`, `templates/_produce_macros.html`, `templates/category.html` — 항목 링크를 `item_anchor`로, 공개 화면에서 편집·댓글·설정 링크 숨김
+- `test_public.py` — 공개 페이지·게이트 테스트(신규)
+- `test_auth.py`, `test_saved.py`, `test_user_settings.py`, `test_webapp_comments.py` — 기존 webapp 허용 계정 전용에 맞게 조정
+- `plan-public-page.md`, `checklist-public-page.md`, `context-notes-public-page.md`, `claude_logs/외부-공개-페이지.md` — 작업 문서
+
 ## 2026-11-10 | 15f6190
 
 - `dho_webapp.py`, `templates/base.html`, `templates/item.html`, `templates/_produce_macros.html`, `test_auth.py`, `test_user_settings.py`, `test_webapp_comments.py` — 외부 공개 범위 게이트(169cc86) 되돌림

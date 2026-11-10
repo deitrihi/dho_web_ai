@@ -2,7 +2,7 @@
 {# 입력을 바꿔도 자동으로 계산하지 않는다. 이 버튼으로만 다시 계산한다(값이 바뀌면 produce_form.js가 강조) #}
 {% macro recalc_button() %}<button type="submit" class="btn btn-sm btn-primary py-0" data-recalc>재계산</button>{% endmacro %}
 {% macro item_link(name, link) -%}
-  {% if link %}<a href="{{ url_for('item_detail', category=link.category, item_id=link.item_id) }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+  {% if link %}{{ item_anchor(link.category, link.item_id, name) }}{% else %}{{ name }}{% endif %}
 {%- endmacro %}
 {% macro qty(n) -%}
   {% if n is none %}<span class="text-body-secondary">수량 미상</span>{% else %}{{ '{:,}'.format(n) }}{% endif %}
@@ -244,7 +244,7 @@
         <li class="list-group-item">
           <input type="checkbox" class="form-check-input me-1" aria-label="{{ s.name }} 완료"
                  data-route-step="{{ loop.index }}|{{ s.name }}|{{ s.buys | map(attribute='purchase.key') | join(',') }}|{{ s.produces | map(attribute='recipe.item_id') | join(',') }}">
-          <span class="fw-semibold">{% if s.city %}<a href="{{ url_for('item_detail', category=s.city.category, item_id=s.city.item_id) }}">{{ s.name }}</a>{% else %}{{ s.name }}{% endif %}</span>
+          <span class="fw-semibold">{% if s.city %}{{ item_anchor(s.city.category, s.city.item_id, s.name) }}{% else %}{{ s.name }}{% endif %}</span>
           {% if s.city and s.city.via %}<span class="small text-body-secondary">(입구 {{ s.city.via }} 기준)</span>{% endif %}
           {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
           {% if s.produces %}<span class="badge text-bg-primary ms-1">생산</span>{% endif %}
@@ -299,7 +299,7 @@
     </ol>
     <p class="small text-body-secondary mb-0">
       총 거리 {{ '{:,}'.format(route.total_distance) }} (세계 지도에서 바다로만 가는 최단 항로 기준 근사값, 좌표 단위).
-      정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다(<a href="{{ url_for('settings') }}">설정</a>에서 변경). * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
+      정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다{% if not public_mode() %}(<a href="{{ url_for('settings') }}">설정</a>에서 변경){% endif %}. * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
       정류지 체크는 {{ '이 저장 항목' if g.snapshot else '이 브라우저' }}에 저장됩니다.
     </p>
     <script src="{{ url_for('static', filename='route_check.js') }}"></script>

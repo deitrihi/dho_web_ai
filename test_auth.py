@@ -42,17 +42,16 @@ class AuthTest(unittest.TestCase):
                 s["user_id"] = user_id
         return c
 
-    def test_anonymous_sees_site_without_edit_links(self):
+    def test_anonymous_sent_to_public_page(self):
         r = self.client().get("/", base_url=BASE)
-        self.assertEqual(r.status_code, 200)
-        html = r.get_data(as_text=True)
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/public/"))
+        html = self.client().get("/public/", base_url=BASE).get_data(as_text=True)
         self.assertIn("로그인", html)
         self.assertNotIn("링크로 등록", html)
 
-    def test_anonymous_get_edit_redirects_to_login(self):
+    def test_anonymous_get_edit_redirects_to_public(self):
         r = self.client().get("/import", base_url=BASE)
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("/login?next=/import", r.headers["Location"])
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/public/"))
 
     def test_anonymous_post_edit_forbidden(self):
         r = self.client().post("/import", data={"url": ""}, base_url=BASE)
@@ -60,10 +59,11 @@ class AuthTest(unittest.TestCase):
 
     def test_viewer_forbidden(self):
         c = self.client(self.viewer_id)
-        self.assertEqual(c.get("/import", base_url=BASE).status_code, 403)
-        html = c.get("/", base_url=BASE).get_data(as_text=True)
+        self.assertEqual(c.get("/import", base_url=BASE).headers["Location"], "/public/")
+        self.assertEqual(c.post("/import", data={"url": ""}, base_url=BASE).status_code, 403)
+        html = c.get("/public/", base_url=BASE).get_data(as_text=True)
         self.assertIn("로그아웃", html)
-        self.assertNotIn("링크로 등록", html)
+        self.assertNotIn("전체 기능", html)
 
     def test_editor_allowed_case_insensitive(self):
         c = self.client(self.editor_id)

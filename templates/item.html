@@ -12,7 +12,7 @@
       <span class="badge text-bg-secondary">{{ category_label }}</span>
       <a class="btn btn-sm btn-outline-secondary" href="{{ wiki_url }}" target="_blank" rel="noopener">위키</a>
       <button type="button" class="btn btn-sm btn-outline-primary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}">비교에 담기</button>
-      {% if user_allowed %}
+      {% if user_allowed and not public %}
       <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
       {% endif %}
       {% if item['category'] == 'recipe' %}
@@ -93,7 +93,7 @@
                       <tbody>
                         {% for m in plan.materials %}
                           <tr>
-                            <td>{% if m.link %}<a href="{{ url_for('item_detail', category=m.link.category, item_id=m.link.item_id) }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</td>
+                            <td>{% if m.link %}{{ item_anchor(m.link.category, m.link.item_id, m.name) }}{% else %}{{ m.name }}{% endif %}</td>
                             {% if m.qty is not none %}
                               <td class="text-end">{{ m.qty }}</td>
                               <td class="text-end fw-semibold" data-per="{{ m.qty }}"{% if m in storage_mats %} data-storage{% endif %}>{{ m.qty }}</td>
@@ -239,7 +239,7 @@
           {% for g in backlinks.groups %}
             {% for it in g.entries %}
               <div class="col small text-truncate">
-                <a href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{{ it.name }}</a>
+                {{ item_anchor(g.category, it.item_id, it.name) }}
                 <span class="text-body-secondary">{{ g.category_label }} › {{ it.label }}</span>
               </div>
             {% endfor %}
@@ -254,6 +254,7 @@
 
   {# 댓글 — webapp 댓글(item_comments, 위키엔 봇 사본)과 위키에서 직접 쓴 댓글을 합친 목록(plan-webapp-comments.md).
      html은 Wiki.js가 DOMPurify로 정리한 render 값이고, 위키 반영 전 webapp 댓글은 원문(text)을 이스케이프해서 보여준다. #}
+  {% if not public %}{# 공개 페이지에서는 댓글을 숨긴다 #}
   {% set image_url = url_for('item_comment_image', category=item['category'], item_id=item['item_id']) %}
   <div class="card mt-3" id="wiki-comments">
     <div class="card-header d-flex align-items-center gap-2">
@@ -332,4 +333,5 @@
       {% endif %}
     </div>
   </div>
+  {% endif %}
 {% endblock %}

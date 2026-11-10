@@ -32,7 +32,7 @@ import psycopg
 import requests
 from psycopg.rows import dict_row
 from authlib.integrations.flask_client import OAuth
-from flask import Flask, g, render_template, request, abort, url_for, redirect, make_response, session
+from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
 from markupsafe import Markup, escape
 from playwright.sync_api import sync_playwright
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -178,7 +178,34 @@ DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.dee
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 
-app = Flask(__name__)
+# 외부 공개 페이지(/public, plan-public-page.md)에서 같은 기능의 /public 주소로 바꿔 줄 엔드포인트.
+# item_detail·category_list는 레시피만 공개한다.
+PUBLIC_MIRRORED = {
+    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail",
+    "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
+    "saved_rename", "saved_delete", "saved_route_done",
+}
+
+
+def public_mode() -> bool:
+    """지금 요청이 외부 공개 페이지(Blueprint public)인지."""
+    return has_request_context() and request.blueprint == "public"
+
+
+class DhoFlask(Flask):
+    def url_for(self, endpoint, *args, **values):
+        """공개 화면 안에서는 링크가 /public 안에 머물도록 대응하는 public.* 주소를 만든다.
+        Jinja의 url_for와 flask.url_for가 모두 여기를 거친다."""
+        if public_mode() and endpoint in PUBLIC_MIRRORED and (
+            endpoint not in ("item_detail", "category_list") or values.get("category") == "recipe"
+        ):
+            endpoint = "public." + endpoint
+            if endpoint in ("public.item_detail", "public.category_list"):
+                values.pop("category")  # 공개 라우트는 category="recipe" 고정
+        return super().url_for(endpoint, *args, **values)
+
+
+app = DhoFlask(__name__)
 # {% %} 블록 태그 주변 개행/들여쓰기를 렌더링 결과에 안 남기게 함. 안 그러면 표 셀/속성값에
 # white-space:pre-wrap을 쓸 때(원본 텍스트의 의도된 줄바꿈을 보존하려고) 템플릿 자체의
 # 들여쓰기 공백까지 같이 렌더링되어 버린다(예: .links가 <td>의 pre-wrap을 물려받아 링크마다
@@ -212,6 +239,17 @@ if LOGIN_ENABLED:
     )
 
 
+def item_link(category: str, item_id: int, label) -> Markup:
+    """항목 상세 링크. 공개 화면에서는 레시피만 링크하고 나머지는 글자만 보인다."""
+    if public_mode() and category != "recipe":
+        return escape(label)
+    return Markup("<a href=\"{}\">{}</a>").format(url_for("item_detail", category=category, item_id=item_id), label)
+
+
+app.jinja_env.globals["item_anchor"] = item_link
+app.jinja_env.globals["public_mode"] = public_mode  # import한 매크로(_produce_macros.html)는 템플릿 컨텍스트를 못 본다
+
+
 def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
     """text 안에서 링크에 해당하는 부분을 실제 <a> 태그로 치환해서 렌더링한다.
     text는 셀 전체를 get_text()한 결과라 링크의 표시 텍스트를 이미 포함하고 있는데,
@@ -230,15 +268,13 @@ def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
             continue
         if idx > pos:
             pieces.append(escape(text[pos:idx]))
-        href = url_for("item_detail", category=link["category"], item_id=link["item_id"])
-        pieces.append(Markup("<a href=\"{}\">{}</a>").format(href, label))
+        pieces.append(item_link(link["category"], link["item_id"], label))
         pos = idx + len(label)
     if pos < len(text):
         pieces.append(escape(text[pos:]))
     result = Markup("").join(pieces)
     for link in unmatched:  # 본문에서 못 찾은 링크(공백 차이 등, 드묾)는 잃지 않게 뒤에 붙임
-        href = url_for("item_detail", category=link["category"], item_id=link["item_id"])
-        result += Markup(" <a href=\"{}\">{}</a>").format(href, link.get("text") or "")
+        result += Markup(" ") + item_link(link["category"], link["item_id"], link.get("text") or "")
     return result
 
 
@@ -586,6 +622,27 @@ def allowed_required(view):
     return wrapper
 
 
+# /public 밖에서 허용 계정이 아니어도 열리는 엔드포인트(plan-public-page.md).
+GATE_EXEMPT = {
+    "static", "login", "auth_callback", "logout",
+    "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
+    "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
+    "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
+}
+
+
+@app.before_request
+def gate_full_site():
+    """기존 webapp은 허용 계정(또는 ADMIN_TOKEN) 전용. 그 외에는 GET이면 공개 페이지로 보내고 나머지는 403."""
+    if request.endpoint is None or request.blueprint == "public" or request.endpoint in GATE_EXEMPT:
+        return None  # 없는 경로는 그대로 404
+    if _has_admin_token() or is_allowed(current_user()):
+        return None
+    if request.method == "GET":
+        return redirect(url_for("public.index"))
+    abort(403)
+
+
 def login_required_for_settings(view):
     """/settings 저장(POST)용 — 비로그인이면 로그인 후 설정 화면으로 돌아오게 한다."""
     @wraps(view)
@@ -643,6 +700,7 @@ def inject_user():
         "current_user": user,
         "user_allowed": is_allowed(user),
         "login_enabled": LOGIN_ENABLED,
+        "public": public_mode(),
         # static/user_state.js가 브라우저 목록과 비교할 서버 값(로그인 사용자만)
         "user_state": get_client_state(user) if user else None,
     }
@@ -2951,6 +3009,12 @@ def item_edit(category, item_id):
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
 SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교"}
+
+
+def save_kind(endpoint: str | None) -> str | None:
+    """저장할 수 있는 페이지의 종류. 공개 페이지(public.*)도 같은 종류로 저장한다."""
+    kind = (endpoint or "").removeprefix("public.")
+    return kind if kind in SAVE_KINDS else None
 _SNAPSHOT_RE = re.compile(r"<!--snapshot-start-->(.*)<!--snapshot-end-->", re.S)
 _TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
 _SITE_TITLE_SUFFIX = " - DHO 아카이브 미러"
@@ -3012,8 +3076,8 @@ def render_snapshot(path: str, query: str) -> dict:
     브라우저가 보낸 HTML을 저장하지 않는 이유는 그걸 다시 보여주면 XSS가 되기 때문."""
     user = current_user()
     with app.test_request_context(path, query_string=query, base_url=request.host_url):
-        endpoint = request.url_rule.endpoint if request.url_rule else None
-        if endpoint not in SAVE_KINDS:
+        endpoint = save_kind(request.url_rule.endpoint if request.url_rule else None)
+        if endpoint is None:
             abort(400)
         g.user = user
         g.snapshot = True
@@ -3062,16 +3126,17 @@ def _form_path_query() -> tuple[str, str]:
 @app.context_processor
 def inject_save_bar():
     """저장할 수 있는 페이지 위쪽 저장 막대. saved=<id>로 들어왔으면 그 항목에 새 버전 저장도 보인다."""
-    if request.endpoint not in SAVE_KINDS or g.get("snapshot"):
+    kind = save_kind(request.endpoint)
+    if kind is None or g.get("snapshot"):
         return {"save_bar": None}
     target = None
     saved_arg = request.args.get("saved", "")
     if current_user() is not None and saved_arg.isdigit():
         target = get_db().execute(
             "SELECT id, title FROM saved_results WHERE id = %s AND user_id = %s AND kind = %s",
-            (int(saved_arg), current_user()["id"], request.endpoint),
+            (int(saved_arg), current_user()["id"], kind),
         ).fetchone()
-    return {"save_bar": {"kind": SAVE_KINDS[request.endpoint], "target": target}}
+    return {"save_bar": {"kind": SAVE_KINDS[kind], "target": target}}
 
 
 @app.route("/saved")
@@ -3216,6 +3281,37 @@ def saved_route_done(saved_id):
     finally:
         wdb.close()
     return "", 204
+
+
+# 외부 공개 페이지 — 기존 뷰를 /public 아래에 다시 등록한다(plan-public-page.md).
+# 공개 화면 안 링크는 DhoFlask.url_for가 public.* 주소로 바꾸고, base.html이 공개용 메뉴를 쓴다.
+public_bp = Blueprint("public", __name__, url_prefix="/public")
+
+
+@public_bp.route("/")
+def index():
+    return render_template("public_index.html")
+
+
+for _rule, _endpoint, _view, _methods, _defaults in [
+    ("/compare", "compare_page", compare_page, None, None),
+    ("/compare/search", "compare_search", compare_search, None, None),
+    ("/produce", "produce_cart", produce_cart, None, None),
+    ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
+    ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
+    ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),
+    ("/me/state/<key>", "me_state", me_state, ["PUT"], None),
+    ("/saved", "saved_list", saved_list, None, None),
+    ("/saved", "saved_create", saved_create, ["POST"], None),
+    ("/saved/<int:saved_id>", "saved_view", saved_view, None, None),
+    ("/saved/<int:saved_id>/versions", "saved_add_version", saved_add_version, ["POST"], None),
+    ("/saved/<int:saved_id>/recompute", "saved_recompute", saved_recompute, ["POST"], None),
+    ("/saved/<int:saved_id>/rename", "saved_rename", saved_rename, ["POST"], None),
+    ("/saved/<int:saved_id>/delete", "saved_delete", saved_delete, ["POST"], None),
+    ("/saved/<int:saved_id>/route-done", "saved_route_done", saved_route_done, ["PUT"], None),
+]:
+    public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
+app.register_blueprint(public_bp)
 
 
 if __name__ == "__main__":

@@ -42,11 +42,15 @@ class SavedTest(unittest.TestCase):
         with dho_webapp.app.test_request_context(base_url=BASE):
             cities = dho_webapp.get_place_coords(dho_webapp.get_db())
         cls.cities = sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"])[:2]
+        # 기존 webapp(/public 밖)은 허용 계정 전용(plan-public-page.md)
+        cls.emails = {"test-sub-saved-a@example.com", "test-sub-saved-b@example.com"}
+        dho_webapp.ALLOWED_EMAILS.update(cls.emails)
 
     @classmethod
     def tearDownClass(cls):
         with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
             conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-saved-%'")
+        dho_webapp.ALLOWED_EMAILS.difference_update(cls.emails)
 
     def client(self, user_id=None):
         c = dho_webapp.app.test_client()
@@ -64,11 +68,13 @@ class SavedTest(unittest.TestCase):
         return q("SELECT id, path, query FROM saved_versions WHERE saved_id = %s ORDER BY id", (saved_id,))
 
     def test_anonymous_redirected_to_login(self):
+        # 기존 webapp은 허용 계정 전용이라 비로그인은 공개 페이지에서 저장 목록을 쓴다
         c = self.client()
-        self.assertIn("/login", c.get("/saved", base_url=BASE).headers["Location"])
-        r = c.post("/saved", data={"path": "/produce", "query": ""}, base_url=BASE)
+        self.assertEqual(c.get("/saved", base_url=BASE).headers["Location"], "/public/")
+        self.assertIn("/login", c.get("/public/saved", base_url=BASE).headers["Location"])
+        r = c.post("/public/saved", data={"path": "/public/produce", "query": ""}, base_url=BASE)
         self.assertIn("/login", r.headers["Location"])
-        html = c.get(f"/produce?items={self.recipes[0]}", base_url=BASE).get_data(as_text=True)
+        html = c.get(f"/public/produce?items={self.recipes[0]}", base_url=BASE).get_data(as_text=True)
         self.assertIn("로그인</a>하면 이 계산 결과를 저장", html)
 
     def test_produce_cart_save_view_without_recompute(self):
