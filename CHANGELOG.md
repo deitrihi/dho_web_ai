@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-11 | ce6b2dd
+
 - `templates/base.html` — 네비바를 Spacelab 파란 그라데이션(`bg-primary` + `data-bs-theme="dark"`)으로, 네비바 버튼을 `btn-secondary`로 변경
 - `templates/*.html`, `static/*.js` — `btn-outline-*` 버튼을 꽉 찬 버튼으로 일괄 변경 (검색 결과 필터 토글 `btn-check` 라벨은 유지)
 - `templates/item.html`, `static/compare.js`, `static/produce_cart.js` — 비교·생산 담기 토글을 안 담김 `btn-secondary` / 담김 `btn-primary`로 구분
