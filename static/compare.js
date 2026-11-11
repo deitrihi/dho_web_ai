@@ -31,6 +31,10 @@
       .map(function (id) { return id + ':' + materials[id]; });
     return compareUrl + '?items=' + list.join(',') + (mat.length ? '&materials=' + mat.join(',') : '');
   }
+  // GA4 이벤트 — gtag는 공개 페이지에만 있다(plan-ga4-events.md)
+  function track(key, name, categoryLabel) {
+    if (window.gtag) gtag('event', 'compare_add', { item_key: key, item_name: name, item_category: categoryLabel });
+  }
   function go(list) {
     save(list);
     location.href = pageUrl(list);
@@ -57,7 +61,7 @@
       btn.addEventListener('click', function () {
         var list = load();
         var i = list.indexOf(key);
-        if (i === -1) list.push(key); else list.splice(i, 1);
+        if (i === -1) { list.push(key); track(key, btn.dataset.name, btn.dataset.categoryLabel); } else list.splice(i, 1);
         save(list);
         render();
         renderCount();
@@ -117,7 +121,7 @@
                 tag.className = 'badge text-bg-secondary fw-normal';
                 tag.textContent = added ? '담김' : it.category_label;
                 b.append(name, tag);
-                b.addEventListener('click', function () { go(keys.concat(it.key)); });
+                b.addEventListener('click', function () { track(it.key, it.name, it.category_label); go(keys.concat(it.key)); });
                 box.append(b);
               });
               if (!data.results.length) {

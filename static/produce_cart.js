@@ -19,6 +19,10 @@
     try { before = localStorage.getItem(KEY); localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {}
     window.DHOState.changed(KEY, before, list);  // 로그인 사용자면 계정에도 저장
   }
+  // GA4 이벤트 — gtag는 공개 페이지에만 있다(plan-ga4-events.md)
+  function track(id, name) {
+    if (window.gtag) gtag('event', 'produce_add', { recipe_id: id, recipe_name: name });
+  }
   function idOf(entry) { return String(entry).split(':')[0]; }
   function pageUrl(list) {
     if (!list.length) return produceUrl;
@@ -53,7 +57,7 @@
       btn.addEventListener('click', function () {
         var list = load();
         var i = index(list);
-        if (i === -1) list.push(id + ':1'); else list.splice(i, 1);
+        if (i === -1) { list.push(id + ':1'); track(id, btn.dataset.name); } else list.splice(i, 1);
         save(list);
         render();
         renderCount();
@@ -124,7 +128,7 @@
                 tag.className = 'badge text-bg-secondary fw-normal';
                 tag.textContent = added ? '담김' : it.category_label;
                 b.append(name, tag);
-                b.addEventListener('click', function () { goWith(ids.concat(id)); });
+                b.addEventListener('click', function () { track(id, it.name); goWith(ids.concat(id)); });
                 box.append(b);
               });
               if (!data.results.length) {

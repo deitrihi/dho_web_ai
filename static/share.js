@@ -30,6 +30,15 @@
       if (!r.ok) throw new Error(MESSAGES[r.status] || '공유 주소를 만들지 못했습니다.');
       return r.json();
     }).then(function (data) {
+      // GA4 공유 횟수 — gtag는 공개 페이지에만 있다(plan-ga4-events.md)
+      if (window.gtag) {
+        var path = box.dataset.path || '';
+        gtag('event', 'share', {
+          method: 'link',
+          content_type: box.dataset.savedVersion ? 'saved' : /\/compare$/.test(path) ? 'compare'
+                      : /\/recipe\/\d+\/produce$/.test(path) ? 'recipe_produce' : 'produce',
+        });
+      }
       link.value = data.url;
       result.hidden = false;
       status.textContent = '';

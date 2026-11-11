@@ -2,6 +2,7 @@
 import os
 import re
 import unittest
+from markupsafe import escape
 from urllib.parse import quote, urlencode
 
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
@@ -135,6 +136,12 @@ class PublicPageTest(unittest.TestCase):
                 html = self.client().get(path, base_url=BASE).get_data(as_text=True)
                 self.assertIn("googletagmanager.com/gtag/js?id=G-TEST123", html, path)
                 self.assertIn('gtag(\'config\', "G-TEST123")', html, path)
+            # GA4 담기 이벤트(compare.js·produce_cart.js)가 쓰는 이름 data 속성(plan-ga4-events.md)
+            name = q("SELECT COALESCE(name, title) FROM items_core WHERE category = 'recipe' AND item_id = %s",
+                     (self.recipe,))[0][0]
+            html = self.client().get(f"/public/recipe/{self.recipe}", base_url=BASE).get_data(as_text=True)
+            self.assertIn(f'data-produce-toggle="{self.recipe}" data-name="{escape(name)}"', html)
+            self.assertIn(f'data-name="{escape(name)}" data-category-label=', html)
             html = self.client(self.editor).get("/", base_url=BASE).get_data(as_text=True)
             self.assertNotIn("googletagmanager", html)
             dho_webapp.GA_MEASUREMENT_ID = None
