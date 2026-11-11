@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-11 | 7a6a3af
+
 - `checklist-ga4-events.md`, `claude_logs/ga4-이벤트.md` — 배포 결과 기록
 
 ## 2026-11-11 | 9240a84
