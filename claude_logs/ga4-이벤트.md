@@ -12,4 +12,7 @@
 - `item.html` 담기 버튼 data 속성, `compare.js`·`produce_cart.js`·`share.js` 이벤트, `test_public.py` 확인 추가. 테스트 125개 통과
 
 ### 미해결
-- NAS 배포, GA4 실시간 확인, 맞춤 측정기준 등록(item_name, item_category, item_key, recipe_name, recipe_id)
+- GA4 실시간 확인, 맞춤 측정기준 등록(item_name, item_category, item_key, recipe_name, recipe_id)
+
+### 배포 (2026-11-11)
+- `./deploy.sh webapp` 완료. 운영 `/static/*.js`에 이벤트 코드, `/public/recipe/9426` 담기 버튼에 data-name·data-category-label, gtag 확인

@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `checklist-ga4-events.md`, `claude_logs/ga4-이벤트.md` — 배포 결과 기록
+
 ## 2026-11-11 | 9240a84
 
 - `static/compare.js`, `static/produce_cart.js`, `static/share.js` — 공개 페이지 GA4 이벤트 `compare_add`·`produce_add`·`share` 전송
