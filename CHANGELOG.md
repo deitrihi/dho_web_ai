@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `templates/base.html` — Bootstrap 기본 CSS를 Bootswatch Spacelab 테마로 교체
+- `claude_logs/bootswatch-spacelab-테마-적용.md` — 세션 로그(신규)
+
 ## 2026-11-11 | 7a6a3af
 
 - `checklist-ga4-events.md`, `claude_logs/ga4-이벤트.md` — 배포 결과 기록
