@@ -81,3 +81,11 @@
 
 ### 미해결
 - 배포 전
+
+## 2026-11-11 | Noto Sans KR 배포
+
+### 행동
+- `./deploy.sh webapp` → dho-webapp 재기동, /public/ HTML과 /static/style.css 에 Noto Sans KR 반영 확인
+
+### 미해결
+- 브라우저 실화면 확인은 사용자 몫
