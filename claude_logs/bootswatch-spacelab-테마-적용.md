@@ -14,3 +14,17 @@
 
 ### 미해결
 - 다크 모드에서 Spacelab 색감 확인 필요 (Spacelab은 라이트 테마)
+
+## 2026-11-11 | 라이트 테마 고정
+
+### 요청
+- Spacelab이 다크 모드에서 색감이 사라지므로 라이트로 고정
+
+### 행동
+- `templates/base.html` 의 prefers-color-scheme 감지 스크립트 제거, `<html data-bs-theme="light">` 고정
+
+### 결정
+- 다른 JS/템플릿에 테마 의존 코드가 없어 스크립트를 통째로 제거
+
+### 미해결
+- 없음

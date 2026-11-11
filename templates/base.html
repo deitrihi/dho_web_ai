@@ -1,14 +1,6 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-bs-theme="light">
 <head>
-  <script>
-    (function () {
-      var mq = window.matchMedia('(prefers-color-scheme: dark)');
-      function apply() { document.documentElement.setAttribute('data-bs-theme', mq.matches ? 'dark' : 'light'); }
-      apply();
-      mq.addEventListener('change', apply);
-    })();
-  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DHO 아카이브 미러{% endblock %}</title>

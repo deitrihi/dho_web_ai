@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `templates/base.html` — OS 연동 라이트/다크 자동 전환 제거, 라이트 테마로 고정
+
 ## 2026-11-11 | 46bb0ba
 
 - `templates/base.html` — Bootstrap 기본 CSS를 Bootswatch Spacelab 테마로 교체
