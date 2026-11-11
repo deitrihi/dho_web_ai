@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `templates/base.html` — Google Fonts에서 Noto Sans KR(400·500·700) 로드
+- `static/style.css` — 기본 폰트를 Noto Sans KR로 지정 (Spacelab Open Sans 대체)
+
 ## 2026-11-11 | ce6b2dd
 
 - `templates/base.html` — 네비바를 Spacelab 파란 그라데이션(`bg-primary` + `data-bs-theme="dark"`)으로, 네비바 버튼을 `btn-secondary`로 변경

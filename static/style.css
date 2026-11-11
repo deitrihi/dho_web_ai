@@ -1,6 +1,13 @@
 /* Bootstrap 5.3(CDN, base.html)이 대부분의 스타일을 담당하고, 여기엔 Bootstrap
    컴포넌트로 표현이 안 되는 최소한의 보조 클래스만 남긴다. */
 
+/* 기본 폰트: Noto Sans KR (base.html에서 Google Fonts 로드). Spacelab 기본 Open Sans 대신
+   한글·영문을 모든 기기에서 같은 폰트로 보이게 한다. */
+:root {
+  --bs-font-sans-serif: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --bs-body-font-family: var(--bs-font-sans-serif);
+}
+
 /* 홈 화면 카테고리 그리드 링크 hover 배경 (list-group 밖이라 list-group-item-action의
    hover 스타일을 못 씀) */
 .hover-bg:hover { background-color: var(--bs-tertiary-bg); }

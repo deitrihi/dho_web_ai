@@ -65,3 +65,19 @@
 
 ### 미해결
 - 브라우저 실화면 확인은 사용자 몫
+
+## 2026-11-11 | Noto Sans KR 폰트 적용
+
+### 요청
+- 한글 폰트를 Noto Sans KR로 통일
+
+### 행동
+- `templates/base.html` 에 Google Fonts Noto Sans KR(400·500·700) 링크 추가
+- `static/style.css` 에서 `:root`의 `--bs-font-sans-serif`/`--bs-body-font-family` 를 Noto Sans KR 우선으로 덮어씀
+
+### 결정
+- Noto Sans KR을 맨 앞에 둬서 영문·숫자도 같은 폰트로 (Open Sans와 섞이지 않게)
+- 500 굵기 포함: Bootstrap 제목(h1~h6) 기본 굵기가 500
+
+### 미해결
+- 배포 전
