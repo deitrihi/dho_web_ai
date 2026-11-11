@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-11 | 9240a84
+
 - `static/compare.js`, `static/produce_cart.js`, `static/share.js` — 공개 페이지 GA4 이벤트 `compare_add`·`produce_add`·`share` 전송
 - `templates/item.html` — 비교·생산 담기 버튼에 이벤트용 이름·분류 data 속성
 - `test_public.py` — 담기 버튼 data 속성 확인
