@@ -28,3 +28,15 @@
 
 ### 미해결
 - 없음
+
+## 2026-11-11 | webapp 배포
+
+### 요청
+- Spacelab 테마 + 라이트 고정 배포
+
+### 행동
+- `./deploy.sh webapp` 실행 → NAS에서 이미지 빌드, dho-webapp 컨테이너 재생성·기동
+- 컨테이너 내부 base.html에 spacelab/light 반영 확인, gunicorn 정상 기동 확인
+
+### 미해결
+- 브라우저 실화면 확인은 사용자 몫
