@@ -52,7 +52,7 @@
         var inList = index(load()) !== -1;
         btn.textContent = inList ? '생산에서 빼기' : '생산 담기';
         btn.classList.toggle('btn-primary', inList);
-        btn.classList.toggle('btn-outline-primary', !inList);
+        btn.classList.toggle('btn-secondary', !inList);
       }
       btn.addEventListener('click', function () {
         var list = load();

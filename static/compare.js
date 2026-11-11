@@ -56,7 +56,7 @@
         var inList = load().indexOf(key) !== -1;
         btn.textContent = inList ? '비교에서 빼기' : '비교에 담기';
         btn.classList.toggle('btn-primary', inList);
-        btn.classList.toggle('btn-outline-primary', !inList);
+        btn.classList.toggle('btn-secondary', !inList);
       }
       btn.addEventListener('click', function () {
         var list = load();

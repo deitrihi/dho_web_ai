@@ -11,15 +11,15 @@
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
       <span class="badge text-bg-secondary">{{ total }}건</span>
       {% if user_allowed and not public %}
-      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
+      <a class="btn btn-sm btn-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
       {% endif %}
     </div>
     <form class="card-body border-bottom py-2 d-flex gap-2" method="get" role="search">
       <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
              placeholder="{{ category_label }} 이름 검색" aria-label="{{ category_label }} 이름 검색">
       <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
-      <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">검색</button>
-      {% if q %}<a class="btn btn-sm btn-outline-secondary text-nowrap" href="?">지우기</a>{% endif %}
+      <button type="submit" class="btn btn-sm btn-primary text-nowrap">검색</button>
+      {% if q %}<a class="btn btn-sm btn-secondary text-nowrap" href="?">지우기</a>{% endif %}
     </form>
     {% if q and not items %}
       <div class="card-body text-body-secondary small">"{{ q }}" 검색 결과가 없습니다.</div>

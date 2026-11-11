@@ -53,12 +53,12 @@
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="up">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
+                  <button type="submit" class="btn btn-sm btn-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                 </form>
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="down">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
+                  <button type="submit" class="btn btn-sm btn-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                 </form>
               </span>
             </h2>
@@ -72,12 +72,12 @@
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="up">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
+                          <button type="submit" class="btn btn-sm btn-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                         </form>
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="down">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
+                          <button type="submit" class="btn btn-sm btn-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                         </form>
                       </span>
                     </li>

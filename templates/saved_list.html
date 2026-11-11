@@ -8,9 +8,9 @@
     <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">저장 목록</h1>
       <div class="btn-group btn-group-sm" role="group" aria-label="종류">
-        <a class="btn btn-outline-secondary {% if not kind %}active{% endif %}" href="{{ url_for('saved_list') }}">전체</a>
+        <a class="btn btn-secondary {% if not kind %}active{% endif %}" href="{{ url_for('saved_list') }}">전체</a>
         {% for k, label in kinds.items() %}
-          <a class="btn btn-outline-secondary {% if kind == k %}active{% endif %}" href="{{ url_for('saved_list', kind=k) }}">{{ label }}</a>
+          <a class="btn btn-secondary {% if kind == k %}active{% endif %}" href="{{ url_for('saved_list', kind=k) }}">{{ label }}</a>
         {% endfor %}
       </div>
     </div>

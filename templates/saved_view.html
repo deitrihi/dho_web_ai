@@ -11,11 +11,11 @@
       <form method="post" action="{{ url_for('saved_rename', saved_id=saved['id']) }}" class="d-flex gap-2 flex-grow-1" style="max-width: 32rem">
         <input type="hidden" name="v" value="{{ selected['id'] }}">
         <input type="text" name="title" class="form-control form-control-sm" value="{{ saved['title'] }}" maxlength="200" required aria-label="이름">
-        <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">이름 변경</button>
+        <button type="submit" class="btn btn-sm btn-secondary text-nowrap">이름 변경</button>
       </form>
       <form method="post" action="{{ url_for('saved_delete', saved_id=saved['id']) }}" class="ms-auto"
             onsubmit="return confirm('이 저장 항목과 모든 버전을 지울까요?');">
-        <button type="submit" class="btn btn-sm btn-outline-danger">삭제</button>
+        <button type="submit" class="btn btn-sm btn-danger">삭제</button>
       </form>
     </div>
     <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
@@ -33,17 +33,17 @@
         <input type="hidden" name="version_id" value="{{ selected['id'] }}">
         <button type="submit" class="btn btn-sm btn-primary text-nowrap">같은 입력으로 다시 계산</button>
       </form>
-      <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ live_url }}">입력 바꿔서 계산</a>
+      <a class="btn btn-sm btn-primary text-nowrap" href="{{ live_url }}">입력 바꿔서 계산</a>
       <span class="small text-body-secondary">
         {{ selected['computed_at'] | kst }}에 계산한 결과입니다. 다시 계산하면 새 버전으로 쌓입니다.
       </span>
       {# 공유하기 — 보고 있는 버전을 읽기 전용 공유 페이지로(static/share.js, plan-share-link.md) #}
       <div class="d-flex flex-wrap align-items-center gap-2 ms-auto" data-share
            data-share-url="{{ url_for('public.share_create') }}" data-saved-version="{{ selected['id'] }}">
-        <button type="button" class="btn btn-sm btn-outline-success text-nowrap" data-share-button>공유하기</button>
+        <button type="button" class="btn btn-sm btn-success text-nowrap" data-share-button>공유하기</button>
         <div class="input-group input-group-sm" style="max-width: 24rem" data-share-result hidden>
           <input type="text" class="form-control" readonly aria-label="공유 주소" data-share-link>
-          <button type="button" class="btn btn-outline-secondary text-nowrap" data-share-copy>복사</button>
+          <button type="button" class="btn btn-secondary text-nowrap" data-share-copy>복사</button>
         </div>
         <span class="small text-body-secondary" data-share-status></span>
       </div>

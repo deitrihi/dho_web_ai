@@ -18,7 +18,7 @@
   {% endif %}
 </head>
 <body class="d-flex flex-column vh-100">
-  <nav class="navbar navbar-expand-lg border-bottom bg-body">
+  <nav class="navbar navbar-expand-lg bg-primary" data-bs-theme="dark">
     <div class="container-fluid">
       {% if public %}
       {# 외부 공개 페이지(/public) 메뉴 — 링크는 DhoFlask.url_for가 /public 주소로 바꾼다 #}
@@ -26,30 +26,30 @@
         대항해시대 온라인 <small class="text-body-secondary fs-6">생산·비교 도우미</small>
       </a>
       <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
-        <a class="btn btn-sm btn-outline-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
            href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
-        <a class="btn btn-sm btn-outline-secondary text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
            href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
-        <a class="btn btn-sm btn-outline-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
            href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록">레시피</a>
         {% if current_user %}
-        <a class="btn btn-sm btn-outline-secondary text-nowrap {% if request.path.startswith(url_for('saved_list')) %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('saved_list')) %}active{% endif %}"
            href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
         {% endif %}
         {% if user_allowed %}
-        <a class="btn btn-sm btn-outline-primary text-nowrap" href="/" title="전체 기능 사이트로">전체 기능</a>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="/" title="전체 기능 사이트로">전체 기능</a>
         {% endif %}
         {% if current_user %}
         <form action="{{ url_for('logout') }}" method="post" data-logout-form>
-          <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit"
+          <button class="btn btn-sm btn-secondary text-nowrap" type="submit"
                   title="{{ current_user['email'] }} 로그아웃">{{ current_user['name'] or current_user['email'] }} · 로그아웃</button>
         </form>
         {% elif login_enabled %}
-        <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
         {% endif %}
       </div>
       {% else %}
-      <button class="btn btn-outline-secondary d-lg-none me-2" type="button"
+      <button class="btn btn-secondary d-lg-none me-2" type="button"
               data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="메뉴 열기">
         <span class="navbar-toggler-icon"></span>
       </button>
@@ -59,29 +59,29 @@
       <form class="d-flex ms-auto" action="{{ url_for('search') }}" method="get" role="search">
         <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="검색어 입력"
                value="{{ request.args.get('q', '') }}" style="width: 220px; max-width: 40vw;">
-        <button class="btn btn-sm btn-outline-primary" type="submit">검색</button>
+        <button class="btn btn-sm btn-secondary" type="submit">검색</button>
       </form>
-      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
          href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
-      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
          href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
       {% if user_allowed %}
-      <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
          href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
       {% endif %}
       {% if current_user %}
-      <a class="btn btn-sm btn-outline-secondary ms-2 text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
          href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
       {% endif %}
-      <a class="btn btn-sm btn-outline-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
       {% if current_user %}
       <form class="ms-2" action="{{ url_for('logout') }}" method="post" data-logout-form>
-        <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit"
+        <button class="btn btn-sm btn-secondary text-nowrap" type="submit"
                 title="{{ current_user['email'] }} 로그아웃">{{ current_user['name'] or current_user['email'] }} · 로그아웃</button>
       </form>
       {% elif login_enabled %}
-      <a class="btn btn-sm btn-outline-primary ms-2 text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
+      <a class="btn btn-sm btn-secondary ms-2 text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
       {% endif %}
       {% endif %}
     </div>
@@ -121,7 +121,7 @@
             </div>
           {% endfor %}
         </div>
-        <a class="btn btn-sm btn-outline-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
       </div>
     </div>

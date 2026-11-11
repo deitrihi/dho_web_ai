@@ -82,7 +82,7 @@
 {# 전체 도시 중에서 고르는 칸 — 버튼을 누르면 city_picker_modal 팝업이 열리고, 고른 값이 hidden에 들어간다 #}
 {% macro city_picker_button(name, value, empty_label, title, suffix='', id=none) %}
   <input type="hidden" name="{{ name }}" value="{{ value or '' }}">
-  <button type="button"{% if id %} id="{{ id }}"{% endif %} class="btn btn-sm btn-outline-secondary text-start text-truncate" style="min-width: 8rem; max-width: 100%;"
+  <button type="button"{% if id %} id="{{ id }}"{% endif %} class="btn btn-sm btn-secondary text-start text-truncate" style="min-width: 8rem; max-width: 100%;"
           data-city-picker data-title="{{ title }}" data-empty-label="{{ empty_label }}" data-suffix="{{ suffix }}">{{ (value ~ suffix) if value else empty_label }}</button>
 {% endmacro %}
 {% macro city_picker_modal(options) %}
@@ -97,7 +97,7 @@
         <div class="modal-body d-flex flex-column gap-2" style="min-height: 0;">
           <div class="d-flex flex-wrap gap-1">
             {% for city in quick if city in options %}
-              <button type="button" class="btn btn-sm btn-outline-primary" data-city-quick data-city="{{ city }}">{{ city }}</button>
+              <button type="button" class="btn btn-sm btn-primary" data-city-quick data-city="{{ city }}">{{ city }}</button>
             {% endfor %}
           </div>
           <input type="search" class="form-control form-control-sm" placeholder="도시 이름 검색" aria-label="도시 이름 검색" autocomplete="off" data-city-search>
@@ -183,7 +183,7 @@
     {{ recalc_button() }}
     {% if route.stops %}
       <span class="small fw-normal text-body-secondary" data-route-progress></span>
-      <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-route-reset>체크 초기화</button>
+      <button type="button" class="btn btn-sm btn-secondary py-0" data-route-reset>체크 초기화</button>
       {% if route.map %}
         <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
       {% endif %}
@@ -200,9 +200,9 @@
             <div class="modal-header py-2">
               <h2 class="modal-title h6" id="route-map-title">동선 보기</h2>
               <div class="btn-group btn-group-sm ms-3" role="group" aria-label="지도 확대·축소">
-                <button type="button" class="btn btn-outline-secondary" data-map-zoom="in" aria-label="확대">+</button>
-                <button type="button" class="btn btn-outline-secondary" data-map-zoom="out" aria-label="축소">−</button>
-                <button type="button" class="btn btn-outline-secondary" data-map-zoom="fit">맞춤</button>
+                <button type="button" class="btn btn-secondary" data-map-zoom="in" aria-label="확대">+</button>
+                <button type="button" class="btn btn-secondary" data-map-zoom="out" aria-label="축소">−</button>
+                <button type="button" class="btn btn-secondary" data-map-zoom="fit">맞춤</button>
               </div>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
             </div>
