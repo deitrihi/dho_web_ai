@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-11 | 089a4b4
+
 - `templates/base.html` — Google Fonts에서 Noto Sans KR(400·500·700) 로드
 - `static/style.css` — 기본 폰트를 Noto Sans KR로 지정 (Spacelab Open Sans 대체)
 
