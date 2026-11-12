@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-13 | 54ebb9a
+
 - `dho_webapp.py` — 게임 계정 저장 후 서버별 탭으로 돌아가는 미사용 분기 제거 (서버별 탭은 조회 전용)
 - `test_game_accounts.py`, `context-notes-game-accounts.md` — 위 변경 반영
 
