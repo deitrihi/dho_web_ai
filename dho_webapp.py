@@ -1144,6 +1144,17 @@ def settings_account():
     return render_template("settings.html", section="account")
 
 
+@app.route("/settings/users")
+def settings_users():
+    # 로그인한 적 있는 계정 목록. 설정 화면 자체가 허용 계정 전용(gate_full_site)이라 따로 막지 않는다.
+    users = get_db().execute(
+        "SELECT email, name, created_at, last_login_at FROM users ORDER BY last_login_at DESC"
+    ).fetchall()
+    for u in users:
+        u["allowed"] = is_allowed(u)
+    return render_template("settings.html", section="users", users=users)
+
+
 @app.route("/settings/produce")
 def settings_produce():
     return render_template("settings.html", section="produce", stop_penalty=get_produce_stop_penalty(get_db()),

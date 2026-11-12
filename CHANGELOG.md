@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 사용자 목록 페이지(`/settings/users`) 추가: 로그인으로 생성된 계정의 이메일·이름·권한·가입·마지막 로그인 (최근 로그인순)
+- `templates/settings.html` — 설정 사이드바에 "사이트 관리 > 사용자" 메뉴와 사용자 목록 표 추가
+- `test_user_settings.py`, `test_public.py` — 사용자 목록 표시·게이트 경로 테스트 추가
+
 ## 2026-11-13 | 292bbbc
 
 - `dho_webapp.py` — 빈 계정 관리 페이지(`/settings/account`) 추가, `/settings` 진입 시 계정 관리로 리다이렉트
