@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-13 | 1bbd0a2
+
 - `dho_webapp.py` — 설정을 메뉴별 페이지로 분리(`/settings/produce`, `/settings/search`), `/settings`는 생산 설정으로 리다이렉트, 저장 후 해당 메뉴 페이지로 복귀
 - `templates/settings.html` — 사이드바 메뉴를 앵커 대신 하위 페이지 링크(현재 메뉴 active)로, 선택한 메뉴의 카드만 표시
 - `templates/base.html` — ⚙ 버튼이 설정 하위 페이지에서도 active로 표시
