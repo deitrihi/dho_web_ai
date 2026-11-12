@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 게임 계정 저장 후 서버별 탭으로 돌아가는 미사용 분기 제거 (서버별 탭은 조회 전용)
+- `test_game_accounts.py`, `context-notes-game-accounts.md` — 위 변경 반영
+
 ## 2026-11-13 | 13a3bf5
 
 - `dho_webapp.py` — 게임 계정 관리: `game_accounts`·`game_characters` 테이블, 계정·캐릭터 추가/수정/삭제 라우트(본인 소유만), `/settings/account` 계정별·서버별 조회

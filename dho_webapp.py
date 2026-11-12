@@ -1231,8 +1231,8 @@ def _game_write(sql: str, params: tuple) -> int:
 
 
 def _back_to_accounts():
-    view = request.form.get("view")
-    return redirect(url_for("settings_account", view="server") if view == "server" else url_for("settings_account"))
+    # 추가·수정·삭제는 계정별 탭에서만 한다(서버별 탭은 조회 전용)
+    return redirect(url_for("settings_account"))
 
 
 @app.route("/settings/account/accounts", methods=["POST"])

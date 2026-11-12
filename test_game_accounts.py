@@ -141,10 +141,6 @@ class GameAccountsTest(unittest.TestCase):
         # 서버별 화면에서는 캐릭터 옆에 소속 계정이 나온다
         self.assertLess(by_server.index("헬레네캐릭"), by_server.index("계정하나"))
 
-        # 서버별 화면에서 저장하면 서버별 화면으로 돌아온다
-        r = self.post(c, "/settings/account/accounts", name="셋", email="three@example.com", view="server")
-        self.assertEqual(r.headers["Location"], "/settings/account?view=server")
-
 
 if __name__ == "__main__":
     unittest.main()
