@@ -3,6 +3,37 @@
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">설정</li>
 {% endblock %}
+{% block sidebar_nav %}
+  {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목은 이 페이지 안의 카드로 이동한다. #}
+  {% set settings_nav = [
+    {"title": "계정 관리", "items": []},
+    {"title": "생산", "items": [{"label": "생산 동선", "anchor": "produce-route"}]},
+    {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "anchor": "search-order"}]},
+  ] %}
+  <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
+    {% for group in settings_nav %}
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button" type="button"
+                  data-bs-toggle="collapse" data-bs-target="#nav-settings-{{ loop.index }}">
+            {{ group.title }}
+          </button>
+        </h2>
+        <div id="nav-settings-{{ loop.index }}" class="accordion-collapse collapse show">
+          <div class="accordion-body p-0">
+            <div class="list-group list-group-flush">
+              {% for item in group['items'] %}
+                <a class="list-group-item list-group-item-action" href="#{{ item.anchor }}">{{ item.label }}</a>
+              {% else %}
+                <div class="list-group-item small text-body-secondary">준비 중</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}
 {% block content %}
   {% if not current_user %}
     <div class="alert alert-info">
@@ -11,7 +42,7 @@
     </div>
   {% endif %}
   {% set ro = 'disabled' if not current_user else '' %}
-  <div class="card mb-3">
+  <div class="card mb-3" id="produce-route">
     <div class="card-header">
       <h2 class="h5 mb-0">생산 동선</h2>
     </div>
@@ -29,7 +60,7 @@
       </form>
     </div>
   </div>
-  <div class="card">
+  <div class="card" id="search-order">
     <div class="card-header">
       <h1 class="h5 mb-0">검색 결과 정렬 순서</h1>
     </div>

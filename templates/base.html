@@ -97,6 +97,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="닫기"></button>
       </div>
       <div class="offcanvas-body d-flex flex-column p-2 overflow-auto">
+        {% block sidebar_nav %}
         <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
           {% for group in nav_groups %}
             {% set group_open = category is defined and category in (group.categories | map(attribute='slug')) %}
@@ -124,6 +125,7 @@
             </div>
           {% endfor %}
         </div>
+        {% endblock %}
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
       </div>
