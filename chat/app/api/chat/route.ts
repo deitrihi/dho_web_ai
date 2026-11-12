@@ -142,8 +142,12 @@ async function handleChat(req: Request): Promise<Response> {
     apiKey: process.env.OPENAI_API_KEY,
   });
   // DeepSeek API는 OpenAI 호환(https://api.deepseek.com)이라 별도 SDK 없이 createOpenAI를
-  // baseURL만 바꿔 재사용한다.
+  // baseURL만 바꿔 재사용한다. name을 따로 주고 아래에서 .chat()(Chat Completions)으로
+  // 호출해야 DeepSeek 응답의 메타데이터가 "deepseek" 키로 저장된다 — 기본(Responses API)으로
+  // 부르면 DeepSeek의 UUID 형식 itemId가 "openai" 키에 섞여 저장되고, 다음 질문 때 1단계가
+  // 그 id를 OpenAI에 그대로 보내서 "Invalid 'input[n].id'" 에러로 대화가 막힌다.
   const deepseek = createOpenAI({
+    name: "deepseek",
     baseURL: process.env.DEEPSEEK_API_BASE_URL ?? "https://api.deepseek.com",
     apiKey: process.env.DEEPSEEK_API_KEY,
   });
@@ -273,7 +277,7 @@ async function handleChat(req: Request): Promise<Response> {
 
       // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
       const synthesis = streamText({
-        model: deepseek(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
+        model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
         system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
         messages: modelMessages,
         onError: ({ error }) => logError(error, { route: "/api/chat", phase: "synthesis" }),
