@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 게임 계정 관리: `game_accounts`·`game_characters` 테이블, 계정·캐릭터 추가/수정/삭제 라우트(본인 소유만), `/settings/account` 계정별·서버별 조회
+- `templates/settings.html` — 계정 관리 페이지: 계정별/서버별 탭, 계정 추가 폼, 계정 카드(서버별 캐릭터·캐릭터 추가·수정·삭제), 서버별 캐릭터 표
+- `test_game_accounts.py` — 게임 계정 CRUD·입력 검증·다른 사용자 차단·탭 조회 테스트
+- `plan-game-accounts.md`, `checklist-game-accounts.md`, `context-notes-game-accounts.md` — 게임 계정 관리 기획·체크리스트·결정 노트
+
 ## 2026-11-13 | a02ff7e
 
 - `dho_webapp.py` — 사용자 목록 페이지(`/settings/users`) 추가: 로그인으로 생성된 계정의 이메일·이름·권한·가입·마지막 로그인 (최근 로그인순)

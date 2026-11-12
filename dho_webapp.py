@@ -159,6 +159,22 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     _init_conn.execute("CREATE INDEX IF NOT EXISTS item_comments_item_idx ON item_comments (category, item_id, created_at)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_results_user_idx ON saved_results (user_id, updated_at DESC)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_versions_saved_idx ON saved_versions (saved_id, id)")
+    # 설정 > 계정 관리(plan-game-accounts.md) — 로그인 사용자의 게임 계정과 그 계정의 캐릭터.
+    # 서버는 고정 3개라 GAME_SERVERS 상수로 두고, 국가는 items_core(재크롤링 때 다시 만들어짐)에
+    # FK를 걸지 않고 이름 텍스트로 저장한다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS game_accounts ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "name TEXT NOT NULL, email TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS game_characters ("
+        "id SERIAL PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES game_accounts(id) ON DELETE CASCADE, "
+        "server TEXT NOT NULL, name TEXT NOT NULL, nation TEXT NOT NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS game_accounts_user_idx ON game_accounts (user_id, id)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS game_characters_account_idx ON game_characters (account_id, id)")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -1139,9 +1155,149 @@ def settings():
     return redirect(url_for("settings_account"))
 
 
+GAME_SERVERS = ["헬레네", "폴라리스", "에이레네"]
+GAME_NAME_MAX = 50
+GAME_EMAIL_MAX = 254
+
+
+def game_nations(db: psycopg.Connection) -> list[str]:
+    """캐릭터 국가 선택지 — 국가 카테고리 항목 이름(원본 사이트 순서)."""
+    return [r["name"] for r in db.execute("SELECT name FROM items_core WHERE category = 'nation' ORDER BY item_id")]
+
+
 @app.route("/settings/account")
 def settings_account():
-    return render_template("settings.html", section="account")
+    """게임 계정 관리. view=account(계정 → 서버 → 캐릭터) / server(서버 → 캐릭터)."""
+    view = "server" if request.args.get("view") == "server" else "account"
+    db = get_db()
+    user = current_user()
+    accounts, by_server = [], {s: [] for s in GAME_SERVERS}
+    if user is not None:
+        accounts = db.execute(
+            "SELECT id, name, email FROM game_accounts WHERE user_id = %s ORDER BY id", (user["id"],)
+        ).fetchall()
+        chars = db.execute(
+            "SELECT c.id, c.account_id, c.server, c.name, c.nation, a.name AS account_name "
+            "FROM game_characters c JOIN game_accounts a ON a.id = c.account_id "
+            "WHERE a.user_id = %s ORDER BY c.id",
+            (user["id"],),
+        ).fetchall()
+        for a in accounts:
+            a["servers"] = {s: [] for s in GAME_SERVERS}
+            a["count"] = 0
+        acc_by_id = {a["id"]: a for a in accounts}
+        for c in chars:
+            acc_by_id[c["account_id"]]["servers"].setdefault(c["server"], []).append(c)
+            acc_by_id[c["account_id"]]["count"] += 1
+            by_server.setdefault(c["server"], []).append(c)
+    return render_template("settings.html", section="account", view=view, accounts=accounts,
+                           by_server=by_server, servers=GAME_SERVERS, nations=game_nations(db))
+
+
+def _game_form_text(field: str, max_len: int) -> str:
+    value = request.form.get(field, "").strip()
+    if not value or len(value) > max_len:
+        abort(400)
+    return value
+
+
+def _game_account_form() -> tuple[str, str]:
+    name = _game_form_text("name", GAME_NAME_MAX)
+    email = _game_form_text("email", GAME_EMAIL_MAX)
+    if "@" not in email:
+        abort(400)
+    return name, email
+
+
+def _game_character_form() -> tuple[str, str, str]:
+    server = request.form.get("server", "")
+    nation = request.form.get("nation", "")
+    if server not in GAME_SERVERS or nation not in game_nations(get_db()):
+        abort(400)
+    return server, _game_form_text("name", GAME_NAME_MAX), nation
+
+
+def _game_write(sql: str, params: tuple) -> int:
+    """게임 계정/캐릭터 쓰기. 바뀐 행이 없으면(남의 것이거나 없는 id) 404."""
+    wdb = get_write_db()
+    try:
+        n = wdb.execute(sql, params).rowcount
+        wdb.commit()
+    finally:
+        wdb.close()
+    if n == 0:
+        abort(404)
+    return n
+
+
+def _back_to_accounts():
+    view = request.form.get("view")
+    return redirect(url_for("settings_account", view="server") if view == "server" else url_for("settings_account"))
+
+
+@app.route("/settings/account/accounts", methods=["POST"])
+@login_required_for_settings
+def game_account_add():
+    name, email = _game_account_form()
+    _game_write("INSERT INTO game_accounts (user_id, name, email) VALUES (%s, %s, %s)",
+                (current_user()["id"], name, email))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/accounts/<int:account_id>/edit", methods=["POST"])
+@login_required_for_settings
+def game_account_edit(account_id):
+    name, email = _game_account_form()
+    _game_write("UPDATE game_accounts SET name = %s, email = %s WHERE id = %s AND user_id = %s",
+                (name, email, account_id, current_user()["id"]))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/accounts/<int:account_id>/delete", methods=["POST"])
+@login_required_for_settings
+def game_account_delete(account_id):
+    _game_write("DELETE FROM game_accounts WHERE id = %s AND user_id = %s", (account_id, current_user()["id"]))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters", methods=["POST"])
+@login_required_for_settings
+def game_character_add():
+    server, name, nation = _game_character_form()
+    try:
+        account_id = int(request.form.get("account_id", ""))
+    except ValueError:
+        abort(400)
+    # 본인 계정일 때만 INSERT된다(SELECT가 비면 0행 → 404)
+    _game_write(
+        "INSERT INTO game_characters (account_id, server, name, nation) "
+        "SELECT id, %s, %s, %s FROM game_accounts WHERE id = %s AND user_id = %s",
+        (server, name, nation, account_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters/<int:character_id>/edit", methods=["POST"])
+@login_required_for_settings
+def game_character_edit(character_id):
+    server, name, nation = _game_character_form()
+    _game_write(
+        "UPDATE game_characters c SET server = %s, name = %s, nation = %s FROM game_accounts a "
+        "WHERE c.id = %s AND a.id = c.account_id AND a.user_id = %s",
+        (server, name, nation, character_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters/<int:character_id>/delete", methods=["POST"])
+@login_required_for_settings
+def game_character_delete(character_id):
+    _game_write(
+        "DELETE FROM game_characters c USING game_accounts a "
+        "WHERE c.id = %s AND a.id = c.account_id AND a.user_id = %s",
+        (character_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
 
 
 @app.route("/settings/users")

@@ -44,12 +44,122 @@
   {% endif %}
   {% set ro = 'disabled' if not current_user else '' %}
   {% if section == 'account' %}
-  <div class="card">
-    <div class="card-header">
-      <h2 class="h5 mb-0">계정 관리</h2>
+  {# 게임 계정 관리(plan-game-accounts.md) — 계정 → 서버 → 캐릭터 #}
+  {% macro character_fields(c=None) %}
+    <select name="server" class="form-select form-select-sm" style="max-width: 9rem" required aria-label="서버">
+      {% for s in servers %}<option value="{{ s }}" {% if c and c['server'] == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+           placeholder="캐릭터명" value="{{ c['name'] if c else '' }}" required aria-label="캐릭터명">
+    <select name="nation" class="form-select form-select-sm" style="max-width: 11rem" required aria-label="국가">
+      {% if not c %}<option value="" selected disabled>국가</option>{% endif %}
+      {% for n in nations %}<option value="{{ n }}" {% if c and c['nation'] == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+  {% endmacro %}
+  <h2 class="h5">계정 관리</h2>
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link {% if view == 'account' %}active{% endif %}" href="{{ url_for('settings_account') }}">계정별</a></li>
+    <li class="nav-item"><a class="nav-link {% if view == 'server' %}active{% endif %}" href="{{ url_for('settings_account', view='server') }}">서버별</a></li>
+  </ul>
+  {% if view == 'account' %}
+    <div class="card mb-3">
+      <div class="card-header"><h3 class="h6 mb-0">계정 추가</h3></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('game_account_add') }}" class="d-flex flex-wrap gap-2">
+          <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+                 placeholder="계정명" required aria-label="계정명" {{ ro }}>
+          <input type="email" name="email" class="form-control form-control-sm" style="max-width: 18rem" maxlength="254"
+                 placeholder="이메일 주소" required aria-label="이메일 주소" {{ ro }}>
+          <button type="submit" class="btn btn-sm btn-primary" {{ ro }}>추가</button>
+        </form>
+      </div>
     </div>
-    <div class="card-body text-body-secondary small">준비 중입니다.</div>
-  </div>
+    {% for a in accounts %}
+      <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+          <h3 class="h6 mb-0">{{ a['name'] }}</h3>
+          <span class="text-body-secondary small">{{ a['email'] }}</span>
+          <span class="badge text-bg-secondary rounded-pill">캐릭터 {{ a['count'] }}</span>
+          <span class="ms-auto d-flex gap-1">
+            <button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#account-edit-{{ a['id'] }}">수정</button>
+            <form method="post" action="{{ url_for('game_account_delete', account_id=a['id']) }}"
+                  onsubmit='return confirm({{ ("계정 " ~ a["name"] ~ "과 캐릭터 " ~ a["count"] ~ "개를 삭제할까요?")|tojson }})'>
+              <button class="btn btn-sm btn-danger" type="submit">삭제</button>
+            </form>
+          </span>
+        </div>
+        <div class="collapse border-bottom" id="account-edit-{{ a['id'] }}">
+          <form method="post" action="{{ url_for('game_account_edit', account_id=a['id']) }}" class="d-flex flex-wrap gap-2 p-3">
+            <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+                   value="{{ a['name'] }}" required aria-label="계정명">
+            <input type="email" name="email" class="form-control form-control-sm" style="max-width: 18rem" maxlength="254"
+                   value="{{ a['email'] }}" required aria-label="이메일 주소">
+            <button type="submit" class="btn btn-sm btn-primary">저장</button>
+          </form>
+        </div>
+        <div class="card-body">
+          {% for s in servers if a['servers'][s] %}
+            <h4 class="h6 mt-2">{{ s }} <span class="badge text-bg-secondary rounded-pill">{{ a['servers'][s]|length }}</span></h4>
+            <ul class="list-group mb-3">
+              {% for c in a['servers'][s] %}
+                <li class="list-group-item">
+                  <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span>{{ c['name'] }}</span>
+                    <span class="badge text-bg-light">{{ c['nation'] }}</span>
+                    <span class="ms-auto d-flex gap-1">
+                      <button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse"
+                              data-bs-target="#character-edit-{{ c['id'] }}">수정</button>
+                      <form method="post" action="{{ url_for('game_character_delete', character_id=c['id']) }}"
+                            onsubmit='return confirm({{ ("캐릭터 " ~ c["name"] ~ "을(를) 삭제할까요?")|tojson }})'>
+                        <button class="btn btn-sm btn-danger" type="submit">삭제</button>
+                      </form>
+                    </span>
+                  </div>
+                  <div class="collapse" id="character-edit-{{ c['id'] }}">
+                    <form method="post" action="{{ url_for('game_character_edit', character_id=c['id']) }}" class="d-flex flex-wrap gap-2 pt-2">
+                      {{ character_fields(c) }}
+                      <button type="submit" class="btn btn-sm btn-primary">저장</button>
+                    </form>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-body-secondary small">아직 캐릭터가 없습니다.</p>
+          {% endfor %}
+          <form method="post" action="{{ url_for('game_character_add') }}" class="d-flex flex-wrap gap-2 border-top pt-3">
+            <input type="hidden" name="account_id" value="{{ a['id'] }}">
+            {{ character_fields() }}
+            <button type="submit" class="btn btn-sm btn-primary">캐릭터 추가</button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      {% if current_user %}<p class="text-body-secondary small">아직 등록한 계정이 없습니다. 위에서 계정을 추가하세요.</p>{% endif %}
+    {% endfor %}
+  {% else %}
+    {% for s in servers %}
+      <div class="card mb-3">
+        <div class="card-header d-flex align-items-center gap-2">
+          <h3 class="h6 mb-0">{{ s }}</h3>
+          <span class="badge text-bg-secondary rounded-pill">{{ by_server[s]|length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <table class="table table-sm table-hover mb-0 align-middle">
+            <thead><tr><th class="ps-3">캐릭터명</th><th>국가</th><th>계정</th></tr></thead>
+            <tbody>
+              {% for c in by_server[s] %}
+                <tr><td class="ps-3">{{ c['name'] }}</td><td>{{ c['nation'] }}</td><td>{{ c['account_name'] }}</td></tr>
+              {% else %}
+                <tr><td colspan="3" class="ps-3 text-body-secondary small">이 서버에는 캐릭터가 없습니다.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
   {% endif %}
   {% if section == 'users' %}
   <div class="card">
