@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 빈 계정 관리 페이지(`/settings/account`) 추가, `/settings` 진입 시 계정 관리로 리다이렉트
+- `templates/settings.html` — 사이드바 계정 관리 그룹에 "계정 관리" 링크, 계정 관리 섹션("준비 중입니다.") 추가
+- `test_user_settings.py`, `test_public.py` — 계정 관리 페이지 리다이렉트·게이트 경로 반영
+
 ## 2026-11-13 | 1bbd0a2
 
 - `dho_webapp.py` — 설정을 메뉴별 페이지로 분리(`/settings/produce`, `/settings/search`), `/settings`는 생산 설정으로 리다이렉트, 저장 후 해당 메뉴 페이지로 복귀

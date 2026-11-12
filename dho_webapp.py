@@ -1135,8 +1135,13 @@ def link_resolver(name):
 
 @app.route("/settings")
 def settings():
-    # 설정은 메뉴별 하위 페이지로 나뉜다 — 첫 화면은 생산 설정
-    return redirect(url_for("settings_produce"))
+    # 설정은 메뉴별 하위 페이지로 나뉜다 — 첫 화면은 계정 관리
+    return redirect(url_for("settings_account"))
+
+
+@app.route("/settings/account")
+def settings_account():
+    return render_template("settings.html", section="account")
 
 
 @app.route("/settings/produce")

@@ -101,7 +101,8 @@ class UserSettingsTest(unittest.TestCase):
 
     def test_settings_split_into_section_pages(self):
         c = self.client(self.a)
-        self.assertEqual(c.get("/settings", base_url=BASE).headers["Location"], "/settings/produce")
+        self.assertEqual(c.get("/settings", base_url=BASE).headers["Location"], "/settings/account")
+        self.assertEqual(c.get("/settings/account", base_url=BASE).status_code, 200)
         produce = c.get("/settings/produce", base_url=BASE).get_data(as_text=True)
         search = c.get("/settings/search", base_url=BASE).get_data(as_text=True)
         self.assertIn('id="stop-penalty"', produce)

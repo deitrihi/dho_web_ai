@@ -2,12 +2,12 @@
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
-  <li class="breadcrumb-item active" aria-current="page">{{ '생산 동선' if section == 'produce' else '검색 결과 정렬 순서' }}</li>
+  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'produce': '생산 동선', 'search': '검색 결과 정렬 순서'}[section] }}</li>
 {% endblock %}
 {% block sidebar_nav %}
   {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
   {% set settings_nav = [
-    {"title": "계정 관리", "items": []},
+    {"title": "계정 관리", "items": [{"label": "계정 관리", "section": "account", "endpoint": "settings_account"}]},
     {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
     {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
   ] %}
@@ -26,8 +26,6 @@
               {% for item in group['items'] %}
                 <a class="list-group-item list-group-item-action {% if section == item.section %}active{% endif %}"
                    href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>
-              {% else %}
-                <div class="list-group-item small text-body-secondary">준비 중</div>
               {% endfor %}
             </div>
           </div>
@@ -44,6 +42,14 @@
     </div>
   {% endif %}
   {% set ro = 'disabled' if not current_user else '' %}
+  {% if section == 'account' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">계정 관리</h2>
+    </div>
+    <div class="card-body text-body-secondary small">준비 중입니다.</div>
+  </div>
+  {% endif %}
   {% if section == 'produce' %}
   <div class="card">
     <div class="card-header">
