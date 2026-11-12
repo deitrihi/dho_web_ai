@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-13 | 18d174c
+
 - `chat/app/api/chat/route.ts` — 2단계 DeepSeek를 `name: "deepseek"` + `.chat()`(Chat Completions)으로 호출해서, 두 번째 질문부터 OpenAI가 DeepSeek itemId를 거부하던 문제(대화 이어가기 불가) 수정
 
 ## 2026-11-13 | 54ebb9a
