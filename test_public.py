@@ -89,7 +89,7 @@ class PublicPageTest(unittest.TestCase):
         self.assertEqual(self.client().get(f"/public/ship/{self.ship}", base_url=BASE).status_code, 404)
 
     def test_full_site_gate(self):
-        paths = ["/", "/search?q=a", "/settings", "/compare", "/recipe", f"/recipe/{self.recipe}", "/assistant", "/saved"]
+        paths = ["/", "/search?q=a", "/settings/produce", "/settings/search", "/compare", "/recipe", f"/recipe/{self.recipe}", "/assistant", "/saved"]
         for uid in (None, self.viewer):
             c = self.client(uid)
             for path in paths:

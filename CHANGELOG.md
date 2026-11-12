@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 설정을 메뉴별 페이지로 분리(`/settings/produce`, `/settings/search`), `/settings`는 생산 설정으로 리다이렉트, 저장 후 해당 메뉴 페이지로 복귀
+- `templates/settings.html` — 사이드바 메뉴를 앵커 대신 하위 페이지 링크(현재 메뉴 active)로, 선택한 메뉴의 카드만 표시
+- `templates/base.html` — ⚙ 버튼이 설정 하위 페이지에서도 active로 표시
+- `templates/_produce_macros.html` — 생산 페이지의 "설정에서 변경" 링크를 생산 설정 페이지로
+- `test_user_settings.py`, `test_public.py` — 설정 하위 페이지 분리 테스트 추가·경로 갱신
+
 ## 2026-11-13 | 5e51749
 
 - `templates/base.html` — 사이드바 카테고리 메뉴를 `sidebar_nav` 블록으로 감싸 페이지별로 덮어쓸 수 있게 함

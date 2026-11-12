@@ -1135,6 +1135,18 @@ def link_resolver(name):
 
 @app.route("/settings")
 def settings():
+    # 설정은 메뉴별 하위 페이지로 나뉜다 — 첫 화면은 생산 설정
+    return redirect(url_for("settings_produce"))
+
+
+@app.route("/settings/produce")
+def settings_produce():
+    return render_template("settings.html", section="produce", stop_penalty=get_produce_stop_penalty(get_db()),
+                           stop_penalty_default=PRODUCE_STOP_PENALTY_DEFAULT)
+
+
+@app.route("/settings/search")
+def settings_search():
     db = get_db()
     customized_groups = get_customized_search_groups(db)
     groups = []
@@ -1150,8 +1162,7 @@ def settings():
             for slug in get_effective_category_order(db, title)
         ]
         groups.append({"title": title, "categories": categories, "customized": title in customized_groups})
-    return render_template("settings.html", groups=groups, stop_penalty=get_produce_stop_penalty(db),
-                           stop_penalty_default=PRODUCE_STOP_PENALTY_DEFAULT)
+    return render_template("settings.html", section="search", groups=groups)
 
 
 @app.route("/settings/produce-stop-penalty", methods=["POST"])
@@ -1164,7 +1175,7 @@ def settings_produce_stop_penalty():
     if not 0 <= value <= 100_000:
         abort(400)
     set_user_setting("produce_stop_penalty", str(value))
-    return redirect(url_for("settings"))
+    return redirect(url_for("settings_produce"))
 
 
 @app.route("/settings/move-group", methods=["POST"])
@@ -1180,7 +1191,7 @@ def settings_move_group():
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
     set_user_setting("search_group_order", json.dumps(order, ensure_ascii=False))
-    return redirect(url_for("settings"))
+    return redirect(url_for("settings_search"))
 
 
 @app.route("/settings/move-category", methods=["POST"])
@@ -1203,7 +1214,7 @@ def settings_move_category():
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
     set_user_setting(f"search_category_order:{group_title}", json.dumps(order, ensure_ascii=False))
-    return redirect(url_for("settings"))
+    return redirect(url_for("settings_search"))
 
 
 LIST_MAX_COLS = 7

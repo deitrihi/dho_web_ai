@@ -76,7 +76,7 @@
       <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
          href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
       {% endif %}
-      <a class="btn btn-sm btn-secondary ms-2 {% if request.path == url_for('settings') %}active{% endif %}"
+      <a class="btn btn-sm btn-secondary ms-2 {% if request.path.startswith(url_for('settings')) %}active{% endif %}"
          href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
       {% if current_user %}
       <form class="ms-2" action="{{ url_for('logout') }}" method="post" data-logout-form>

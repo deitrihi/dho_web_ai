@@ -99,6 +99,23 @@ class UserSettingsTest(unittest.TestCase):
         with dho_webapp.app.test_request_context(base_url=BASE):
             self.assertEqual(dho_webapp.get_produce_stop_penalty(dho_webapp.get_db()), default)
 
+    def test_settings_split_into_section_pages(self):
+        c = self.client(self.a)
+        self.assertEqual(c.get("/settings", base_url=BASE).headers["Location"], "/settings/produce")
+        produce = c.get("/settings/produce", base_url=BASE).get_data(as_text=True)
+        search = c.get("/settings/search", base_url=BASE).get_data(as_text=True)
+        self.assertIn('id="stop-penalty"', produce)
+        self.assertNotIn('id="settings-accordion"', produce)
+        self.assertIn('id="settings-accordion"', search)
+        self.assertNotIn('id="stop-penalty"', search)
+        # 저장 후에는 해당 메뉴 페이지로 돌아온다
+        r = c.post("/settings/produce-stop-penalty", data={"value": "500"}, base_url=BASE)
+        self.assertEqual(r.headers["Location"], "/settings/produce")
+        with dho_webapp.app.test_request_context(base_url=BASE):
+            group = dho_webapp.get_search_group_order(dho_webapp.get_db())[0]
+        r = c.post("/settings/move-group", data={"group_title": group, "direction": "up"}, base_url=BASE)
+        self.assertEqual(r.headers["Location"], "/settings/search")
+
     def test_anonymous_cannot_save_settings(self):
         # 설정 화면은 허용 계정 전용 — 비로그인 POST는 403, GET은 공개 페이지로
         r = self.client().post("/settings/produce-stop-penalty", data={"value": "1"}, base_url=BASE)

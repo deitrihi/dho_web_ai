@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
-  <li class="breadcrumb-item active" aria-current="page">설정</li>
+  <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ '생산 동선' if section == 'produce' else '검색 결과 정렬 순서' }}</li>
 {% endblock %}
 {% block sidebar_nav %}
-  {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목은 이 페이지 안의 카드로 이동한다. #}
+  {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
   {% set settings_nav = [
     {"title": "계정 관리", "items": []},
-    {"title": "생산", "items": [{"label": "생산 동선", "anchor": "produce-route"}]},
-    {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "anchor": "search-order"}]},
+    {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
+    {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
   ] %}
   <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
     {% for group in settings_nav %}
@@ -23,7 +24,8 @@
           <div class="accordion-body p-0">
             <div class="list-group list-group-flush">
               {% for item in group['items'] %}
-                <a class="list-group-item list-group-item-action" href="#{{ item.anchor }}">{{ item.label }}</a>
+                <a class="list-group-item list-group-item-action {% if section == item.section %}active{% endif %}"
+                   href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>
               {% else %}
                 <div class="list-group-item small text-body-secondary">준비 중</div>
               {% endfor %}
@@ -38,11 +40,12 @@
   {% if not current_user %}
     <div class="alert alert-info">
       설정은 계정별로 저장됩니다. 지금은 기본값을 보여주고 있어요.
-      {% if login_enabled %}<a href="{{ url_for('login', next=url_for('settings')) }}">로그인</a>하면 내 설정을 바꿀 수 있습니다.{% endif %}
+      {% if login_enabled %}<a href="{{ url_for('login', next=request.path) }}">로그인</a>하면 내 설정을 바꿀 수 있습니다.{% endif %}
     </div>
   {% endif %}
   {% set ro = 'disabled' if not current_user else '' %}
-  <div class="card mb-3" id="produce-route">
+  {% if section == 'produce' %}
+  <div class="card">
     <div class="card-header">
       <h2 class="h5 mb-0">생산 동선</h2>
     </div>
@@ -60,7 +63,9 @@
       </form>
     </div>
   </div>
-  <div class="card" id="search-order">
+  {% endif %}
+  {% if section == 'search' %}
+  <div class="card">
     <div class="card-header">
       <h1 class="h5 mb-0">검색 결과 정렬 순서</h1>
     </div>
@@ -121,4 +126,5 @@
       </div>
     </div>
   </div>
+  {% endif %}
 {% endblock %}
