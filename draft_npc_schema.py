@@ -7,6 +7,7 @@
 
 DB는 읽기만 한다. 공통 헬퍼·확정 규칙(시대 eras, 두캇 가격, NPC 위치 경로)은 schema_draft.py에 있다.
 """
+import json
 import re
 import sys
 from collections import Counter
@@ -30,23 +31,14 @@ DECISIONS = [
     "(세계 그룹에서 확정) 교역품을 파는 판매NPC는 역할 '교역품 상인', 가격은 숫자만 저장하고 'N 두캇'으로 표시, "
     "시대는 (세기, 기) 목록, 가격 없는 품목은 원본 그대로 비움.",
     "NPC 위치는 링크 경로이고 마지막 링크가 실제 위치(도시·필드·던전). 위치가 도시면 그 도시가 소속 도시.",
+    "두캇이 아닌 로마 코인·산업 공헌도·문화 공헌도·대형 금괴는 가격이 아니라 **교환 대가**(종류 + 수치)로 저장.",
+    "'희귀?'·'기습?'·'유형'·'( ?N )' 등 '?'가 들어간 표기는 우선 원문 그대로 둔다(원본 아이콘 자리로 추정).",
+    "해상NPC 갑판전은 '불가능'만 기록하고, 가능은 기본값이라 표기하지 않는다.",
+    "같은 이름의 가나돌은 난이도가 다른 경우라 이름 옆에 단계로 구분('구스타프 2세 아돌프 (1단계)'). 단계 순서는 "
+    "같은 이름 안의 선행 조건 연결로 정하고, 연결이 없으면 공격력 순으로 매겨 '추정'을 붙인다.",
+    "가나돌 '이미지'는 사용자가 나중에 직접 채울 속성이라 빈 값 그대로 유지.",
 ]
-OPEN_QUESTIONS = [
-    "**두캇이 아닌 거래 수단** — 판매NPC 1,033명 중 58명은 두캇 대신 로마 코인(25명, 'N 개'), 산업 공헌도(16명)·"
-    "문화 공헌도(16명, 'N 점'), 대형 금괴(1명, 'N g')로 판다(예: 로마 콜로세움 교환 담당, 암스테르담 상인조합 마스터, "
-    "샌프란시스코 금괴 감정인). 화폐는 두캇뿐이라는 원칙에 맞춰 이들은 '가격'이 아니라 **교환 대가**(종류 + 수치)로 "
-    "따로 저장하는 안을 제안한다. 맞는가?",
-    "**'?'는 크롤링 때 사라진 아이콘 자리로 보인다** — '희귀?'(육상 22·해상 89), '기습?'(해상 123), 해상NPC '획득 아이템 ?' "
-    "표의 '유형' 1~4, 가나돌 선행 조건의 '( ?1 )'~'( ?4 )'가 같은 모양이다. 가나돌 '난이도'가 92명 전부 빈 값인 것도 "
-    "난이도 아이콘이 텍스트로 안 잡혀서일 가능성이 크다('( ?N )'의 N이 1~4로 분포). 지금은 희귀·기습은 참/거짓 플래그, "
-    "( ?N )은 원문 유지로 두었다. 이 아이콘들(난이도·유형)이 무엇인지 알려주면 이름을 붙이고, 필요하면 원본 페이지에서 "
-    "아이콘을 다시 수집하는 방법을 찾겠다.",
-    "**해상NPC 갑판전** — 원본에는 '불가능'(27명)만 적혀 있다. 표시가 없는 나머지는 갑판전 가능으로 봐도 되는가?",
-    "**같은 이름의 가나돌 19쌍** — 예: '구스타프 2세 아돌프' 2명은 능력치와 선행 조건이 다르다(하나는 우크센셰르나 완료가 "
-    "필요). 같은 가나돌의 단계로 보이는데, 단계 번호를 선행 조건 순서로 매겨서 '구스타프 2세 아돌프 (2단계)'처럼 구분할까?",
-    "**가나돌 '특징'** — 70명 중 50명이 공략 메모 수준의 긴 자유 서술이라 '특징·공략 메모'로 원문 그대로 두었다. "
-    "빈 속성 '이미지'(74명 전부 빈 값)는 정제 스키마에서 뺀다. 괜찮은가?",
-]
+OPEN_QUESTIONS: list[str] = []
 
 
 # ---------------------------------------------------------------------------
@@ -54,18 +46,43 @@ OPEN_QUESTIONS = [
 # ---------------------------------------------------------------------------
 
 
-def flag_word(item: Item, label: str, word: str) -> bool:
-    """'기습 ?, 희귀?' 같은 표시 속성에 word가 있으면 True. 속성 자체가 없으면 False."""
-    return word in (item.text(label) or "")
-
-
 def deck_battle(item: Item):
+    """갑판전은 '불가능'만 기록한다(가능은 기본값이라 표기 없음, 2026-11-14 사용자 확인)."""
     t = item.text("갑판전")
-    if t is None:
-        return True  # 확인 필요 3번: 표시 없음 = 가능으로 가정
-    if t != "불가능":
+    if t is not None and t != "불가능":
         raise ParseError(f"'불가능' 외 값: {t!r}")
-    return False
+    return t
+
+
+GANADOR_DISPLAY: dict[int, str] = {}  # item_id → '이름 (N단계)' (prepare에서 채움)
+
+
+def load_ganador_stages(db) -> None:
+    """같은 이름의 가나돌을 단계로 구분한다. 같은 이름 안에서 A의 '필요' 링크가 B를 가리키면 B가 앞 단계.
+    선행 조건 연결이 없는 이름은 공격력 오름차순으로 매기고 '(추정)'을 붙인다."""
+    names = {i: n for i, n in db.execute("SELECT item_id, name FROM items_core WHERE category = 'ganador'")}
+    attack = {i: int(t.replace(",", "")) for i, t in db.execute(
+        "SELECT item_id, text FROM raw_attrs WHERE category = 'ganador' AND label = '공격력' AND text ~ '^[0-9,]+$'")}
+    requires = {i: {l["item_id"] for l in json.loads(lk or "[]") if l.get("category") == "ganador"}
+                for i, lk in db.execute("SELECT item_id, links_json FROM raw_attrs WHERE category = 'ganador' AND label = '필요'")}
+    groups: dict[str, list[int]] = {}
+    for i, n in names.items():
+        groups.setdefault(n, []).append(i)
+    for n, ids in groups.items():
+        if len(ids) < 2:
+            continue
+        inside = {i: requires.get(i, set()) & set(ids) for i in ids}
+        if any(inside.values()):
+            order, left = [], set(ids)
+            while left:  # 같은 이름 안에서 선행 조건이 모두 앞에 있는 것부터
+                ready = sorted((i for i in left if inside[i] <= set(order)), key=lambda i: attack.get(i, 0)) or sorted(left)
+                order.append(ready[0])
+                left.discard(ready[0])
+            suffix = ""
+        else:
+            order, suffix = sorted(ids, key=lambda i: attack.get(i, 0)), " 추정"
+        for k, i in enumerate(order, 1):
+            GANADOR_DISPLAY[i] = f"{n} ({k}단계{suffix})"
 
 
 def link_with_qty(item: Item, label: str, category: str):
@@ -122,7 +139,7 @@ SCHEMA = {
     "landNpc": (
         [
             Field("레벨", "int", "레벨", "정수", lambda i: plain_int(i, "레벨")),
-            Field("희귀", "bool", "특징", "'희귀?' 있으면 참", lambda i: flag_word(i, "특징", "희귀"), "확인 필요 2번"),
+            Field("특징", "text", "특징", "원문 표기 그대로('희귀?')", lambda i: i.text("특징"), "'?'는 원본 아이콘 자리"),
         ],
         [
             Relation("출현 필드", "필드", "필드", "*", "'지역' 열은 필드의 지역과 같은 값"),
@@ -134,18 +151,19 @@ SCHEMA = {
         [
             Field("함대 수", "int", "함대 수", "정수", lambda i: plain_int(i, "함대 수")),
             Field("국적", "→nation", "국적", "링크 1개(해적 등은 없음)", lambda i: one_link(i, "국적", "nation")),
-            Field("기습", "bool", "특징", "'기습?' 있으면 참", lambda i: flag_word(i, "특징", "기습"), "확인 필요 2번"),
-            Field("희귀", "bool", "특징", "'희귀?' 있으면 참", lambda i: flag_word(i, "특징", "희귀"), "확인 필요 2번"),
-            Field("갑판전 가능", "bool", "갑판전", "'불가능'이면 거짓, 표시 없으면 참", deck_battle, "확인 필요 3번"),
+            Field("특징", "text", "특징", "원문 표기 그대로('기습?', '희귀?')", lambda i: i.text("특징"), "'?'는 원본 아이콘 자리"),
+            Field("갑판전", "text", "갑판전", "'불가능'만 기록, 가능은 기본값이라 비움", deck_battle),
             Field("패널티 레벨", "int", "패널티 레벨", "정수", lambda i: plain_int(i, "패널티 레벨")),
         ],
         [
             Relation("출현 해역", "해역", "해역", "sea"),
-            Relation("획득 아이템", "획득 아이템 ?", "아이템", "*", "획득 방법(수탈/감사장/갑판전)·유형(1~4, 확인 필요 4번) 동반"),
+            Relation("획득 아이템", "획득 아이템 ?", "아이템", "*", "획득 방법(수탈/감사장/갑판전)·유형(1~4, 원문 그대로) 동반"),
         ],
     ),
     "ganador": (
         [
+            Field("표시 이름", "text", "이름 + 필요", "같은 이름이 여러 명이면 이름 옆에 단계(선행 조건 순서)",
+                  lambda i: GANADOR_DISPLAY.get(i.item_id, i.name), "같은 이름 19쌍(38명)"),
             Field("분류", "enum", "분류", "일반/고대", lambda i: enum(i, "분류", {"일반", "고대"})),
             Field("선원", "int", "선원", "정수(천 단위 쉼표 제거)", lambda i: plain_int(i, "선원")),
             Field("내구도", "int", "내구도", "정수", lambda i: plain_int(i, "내구도")),
@@ -156,6 +174,7 @@ SCHEMA = {
             Field("시대", "시대[]", "시대", "eras() (확정 규칙)", lambda i: eras(i.text("시대"))),
             Field("특징·공략 메모", "text", "특징", "원문 그대로(대부분 사람이 쓴 공략 메모라 분해하지 않음)",
                   lambda i: i.text("특징"), "70명 중 50명이 30자 이상 자유 서술"),
+            Field("이미지", "text", "이미지", "원문 그대로", lambda i: i.text("이미지"), "지금은 전부 빈 값 — 나중에 직접 채움"),
             Field("선행 조건", "조건[]", "필요 표 + 필요/필요 종류/필요 내용", "3가지 원본을 [{종류, 내용, 대상, 택일}]로 통합",
                   ganador_requirements),
         ],
@@ -176,7 +195,7 @@ SCHEMA = {
     "sellerNpc": (
         [
             Field("역할", "text", "이름 + 판매 품목", "교역품을 팔면 '교역품 상인', 아니면 원래 이름", seller_role),
-            Field("거래 수단", "enum", "화폐", "두캇/로마 코인/산업 공헌도/문화 공헌도/대형 금괴", currency, "확인 필요 1번"),
+            Field("거래 수단", "enum", "화폐", "두캇/로마 코인/산업 공헌도/문화 공헌도/대형 금괴", currency, "두캇이 아니면 교환 대가"),
             Field("위치", "→city|field|dungeon", "장소", "링크 경로의 마지막", lambda i: (npc_location(i) or {}).get("위치")),
             Field("소속 도시", "→city", "장소", "위치가 도시면 그 도시", lambda i: (npc_location(i) or {}).get("도시")),
             Field("위치 경로", "→*[]", "장소", "링크 경로 전체", lambda i: (npc_location(i) or {}).get("경로")),
@@ -262,7 +281,7 @@ def sales_section(items) -> list[str]:
     out = [
         "", "## 판매 품목 (판매NPC 관계 — 정제 후)", "",
         "판매NPC '판매 아이템' 표 전체(교역품 외 모든 품목). 두캇 가격은 '가격'에, 로마 코인·공헌도·대형 금괴는 "
-        "'교환 대가'에 숫자만 저장한다(확인 필요 1번). 발전도/투자/공헌도/시대/중심 도시는 구매 조건, 그룹·수량은 묶음 정보.", "",
+        "'교환 대가'에 숫자만 저장한다. 발전도/투자/공헌도/시대/중심 도시는 구매 조건, 그룹·수량은 묶음 정보.", "",
         f"- 판매 행: {len(rows):,}건 · 파싱 실패: {len(fails)}건 · 품목 링크 없음: {no_link}건",
         "- 거래 수단별: " + ", ".join(f"{k} {v:,}" for k, v in by_kind.most_common()),
         "- 품목 카테고리: " + ", ".join(f"{k} {v:,}" for k, v in target.most_common(10)),
@@ -304,7 +323,7 @@ def npc_sections(items) -> list[str]:
 
 def main() -> None:
     build_report(GROUP, SCHEMA, OUTPUT, "draft_npc_schema.py", DECISIONS, OPEN_QUESTIONS,
-                 extra_slugs=("city", "sea", "field"), extra_sections=npc_sections)
+                 extra_slugs=("city", "sea", "field"), extra_sections=npc_sections, prepare=load_ganador_stages)
 
 
 if __name__ == "__main__":
