@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `schema_draft.py` — 그룹별 정제 스키마 초안이 공유하는 헬퍼·파싱 규칙(eras/price/amount)·보고서 엔진(build_report) 분리, 판매NPC 위치를 링크 경로로 해석하는 `npc_location()` 추가
+- `draft_world_schema.py` — 공용 모듈 사용으로 정리, 판매NPC 장소 해석을 이름 접두 규칙에서 링크 경로(마지막 링크 = 위치)로 교체(보고서 결과 동일)
+
 ## 2026-11-14 | d58699a
 
 - `draft_world_schema.py` — 기 없이 세기만 있는 시대를 정상 값으로 처리(표시 'N세기'), 확인 필요 0건으로 세계 그룹 규칙 확정
