@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `draft_world_schema.py` — 세계 그룹 11개 카테고리 정제 스키마 초안(기본 속성·파싱 규칙·관계)을 원본에 적용해 검증하는 스크립트 신규
+- `정제-스키마-초안-세계.md` — 세계 그룹 초안 검증 보고서 (파싱 결과, 교차 검증 7종, 샘플, 확인 필요 7건)
+- `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 2단계(세계 그룹 초안) 추가
+
 ## 2026-11-14 | 19be8fa
 
 - `data_structure_report.py` — 원본 계층을 분석해 카테고리 그룹 → 카테고리 → 속성/표 구조 보고서를 생성하는 스크립트 신규
