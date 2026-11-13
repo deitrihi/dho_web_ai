@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 6af246b
+
 - `schema_draft.py` — 그룹별 정제 스키마 초안이 공유하는 헬퍼·파싱 규칙(eras/price/amount)·보고서 엔진(build_report) 분리, 판매NPC 위치를 링크 경로로 해석하는 `npc_location()` 추가
 - `draft_world_schema.py` — 공용 모듈 사용으로 정리, 판매NPC 장소 해석을 이름 접두 규칙에서 링크 경로(마지막 링크 = 위치)로 교체(보고서 결과 동일)
 
