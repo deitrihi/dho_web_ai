@@ -161,12 +161,14 @@ DECISIONS = [
     "게임 화폐는 두캇 하나 — 가격은 숫자만 저장하고 보여줄 때 'N 두캇'으로 표시.",
     "입항허가는 도시별 값을 그대로 사용(해역 그룹과 달라도 정답).",
     "문화권 그룹은 지역(region)과 연결하지 않고 별도 분류로 둔다.",
+    "가격 없는 교역품(410행)은 물물교환 등으로 사는 품목일 수 있어 원본 그대로 비워 둔다.",
+    "시대는 (세기, 기)로 이루어지고 한 대상이 여러 시대를 가질 수 있다 — '17세기 : 1, 2' = 17세기 1기·2기, "
+    "'15세기 : 4, 5 16세기 : 1' = 15세기 4·5기 + 16세기 1기. '신화시대'·'기원전'은 특수 시대.",
 ]
 OPEN_QUESTIONS = [
-    "**가격 없는 교역품 410행** — 동아시아 무역 상인은 원본 표에 가격 열 자체가 없고(공헌도 조건만 있음), "
-    "르아브르 등 일부 교역소도 가격 칸이 비어 있다. 원본에 없는 값이라 가격 NULL로 두는 안을 제안한다.",
-    "**시대 표기 2가지** — '16세기 5기'(역사적사건·판매)와 '17세기 : 1, 2', '15세기 : 4, 5 16세기 : 1'(판매) 형식이 섞여 있다. "
-    "판매 조건의 시대는 (세기, 기) 목록으로 분해하는 규칙을 다음 단계에서 정한다.",
+    "**기 없이 세기만 있는 시대** — 기가 없는 값은 '14세기'(17건)와 '19세기'(21건) 두 가지뿐이다(판매·레시피·가나돌). "
+    "15~18세기는 항상 기(1~5)가 붙으므로, 이 둘은 '세기 전체'라기보다 게임 시대 범위(15~18세기) 앞뒤의 특수 시대로 보인다. "
+    "'신화시대'·'기원전'처럼 특수 시대로 다룰지? 지금은 '기 미지정'으로 둔다.",
 ]
 
 CITY_KINDS = {"동맹항", "내륙 도시", "가상 도시", "보급항", "해적섬", "중립항", "개척지형 동맹항"}
@@ -211,14 +213,56 @@ def period(item: Item):
     return {"시작": m.group(1), "종료": m.group(2)}
 
 
-def era(item: Item):
-    t = item.text("시대")
-    if t is None:
+SPECIAL_ERAS = {"신화시대", "기원전"}
+ERA_SEGMENT = re.compile(r"(\d+)세기(?:\s*:\s*([\d,\s]+?)(?=\s*\d+세기|$)|\s+(\d)기)?")
+
+
+def eras(text: str | None):
+    """시대 문자열 → [{세기, 기}] 목록. 하나의 대상이 여러 시대를 가질 수 있다(2026-11-14 사용자 확인).
+    '16세기 5기' → [(16,5)], '17세기 : 1, 2' → [(17,1),(17,2)], '15세기 : 4, 5 16세기 : 1' → [(15,4),(15,5),(16,1)],
+    '19세기'처럼 기가 없으면 기 None(세기 전체로 추정, 확인 필요), '신화시대'/'기원전'은 특수 시대."""
+    t = (text or "").strip()
+    if not t:
         return None
-    m = re.fullmatch(r"(\d+)세기 (\d)기", t)
-    if not m:
-        raise ParseError(f"'N세기 M기' 형식 아님: {t!r}")
-    return {"세기": int(m.group(1)), "기": int(m.group(2))}
+    if t in SPECIAL_ERAS:
+        return [{"특수": t}]
+    result, pos = [], 0
+    for m in ERA_SEGMENT.finditer(t):
+        if t[pos:m.start()].strip():
+            raise ParseError(f"시대 해석 불가: {t!r}")
+        century = int(m.group(1))
+        if m.group(2):
+            periods = [int(x) for x in re.split(r"[,\s]+", m.group(2).strip()) if x]
+        elif m.group(3):
+            periods = [int(m.group(3))]
+        else:
+            periods = [None]
+        if any(p is not None and not 1 <= p <= 5 for p in periods):
+            raise ParseError(f"기는 1~5여야 함: {t!r}")
+        result += [{"세기": century, "기": p} for p in periods]
+        pos = m.end()
+    if not result or t[pos:].strip():
+        raise ParseError(f"시대 해석 불가: {t!r}")
+    return result
+
+
+def show_eras(value) -> str:
+    """[{세기,기}] → '15세기 4·5기, 16세기 1기' 처럼 세기별로 묶어서 표시."""
+    if not value:
+        return "–"
+    if isinstance(value, str):
+        return value
+    parts: dict[Any, list] = {}
+    for e in value:
+        parts.setdefault(e.get("특수") or e["세기"], []).append(e.get("기"))
+    return ", ".join(
+        k if isinstance(k, str) else (f"{k}세기 (기 미지정)" if v == [None] else f"{k}세기 {'·'.join(str(x) for x in v)}기")
+        for k, v in parts.items()
+    )
+
+
+def era(item: Item):
+    return eras(item.text("시대"))
 
 
 def liner_route(item: Item):
@@ -345,7 +389,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     ),
     "historicalEvent": (
         [
-            Field("시대", "세기,기", "시대", "'N세기 M기'", era),
+            Field("시대", "시대[]", "시대", "eras(): 'N세기 M기' / 'N세기 : a, b' / 여러 세기 이어붙임 → (세기, 기) 목록", era),
             Field("연도", "int", "연도", "'n 년'", lambda i: int_with_unit(i, "연도", "년")),
             Field("사건 영향", "text[]", "사건 영향", "줄바꿈 구분 목록", lambda i: list_split(i.text("사건 영향"), r"\n+")),
             Field("개입 방법", "text", "개입", "원문 그대로(자유 서술 + 링크)", lambda i: i.text("개입")),
@@ -408,6 +452,8 @@ def show(value: Any) -> str:
         return f"{value['name']}"
     if isinstance(value, dict):
         return ", ".join(f"{k} {show(v)}" for k, v in value.items())
+    if isinstance(value, list) and value and isinstance(value[0], dict) and ("세기" in value[0] or "특수" in value[0]):
+        return show_eras(value)
     if isinstance(value, list):
         return " / ".join(show(v) for v in value) if value else "(없음)"
     if isinstance(value, bool):
@@ -520,8 +566,11 @@ def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
                 row[col] = row[col] if row[col] is not None else v
         except ParseError as e:
             fails.append(f"{items['city'][city_id].name} {good.get('text')}: {e}")
-        if cols.get("시대"):
-            row["시대"] = row["시대"] or cols["시대"]
+        if cols.get("시대") and row["시대"] is None:
+            try:
+                row["시대"] = eras(cols["시대"])
+            except ParseError as e:
+                fails.append(f"{items['city'][city_id].name} {good.get('text')}: {e}")
 
     for npc in items.get("sellerNpc", {}).values():
         city_id = place_city(npc.text("장소") or "", city_by_name)
@@ -544,6 +593,9 @@ def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
         "- 출처: " + ", ".join(f"{k} {v:,}" for k, v in by_source.most_common()),
         f"- 가격 있음 {sum(1 for r in rows if r['가격'] is not None):,} / 가격 없음 {sum(no_price.values()):,} "
         f"(원래 판매자 이름별: {', '.join(f'{k} {v}' for k, v in no_price.most_common())})",
+        f"- 시대 조건 있는 행: {sum(1 for r in rows if r['시대']):,} (기 미지정 {sum(1 for r in rows if r['시대'] and any(e.get('기') is None and '특수' not in e for e in r['시대'])):,}, "
+        f"특수 시대 {sum(1 for r in rows if r['시대'] and any('특수' in e for e in r['시대'])):,})",
+        f"- 가격 없는 행은 물물교환 등 두캇이 아닌 방식으로 사는 품목일 수 있어 원본 그대로 비워 둔다.",
         f"- 두 출처의 가격이 다른 행: {sum(1 for r in rows if r['가격 충돌'])}건 · 파싱 실패: {len(fails)}건",
         "",
     ]
@@ -555,7 +607,7 @@ def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
         for r in city_rows[:12]:
             out.append(
                 f"| {r['품목']} | {TRADE_SELLER_ROLE} ({r['판매자'] or '–'}) | {ducat(r['가격'])} | "
-                f"{num(r['발전도'])} | {num(r['투자'])} | {num(r['공헌도'])} | {cell(r['시대'] or '–', 30)} | "
+                f"{num(r['발전도'])} | {num(r['투자'])} | {num(r['공헌도'])} | {cell(show_eras(r['시대']), 40)} | "
                 f"{' + '.join(sorted(r['출처']))} |"
             )
         if len(city_rows) > 12:
