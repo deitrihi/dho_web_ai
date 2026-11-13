@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `draft_npc_schema.py` — NPC 그룹 5개 카테고리 정제 스키마 초안(기본 속성·관계, 판매 품목 거래 수단별 정리, 세계 그룹과 교차 검증) 신규
+- `정제-스키마-초안-NPC.md` — NPC 그룹 초안 검증 보고서 (확인 필요 5건)
+- `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 3단계(NPC 그룹) 추가
+
 ## 2026-11-14 | 6af246b
 
 - `schema_draft.py` — 그룹별 정제 스키마 초안이 공유하는 헬퍼·파싱 규칙(eras/price/amount)·보고서 엔진(build_report) 분리, 판매NPC 위치를 링크 경로로 해석하는 `npc_location()` 추가
