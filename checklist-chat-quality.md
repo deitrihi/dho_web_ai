@@ -8,4 +8,4 @@
 - [x] 로컬 재현: 3턴 연속 대화 회귀 확인
 - [x] `tsc --noEmit`, eslint
 - [x] CHANGELOG, 커밋
-- [ ] 배포 여부 사용자 확인
+- [x] 배포 (`./deploy.sh chat`, 2026-11-14)
