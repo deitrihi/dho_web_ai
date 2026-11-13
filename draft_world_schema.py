@@ -157,15 +157,16 @@ DECISIONS = [
     "도시 시설은 특별한 시설만 기록하는 속성 — 교역소 등 없는 내용은 채우지 않는다(원본 그대로).",
     "판매NPC '장소'는 '도시 + 건물'(런던 런던 상인조합 → 런던) 또는 '입구 도시 + 내륙 도시'"
     "(운대산 서안 → 서안, 런던 옥스포드 → 옥스포드)로 해석.",
+    "도시 교역품 판매 = 판매NPC 목록 + 도시 판매 표 합집합. 교역품을 파는 판매NPC는 이름과 상관없이 역할 '교역품 상인'.",
+    "게임 화폐는 두캇 하나 — 가격은 숫자만 저장하고 보여줄 때 'N 두캇'으로 표시.",
+    "입항허가는 도시별 값을 그대로 사용(해역 그룹과 달라도 정답).",
+    "문화권 그룹은 지역(region)과 연결하지 않고 별도 분류로 둔다.",
 ]
 OPEN_QUESTIONS = [
-    "**도시 판매 품목의 기준** — 도시 '판매 아이템' 표가 통째로 비어 있는 도시 25곳은 판매NPC 목록에만 품목이 있다"
-    "(본거지 7곳 교역소주인, 동아시아 14곳 무역 상인, 해적섬 3곳 암상인, 길드 개척도시 식료품 교역소주인). "
-    "판매NPC 목록 + 도시 표 합집합을 정답으로 쓰는 안을 제안한다.",
-    "**입항허가 ≠ 해역 그룹 5곳** — 포르토벨로·트루히요·그랜드케이맨(서 카리브 해인데 중남미 동해안 허가), "
-    "페구(벵갈만인데 동남아시아 허가), 얀부(홍해인데 인도양 허가). 도시별 입항허가를 정답으로 보고 그대로 둘지?",
-    "**문화권 그룹** — 10개 문화권 그룹은 18개 지역과 1:1로 대응하지 않는다(예: 그룹 '북미' = 지역 북미 동해안 + "
-    "북미 서해안, 문화 '이탈리아/남프랑스' 도시는 지역 유럽 동부 9곳 + 유럽 서부 8곳). 별도 분류로 둘지?",
+    "**가격 없는 교역품 410행** — 동아시아 무역 상인은 원본 표에 가격 열 자체가 없고(공헌도 조건만 있음), "
+    "르아브르 등 일부 교역소도 가격 칸이 비어 있다. 원본에 없는 값이라 가격 NULL로 두는 안을 제안한다.",
+    "**시대 표기 2가지** — '16세기 5기'(역사적사건·판매)와 '17세기 : 1, 2', '15세기 : 4, 5 16세기 : 1'(판매) 형식이 섞여 있다. "
+    "판매 조건의 시대는 (세기, 기) 목록으로 분해하는 규칙을 다음 단계에서 정한다.",
 ]
 
 CITY_KINDS = {"동맹항", "내륙 도시", "가상 도시", "보급항", "해적섬", "중립항", "개척지형 동맹항"}
@@ -380,7 +381,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("항해시간(분)", "int", "항해시간", "'n 분'", lambda i: int_with_unit(i, "항해시간", "분")),
             Field("출발 도시", "→city", "도시", "'출발 - 도착'의 첫 링크", lambda i: (liner_route(i) or {}).get("출발")),
             Field("도착 도시", "→city", "도시", "'출발 - 도착'의 둘째 링크", lambda i: (liner_route(i) or {}).get("도착")),
-            Field("비용(두캇)", "int", "비용", "'n 두캇'", lambda i: int_with_unit(i, "비용", "두캇")),
+            Field("비용", "두캇", "비용", "'n 두캇' → 숫자만 저장", lambda i: int_with_unit(i, "비용", "두캇")),
         ],
         [],
     ),
@@ -389,6 +390,15 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
 # ---------------------------------------------------------------------------
 # 실행 + 보고서
 # ---------------------------------------------------------------------------
+
+
+def ducat(value: Any) -> str:
+    """가격은 숫자로 저장하고, 보여줄 때만 '두캇'을 붙인다(게임 화폐는 두캇 하나)."""
+    return f"{value:,} 두캇" if isinstance(value, int) else show(value)
+
+
+def num(value: Any) -> str:
+    return f"{value:,}" if isinstance(value, int) else show(value)
 
 
 def show(value: Any) -> str:
@@ -448,6 +458,112 @@ def place_city(place: str, city_by_name: list[tuple[str, int]]) -> int | None:
             inner = next((i for n, i in city_by_name if rest == n or rest.startswith(n + " ")), None)
             return inner or cid
     return None
+
+
+# 교역품을 파는 판매NPC는 도시마다 이름만 다를 뿐 전부 같은 역할(2026-11-14 사용자 확인)
+TRADE_SELLER_ROLE = "교역품 상인"
+SALES_SAMPLE_CITIES = ["런던", "도버", "르아브르", "서안", "나가사키"]
+
+
+def amount(text: str | None):
+    """발전도/투자 같은 조건 수치: '85,000' → 85000, '필요' → '필요'(수치 없이 조건만 있음), 빈 값 → None."""
+    t = (text or "").strip()
+    if not t:
+        return None
+    if t == "필요":
+        return "필요"
+    if not re.fullmatch(r"[\d,]+", t):
+        raise ParseError(f"수치 아님: {t!r}")
+    return int(t.replace(",", ""))
+
+
+def price(text: str | None):
+    t = (text or "").strip()
+    if not t:
+        return None
+    m = re.fullmatch(r"([\d,]+) 두캇", t)
+    if not m:
+        raise ParseError(f"'n 두캇' 형식 아님: {t!r}")
+    return int(m.group(1).replace(",", ""))
+
+
+def sale_rows(table: list[tuple[list[str], list[list[dict]]]]):
+    """'판매 아이템' 표에서 교역품 행만 {헤더: 셀} 형태로."""
+    for headers, rows in table:
+        for row in rows:
+            cells = {h: row[k] for k, h in enumerate(headers) if k < len(row)}
+            good = next((l for l in cells.get("아이템", {}).get("links", []) if l.get("category") == "tradeGoods"), None)
+            if good:
+                yield good, {h: c.get("text", "") for h, c in cells.items()}
+
+
+def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
+    """도시 관계 '교역품 판매'를 판매NPC 목록 + 도시 판매 표 합집합으로 만들고 결과를 보여준다."""
+    city_by_name = sorted(((c.name, c.item_id) for c in items["city"].values()), key=lambda x: -len(x[0]))
+    merged: dict[tuple[int, int], dict] = {}
+    fails: list[str] = []
+
+    def add(city_id: int, good: dict, cols: dict, source: str, seller: str | None):
+        key = (city_id, good["item_id"])
+        row = merged.setdefault(key, {"도시": city_id, "품목": good.get("text"), "판매자": None, "가격": None,
+                                      "발전도": None, "투자": None, "공헌도": None, "시대": None, "출처": set(), "가격 충돌": False})
+        row["출처"].add(source)
+        if seller:
+            row["판매자"] = seller
+        try:
+            p = price(cols.get("가격"))
+            if p is not None and row["가격"] is not None and p != row["가격"]:
+                row["가격 충돌"] = True
+            row["가격"] = row["가격"] if row["가격"] is not None else p
+            for col in ("발전도", "투자", "공헌도"):
+                v = amount(cols.get(col))
+                row[col] = row[col] if row[col] is not None else v
+        except ParseError as e:
+            fails.append(f"{items['city'][city_id].name} {good.get('text')}: {e}")
+        if cols.get("시대"):
+            row["시대"] = row["시대"] or cols["시대"]
+
+    for npc in items.get("sellerNpc", {}).values():
+        city_id = place_city(npc.text("장소") or "", city_by_name)
+        if city_id:
+            for good, cols in sale_rows(npc.tables.get("판매 아이템", [])):
+                add(city_id, good, cols, "판매NPC", npc.name)
+    for c in items["city"].values():
+        for good, cols in sale_rows(c.tables.get("판매 아이템", [])):
+            add(c.item_id, good, cols, "도시 표", None)
+
+    rows = list(merged.values())
+    by_source = Counter(" + ".join(sorted(r["출처"])) for r in rows)
+    no_price = Counter(r["판매자"] or "(판매자 미상)" for r in rows if r["가격"] is None)
+    out = [
+        "", "## 교역품 판매 (도시 관계 — 정제 후)", "",
+        "판매NPC 목록과 도시 '판매 아이템' 표를 (도시, 교역품) 기준으로 합쳤다. 교역품을 파는 판매NPC는 원래 이름"
+        f"(교역소주인·무역 상인·암상인 등)과 상관없이 역할 **{TRADE_SELLER_ROLE}**으로 통일하고, 가격은 숫자만 저장해 "
+        "'N 두캇'으로 보여준다. 발전도/투자/공헌도는 구매 조건이고, '필요'는 수치 없이 조건만 있다는 뜻으로 그대로 둔다.", "",
+        f"- 판매 행: {len(rows):,}건 (도시 {len({r['도시'] for r in rows})}곳)",
+        "- 출처: " + ", ".join(f"{k} {v:,}" for k, v in by_source.most_common()),
+        f"- 가격 있음 {sum(1 for r in rows if r['가격'] is not None):,} / 가격 없음 {sum(no_price.values()):,} "
+        f"(원래 판매자 이름별: {', '.join(f'{k} {v}' for k, v in no_price.most_common())})",
+        f"- 두 출처의 가격이 다른 행: {sum(1 for r in rows if r['가격 충돌'])}건 · 파싱 실패: {len(fails)}건",
+        "",
+    ]
+    for name in SALES_SAMPLE_CITIES:
+        cid = next((i for n, i in city_by_name if n == name), None)
+        city_rows = sorted((r for r in rows if r["도시"] == cid), key=lambda r: r["품목"] or "")
+        out += [f"**{name}** — {len(city_rows)}종", "",
+                "| 품목 | 판매자 역할 (원래 이름) | 가격 | 발전도 | 투자 | 공헌도 | 시대 | 출처 |", "|---|---|---:|---:|---:|---:|---|---|"]
+        for r in city_rows[:12]:
+            out.append(
+                f"| {r['품목']} | {TRADE_SELLER_ROLE} ({r['판매자'] or '–'}) | {ducat(r['가격'])} | "
+                f"{num(r['발전도'])} | {num(r['투자'])} | {num(r['공헌도'])} | {cell(r['시대'] or '–', 30)} | "
+                f"{' + '.join(sorted(r['출처']))} |"
+            )
+        if len(city_rows) > 12:
+            out.append(f"| … 외 {len(city_rows) - 12}종 | | | | | | | |")
+        out.append("")
+    if fails:
+        out += ["**파싱 실패 예시**", ""] + [f"- {cell(f, 120)}" for f in fails[:5]] + [""]
+    return out
 
 
 def cross_checks(items: dict[str, dict[int, Item]]) -> list[tuple[str, int, int, list[str]]]:
@@ -673,7 +789,9 @@ def main() -> None:
             body += ["### 샘플 (정제 후 모습)", "", "| 속성 | " + " | ".join(cell(p.name, 20) for p in picks) + " |",
                      "|---|" + "---|" * len(picks)]
             for f in fields:
-                body.append(f"| {f.name} | " + " | ".join(cell(show(parsed[p.item_id][f.name]), 40) for p in picks) + " |")
+                body.append(f"| {f.name} | " + " | ".join(
+                    cell(ducat(parsed[p.item_id][f.name]) if f.type == "두캇" else show(parsed[p.item_id][f.name]), 40)
+                    for p in picks) + " |")
             body.append("")
 
     out += ["", "## 결정 사항", ""] + [f"- {d}" for d in DECISIONS]
@@ -683,6 +801,8 @@ def main() -> None:
               "| 검사 | 검사 건수 | 불일치 | 예시 |", "|---|---:|---:|---|"]
     for title, n, bad, ex in cross_checks(items):
         checks.append(f"| {title} | {n:,} | {'**' + str(bad) + '**' if bad else 0} | {cell('<br>'.join(ex), 400) if ex else '–'} |")
+
+    checks += trade_sales_section(items)
 
     with open(OUTPUT, "w", encoding="utf-8") as fp:
         fp.write("\n".join(out + checks + body) + "\n")
