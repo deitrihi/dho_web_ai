@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 1e4e7eb
+
 - `draft_npc_schema.py` — NPC 그룹 5개 카테고리 정제 스키마 초안(기본 속성·관계, 판매 품목 거래 수단별 정리, 세계 그룹과 교차 검증) 신규
 - `정제-스키마-초안-NPC.md` — NPC 그룹 초안 검증 보고서 (확인 필요 5건)
 - `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 3단계(NPC 그룹) 추가
