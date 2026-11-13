@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 19be8fa
+
 - `data_structure_report.py` — 원본 계층을 분석해 카테고리 그룹 → 카테고리 → 속성/표 구조 보고서를 생성하는 스크립트 신규
 - `데이터-구조-현황.md` — 70개 카테고리 구조 보고서 (속성 보유율·값 형태·표 헤더 구성·링크 대상)
 - `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 데이터 구조 정리 계획 문서 신규
