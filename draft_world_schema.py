@@ -163,13 +163,10 @@ DECISIONS = [
     "문화권 그룹은 지역(region)과 연결하지 않고 별도 분류로 둔다.",
     "가격 없는 교역품(410행)은 물물교환 등으로 사는 품목일 수 있어 원본 그대로 비워 둔다.",
     "시대는 (세기, 기)로 이루어지고 한 대상이 여러 시대를 가질 수 있다 — '17세기 : 1, 2' = 17세기 1기·2기, "
-    "'15세기 : 4, 5 16세기 : 1' = 15세기 4·5기 + 16세기 1기. '신화시대'·'기원전'은 특수 시대.",
+    "'15세기 : 4, 5 16세기 : 1' = 15세기 4·5기 + 16세기 1기. '14세기'·'19세기'처럼 기 없이 세기만 있는 시대도 있고, "
+    "'신화시대'·'기원전'은 특수 시대.",
 ]
-OPEN_QUESTIONS = [
-    "**기 없이 세기만 있는 시대** — 기가 없는 값은 '14세기'(17건)와 '19세기'(21건) 두 가지뿐이다(판매·레시피·가나돌). "
-    "15~18세기는 항상 기(1~5)가 붙으므로, 이 둘은 '세기 전체'라기보다 게임 시대 범위(15~18세기) 앞뒤의 특수 시대로 보인다. "
-    "'신화시대'·'기원전'처럼 특수 시대로 다룰지? 지금은 '기 미지정'으로 둔다.",
-]
+OPEN_QUESTIONS: list[str] = []
 
 CITY_KINDS = {"동맹항", "내륙 도시", "가상 도시", "보급항", "해적섬", "중립항", "개척지형 동맹항"}
 
@@ -220,7 +217,7 @@ ERA_SEGMENT = re.compile(r"(\d+)세기(?:\s*:\s*([\d,\s]+?)(?=\s*\d+세기|$)|\s
 def eras(text: str | None):
     """시대 문자열 → [{세기, 기}] 목록. 하나의 대상이 여러 시대를 가질 수 있다(2026-11-14 사용자 확인).
     '16세기 5기' → [(16,5)], '17세기 : 1, 2' → [(17,1),(17,2)], '15세기 : 4, 5 16세기 : 1' → [(15,4),(15,5),(16,1)],
-    '19세기'처럼 기가 없으면 기 None(세기 전체로 추정, 확인 필요), '신화시대'/'기원전'은 특수 시대."""
+    '14세기'·'19세기'처럼 기 없이 세기만 있는 시대도 있다(기 None), '신화시대'/'기원전'은 특수 시대."""
     t = (text or "").strip()
     if not t:
         return None
@@ -256,7 +253,7 @@ def show_eras(value) -> str:
     for e in value:
         parts.setdefault(e.get("특수") or e["세기"], []).append(e.get("기"))
     return ", ".join(
-        k if isinstance(k, str) else (f"{k}세기 (기 미지정)" if v == [None] else f"{k}세기 {'·'.join(str(x) for x in v)}기")
+        k if isinstance(k, str) else (f"{k}세기" if v == [None] else f"{k}세기 {'·'.join(str(x) for x in v)}기")
         for k, v in parts.items()
     )
 
@@ -593,7 +590,7 @@ def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
         "- 출처: " + ", ".join(f"{k} {v:,}" for k, v in by_source.most_common()),
         f"- 가격 있음 {sum(1 for r in rows if r['가격'] is not None):,} / 가격 없음 {sum(no_price.values()):,} "
         f"(원래 판매자 이름별: {', '.join(f'{k} {v}' for k, v in no_price.most_common())})",
-        f"- 시대 조건 있는 행: {sum(1 for r in rows if r['시대']):,} (기 미지정 {sum(1 for r in rows if r['시대'] and any(e.get('기') is None and '특수' not in e for e in r['시대'])):,}, "
+        f"- 시대 조건 있는 행: {sum(1 for r in rows if r['시대']):,} (세기만 있는 시대 {sum(1 for r in rows if r['시대'] and any(e.get('기') is None and '특수' not in e for e in r['시대'])):,}, "
         f"특수 시대 {sum(1 for r in rows if r['시대'] and any('특수' in e for e in r['시대'])):,})",
         f"- 가격 없는 행은 물물교환 등 두캇이 아닌 방식으로 사는 품목일 수 있어 원본 그대로 비워 둔다.",
         f"- 두 출처의 가격이 다른 행: {sum(1 for r in rows if r['가격 충돌'])}건 · 파싱 실패: {len(fails)}건",
@@ -847,7 +844,7 @@ def main() -> None:
             body.append("")
 
     out += ["", "## 결정 사항", ""] + [f"- {d}" for d in DECISIONS]
-    out += ["", "## 확인 필요", ""] + [f"{n}. {q}" for n, q in enumerate(OPEN_QUESTIONS, 1)]
+    out += ["", "## 확인 필요", ""] + ([f"{n}. {q}" for n, q in enumerate(OPEN_QUESTIONS, 1)] or ["없음 — 세계 그룹 규칙 확정."])
     checks = ["", "## 교차 검증", "",
               "같은 사실이 두 곳에 기록된 경우 서로 맞는지 확인했다(파싱은 성공해도 내용이 어긋나는 경우).", "",
               "| 검사 | 검사 건수 | 불일치 | 예시 |", "|---|---:|---:|---|"]
