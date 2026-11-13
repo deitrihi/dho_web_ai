@@ -369,6 +369,63 @@ export async function getBacklinks(keyword: string): Promise<unknown[]> {
   );
 }
 
+// 해역/지역/문화권/도시 이름 키워드로 그 지역 도시들의 판매 NPC와 판매 품목을 한 번에 찾는다.
+// "브리튼섬 주변에서 파는 기호품" 같은 지역 기준 판매처 질문용. city__판매 아이템은 수도(본거지)
+// 교역품이 빠져 있어서 sellerNpc__판매 아이템을 기준으로 한다. 판매 NPC 장소("런던",
+// "런던 런던 상인조합", "상트 페테르부르크")는 앞부분이 도시 이름이라, 장소와 같거나 장소의
+// 앞부분과 일치하는 도시 중 이름이 가장 긴 것을 그 NPC의 도시로 본다. 키워드는 공백을 무시하고
+// 비교한다("브리튼섬" = "브리튼 섬").
+export async function findSellersByArea(
+  areas: string[],
+  itemCategory?: string
+): Promise<
+  { searched_cities: unknown[]; sales: unknown[]; truncated: boolean; note: string } | { error: string }
+> {
+  const patterns = areas.map((a) => `%${a.replace(/\s+/g, "")}%`);
+  if (patterns.length === 0) return { error: "areas에 지역 키워드를 하나 이상 넣어주세요." };
+
+  const cities = await query<{ city: string; 해역: string | null; 지역: string | null; 분류: string | null }>(
+    `SELECT name AS city, "해역", "지역", "분류" FROM city
+     WHERE replace(coalesce("해역", ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce("지역", ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce("문화", ''), ' ', '') ILIKE ANY($1)
+        OR replace(name, ' ', '') ILIKE ANY($1)
+     ORDER BY "해역", name`,
+    [patterns]
+  );
+  if (cities.length === 0) return { error: `'${areas.join(", ")}'에 해당하는 도시를 찾지 못했습니다.` };
+
+  const sales = await query(
+    `SELECT c.name AS city, c."해역", n.name AS seller, n."장소" AS place,
+            s."분류_text" AS item_category, s."아이템_text" AS item, s."가격_text" AS price,
+            s."발전도_text" AS required_development, s."투자_text" AS required_investment,
+            s."시대_text" AS era
+     FROM "sellerNpc" n
+     JOIN LATERAL (
+       SELECT ci.name, ci."해역" FROM city ci
+       WHERE n."장소" = ci.name OR n."장소" LIKE ci.name || ' %'
+       ORDER BY length(ci.name) DESC LIMIT 1
+     ) c ON true
+     JOIN "sellerNpc__판매 아이템" s ON s.item_id = n.item_id
+     WHERE c.name = ANY($1) AND ($2::text IS NULL OR s."분류_text" ILIKE $2)
+     ORDER BY c."해역", c.name, n.name, s.row_index
+     LIMIT $3`,
+    [cities.map((c) => c.city), itemCategory ? `%${itemCategory}%` : null, MAX_ROWS + 1]
+  );
+  const truncated = sales.length > MAX_ROWS;
+  return {
+    searched_cities: cities,
+    sales: sales.slice(0, MAX_ROWS).map((r) => formatRow(r as Record<string, unknown>)),
+    truncated,
+    note:
+      "searched_cities는 조회 대상 도시 전체이며, 그 도시가 해당 품목을 판다는 뜻이 아니다. " +
+      "실제로 파는 곳은 sales에 있는 행뿐이다." +
+      (truncated
+        ? ` sales가 ${MAX_ROWS}행에서 잘렸다(모든 판매 NPC의 품목 합계 기준) — item_category를 좁혀서 다시 조회해야 전체를 볼 수 있다.`
+        : ""),
+  };
+}
+
 export async function findTables(keyword: string): Promise<string[]> {
   const rows = await query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables

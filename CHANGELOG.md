@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `chat/app/api/chat/route.ts` — 1단계(gpt-5-mini) 텍스트를 화면 스트림에서 제외(도구 호출만 표시), 사용자에게 되묻지 말라는 규칙 추가
+- `chat/lib/dho-db.ts`, `chat/app/api/chat/route.ts` — 해역/지역/도시 키워드 + 품목 분류로 판매 NPC·품목을 찾는 `find_sellers_by_area` 도구 추가(`sellerNpc__판매 아이템` 기준, 수도 교역소 포함)
+- `plan-chat-quality.md`, `checklist-chat-quality.md`, `context-notes-chat-quality.md` — 챗봇 품질 개선 계획 문서 신규
+
 ## 2026-11-13 | 18d174c
 
 - `chat/app/api/chat/route.ts` — 2단계 DeepSeek를 `name: "deepseek"` + `.chat()`(Chat Completions)으로 호출해서, 두 번째 질문부터 OpenAI가 DeepSeek itemId를 거부하던 문제(대화 이어가기 불가) 수정

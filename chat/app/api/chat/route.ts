@@ -8,10 +8,12 @@ import {
   streamText,
   tool,
   toUIMessageStream,
+  type TextStreamPart,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
 import {
+  findSellersByArea,
   findTables,
   getBacklinks,
   getItemDetail,
@@ -60,6 +62,10 @@ get_item_detail 결과의 "획득_방법" 필드에는 판매 NPC/퀘스트/해�
 쓰세요. item_acquisition_*/item_detail_list를 find_tables·get_table_schema로 직접
 탐색하며 역방향 관계를 추측하지 마세요 — 이미 인덱싱된 get_backlinks가 훨씬 빠릅니다.
 
+"브리튼섬 주변에서 파는 기호품"처럼 지역 기준으로 판매처/판매 품목을 묻는 질문은
+find_sellers_by_area를 바로 쓰세요 — 도시 이름을 직접 나열하는 run_sql은 도시를 빠뜨리기 쉽습니다.
+city 테이블의 "시설" 컬럼은 교역소를 기록하지 않으니 교역소 유무 판단에 쓰지 마세요.
+
 run_sql로 쿼리를 작성하기 전에는 반드시 get_table_schema로 정확한 컬럼명을 먼저 확인하세요.
 run_sql은 SELECT 문만 허용됩니다.
 
@@ -75,6 +81,9 @@ semantic_search_wiki는 DHO 위키(사람이 직접 편집한 설명/가이드 �
 
 질문 주제와 관련된 위키 문서는 최대한 넉넉히 모으세요(limit을 늘려서 여러 번 호출해도
 됨) — 어떤 내용을 답변에 쓸지는 다음 단계(답변 작성 모델)가 고릅니다.
+
+질문이 모호해도 사용자에게 되묻지 마세요(당신이 쓴 글은 사용자에게 보이지 않습니다) — 가장
+그럴듯한 해석으로 자료를 모으고, 해석이 여러 가지면 각각에 필요한 자료를 함께 모으세요.
 
 호출 한도에 가까워지면 지금까지 모은 자료로 충분한지 판단하고 멈추세요. 자료 수집을
 마쳤으면 답변을 직접 쓰지 말고 "자료 수집을 마쳤습니다."라고만 짧게 답하세요 — 최종 답변은
@@ -186,6 +195,30 @@ async function handleChat(req: Request): Promise<Response> {
       }),
       execute: async ({ keyword }) => getBacklinks(keyword),
     }),
+    find_sellers_by_area: tool({
+      description:
+        "해역/지역/문화권/도시 이름으로 그 지역 도시들의 판매 NPC(교역소주인, 도구점 주인 등)와 " +
+        "판매 품목·가격·판매 조건(발전도/투자)을 한 번에 찾는다. '브리튼섬 주변에서 파는 기호품', " +
+        "'북해에서 살 수 있는 대포' 처럼 지역 기준으로 판매처를 묻는 질문에 run_sql 대신 이 도구를 " +
+        "쓴다. 결과의 searched_cities는 조회 대상이 된 도시 전체 목록(판매 품목이 없는 도시 포함)이고, " +
+        "실제 판매처는 sales뿐이다. 수도(런던 등)의 교역소 품목도 포함된다. 교역소 품목만 필요하면 " +
+        "item_category에 '교역품'을 넣는다(생략하면 대장장이 등 모든 NPC 품목이 섞여 잘릴 수 있음). " +
+        "truncated가 true면 item_category를 좁혀서 다시 호출한다.",
+      inputSchema: z.object({
+        areas: z
+          .array(z.string())
+          .min(1)
+          .describe(
+            "지역 키워드 목록. 해역(예: '브리튼 섬 남부', '북해'), 지역(예: '유럽 북부'), 문화권, " +
+              "도시 이름 중 일부. '주변'처럼 범위가 넓으면 인접 해역도 함께 넣는다(예: ['브리튼', '북해'])."
+          ),
+        item_category: z
+          .string()
+          .optional()
+          .describe("판매 품목 분류 일부(예: '기호품', '교역품', '대포'). 생략하면 전체 품목."),
+      }),
+      execute: async ({ areas, item_category }) => findSellersByArea(areas, item_category),
+    }),
     search_items: tool({
       description:
         "아이템/직업/스킬 등 고유명사로 전체 아이템 이름(items_core)을 검색해서 그 이름이 어느 " +
@@ -268,9 +301,20 @@ async function handleChat(req: Request): Promise<Response> {
         onError: ({ error }) => logError(error, { route: "/api/chat", phase: "execution" }),
         tools,
       });
+      // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
+      // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
+      const executionWithoutText = execution.fullStream.pipeThrough(
+        new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
+          transform(part, controller) {
+            if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
+              controller.enqueue(part);
+            }
+          },
+        })
+      );
       // sendFinish: false — 이어서 2단계 텍스트가 같은 메시지에 붙을 것이므로 여기서
       // 메시지를 끝내지 않는다.
-      writer.merge(toUIMessageStream({ stream: execution.fullStream, tools, sendFinish: false }));
+      writer.merge(toUIMessageStream({ stream: executionWithoutText, tools, sendFinish: false }));
 
       const toolResults = await execution.toolResults;
       const gatheredData = formatGatheredData(toolResults);
