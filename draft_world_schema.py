@@ -117,7 +117,10 @@ def enum(item: Item, label: str, allowed: set[str]):
 
 
 def yes_flag(item: Item, label: str):
-    """'Y'면 True, 속성 자체가 없으면 False(원본이 Y인 경우만 표기하는 방식)."""
+    """'Y'면 True, 속성 자체가 없으면 False(원본이 Y인 경우만 표기하는 방식). NATION_FLAG_OVERRIDES가 우선."""
+    override = NATION_FLAG_OVERRIDES.get(item.name, {}).get(label)
+    if override is not None:
+        return override
     t = item.text(label)
     if t is None:
         return False
@@ -140,25 +143,29 @@ def map_source(text: str | None):
 # ---------------------------------------------------------------------------
 
 NATIONS: dict[str, int] = {}  # 국가 이름 → item_id (main에서 채움)
-# 원본 분류가 'NPC 국가 본거지'라 어느 나라인지 데이터로 알 수 없는 도시 → 수동 보정표(확인 필요 1번)
+# 원본 분류가 'NPC 국가 본거지'라 어느 나라인지 데이터로 알 수 없는 도시 → 수동 보정표(2026-11-14 사용자 확인)
 NPC_CAPITALS = {"스톡홀름": "스웨덴", "제노바": "제노바", "프랑크 프루트": "신성 로마 제국", "상트 페테르부르크": "러시아"}
+# 국가 플래그 수동 보정 — 오스만 투르크는 플레이어 국가이면서 NPC 국가(원본엔 둘 다 없음, 2026-11-14 사용자 확인)
+NATION_FLAG_OVERRIDES = {"오스만 투르크": {"기본": True, "NPC 국가": True}}
 
-# 보고서 맨 앞에 싣는 사용자 확인 사항 — 데이터만으로 정할 수 없는 것들
+# 보고서 맨 앞에 싣는 결정 사항 / 미정 사항
+DECISIONS = [
+    "NPC 국가 본거지 4곳의 소속 국가는 수동 보정표로 지정 — 스톡홀름→스웨덴, 제노바→제노바, "
+    "프랑크 프루트→신성 로마 제국, 상트 페테르부르크→러시아.",
+    "오스만 투르크는 플레이어 국가이면서 NPC 국가 — 원본에 표시가 없어 수동 보정.",
+    "해역 경계에서 서쪽 값이 동쪽보다 크면 x축 순환(지도 오른쪽 끝 → 왼쪽 끝)으로 해석.",
+    "도시 시설은 특별한 시설만 기록하는 속성 — 교역소 등 없는 내용은 채우지 않는다(원본 그대로).",
+    "판매NPC '장소'는 '도시 + 건물'(런던 런던 상인조합 → 런던) 또는 '입구 도시 + 내륙 도시'"
+    "(운대산 서안 → 서안, 런던 옥스포드 → 옥스포드)로 해석.",
+]
 OPEN_QUESTIONS = [
-    "**NPC 국가 본거지 4곳의 소속 국가** — 원본 분류가 'NPC 국가 본거지'뿐이라 데이터로 알 수 없다. "
-    "스톡홀름→스웨덴, 제노바→제노바, 프랑크 프루트→신성 로마 제국, 상트 페테르부르크→러시아로 수동 보정했다. 맞는가?",
-    "**오스만 투르크의 국가 구분** — '오스만 투르크 본거지' 도시가 있는데 국가 데이터에는 플레이어 국가(기본)·NPC 국가 "
-    "표시가 둘 다 없다. 원본 누락으로 보고 플레이어 국가로 보정할까?",
-    "**도시 판매 품목의 기준** — 도시 '판매 아이템' 표가 통째로 비어 있는 도시가 25곳(본거지 7, 동아시아 14, 해적섬 3, "
-    "길드 1)이고, 반대로 서안은 도시 표에만 있다. 판매NPC 목록 + 도시 표 합집합을 정답으로 쓰는 안을 제안한다.",
+    "**도시 판매 품목의 기준** — 도시 '판매 아이템' 표가 통째로 비어 있는 도시 25곳은 판매NPC 목록에만 품목이 있다"
+    "(본거지 7곳 교역소주인, 동아시아 14곳 무역 상인, 해적섬 3곳 암상인, 길드 개척도시 식료품 교역소주인). "
+    "판매NPC 목록 + 도시 표 합집합을 정답으로 쓰는 안을 제안한다.",
     "**입항허가 ≠ 해역 그룹 5곳** — 포르토벨로·트루히요·그랜드케이맨(서 카리브 해인데 중남미 동해안 허가), "
-    "페구(벵갈만인데 동남아시아 허가), 얀부(홍해인데 인도양 허가). 게임 규칙이면 그대로 두고, 오류면 보정한다.",
-    "**해역 경계의 순환** — 북해(서 0, 동 256), 브리튼 섬 남부(동 0)처럼 서쪽 값이 동쪽보다 큰 해역은 지도 오른쪽 "
-    "끝에서 왼쪽으로 이어지는 것으로 해석했다(x축 0~16384 순환).",
-    "**문화권 그룹과 지역 표기 차이** — 문화의 '아프리카 동부/인도', '카리브/중미/남미'는 지역(region) 이름과 "
-    "다르다. 문화권 그룹을 지역에 연결할지, 별도 분류로 둘지?",
-    "**도시 시설** — 49%만 있고 교역소·도구점은 한 번도 안 적힌다. 판매NPC(교역소주인 등) 존재 여부로 '교역소 있음' 같은 "
-    "시설을 파생해서 채울까?",
+    "페구(벵갈만인데 동남아시아 허가), 얀부(홍해인데 인도양 허가). 도시별 입항허가를 정답으로 보고 그대로 둘지?",
+    "**문화권 그룹** — 10개 문화권 그룹은 18개 지역과 1:1로 대응하지 않는다(예: 그룹 '북미' = 지역 북미 동해안 + "
+    "북미 서해안, 문화 '이탈리아/남프랑스' 도시는 지역 유럽 동부 9곳 + 유럽 서부 8곳). 별도 분류로 둘지?",
 ]
 
 CITY_KINDS = {"동맹항", "내륙 도시", "가상 도시", "보급항", "해적섬", "중립항", "개척지형 동맹항"}
@@ -263,7 +270,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("좌표", "x,y", "좌표", "'숫자, 숫자'", lambda i: xy(i.text("좌표"))),
             Field("입항허가", "→portPermit", "입항허가", "링크 1개", lambda i: one_link(i, "입항허가", "portPermit")),
             Field("시설", "text[]", "시설", "', ' 구분 목록", lambda i: list_split(i.text("시설")),
-                  "교역소·도구점 등 기본 시설은 원본이 적지 않음 → 판매NPC로 보완 필요"),
+                  "특별한 시설만 기록(없으면 비움)"),
             Field("입구", "→field|city", "입구", "링크 1개(내륙 도시의 진입 필드)", lambda i: many_links(i, "입구")),
         ],
         [
@@ -310,8 +317,10 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     ),
     "nation": (
         [
-            Field("플레이어 국가", "bool", "기본", "'Y'면 참, 속성 없으면 거짓", lambda i: yes_flag(i, "기본")),
-            Field("NPC 국가", "bool", "NPC 국가", "'Y'면 참, 속성 없으면 거짓", lambda i: yes_flag(i, "NPC 국가")),
+            Field("플레이어 국가", "bool", "기본", "'Y'면 참, 속성 없으면 거짓", lambda i: yes_flag(i, "기본"),
+                  "오스만 투르크 수동 보정"),
+            Field("NPC 국가", "bool", "NPC 국가", "'Y'면 참, 속성 없으면 거짓", lambda i: yes_flag(i, "NPC 국가"),
+                  "오스만 투르크 수동 보정"),
         ],
         [],
     ),
@@ -427,6 +436,20 @@ def safe(fn: Callable[[], Any]) -> Any:
         return None
 
 
+def place_city(place: str, city_by_name: list[tuple[str, int]]) -> int | None:
+    """판매NPC '장소' → 도시 item_id. 앞부분이 도시 이름이고, 그 뒤가 또 도시 이름이면 뒤쪽 도시
+    (입구 도시 + 내륙 도시: '운대산 서안' → 서안, '런던 옥스포드' → 옥스포드). 뒤가 건물 이름이면
+    앞쪽 도시('런던 런던 상인조합' → 런던). city_by_name은 이름 긴 순 정렬."""
+    for cname, cid in city_by_name:
+        if place == cname:
+            return cid
+        if place.startswith(cname + " "):
+            rest = place[len(cname) + 1:]
+            inner = next((i for n, i in city_by_name if rest == n or rest.startswith(n + " ")), None)
+            return inner or cid
+    return None
+
+
 def cross_checks(items: dict[str, dict[int, Item]]) -> list[tuple[str, int, int, list[str]]]:
     """같은 사실이 두 곳에 기록된 경우(양방향 링크 등)가 서로 맞는지 확인한다.
     반환: (검사 이름, 검사 건수, 불일치 건수, 불일치 예시)"""
@@ -511,8 +534,7 @@ def cross_checks(items: dict[str, dict[int, Item]]) -> list[tuple[str, int, int,
     city_by_name = sorted(((c.name, c.item_id) for c in items["city"].values()), key=lambda x: -len(x[0]))
     npc_goods: dict[int, set[int]] = defaultdict(set)
     for npc in items.get("sellerNpc", {}).values():
-        place = npc.text("장소") or ""
-        city_id = next((cid for cname, cid in city_by_name if place == cname or place.startswith(cname + " ")), None)
+        city_id = place_city(npc.text("장소") or "", city_by_name)
         if city_id:
             npc_goods[city_id] |= {l["item_id"] for l in table_links(npc, "판매 아이템", "아이템", "tradeGoods")}
     pairs = []
@@ -654,6 +676,7 @@ def main() -> None:
                 body.append(f"| {f.name} | " + " | ".join(cell(show(parsed[p.item_id][f.name]), 40) for p in picks) + " |")
             body.append("")
 
+    out += ["", "## 결정 사항", ""] + [f"- {d}" for d in DECISIONS]
     out += ["", "## 확인 필요", ""] + [f"{n}. {q}" for n, q in enumerate(OPEN_QUESTIONS, 1)]
     checks = ["", "## 교차 검증", "",
               "같은 사실이 두 곳에 기록된 경우 서로 맞는지 확인했다(파싱은 성공해도 내용이 어긋나는 경우).", "",
