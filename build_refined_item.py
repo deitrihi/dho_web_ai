@@ -27,24 +27,23 @@ def row_key(category: str, item_id: int, kind: str, sources, detail) -> tuple:
             json.dumps(detail, ensure_ascii=False, sort_keys=True))
 
 
-def write_acquisitions(db, items) -> None:
-    kept = {}
-    if db.execute("SELECT to_regclass('refined.item_acquisitions') IS NOT NULL").fetchone()[0]:
-        kept = {
-            row_key(c, i, k, s, d): v
-            for c, i, k, s, d, v in db.execute(
-                'SELECT category, item_id, "종류", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
-                'WHERE "채집 구분" IS NOT NULL')
-        }
-    db.execute("DROP TABLE IF EXISTS refined.item_acquisitions")
+def write_acquisitions(db, items, categories: list[str]) -> None:
+    """획득처 행을 categories 것만 지우고 다시 넣는다(다른 그룹이 넣은 행은 그대로). 선박·모험 그룹도 쓴다."""
     db.execute(
-        'CREATE TABLE refined.item_acquisitions ('
+        'CREATE TABLE IF NOT EXISTS refined.item_acquisitions ('
         'category TEXT NOT NULL, item_id INTEGER NOT NULL, "순서" INTEGER NOT NULL, "종류" TEXT NOT NULL, '
         '"출처" JSONB NOT NULL, "상세" JSONB NOT NULL, "원본 표에 없음" BOOLEAN NOT NULL, "채집 구분" TEXT, '
         'PRIMARY KEY (category, item_id, "순서"))'
     )
+    kept = {
+        row_key(c, i, k, s, d): v
+        for c, i, k, s, d, v in db.execute(
+            'SELECT category, item_id, "종류", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
+            'WHERE "채집 구분" IS NOT NULL AND category = ANY(%s)', (categories,))
+    }
+    db.execute("DELETE FROM refined.item_acquisitions WHERE category = ANY(%s)", (categories,))
     values, fails, restored = [], 0, 0
-    for slug in ACQ_CATEGORIES:
+    for slug in categories:
         for it in sorted(items[slug].values(), key=lambda x: x.item_id):
             try:
                 rows = acquisition(it) or []
@@ -70,7 +69,7 @@ def main() -> None:
     schema = {slug: ([f for f in fields if f.name != ACQ_FIELD], rels) for slug, (fields, rels) in SCHEMA.items()}
     print(f"{GROUP} 그룹 정제 테이블 적재 (refined 스키마)")
     write_group(db, GROUP, schema, items)
-    write_acquisitions(db, items)
+    write_acquisitions(db, items, ACQ_CATEGORIES)
     db.commit()
     print("완료")
 

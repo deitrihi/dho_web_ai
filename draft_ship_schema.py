@@ -25,16 +25,12 @@ GROUP = "선박"
 DECISIONS = [
     "(앞 그룹에서 확정) 획득처 통합(종류·출처·상세, 레시피 생산 보완, 채집/조달 + 채집 구분), 수치 붙은 링크 [대상, 수치], "
     "'?' 표기 원문 유지, 아이템샵 가격은 원.",
+    "선박 분류의 '?'는 원본 사이트의 툴팁 아이콘 자리라 버린다. 툴팁 내용(선박 크기 = 최대 조타 숙련도 구분: 소형1 40, "
+    "소형2 80, 중형 120, 대형1 160, 대형2 200)은 '최대 조타 숙련도' 칸으로 둔다(2026-11-14 사용자 제공).",
+    "기본 성능·적재는 숫자 칸, 강화 상한·부품 슬롯·그레이드 누적 수치는 묶음 값({성능: 값}).",
+    "선박재료 성능 'n ~ m'은 최소/최대값이고, 강화에 따른 기대값은 기본이 중간값 → {최소, 최대, 기대}(사용자 확인).",
 ]
-OPEN_QUESTIONS = [
-    "**선박 분류의 '?'** — '전투용 ( 대형2 ?, 범선 )'처럼 크기 뒤에 아이콘 자리 '?'가 있다(733척 전부). 용도·선박 크기·추진 방식 "
-    "세 칸으로 나누면서 '?'는 버리는데 괜찮은지(다른 그룹에서는 '?'를 원문에 남겼지만 여기는 모든 배에 똑같이 붙어 정보가 없다).",
-    "**선박 성능 칸** — 기본 성능(내구도·세로돛·가로돛·조력·선회·내파·장갑)과 적재(선실·필요 선원·포실·창고)는 배 검색에 자주 쓰여 "
-    "각각 숫자 칸으로 펼쳤고, 강화 상한·부품 슬롯은 묶음 값으로 뒀다. 이렇게 나눠도 되는지.",
-    "**선박재료 성능 '0 ~ 20'** — 재료를 붙였을 때 오르는 성능이 범위로 적혀 있다(예: 내구도 0 ~ 20). [최소, 최대]로 저장한다. "
-    "실제로는 랜덤으로 붙는 값인지, 재료 등급에 따른 값인지 알면 표기에 반영할게.",
-    "**그레이드성능 '누적 수치 ?'** — 표 이름에 '?'가 있고 칸 구성이 그레이드마다 다르다. 그레이드별 누적 수치 {성능: 값}으로 둔다.",
-]
+OPEN_QUESTIONS: list[str] = []
 
 # ---------------------------------------------------------------------------
 # 선박 그룹 고유 규칙
@@ -232,7 +228,9 @@ def material_ranges(item: Item):
         m = re.fullmatch(r"(-?\d+) ~ (-?\d+)", t)
         if not m:
             raise ParseError(f"{stat} 범위 형식 아님: {t!r}")
-        out[stat] = {"최소": int(m.group(1)), "최대": int(m.group(2))}
+        lo, hi = int(m.group(1)), int(m.group(2))
+        mid = (lo + hi) / 2
+        out[stat] = {"최소": lo, "최대": hi, "기대": int(mid) if mid == int(mid) else mid}  # 기대값 = 중간값(사용자 확인)
     return out or None
 
 
@@ -259,6 +257,9 @@ def grade_boosts(item: Item):
     return out or None
 
 
+# 선박 크기 툴팁: 최대 조타 숙련도로 크기를 구분한다(사용자 제공 툴팁 내용)
+SIZE_HELM = {"소형1": 40, "소형2": 80, "중형": 120, "대형1": 160, "대형2": 200}
+
 SHIP_STATS = ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑"]
 SHIP_LOAD = ["선실", "필요 선원", "포실", "창고"]
 
@@ -266,7 +267,9 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     "ship": (
         [
             Field("용도", "enum", "분류", "'전투용 ( 대형2 ?, 범선 )' → 전투용", lambda i: (ship_kind(i) or {}).get("용도")),
-            Field("선박 크기", "enum", "분류", "→ 대형2 ('?'는 버림, 질문 1)", lambda i: (ship_kind(i) or {}).get("크기")),
+            Field("선박 크기", "enum", "분류", "→ 대형2 ('?'는 툴팁 아이콘이라 버림)", lambda i: (ship_kind(i) or {}).get("크기")),
+            Field("최대 조타 숙련도", "int", "분류 툴팁", "선박 크기별 고정값(소형1 40 … 대형2 200)",
+                  lambda i: SIZE_HELM.get((ship_kind(i) or {}).get("크기")) if i.text("분류") else None),
             Field("추진 방식", "enum", "분류", "→ 범선/갤리 …", lambda i: (ship_kind(i) or {}).get("추진")),
             Field("필요 레벨", "레벨{}", "레벨", "'모험 Lv 15, 교역 Lv 15, 전투 Lv 30' → {모험: 15, …}", lambda i: levels(i.text("레벨"))),
             Field("기본 재질", "→shipBaseMaterial", "기본 재질", "링크 1개", lambda i: one_link(i, "기본 재질", "shipBaseMaterial")),
@@ -279,7 +282,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("재강화", "int", "강화 횟수", "→ 2", lambda i: (upgrades(i) or {}).get("재강화")),
             *[Field(s, "int", f"기본 성능 표 · {s}", "정수", table_stat("기본 성능", s)) for s in SHIP_STATS],
             *[Field(s, "int", f"적재 표 · {s}", "정수", table_stat("적재", s)) for s in SHIP_LOAD],
-            Field("강화 상한", "성능{}", "강화 상한 ? 표", "{성능: 상한} (질문 2)", table_stats("강화 상한 ?")),
+            Field("강화 상한", "성능{}", "강화 상한 ? 표", "{성능: 상한}", table_stats("강화 상한 ?")),
             Field("부품 슬롯", "부품{}", "선박 부품 표", "{보조돛: 1, 선측포: 1, …}", table_stats("선박 부품")),
             Field("선박 스킬", "스킬×재료[]", "선박 스킬 표", "[스킬, 필요 재료(돛·포문·선박 재료 1·2)]", ship_skills),
             Field("일반 건조 도시", "→city[]", "일반 건조 도시 표", "도시 링크 목록", build_cities),
@@ -305,7 +308,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("재료 종류", "enum", "재료 종류", "일반/재질/선체/돛/포문", lambda i: i.text("재료 종류")),
             Field("장착 선박 크기", "enum", "가능", "'선박 크기 : 대형' → 대형 ('전체'면 비움)", lambda i: (material_fit(i) or {}).get("선박 크기")),
             Field("장착 추진 방식", "enum", "가능", "'추진 방식 : 갤리' → 갤리", lambda i: (material_fit(i) or {}).get("추진 방식")),
-            Field("성능 범위", "성능×최소~최대{}", "내구도·세로돛 … 속성", "'0 ~ 20' → {최소, 최대} (질문 3)", material_ranges),
+            Field("성능 범위", "성능×최소~최대{}", "내구도·세로돛 … 속성", "'0 ~ 20' → {최소, 최대, 기대(중간값)}", material_ranges),
             Field("선박 기본 재질", "→shipBaseMaterial", "선박 기본 재질", "링크 1개", lambda i: one_link(i, "선박 기본 재질", "shipBaseMaterial")),
             Field("선박 스킬 재료", "→shipSkill[]", "선박 스킬 재료", "이 재료로 붙일 수 있는 선박 스킬 링크 목록",
                   lambda i: many_links(i, "선박 스킬 재료", "shipSkill")),
@@ -328,7 +331,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("선박 크기", "enum", "선박 크기", "소형/중형/대형", lambda i: i.text("선박 크기")),
             Field("선박 형식", "enum", "선박 형식", "7종", lambda i: i.text("선박 형식")),
             Field("그레이드", "int", "그레이드", "1~8", lambda i: plain_int(i, "그레이드")),
-            Field("누적 수치", "성능{}", "누적 수치 ? 표 + 누적 수치 창고", "{성능: 값} (질문 4)", grade_totals),
+            Field("누적 수치", "성능{}", "누적 수치 ? 표 + 누적 수치 창고", "{성능: 값}", grade_totals),
         ],
         [],
     ),

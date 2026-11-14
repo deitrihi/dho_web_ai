@@ -2523,6 +2523,15 @@ def refined_json(v, commas: bool = False) -> Markup:
         # 상자 내용물 → '모험가조합 등록증 × 1 (세트)'
         return Markup("{} × {}{}").format(refined_json(v["아이템"]), v["수량"] if v["수량"] is not None else "?",
                                          " (세트)" if v["세트"] else "")
+    if isinstance(v, dict) and v.keys() in ({"최소", "최대"}, {"최소", "최대", "기대"}):
+        # 범위 → '0~20 (기대 10)' — 선박재료 성능은 최소/최대이고 기본 기대값은 중간값, 던전 층 '1~3'
+        exp = f" (기대 {v['기대']})" if v.get("기대") is not None else ""
+        return escape(f"{v['최소']}~{v['최대']}{exp}")
+    if isinstance(v, dict) and v.keys() == {"스킬", "필요 재료"}:
+        # 선박 스킬 → '강화기뢰 (화약고 + 특수기뢰)', 재료가 없으면 기본 보유 스킬
+        if not v["필요 재료"]:
+            return Markup("{} (기본)").format(refined_json(v["스킬"]))
+        return Markup("{} ({})").format(refined_json(v["스킬"]), Markup(" + ").join(refined_json(m) for m in v["필요 재료"]))
     if isinstance(v, dict) and v.keys() == {"시작", "종료", "수량", "가격(원)"}:
         # 아이템샵 판매 이력 → '2011-04-13 ~ 2011-04-19 · 21,000원 (수량 1)' — 유료 아이템이라 원(현금) 그대로
         won = f" · {v['가격(원)']:,}원" if v["가격(원)"] is not None else ""

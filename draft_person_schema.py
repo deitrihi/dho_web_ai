@@ -23,15 +23,14 @@ GROUP = "인물 · 스킬"
 DECISIONS = [
     "(앞 그룹에서 확정) 두캇은 숫자만 저장해 'N 두캇'으로 표시, 수치 붙은 링크 [대상, 수치], '?' 표기 원문 유지.",
     "스킬별 보너스 장비 목록은 장비 쪽 '스킬 보너스'에서 거꾸로 만든다 — 스킬 페이지 장비품 표는 일부만 실림(장비효과와 같은 결정).",
+    "'*' 표시는 **전문 스킬** — 기본 +1 보정치를 갖고 최대 랭크를 16까지 올릴 수 있는 경우가 있다(사용자 확인). 직업의 우대 스킬, "
+    "스킬의 우대 직업(그 직업에서 이 스킬이 전문)에 '전문' 참/거짓으로 남긴다.",
+    "분류 '협회 교역'·'대학 모험'은 기관(협회/대학) + 계열로 나눈다(연구·전공도 같음).",
+    "호칭 효과(최대 6줄 자유 서술)는 줄 단위 목록.",
 ]
 OPEN_QUESTIONS = [
-    "**'*' 표시** — 스킬의 '우대 직업'(56개 스킬)과 직업의 '우대 스킬'(70개 직업)에 '고고학자 *', '낚시 *'처럼 별표가 붙은 "
-    "항목이 있다. 어떤 뜻인지(예: 특히 우대·필수·전용) 알려주면 이름을 붙이고, 모르면 '표시'(참/거짓)로만 남긴다.",
-    "**스킬 분류 나누기** — '협회 교역'·'대학 모험'은 기관(협회/대학) + 계열(교역/모험/전투)로 나눈다. 부관·부관선장·언어·애완동물은 "
-    "계열만 있다. 연구·전공도 같은 방식으로 나눈다. 괜찮은지.",
     "**부관 스킬 표의 숫자** — 부관 '스킬' 표의 모험/교역/전투 칸(예: 인식 15·2·1)과 특성(감시 40)이 무엇인지(스킬을 배우는 "
     "레벨? 랭크?) 알려주면 칸 이름을 붙인다. 지금은 원본 칸 이름 그대로 둔다.",
-    "**호칭 효과 여러 줄** — 호칭 '효과'는 최대 6줄의 자유 서술이다. 줄 단위 목록으로 나눈다(원문 의미는 그대로).",
 ]
 
 # ---------------------------------------------------------------------------
@@ -67,7 +66,7 @@ def starred_links(item: Item, label: str, category: str):
         end = idx + len(l.get("text") or "")
         nxt = t.find(",", end)
         tail = t[end:nxt if nxt >= 0 else len(t)]
-        out.append({"대상": ref(l), "표시": "*" in tail})
+        out.append({"대상": ref(l), "전문": "*" in tail})  # '*' = 전문 스킬(사용자 확인)
         pos = end
     return out
 
@@ -128,7 +127,7 @@ def traits(text: str | None):
 
 
 def aide_skills(item: Item):
-    """부관 '스킬' 표 → [{분류, 스킬, 모험, 교역, 전투, 특성}] — 숫자 칸 의미는 질문 3, 특성 '감시 40'은 {감시: 40}."""
+    """부관 '스킬' 표 → [{분류, 스킬, 모험, 교역, 전투, 특성}] — 숫자 칸 의미는 질문 1, 특성 '감시 40'은 {감시: 40}."""
     out = []
     for headers, rows in item.tables.get("스킬", []):
         for r in rows:
@@ -169,7 +168,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     "skill": (
         [
             Field("계열", "enum", "분류", "'협회 교역' → 교역, '부관' → 부관", lambda i: split_org(i, "계열")),
-            Field("기관", "enum", "분류", "'협회 교역' → 협회 (협회/대학만, 질문 2)", lambda i: split_org(i, "기관")),
+            Field("기관", "enum", "분류", "'협회 교역' → 협회 (협회/대학만)", lambda i: split_org(i, "기관")),
             Field("부관담당", "enum", "부관담당", "6종", lambda i: i.text("부관담당")),
             Field("행동력", "int", "행동력", "숫자면 소모 행동력, '자동효과'면 비움", action_cost),
             Field("자동효과", "bool", "행동력", "'자동효과'면 참", lambda i: i.text("행동력") == "자동효과"),
@@ -177,7 +176,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("습득 비용", "두캇", "습득 비용", "'n 두캇' → 숫자만", lambda i: int_with_unit(i, "습득 비용", "두캇")),
             Field("장착 비용(학점)", "int", "장착 비용", "'1,500 학점' → 1500", lambda i: int_with_unit(i, "장착 비용", "학점")),
             Field("연성 효과", "→skillRefinementEffect", "연성 효과", "링크 1개", lambda i: one_link(i, "연성 효과", "skillRefinementEffect")),
-            Field("우대 직업", "→job×표시[]", "우대 직업", "링크 목록, '*' 붙은 직업은 표시 참(질문 1)",
+            Field("우대 직업", "→job×전문[]", "우대 직업", "링크 목록, '*' 붙은 직업은 전문 참(그 직업의 전문 스킬)",
                   lambda i: starred_links(i, "우대 직업", "job")),
             Field("연구", "→research", "연구", "링크 1개(이 스킬을 주는 연구)", lambda i: one_link(i, "연구", "research")),
             Field("최대 랭크 조정", "→skill×랭크[]", "최대 랭크 조정", "'지리학 17, 인식 17' → [스킬, 랭크]",
@@ -246,7 +245,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
         [
             Field("계열", "enum", "분류", "교역/모험/전투", lambda i: i.text("분류")),
             Field("전직 비용", "두캇", "비용", "'n 두캇' → 숫자만", lambda i: int_with_unit(i, "비용", "두캇")),
-            Field("우대 스킬", "→skill×표시[]", "우대 스킬", "링크 목록, '*' 붙은 스킬은 표시 참(질문 1)",
+            Field("우대 스킬", "→skill×전문[]", "우대 스킬", "링크 목록, '*' 붙은 스킬은 전문 참(+1 보정, 최대 랭크 16 가능)",
                   lambda i: starred_links(i, "우대 스킬", "skill")),
             Field("추천장", "→certificate", "추천장", "링크 1개", lambda i: one_link(i, "추천장", "certificate")),
             Field("필요 레벨", "레벨{}", "필요 표 / 필요 종류·필요 내용", "'모험 Lv 1, 합계 Lv 1' → {모험: 1, 합계: 1}", job_levels),
@@ -256,7 +255,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     "title": (
         [
             Field("획득 조건", "text", "필요", "원문(퀘스트 완료·생산 15랭 등 자유 서술)", lambda i: i.text("필요")),
-            Field("효과", "text[]", "효과", "줄 단위 목록(질문 4)",
+            Field("효과", "text[]", "효과", "줄 단위 목록",
                   lambda i: [l.strip() for l in i.text("효과").split("\n") if l.strip()] if i.text("효과") else None),
         ],
         [
@@ -284,7 +283,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("최고 필요 레벨", "레벨{}", "최고 필요 레벨", "'모험 Lv 20, …' → {모험: 20, …}", lambda i: levels(i.text("최고 필요 레벨"))),
             Field("최고 필요 특성", "특성{}", "최고 필요 특성", "'항해장 : 65, …' → {항해장: 65, …}", lambda i: traits(i.text("최고 필요 특성"))),
             Field("구조", "bool", "구조", "'Y'면 참(구조 해역에서 만날 수 있음)", lambda i: i.text("구조") == "Y"),
-            Field("스킬", "스킬×레벨[]", "스킬 표", "[분류, 스킬, 모험·교역·전투, 특성] (질문 3)", aide_skills),
+            Field("스킬", "스킬×레벨[]", "스킬 표", "[분류, 스킬, 모험·교역·전투, 특성] (질문 1)", aide_skills),
         ],
         [Relation("구조 해역", "구조 해역", "해역", "sea")],
     ),
