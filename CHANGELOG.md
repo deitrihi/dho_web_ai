@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-15 | 8575744
+
 - `dho_webapp.py` — 퀘스트 공략 동선 `/quest/<id>/route`(정류지 좌표: 도시·필드 입구·해역 좌표/경계 중심, 지도: 바다 항로 실선 + 항구↔바다 지점 점선, 같은 자리 점 합치기), 지도 범위 계산을 `_map_frame`으로 분리
 - `templates/_produce_macros.html` — 동선 보기 팝업을 `route_map_modal` 매크로로 분리(범례는 caller, 점 색 `color`·점선 `dashes` 지원), 생산 화면 출력 변화 없음
 - `templates/quest_route.html` — 퀘스트 공략 동선 페이지 신규(정류지 목록·행동 태그·지도 팝업·공략 원문)
