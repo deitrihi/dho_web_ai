@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `chat/lib/dho-db.ts` — 챗봇 도구가 정제 데이터를 읽게: 이름 찾기 `refined.search`(이름 일치 우선), 상세는 정제 행 + 획득처·판매 목록(참조는 이름), 역링크 `refined.backlinks`, 지역 판매처는 정제 도시·판매 목록, 테이블 찾기·스키마에 refined 테이블(정제 테이블이 없으면 원본)
+- `chat/app/api/chat/route.ts` — 정제 테이블 우선·획득_방법(획득처/판매) 구조 안내
+- `plan-chat-refined.md`, `checklist-chat-refined.md`, `context-notes-chat-refined.md` — 챗봇 정제 전환 계획·기록 신규
+
 ## 2026-11-14 | 1befb65
 
 - `refined_index.py` — 정제 데이터로 검색 글자(`refined.search`)·역링크(`refined.backlinks`) 생성 신규(원본 링크는 사용자가 그 자리 정제 칸을 고치지 않은 동안 유지), 상세 배치 규칙(`source_parts`/`attr_matches`) 이전

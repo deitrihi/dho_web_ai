@@ -19,5 +19,5 @@
 - [x] 웹앱 검색·상세 역링크가 정제 테이블을 읽게(없거나 공개 페이지면 원본 테이블), Dockerfile COPY 추가
 - [x] 원본 대비 비교(검색 결과 수·역링크 쌍 차이) 기록
 - [x] 테스트 140개 통과(수정 → 검색·역링크 반영 추가), 문서·로그·커밋
-- [ ] NAS 반영: `./deploy.sh webapp` + NAS에서 `build_refined_all.py`(검색·역링크 테이블 생성)
-- [ ] 다음: 챗봇 정제 전환, 새 항목 추가를 정제 칸 기준으로
+- [x] NAS 반영: `./deploy.sh webapp` + NAS에서 `build_refined_all.py`(검색 33,663 / 역링크 531,491, 운영 화면·로그 확인)
+- [ ] 다음: 챗봇 정제 전환(checklist-chat-refined.md), 새 항목 추가를 정제 칸 기준으로

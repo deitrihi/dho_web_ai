@@ -55,7 +55,14 @@ const EXECUTION_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
 
 get_item_detail 결과의 "획득_방법" 필드에는 판매 NPC/퀘스트/해상 NPC/레시피/변성연금 등 공유
 테이블에서 찾은 이 아이템의 실제 획득 경로가 전부 들어있습니다 — "이 아이템 어디서 구하나"
-질문은 여기만 보면 됩니다.
+질문은 여기만 보면 됩니다. 정제 데이터에서는 "획득처"(종류·출처·상세)와 "판매"(판매자·도시·가격·
+구매 조건·시대) 두 목록으로 나뉘고, 판매NPC·도시를 조회하면 "판매 품목"도 함께 옵니다.
+
+DB에는 정제 테이블(refined.<카테고리>, refined.npc_sales, refined.item_acquisitions 등 —
+웹앱 화면의 원본, 사용자 수정 반영)과 원본 테이블(스키마 없는 이름)이 함께 있습니다. run_sql을 쓸
+때는 정제 테이블을 우선하세요. 정제 테이블의 참조 칸은 정수(item_id, 대상 카테고리는 get_table_schema의
+컬럼 설명이 아니라 refined.fields의 type '→city' 등) 또는 jsonb {category, item_id, name}이며,
+이름은 items_core(category, item_id)와 조인해서 얻습니다.
 
 "이 아이템을 보상으로 주는 퀘스트", "이 재료를 쓰는 레시피" 처럼 반대로 "어떤 항목이 이걸
 참조/포함하는가"를 묻는 질문(역방향)은 get_item_detail이 아니라 get_backlinks를 바로
@@ -64,7 +71,8 @@ get_item_detail 결과의 "획득_방법" 필드에는 판매 NPC/퀘스트/해�
 
 "브리튼섬 주변에서 파는 기호품"처럼 지역 기준으로 판매처/판매 품목을 묻는 질문은
 find_sellers_by_area를 바로 쓰세요 — 도시 이름을 직접 나열하는 run_sql은 도시를 빠뜨리기 쉽습니다.
-city 테이블의 "시설" 컬럼은 교역소를 기록하지 않으니 교역소 유무 판단에 쓰지 마세요.
+city 테이블의 "시설" 컬럼은 교역소를 기록하지 않으니 교역소 유무 판단에 쓰지 마세요(판매 목록
+refined.npc_sales에 역할 '교역품 상인' 행이 있는지로 판단).
 
 run_sql로 쿼리를 작성하기 전에는 반드시 get_table_schema로 정확한 컬럼명을 먼저 확인하세요.
 run_sql은 SELECT 문만 허용됩니다.
@@ -100,6 +108,8 @@ const SYNTHESIS_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
 
 자료 해석 규칙.
 - get_item_detail 결과의 "획득_방법" 필드가 이 아이템을 어디서/어떻게 얻는지에 대한 정답입니다.
+  "획득처"는 퀘스트·해상 NPC·레시피 생산 등 경로, "판매"는 파는 NPC와 도시·가격(거래 수단이 두캇이
+  아니면 교환 대가)·구매 조건(도시 발전도·투자액)·시대입니다. 시대가 없으면 시대 제한이 없는 것입니다.
 - get_backlinks 결과의 entries는 이미 qty(수량) 내림차순 정렬되어 있습니다 — "가장 많이
   주는 퀘스트" 같은 질문은 재정렬 없이 앞쪽만 그대로 쓰면 됩니다. qty가 null인 항목은
   수량 개념이 없는 링크입니다.
@@ -256,6 +266,7 @@ async function handleChat(req: Request): Promise<Response> {
     find_tables: tool({
       description:
         "테이블 이름에 keyword가 포함된 테이블 목록을 반환한다(대소문자 무시). " +
+        "정제 테이블은 'refined.<이름>'으로 먼저 나오며 원본 테이블보다 우선해서 쓴다. " +
         "list_categories에서 찾은 카테고리 이름(영문)으로 검색해서 관련 테이블을 찾을 때 " +
         "사용한다. 질문에 나온 한글 고유명사는 여기가 아니라 search_items로 찾아야 한다.",
       inputSchema: z.object({
@@ -268,7 +279,7 @@ async function handleChat(req: Request): Promise<Response> {
         "지정한 테이블의 CREATE TABLE 구문(정확한 컬럼명/타입)과 샘플 행 3개를 반환한다. " +
         "run_sql로 쿼리를 작성하기 전에 반드시 이 도구로 컬럼명을 확인해야 한다.",
       inputSchema: z.object({
-        table_name: z.string().describe("스키마를 확인할 정확한 테이블 이름"),
+        table_name: z.string().describe("스키마를 확인할 정확한 테이블 이름 (정제 테이블은 'refined.city'처럼)"),
       }),
       execute: async ({ table_name }) => getTableSchema(table_name),
     }),
