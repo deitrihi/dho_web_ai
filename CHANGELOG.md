@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-15 | 8e1eb36
+
 - `build_wikijs_pages.py` — 위키 페이지를 정제 데이터로(웹앱 상세와 같은 배치, `refined_compare_parts` 재사용, 정제 없으면 원본), 웹앱 import를 커넥션 전에
 - `build_embeddings.py` — 아이템 임베딩을 정제 검색 글자(`refined.search`)로(없으면 `items_search`)
 - `dho_webapp.py` — `refined_compare_parts`의 원본 속성에 이미지 포함
