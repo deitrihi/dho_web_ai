@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | cbd7cbd
+
 - `dho_webapp.py`, `templates/item.html` — 도시 '상인 판매'(교역품 외, 판매NPC별), 판매NPC 판매 품목 표, 판매 표가 있으면 중복 '판매 품목' 관계 숨김, 선행 조건·준비 아이템 표기 정리
 - `plan/checklist/context-notes-refined-world.md` — NPC 그룹 적재 단계 추가
 
