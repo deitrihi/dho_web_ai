@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 2e60f8d
+
 - `dho_webapp.py` — 항목 상세를 원본 화면 배치 그대로 두고 값만 정제 데이터로 교체(`refined_display`, 획득처는 원본 '획득 방법' 자리에 종류별 원본 헤더 표), 안 쓰게 된 관계 목록 계산 제거
 - `templates/item.html` — 정제 영역을 원본과 같은 마크업(속성 줄 + 전체 폭 표)으로
 - `context-notes-refined-source.md` — 원본 배치 유지 규칙 기록
