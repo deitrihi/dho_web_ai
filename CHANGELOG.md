@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | c046311
+
 - `dho_webapp.py` — 정제 계층 확인 화면: 항목 상세 '정제 데이터' 패널(정제 값·원본 값·관계·도시 교역품 판매), `/refined/<category>` 전체 표 라우트
 - `templates/item.html`, `templates/category.html` — 정제 데이터 패널, '정제 데이터 보기' 버튼
 - `templates/refined_list.html` — 정제 테이블 카테고리 전체 표 템플릿 신규
