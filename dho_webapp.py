@@ -1514,7 +1514,7 @@ def category_list(category):
         total_pages=total_pages,
         total=total,
         q=q,
-        has_refined=refined_category(db, category) is not None,
+        has_refined=not public_mode() and refined_category(db, category) is not None,  # 정제 확인 화면은 공개 페이지에 안 보임
     )
 
 
@@ -2505,9 +2505,36 @@ def refined_json(v, commas: bool = False) -> Markup:
         return escape(v)
     if isinstance(v, dict) and "item_id" in v:
         return item_link(v["category"], v["item_id"], v.get("name") or v["item_id"])
-    if isinstance(v, dict) and v.keys() == {"아이템", "수량"}:
-        # 아이템 + 수량(가나돌 준비 아이템) → '국가공헌 훈장증서 × 5' (jsonb는 키 순서를 바꿔 저장하므로 직접 조립)
-        return Markup("{} × {}").format(refined_json(v["아이템"]), v["수량"]) if v["수량"] is not None else refined_json(v["아이템"])
+    if v is None:
+        return Markup('<span class="text-body-secondary">–</span>')
+    if isinstance(v, dict) and len(v) == 2 and (pair := _ref_amount(v)):
+        # 참조 + 수치 한 쌍(jsonb는 키 순서를 바꿔 저장하므로 직접 조립): 재료 '강철 × 130', 스킬 '사교 +3',
+        # 필요 스킬 '주조 6', 설치 효과 '물자 감소 억제 +1 PT', 장비효과 '항해 속도 상승 8'
+        target, key, n = pair
+        if n is None:
+            return refined_json(target)
+        fmt = {"수량": "{} × {}", "PT": "{} +{} PT"}.get(key, "{} +{}" if key == "수치" and target.get("category") == "skill" else "{} {}")
+        return Markup(fmt).format(refined_json(target), f"{n:,}")
+    if isinstance(v, dict) and {"결과", "아이템", "최소", "최대"} <= v.keys():
+        # 생산품 → '대성공: 위장약 × 1~2'
+        qty = f"{v['최소']}" if v["최소"] == v["최대"] else f"{v['최소']}~{v['최대']}"
+        return Markup("{}: {} × {}").format(v["결과"], refined_json(v["아이템"]), qty)
+    if isinstance(v, dict) and v.keys() == {"아이템", "수량", "세트"}:
+        # 상자 내용물 → '모험가조합 등록증 × 1 (세트)'
+        return Markup("{} × {}{}").format(refined_json(v["아이템"]), v["수량"] if v["수량"] is not None else "?",
+                                         " (세트)" if v["세트"] else "")
+    if isinstance(v, dict) and v.keys() == {"시작", "종료", "수량", "가격(원)"}:
+        # 아이템샵 판매 이력 → '2011-04-13 ~ 2011-04-19 · 21,000원 (수량 1)' — 유료 아이템이라 원(현금) 그대로
+        won = f" · {v['가격(원)']:,}원" if v["가격(원)"] is not None else ""
+        qty = f" (수량 {v['수량']})" if v["수량"] is not None else ""
+        return escape(f"{v['시작']} ~ {v['종료'] or ''}{won}{qty}")
+    if isinstance(v, dict) and v.keys() >= {"장소", "NPC"}:
+        # 생산 NPC → '런던 대장장이 (16세기 5기)'
+        era = f" ({_format_eras(v['시대'])})" if v.get("시대") else ""
+        return Markup("{} {}{}").format(refined_json(v["장소"]), v["NPC"] or "", era)
+    if isinstance(v, dict) and {"종류", "내용"} <= v.keys() and "택일" not in v:
+        # 레시피 기타 조건 → '소피아: 랭크 : 4, 소피아 : 80', '호칭: (링크)'
+        return Markup("{}: {}").format(v["종류"], refined_json(v["대상"]) if v.get("대상") else escape(v["내용"] or ""))
     if isinstance(v, dict) and {"종류", "택일"} <= v.keys():
         # 가나돌 선행 조건 {종류, 내용, 대상, 택일} → '역사적 사건: 프레베자 해전 (택일)'
         target = refined_json(v["대상"], commas) if v.get("대상") else escape(v.get("내용") or "")
@@ -2517,8 +2544,16 @@ def refined_json(v, commas: bool = False) -> Markup:
     if isinstance(v, list):
         return Markup(" / ").join(refined_json(e, commas) for e in v)
     if isinstance(v, dict):
-        return Markup(", ").join(Markup("{} {}").format(k, refined_json(x, commas)) for k, x in v.items())
+        return Markup(", ").join(
+            Markup("{} {}").format(k, refined_json(x, commas)) for k, x in v.items() if x not in (None, [], {}))
     return escape(str(v))
+
+
+def _ref_amount(v: dict):
+    """{참조, 정수} 한 쌍이면 (참조, 정수 키, 정수), 아니면 None."""
+    refs = [x for x in v.values() if isinstance(x, dict) and "item_id" in x]
+    nums = [(k, x) for k, x in v.items() if x is None or (isinstance(x, int) and not isinstance(x, bool))]
+    return (refs[0], nums[0][0], nums[0][1]) if len(refs) == 1 and len(nums) == 1 else None
 
 
 def refined_value(value, ftype: str, names: dict) -> Markup:
@@ -2573,11 +2608,18 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         merchant_sales = npc_sales_by_seller(db, '"소속 도시" = %s AND "품목 카테고리" IS DISTINCT FROM \'tradeGoods\'', item_id)
     elif category == "sellerNpc" and _refined_table_exists(db, "npc_sales"):
         merchant_sales = npc_sales_by_seller(db, '"판매자" = %s', item_id)
+    # 획득처(아이템 그룹 item_acquisitions): 원본 '획득 방법' 표를 종류별로 정리 + 레시피 생산품에서 보완한 행
+    acquisitions = []
+    if _refined_table_exists(db, "item_acquisitions"):
+        acquisitions = db.execute(
+            'SELECT "종류", "출처", "상세", "원본 표에 없음", "채집 구분" FROM refined.item_acquisitions '
+            'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id),
+        ).fetchall()
     if trade_sales or merchant_sales:
         # '판매 품목' 관계는 위 판매 표들에 가격·조건과 함께 다 들어 있다(도시 표 품목 전부 포함 확인) — 중복 목록은 숨김
         relations.pop("판매 품목", None)
     return {"meta": meta, "missing": rec is None, "fields": fields, "relations": relations,
-            "trade_sales": trade_sales, "merchant_sales": merchant_sales}
+            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "acquisitions": acquisitions}
 
 
 def _refined_table_exists(db: psycopg.Connection, table: str) -> bool:
@@ -2717,7 +2759,7 @@ def item_detail(category, item_id):
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         rows=rows,
-        refined=refined_detail(db, category, item_id, rows),
+        refined=None if public_mode() else refined_detail(db, category, item_id, rows),
         backlinks=get_backlinks(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,

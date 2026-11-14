@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py`, `templates/item.html` — 정제 패널에 획득처 표, jsonb 값 표기 정리(재료·생산품·스킬 수치·판매 이력), 공개 페이지에서 정제 화면 숨김
+- `plan/checklist/context-notes-refined-world.md` — 아이템 그룹 적재 단계 추가
+
+## 2026-11-14 | 42b2b85
+
 - `build_refined_item.py` — 아이템 그룹 15개 카테고리 정제 테이블 + 획득처(`item_acquisitions`, 채집 구분 사용자 값 유지) 적재 스크립트 신규
 
 ## 2026-11-14 | a682c75

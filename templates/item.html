@@ -87,6 +87,27 @@
               </table>
             </div>
           {% endif %}
+          {% if refined.acquisitions %}
+            <h3 class="h6 mt-3">획득처 <span class="text-body-secondary fw-normal small">({{ refined.acquisitions | length }}건 · 원본 '획득 방법' 표를 종류별로 정리)</span></h3>
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm mb-0 align-middle small">
+                <thead class="table-light"><tr><th>종류</th><th>출처</th><th>상세</th><th>비고</th></tr></thead>
+                <tbody>
+                  {% for a in refined.acquisitions %}
+                    <tr>
+                      <td class="text-nowrap">{{ a['종류'] }}</td>
+                      <td>{% if a['출처'] %}{{ refined_json(a['출처']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      <td class="text-body-secondary">{% if a['상세'] %}{{ refined_json(a['상세']) }}{% else %}–{% endif %}</td>
+                      <td class="text-nowrap">
+                        {% if a['원본 표에 없음'] %}<span class="badge text-bg-warning">원본 표에 없음</span>{% endif %}
+                        {% if a['종류'] == '채집/조달' %}<span class="badge {{ 'text-bg-success' if a['채집 구분'] else 'text-bg-light border' }}">채집 구분: {{ a['채집 구분'] or '미정' }}</span>{% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
           {% if refined.merchant_sales %}
             <h3 class="h6 mt-3">{% if item['category'] == 'city' %}상인 판매 <span class="text-body-secondary fw-normal small">(교역품 외 · 판매NPC {{ refined.merchant_sales | length }}명 · 역할별)</span>{% else %}판매 품목{% endif %}</h3>
             {% for s in refined.merchant_sales %}
