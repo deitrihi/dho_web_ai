@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 1befb65
+
 - `refined_index.py` — 정제 데이터로 검색 글자(`refined.search`)·역링크(`refined.backlinks`) 생성 신규(원본 링크는 사용자가 그 자리 정제 칸을 고치지 않은 동안 유지), 상세 배치 규칙(`source_parts`/`attr_matches`) 이전
 - `build_refined_all.py` — 정제 재적재 끝에 검색·역링크 재생성
 - `dho_webapp.py` — 검색·'이 항목을 참조하는 곳'을 정제 테이블로(없거나 공개 페이지면 원본), 정제 수정 저장 때 그 항목 검색·역링크 갱신
