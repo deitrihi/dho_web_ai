@@ -11,3 +11,13 @@
 - [x] Dockerfile에 정제 모듈·재적재 스크립트 추가(NAS 배포 대비)
 - [ ] 사용자 화면 확인
 - [x] NAS 반영: `./deploy.sh webapp` + NAS에서 `docker exec dho-webapp python build_refined_all.py`(2026-11-14, 파싱 실패 0, 운영 화면·로그 확인)
+
+## 검색·역링크 정제 전환 (2026-11-14 이어서)
+
+- [x] `refined_index.py`: 정제 값으로 검색 글자(`refined.search`)·역링크(`refined.backlinks`) 만들기
+- [x] 정제 재적재(`build_refined_all.py`) 끝에 전체 생성(약 22초), 정제 수정 저장 때 그 항목만 갱신
+- [x] 웹앱 검색·상세 역링크가 정제 테이블을 읽게(없거나 공개 페이지면 원본 테이블), Dockerfile COPY 추가
+- [x] 원본 대비 비교(검색 결과 수·역링크 쌍 차이) 기록
+- [x] 테스트 140개 통과(수정 → 검색·역링크 반영 추가), 문서·로그·커밋
+- [ ] NAS 반영: `./deploy.sh webapp` + NAS에서 `build_refined_all.py`(검색·역링크 테이블 생성)
+- [ ] 다음: 챗봇 정제 전환, 새 항목 추가를 정제 칸 기준으로

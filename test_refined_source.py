@@ -175,6 +175,40 @@ class RefinedEditFlow(unittest.TestCase):
             self.db.execute('UPDATE refined.recipe SET "재료" = %s WHERE item_id = %s',
                             (psycopg.types.json.Jsonb(materials), rid))
 
+    def test_search_and_backlinks_follow_edit(self):
+        """검색 글자·역링크도 정제 데이터 — 직업을 바꾸면 새 직업의 '참조하는 곳'에 나오고 옛 직업에서는 빠진다."""
+        if not self.db.execute("SELECT to_regclass('refined.backlinks')").fetchone()[0]:
+            self.skipTest("refined.backlinks 없음(refined_index.py 실행 필요)")
+        old_job = self.db.execute('SELECT "직업" FROM refined.aide WHERE item_id = %s', (self.item_id,)).fetchone()[0]
+        new_id, new_name = self.db.execute(
+            "SELECT item_id, name FROM items_core WHERE category = 'job' AND item_id IS DISTINCT FROM %s AND name IN "
+            "(SELECT name FROM items_core WHERE category = 'job' GROUP BY name HAVING count(*) = 1) ORDER BY item_id LIMIT 1",
+            (old_job,)).fetchone()
+        self.addCleanup(self._refresh_index)
+        s = self.form()
+        s.data[self.field_key(s, "직업")] = new_name
+        self.assertEqual(self.client.post(self.url, headers=AUTH, data=s.data).status_code, 302)
+
+        def linked(job_id):
+            return self.db.execute(
+                "SELECT count(*) FROM refined.backlinks WHERE target_category = 'job' AND target_item_id = %s "
+                "AND source_category = %s AND source_item_id = %s", (job_id, CATEGORY, self.item_id)).fetchone()[0]
+        self.assertEqual(linked(new_id), 1)
+        if old_job is not None:
+            self.assertEqual(linked(old_job), 0, "사용자가 고친 칸 자리의 원본 링크는 역링크에서 빠져야 함")
+        text = self.db.execute("SELECT search_text FROM refined.search WHERE category = %s AND item_id = %s",
+                               (CATEGORY, self.item_id)).fetchone()[0]
+        self.assertIn(f"직업 {new_name}", text)
+        page = self.client.get(f"/job/{new_id}", headers=AUTH).get_data(as_text=True)
+        self.assertIn(f"/{CATEGORY}/{self.item_id}", page)
+
+    def _refresh_index(self):
+        """tearDown이 정제 행을 되돌린 뒤 검색 글자·역링크도 되돌린다(addCleanup은 tearDown 다음에 돈다)."""
+        import refined_index
+        from psycopg.rows import dict_row
+        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as db:
+            refined_index.refresh_item(db, CATEGORY, self.item_id)
+
     def test_raw_edit_still_available(self):
         r = self.client.get(self.url + "?raw=1", headers=AUTH)
         self.assertEqual(r.status_code, 200)

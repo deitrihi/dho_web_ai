@@ -44,6 +44,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import build_structured_db
 import refined_db
 import refined_edit
+import refined_index
 import scrape_hidden_tabs
 import wiki_comments
 import wiki_refine
@@ -942,16 +943,18 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
     표시 순서는 get_search_group_order()를 따른다. 같은 그룹 안에서는 사용자가
     소분류 순서를 커스터마이징한 적 있으면 그 순서를, 아니면 매칭 건수 내림차순을
     쓴다. 건수·카테고리당 상위 SEARCH_PER_CATEGORY건·라벨을 쿼리 한 번으로 가져온다
-    (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다)."""
+    (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다).
+    정제 검색 글자(refined.search, refined_index.py)가 있으면 그걸 찾는다 — 정제 데이터가 웹앱의 원본."""
     pattern = f"%{q}%"
-    rows = db.execute(
+    source = pgsql.SQL("refined.search" if _refined_on(db, "search") else "items_search")
+    rows = db.execute(pgsql.SQL(
         "SELECT s.category, s.item_id, s.name, s.title, s.cnt, cl.group_title_ko, cl.label_ko FROM ("
         "  SELECT category, item_id, name, title,"
         "         COUNT(*) OVER (PARTITION BY category) AS cnt,"
         "         ROW_NUMBER() OVER (PARTITION BY category ORDER BY item_id) AS rn"
-        "  FROM items_search WHERE search_text ILIKE %s"
+        "  FROM {} WHERE search_text ILIKE %s"
         ") s LEFT JOIN category_localization cl ON cl.slug = s.category "
-        "WHERE s.rn <= %s ORDER BY s.category, s.rn",
+        "WHERE s.rn <= %s ORDER BY s.category, s.rn").format(source),
         (pattern, SEARCH_PER_CATEGORY),
     ).fetchall()
     if not rows:
@@ -2672,11 +2675,13 @@ BACKLINKS_PER_CATEGORY = 30
 def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
     """이 항목을 참조하는 다른 항목들을 소스 카테고리별로 묶어서 반환한다.
     일부 항목(흔한 스킬/재료 등)은 backlink가 수천 건이라 카테고리당
-    BACKLINKS_PER_CATEGORY개까지만 보여주고 나머지는 개수만 표시한다."""
-    counts = db.execute(
-        "SELECT source_category, COUNT(*) AS cnt FROM item_backlinks "
+    BACKLINKS_PER_CATEGORY개까지만 보여주고 나머지는 개수만 표시한다.
+    정제 역링크(refined.backlinks, refined_index.py)가 있으면 그걸 쓴다 — 정제 데이터가 웹앱의 원본."""
+    table = pgsql.SQL("refined.backlinks" if _refined_on(db, "backlinks") else "item_backlinks")
+    counts = db.execute(pgsql.SQL(
+        "SELECT source_category, COUNT(*) AS cnt FROM {} "
         "WHERE target_category = %s AND target_item_id = %s "
-        "GROUP BY source_category ORDER BY cnt DESC",
+        "GROUP BY source_category ORDER BY cnt DESC").format(table),
         (category, item_id),
     ).fetchall()
     if not counts:
@@ -2688,11 +2693,11 @@ def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
         src_cat = c["source_category"]
         cnt = c["cnt"]
         total += cnt
-        items = db.execute(
-            "SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM item_backlinks b "
+        items = db.execute(pgsql.SQL(
+            "SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM {} b "
             "JOIN items_core ic ON ic.category = b.source_category AND ic.item_id = b.source_item_id "
             "WHERE b.target_category = %s AND b.target_item_id = %s AND b.source_category = %s "
-            "ORDER BY b.source_item_id LIMIT %s",
+            "ORDER BY b.source_item_id LIMIT %s").format(table),
             (category, item_id, src_cat, BACKLINKS_PER_CATEGORY),
         ).fetchall()
         groups.append(
@@ -2966,31 +2971,8 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
             "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display}
 
 
-def _source_parts(source: str) -> list[tuple[str, str, str | None]]:
-    """정제 칸의 원본 표기 → [(attr|table, 라벨, 하위)]. '기본 성능 표 · 내구도' → (table, 기본 성능, 내구도),
-    '분류 툴팁' → (attr, 분류), '필요 / 필요 표' → 둘 다, '장비 부분 X' / '내구도·세로돛 …' → 와일드카드."""
-    out = []
-    for part in re.split(r" / | \+ ", source):
-        part = part.strip().strip("'")
-        if m := re.fullmatch(r"(.+) 표 · (.+)", part):
-            out.append(("table", m.group(1), m.group(2)))
-        elif m := re.fullmatch(r"(.+) 표", part):
-            out.append(("table", m.group(1), None))
-        elif m := re.fullmatch(r"(.+) 툴팁", part):
-            out.append(("attr", m.group(1), None))
-        else:
-            out.append(("attr", part, None))
-    return out
-
-
-def _attr_matches(part_label: str, raw_label: str, value) -> bool:
-    if part_label == raw_label or raw_label in part_label.split("/"):
-        return True
-    if part_label.endswith(" X' 속성") or part_label.endswith(" X"):  # '장비 부분 X' → '장비 부분 깃발'
-        return raw_label.startswith(part_label.split(" X")[0] + " ")
-    if "…" in part_label and isinstance(value, dict):  # '내구도·세로돛 … 속성' → 값의 키(성능 이름)인 원본 속성
-        return raw_label in value
-    return False
+_source_parts = refined_index.source_parts  # 배치 규칙을 역링크(refined_index.raw_kept)와 같이 쓴다
+_attr_matches = refined_index.attr_matches
 
 
 def _raw_cell(cell: dict) -> Markup:
@@ -4100,6 +4082,9 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                             wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
                                         'WHERE category = %s AND item_id = %s AND "순서" = %s',
                                         (choice, category, item_id, g_row["순서"]))
+                    if changes or (name, title, description) != (item["name"], item["title"], item["description"]):
+                        wdb.row_factory = dict_row
+                        refined_index.refresh_item(wdb, category, item_id)  # 검색 글자·이 항목이 건 역링크
             finally:
                 wdb.close()
             if reverts:

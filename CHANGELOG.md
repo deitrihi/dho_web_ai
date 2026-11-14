@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `refined_index.py` — 정제 데이터로 검색 글자(`refined.search`)·역링크(`refined.backlinks`) 생성 신규(원본 링크는 사용자가 그 자리 정제 칸을 고치지 않은 동안 유지), 상세 배치 규칙(`source_parts`/`attr_matches`) 이전
+- `build_refined_all.py` — 정제 재적재 끝에 검색·역링크 재생성
+- `dho_webapp.py` — 검색·'이 항목을 참조하는 곳'을 정제 테이블로(없거나 공개 페이지면 원본), 정제 수정 저장 때 그 항목 검색·역링크 갱신
+- `Dockerfile` — `refined_index.py` 추가
+- `test_refined_source.py` — 수정 → 검색·역링크 반영 테스트 추가
+- `test_search.py` — 정제 검색 테이블 기준으로 비교
+
 ## 2026-11-14 | 93e9595
 
 - `dho_webapp.py` — 생산(레시피 계획·레시피 생산·생산 담기)을 정제 데이터로: 정제 레시피(`_refined_produce_recipe`), 재료 조달(`produce_sources`: 정제 획득처·판매 목록), 장소 좌표(정제 도시·농장·필드), 레시피 상세 계획을 정제 레시피로(`refined_recipe_plan`)

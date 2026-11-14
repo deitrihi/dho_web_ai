@@ -23,9 +23,11 @@ class SearchResultsTest(unittest.TestCase):
             results = dho_webapp.get_search_results(db, "대포")
             self.assertGreater(len(results["groups"]), 1)
             self.assertEqual(results["total"], sum(g["count"] for g in results["groups"]))
+            # 정제 검색 글자가 있으면 그걸 찾는다(refined_index.py)
+            table = "refined.search" if dho_webapp._refined_on(db, "search") else "items_search"
             for g in results["groups"]:
                 expected = db.execute(
-                    "SELECT item_id FROM items_search WHERE category = %s AND search_text ILIKE %s "
+                    f"SELECT item_id FROM {table} WHERE category = %s AND search_text ILIKE %s "
                     "ORDER BY item_id LIMIT %s",
                     (g["category"], "%대포%", dho_webapp.SEARCH_PER_CATEGORY),
                 ).fetchall()
