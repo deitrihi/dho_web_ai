@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `draft_item_schema.py` — 아이템 그룹 15개 카테고리 정제 스키마 초안(기본 속성·관계, 획득처 19종 통합, 교차 검증 5종) 신규
+- `정제-스키마-초안-아이템.md` — 아이템 그룹 검증 보고서(파싱 실패 0, 확인 필요 7건) 신규
+- `plan/checklist/context-notes-data-structure.md` — 아이템 그룹 단계 추가
+
 ## 2026-11-14 | cbd7cbd
 
 - `dho_webapp.py`, `templates/item.html` — 도시 '상인 판매'(교역품 외, 판매NPC별), 판매NPC 판매 품목 표, 판매 표가 있으면 중복 '판매 품목' 관계 숨김, 선행 조건·준비 아이템 표기 정리
