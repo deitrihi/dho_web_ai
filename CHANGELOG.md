@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-15 | eeb2b91
+
 - `build_wikijs_pages.py` — DB 커넥션을 autocommit으로(열린 트랜잭션이 items_core 잠금을 쥐어 webapp 기동 ALTER와 모든 조회가 멈추던 문제)
 
 ## 2026-11-15 | 8575744

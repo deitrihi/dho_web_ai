@@ -18,3 +18,8 @@
 - 00:53 KST 다른 세션이 '퀘스트 공략 동선 화면'(8575744)을 배포하며 dho-webapp을 다시 만들어 docker exec로 돌던 위키 갱신이 696쪽에서 끊김(청크 단계는 'container is not running').
   → 00:54 `docker compose run --rm --no-deps -T webapp ...`(별도 일회용 컨테이너)로 다시 시작 — webapp 재배포에 안 끊긴다. 이미 갱신한 쪽은 해시로 건너뜀.
   첫 실행 로그는 wiki_refined_rebuild.1.log로 옮김.
+- 2026-11-15 08:15 KST쯤 DB가 멈춤: 위키 스크립트 커넥션이 autocommit=False라 조회만 하고 커밋하지 않아(메인 커넥션은 00:54부터, 스레드 커넥션은 건너뛰기 경로에서)
+  items_core 읽기 잠금을 쥔 채 'idle in transaction'. webapp 워커 재기동의 `ALTER TABLE items_core ADD COLUMN IF NOT EXISTS`가 그 뒤에서 기다리고,
+  PostgreSQL은 기다리는 ALTER 뒤로 새 조회를 줄 세워 웹앱·챗봇·위키 작업 모두 멈춤(웹앱 무응답, 위키 로그는 06:55 이후 멈춤).
+  → 메인·스레드 커넥션 모두 autocommit=True(eeb2b91, 쓰기는 한 문장씩이라 트랜잭션 불필요). 사용자 승인 후 잠금 쥔 커넥션 종료·일회용 컨테이너 정지 → 웹앱 즉시 복구,
+  `./deploy.sh webapp` 후 같은 방식으로 재시작(이전 로그는 wiki_refined_rebuild.2.log). 재시작 뒤 idle in transaction 0, 이미 갱신한 쪽은 빠르게 건너뜀.
