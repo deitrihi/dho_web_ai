@@ -2619,6 +2619,9 @@ def refined_json(v, commas: bool = False) -> Markup:
         return Markup("{}: {}{}").format(v["종류"], target, " (택일)" if v["택일"] else "")
     if isinstance(v, list) and v and all(isinstance(e, dict) and ("세기" in e or "특수" in e) for e in v):
         return escape(_format_eras(v))
+    if (isinstance(v, list) and v and all(isinstance(e, dict) and "item_id" not in e for e in v)
+            and (len(v) > 6 or any(len(e) >= 3 for e in v))):
+        return _refined_table(v, commas)
     if isinstance(v, list):
         return Markup(" / ").join(refined_json(e, commas) for e in v)
     if isinstance(v, dict):
@@ -2631,6 +2634,37 @@ def refined_json(v, commas: bool = False) -> Markup:
 GAME_KEY_ORDER = ["모험", "교역", "전투", "합계", "항해장", "감시", "회계사", "창고당번", "부함장", "선의",
                   "내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고",
                   "북", "서", "남", "동", "소형1", "소형2", "중형", "대형1", "대형2"]
+
+
+# 표로 그릴 때 칸 순서 — 무엇(대상) → 조건 → 수치 순. 없는 키는 뒤로.
+TABLE_KEY_ORDER = ["결과", "분류", "종류", "위치", "스킬", "대상", "아이템", "장비", "효과", "레시피", "레거시 피스", "선체", "직업",
+                   "장소", "NPC", "출처", "획득 방법", "상세", "내용", "조선 랭크", "기본 재질", "도시", "시대",
+                   "필요 레벨", "필요 능력치", "레벨", "랭크", "친밀도", "수치", "PT", "수량", "최소", "최대", "기대",
+                   "페이지", "로마 코인", "부연 설명", "필요 재료", "우대 스킬", "조합", "전문", "세트", "택일"]
+LEVEL_KEYS = {"모험", "교역", "전투", "합계"}
+
+
+def _refined_table(rows: list[dict], commas: bool = False) -> Markup:
+    """dict 목록 → 표. 레벨 묶음({모험, 교역, 전투})은 칸을 나눈다(부관 스킬: 스킬 | 모험 | 교역 | 전투 | 필요 능력치)."""
+    cols: list[tuple[str, str | None]] = []
+    for r in rows:
+        for k, x in r.items():
+            subs = [s for s, _ in _game_order(x)] if isinstance(x, dict) and x and set(x) <= LEVEL_KEYS else [None]
+            for s in subs:
+                if (k, s) not in cols:
+                    cols.append((k, s))
+    rank = {k: n for n, k in enumerate(TABLE_KEY_ORDER)}
+    level_rank = {k: n for n, k in enumerate(GAME_KEY_ORDER)}
+    cols.sort(key=lambda c: (rank.get(c[0], len(rank)), level_rank.get(c[1], -1) if c[1] else -1))
+    head = Markup("").join(Markup("<th>{}</th>").format(s or k) for k, s in cols)
+    body = Markup("").join(
+        Markup("<tr>{}</tr>").format(Markup("").join(
+            Markup("<td>{}</td>").format(refined_json(((r.get(k) or {}).get(s) if s else r.get(k)), commas)
+                                         if ((r.get(k) or {}).get(s) if s else r.get(k)) not in (None, [], {}) else "–")
+            for k, s in cols))
+        for r in rows)
+    return Markup('<div class="table-responsive"><table class="table table-bordered table-sm mb-0 align-middle small">'
+                  '<thead class="table-light"><tr>{}</tr></thead><tbody>{}</tbody></table></div>').format(head, body)
 
 
 def _game_order(d: dict) -> list[tuple]:

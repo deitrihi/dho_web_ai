@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 정제 목록 값(dict 목록)을 표로 표시(`_refined_table`, 레벨 묶음은 모험·교역·전투 칸으로 분리)
+
 ## 2026-11-14 | 26f8ca0
 
 - `dho_webapp.py` — 카테고리 목록을 정제 칸 기준으로(`refined_category_list`, 정렬·검색·페이지 유지, `?view=raw` 원본 목록), 상세의 빈 값 숨김·정제가 원본보다 오래됨 안내, `/refined/<category>` 확인 페이지 제거
