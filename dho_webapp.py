@@ -32,6 +32,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import psycopg
 import requests
+from psycopg import sql as pgsql
 from psycopg.rows import dict_row
 from authlib.integrations.flask_client import OAuth
 from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
@@ -1513,6 +1514,7 @@ def category_list(category):
         total_pages=total_pages,
         total=total,
         q=q,
+        has_refined=refined_category(db, category) is not None,
     )
 
 
@@ -2446,6 +2448,142 @@ def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
     return {"groups": groups, "total": total}
 
 
+# ---------------------------------------------------------------------------
+# 정제 계층(refined 스키마) 확인 화면 — build_refined_*.py가 로컬 DB에 만든 파생 테이블을 원본과 나란히 보여준다.
+# refined 스키마가 없는 DB(NAS 등)에서는 아무것도 보이지 않는다(plan-refined-world.md).
+# ---------------------------------------------------------------------------
+REFINED_REF_RE = re.compile(r"→(\w+)")
+
+
+def refined_category(db: psycopg.Connection, category: str) -> dict | None:
+    """정제 테이블이 적재된 카테고리면 메타 정보(+ 속성 정의 목록), 아니면 None."""
+    if not db.execute("SELECT to_regclass('refined.categories') IS NOT NULL AS ok").fetchone()["ok"]:
+        return None
+    meta = db.execute(
+        "SELECT category, group_title, label, item_count, built_at FROM refined.categories WHERE category = %s", (category,)
+    ).fetchone()
+    if meta is None:
+        return None
+    meta["fields"] = db.execute(
+        "SELECT name, type, column_type, source, rule, note FROM refined.fields WHERE category = %s ORDER BY position",
+        (category,),
+    ).fetchall()
+    return meta
+
+
+def refined_names(db: psycopg.Connection, fields: list[dict]) -> dict:
+    """정수 참조 컬럼(→region 등, item_id만 저장)을 이름으로 보여주기 위한 (카테고리, item_id) → 이름."""
+    targets = {m[1] for f in fields if f["column_type"] == "integer" and (m := REFINED_REF_RE.fullmatch(f["type"]))}
+    if not targets:
+        return {}
+    return {
+        (r["category"], r["item_id"]): r["name"]
+        for r in db.execute(
+            "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE category = ANY(%s)", (list(targets),)
+        )
+    }
+
+
+def _format_eras(eras: list[dict]) -> str:
+    """[{세기, 기}] → '15세기 4·5기, 16세기 1기' (schema_draft.show_eras와 같은 표기)."""
+    parts: dict = {}
+    for e in eras:
+        parts.setdefault(e.get("특수") or e["세기"], []).append(e.get("기"))
+    return ", ".join(
+        k if isinstance(k, str) else (f"{k}세기" if v == [None] else f"{k}세기 {'·'.join(str(x) for x in v)}기")
+        for k, v in parts.items()
+    )
+
+
+def refined_json(v, commas: bool = False) -> Markup:
+    """jsonb 값(참조·참조 목록·시대·좌표 등)을 화면용으로. commas: 정수에 천 단위 쉼표(구매 조건 등)."""
+    if isinstance(v, bool):
+        return escape("예" if v else "아니오")
+    if isinstance(v, int):
+        return escape(f"{v:,}" if commas else str(v))
+    if isinstance(v, str):
+        return escape(v)
+    if isinstance(v, dict) and "item_id" in v:
+        return item_link(v["category"], v["item_id"], v.get("name") or v["item_id"])
+    if isinstance(v, list) and v and all(isinstance(e, dict) and ("세기" in e or "특수" in e) for e in v):
+        return escape(_format_eras(v))
+    if isinstance(v, list):
+        return Markup(" / ").join(refined_json(e, commas) for e in v)
+    if isinstance(v, dict):
+        return Markup(", ").join(Markup("{} {}").format(k, refined_json(x, commas)) for k, x in v.items())
+    return escape(str(v))
+
+
+def refined_value(value, ftype: str, names: dict) -> Markup:
+    """정제 컬럼 값 하나를 화면용으로. 가격은 'N 두캇', 정수 참조는 이름 링크."""
+    if value is None or value == []:
+        return Markup('<span class="text-body-secondary">–</span>')
+    if ftype == "두캇" and isinstance(value, int):
+        return escape(f"{value:,} 두캇")
+    m = REFINED_REF_RE.fullmatch(ftype)
+    if m and isinstance(value, int):
+        return item_link(m[1], value, names.get((m[1], value), value))
+    if isinstance(value, list) and all(isinstance(e, str) for e in value):
+        return escape(" / ".join(value))
+    return refined_json(value)
+
+
+app.jinja_env.globals["refined_json"] = refined_json
+
+
+def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: list[dict]) -> dict | None:
+    """항목 상세의 '정제 데이터' 패널 — 속성마다 정제 값과 원본(같은 라벨의 원본 속성)을 나란히."""
+    meta = refined_category(db, category)
+    if meta is None:
+        return None
+    rec = db.execute(
+        pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
+    ).fetchone()
+    names = refined_names(db, meta["fields"])
+    raw = {r["label"]: r for r in rows if r["type"] == "attr"}
+    fields = [
+        {
+            "name": f["name"], "rule": f["rule"], "note": f["note"], "source": f["source"], "raw": raw.get(f["source"]),
+            "value": refined_value(rec[f["name"]] if rec else None, f["type"], names),
+        }
+        for f in meta["fields"]
+    ]
+    relations: dict[str, list[dict]] = {}
+    for r in db.execute(
+        "SELECT relation, target_category, target_item_id, target_name FROM refined.relations "
+        "WHERE category = %s AND item_id = %s ORDER BY relation, position",
+        (category, item_id),
+    ):
+        relations.setdefault(r["relation"], []).append(r)
+    trade_sales = []
+    if category == "city" and db.execute("SELECT to_regclass('refined.city_trade_sales') IS NOT NULL AS ok").fetchone()["ok"]:
+        trade_sales = db.execute(
+            'SELECT * FROM refined.city_trade_sales WHERE "도시" = %s ORDER BY "교역품 이름"', (item_id,)
+        ).fetchall()
+    return {"meta": meta, "missing": rec is None, "fields": fields, "relations": relations, "trade_sales": trade_sales}
+
+
+@app.route("/refined/<category>")
+def refined_list(category):
+    """정제 테이블 전체를 한 표로 — 카테고리 전 항목의 정제 속성을 훑어보는 확인용 페이지."""
+    db = get_db()
+    meta = refined_category(db, category)
+    if meta is None:
+        abort(404)
+    names = refined_names(db, meta["fields"])
+    rows = [
+        {"item_id": r["item_id"], "name": r["name"],
+         "cells": [refined_value(r[f["name"]], f["type"], names) for f in meta["fields"]]}
+        for r in db.execute(pgsql.SQL("SELECT * FROM {} ORDER BY item_id").format(pgsql.Identifier("refined", category)))
+    ]
+    return render_template(
+        "refined_list.html",
+        meta=meta,
+        rows=rows,
+        categories=db.execute("SELECT category, group_title, label FROM refined.categories ORDER BY group_title, position").fetchall(),
+    )
+
+
 @app.route("/<category>/<int:item_id>")
 def item_detail(category, item_id):
     db = get_db()
@@ -2536,6 +2674,7 @@ def item_detail(category, item_id):
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         rows=rows,
+        refined=refined_detail(db, category, item_id, rows),
         backlinks=get_backlinks(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,

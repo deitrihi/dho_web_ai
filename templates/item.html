@@ -25,6 +25,71 @@
       {% if item['description'] %}
         <p class="text-body-secondary">{{ item['description'] }}</p>
       {% endif %}
+      {% if refined %}
+        <section class="border border-success rounded p-2 mb-3" aria-labelledby="refined-heading">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h2 id="refined-heading" class="h6 mb-0 flex-grow-1">정제 데이터
+              <span class="badge text-bg-success">{{ refined.meta.group_title }} 그룹</span></h2>
+            <span class="small text-body-secondary">적재 {{ refined.meta.built_at | kst }}</span>
+            <a class="btn btn-sm btn-secondary" href="{{ url_for('refined_list', category=item['category']) }}">{{ category_label }} 전체 표</a>
+          </div>
+          {% if refined.missing %}
+            <p class="small text-warning-emphasis mb-2">정제 테이블에 이 항목이 없습니다 (정제 적재 이후에 추가된 항목). 적재 스크립트를 다시 실행하면 생깁니다.</p>
+          {% endif %}
+          {% if refined.fields %}
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm mb-2 align-middle">
+                <thead class="table-light"><tr><th style="width: 9rem">속성</th><th>정제 값</th><th>원본 값</th></tr></thead>
+                <tbody>
+                  {% for f in refined.fields %}
+                    <tr>
+                      <th class="fw-normal" title="{{ f.rule }}{% if f.note %} · {{ f.note }}{% endif %}">{{ f.name }}</th>
+                      <td class="value-text">{{ f.value }}</td>
+                      <td class="value-text small text-body-secondary">
+                        <span class="badge text-bg-light border">{{ f.source }}</span>
+                        {% if f.raw and f.raw.text %}{{ f.raw.text | with_links(f.raw.links) }}{% else %}–{% endif %}
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+          {% if refined.relations %}
+            <dl class="row small mb-2">
+              {% for name, links in refined.relations.items() %}
+                <dt class="col-sm-3 col-lg-2">{{ name }} <span class="text-body-secondary fw-normal">({{ links | length }})</span></dt>
+                <dd class="col-sm-9 col-lg-10 mb-1">
+                  {% for l in links %}{{ item_anchor(l.target_category, l.target_item_id, l.target_name) }}{% if not loop.last %}, {% endif %}{% endfor %}
+                </dd>
+              {% endfor %}
+            </dl>
+          {% endif %}
+          {% if refined.trade_sales %}
+            <h3 class="h6 mt-2">교역품 판매 <span class="text-body-secondary fw-normal small">({{ refined.trade_sales | length }}종 · 판매NPC 목록 + 도시 판매 표 합집합)</span></h3>
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm mb-0 align-middle small">
+                <thead class="table-light">
+                  <tr><th>교역품</th><th>판매자 역할 (원래 이름)</th><th class="text-end">가격</th><th>구매 조건</th><th>시대</th><th>출처</th></tr>
+                </thead>
+                <tbody>
+                  {% for s in refined.trade_sales %}
+                    <tr>
+                      <td>{{ item_anchor('tradeGoods', s['교역품'], s['교역품 이름']) }}</td>
+                      <td>{{ s['판매자 역할'] }}{% if s['판매자'] %} <span class="text-body-secondary">({{ s['판매자'] }})</span>{% endif %}</td>
+                      <td class="text-end">{% if s['가격'] is not none %}{{ '{:,}'.format(s['가격']) }} 두캇{% else %}<span class="text-body-secondary">–</span>{% endif %}{% if s['가격 충돌'] %} <span class="badge text-bg-warning">출처 간 가격 다름</span>{% endif %}</td>
+                      <td>{% if s['구매 조건'] %}{{ refined_json(s['구매 조건'], true) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      <td>{% if s['시대'] %}{{ refined_json(s['시대']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      <td class="text-body-secondary">{{ s['출처'] | join(' + ') }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+        </section>
+        <h2 class="h6 text-body-secondary">원본 데이터</h2>
+      {% endif %}
       {% if rows %}
         <dl class="row mb-0">
           {% for r in rows %}

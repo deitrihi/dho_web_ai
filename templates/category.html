@@ -10,6 +10,9 @@
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
       <span class="badge text-bg-secondary">{{ total }}건</span>
+      {% if has_refined %}
+      <a class="btn btn-sm btn-success" href="{{ url_for('refined_list', category=category) }}">정제 데이터 보기</a>
+      {% endif %}
       {% if user_allowed and not public %}
       <a class="btn btn-sm btn-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
       {% endif %}

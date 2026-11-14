@@ -1,0 +1,44 @@
+{# 정제 테이블(refined 스키마) 한 카테고리의 전 항목을 정제 속성 컬럼으로 보여주는 확인용 페이지 #}
+{% extends "base.html" %}
+{% block title %}{{ meta.label }} 정제 데이터 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item">{{ meta.group_title }}</li>
+  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=meta.category) }}">{{ meta.label }}</a></li>
+  <li class="breadcrumb-item active" aria-current="page">정제 데이터</li>
+{% endblock %}
+{% block content %}
+  <nav class="d-flex flex-wrap gap-1 mb-2" aria-label="정제된 카테고리">
+    {% for c in categories %}
+      <a class="btn btn-sm {{ 'btn-success' if c.category == meta.category else 'btn-outline-secondary' }}"
+         href="{{ url_for('refined_list', category=c.category) }}">{{ c.label }}</a>
+    {% endfor %}
+  </nav>
+  <div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <h1 class="h5 mb-0 flex-grow-1">{{ meta.label }} 정제 데이터</h1>
+      <span class="badge text-bg-secondary">{{ meta.item_count }}건</span>
+      <span class="small text-body-secondary">적재 {{ meta.built_at | kst }}</span>
+    </div>
+    {% if not meta.fields %}
+      <div class="card-body small text-body-secondary">이 카테고리는 기본 속성 없이 관계(표 링크)만 있습니다. 항목 상세에서 관계를 확인하세요.</div>
+    {% endif %}
+    <div class="table-responsive">
+      <table class="table table-hover table-sm mb-0 align-middle small">
+        <thead class="table-light">
+          <tr>
+            <th>이름</th>
+            {% for f in meta.fields %}<th title="원본: {{ f.source }} · {{ f.rule }}{% if f.note %} · {{ f.note }}{% endif %}">{{ f.name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in rows %}
+            <tr>
+              <td class="text-nowrap">{{ item_anchor(meta.category, r.item_id, r.name) }}</td>
+              {% for c in r.cells %}<td class="value-text">{{ c }}</td>{% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

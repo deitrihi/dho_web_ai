@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 정제 계층 확인 화면: 항목 상세 '정제 데이터' 패널(정제 값·원본 값·관계·도시 교역품 판매), `/refined/<category>` 전체 표 라우트
+- `templates/item.html`, `templates/category.html` — 정제 데이터 패널, '정제 데이터 보기' 버튼
+- `templates/refined_list.html` — 정제 테이블 카테고리 전체 표 템플릿 신규
+- `checklist/context-notes-refined-world.md` — 적재 결과·타입 결정 기록
+
 ## 2026-11-14 | c2f52bb
 
 - `schema_draft.py` — 원본 항목 로더(`load_items`)·그룹 카테고리 조회·관계 링크 추출을 함수로 분리(보고서 결과 동일)
