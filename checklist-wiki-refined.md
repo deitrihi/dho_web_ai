@@ -4,8 +4,9 @@
 - [x] build_embeddings.py: refined.search 읽기(없으면 items_search)
 - [x] 로컬에서 대표 항목 마크다운 확인(쓰기 없이)
 - [x] 테스트·문서·커밋
-- [ ] NAS 배포(webapp 이미지)
-- [ ] NAS: 한 카테고리로 시간 측정
-- [ ] NAS: 전체 위키 페이지 갱신
-- [ ] NAS: build_embeddings, build_wiki_chunks (실제 토큰·비용 기록)
+- [x] NAS 배포(webapp 이미지)
+- [x] NAS: 한 카테고리로 시간 측정(certificate 70쪽 1분 54초 ≈ 쪽당 1.6초 → 전체 13~15시간)
+- [ ] NAS: 전체 위키 페이지 갱신(2026-11-15 00:12 KST 백그라운드 시작, 로그 /volume1/docker/dho_dbsql/wiki_refined_rebuild.log)
+- [x] NAS: build_embeddings(30,853건, 약 950만 토큰 ≈ 0.19달러)
+- [ ] NAS: build_wiki_chunks (실제 토큰·비용 기록)
 - [ ] 챗봇 시맨틱 검색 결과 확인
