@@ -65,10 +65,37 @@ def ensure_meta(db) -> None:
         "target_category TEXT, target_item_id INTEGER, target_name TEXT)"
     )
     db.execute("CREATE INDEX IF NOT EXISTS relations_item ON refined.relations (category, item_id)")
+    # 웹앱에서 사용자가 고친 칸 — 재적재해도 지우지 않고, 원본에서 만든 값 위에 덮어쓴다(plan-refined-source.md)
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS refined.overrides ("
+        "category TEXT NOT NULL, item_id INTEGER NOT NULL, field TEXT NOT NULL, value JSONB, "
+        "updated_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (category, item_id, field))"
+    )
 
 
-def write_category(db, slug: str, fields: list[Field], relations: list[Relation], items: list[Item]) -> Counter:
-    """카테고리 테이블을 새로 만들고 채운다. 반환: 속성별 파싱 실패 수(실패한 값은 NULL)."""
+def param_ident(name: str) -> sql.Identifier:
+    """매개변수(%s)를 쓰는 쿼리 안의 칸 이름 — '최대 속도 증가(%)'의 '%'를 '%%'로(psycopg가 자리표시자로 읽지 않게)."""
+    return sql.Identifier(name.replace("%", "%%"))
+
+
+def apply_overrides(db, slug: str, types: dict[str, str]) -> int:
+    """카테고리 테이블에 사용자 수정 칸을 덮어쓴다. types: 칸 이름 → 컬럼 타입. 반환: 덮어쓴 칸 수."""
+    n = 0
+    for item_id, field, value in db.execute(
+        "SELECT item_id, field, value FROM refined.overrides WHERE category = %s", (slug,)
+    ).fetchall():
+        if field not in types:
+            continue  # 규칙이 바뀌어 없어진 칸은 건너뛴다(기록은 남김)
+        cur = db.execute(
+            sql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(sql.Identifier(SCHEMA, slug), param_ident(field)),
+            (to_db(value, types[field]), item_id),
+        )
+        n += cur.rowcount
+    return n
+
+
+def write_category(db, slug: str, fields: list[Field], relations: list[Relation], items: list[Item]) -> tuple[Counter, int]:
+    """카테고리 테이블을 새로 만들고 채운 뒤 사용자 수정 칸을 덮어쓴다. 반환: (속성별 파싱 실패 수, 덮어쓴 칸 수)."""
     table = sql.Identifier(SCHEMA, slug)
     types = [column_type(f) for f in fields]
     db.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(table))
@@ -91,6 +118,8 @@ def write_category(db, slug: str, fields: list[Field], relations: list[Relation]
     insert = sql.SQL("INSERT INTO {} VALUES ({})").format(table, sql.SQL(", ").join(sql.Placeholder() * (len(fields) + 2)))
     with db.cursor() as cur:
         cur.executemany(insert, rows)
+    overridden = apply_overrides(db, slug, {f.name: t for f, t in zip(fields, types)})
+    with db.cursor() as cur:
 
         cur.execute("DELETE FROM refined.fields WHERE category = %s", (slug,))
         cur.executemany(
@@ -105,7 +134,7 @@ def write_category(db, slug: str, fields: list[Field], relations: list[Relation]
                 for it in items for rel in relations for n, r in enumerate(map(ref, relation_links(it, rel)))
             ],
         )
-    return fails
+    return fails, overridden
 
 
 def write_group(db, group: str, schema: dict[str, tuple[list[Field], list[Relation]]],
@@ -115,7 +144,7 @@ def write_group(db, group: str, schema: dict[str, tuple[list[Field], list[Relati
     for position, (slug, label) in enumerate(group_categories(db, group)):
         fields, relations = schema.get(slug, ([], []))
         cat_items = sorted(items[slug].values(), key=lambda x: x.item_id)
-        fails = write_category(db, slug, fields, relations, cat_items)
+        fails, overridden = write_category(db, slug, fields, relations, cat_items)
         db.execute(
             "INSERT INTO refined.categories (category, group_title, label, position, item_count) VALUES (%s, %s, %s, %s, %s) "
             "ON CONFLICT (category) DO UPDATE SET group_title = EXCLUDED.group_title, label = EXCLUDED.label, "
@@ -123,4 +152,4 @@ def write_group(db, group: str, schema: dict[str, tuple[list[Field], list[Relati
             (slug, group, label, position, len(cat_items)),
         )
         print(f"  {label} ({slug}): {len(cat_items):,}건, 속성 {len(fields)}개"
-              + (f", 파싱 실패 {dict(fails)}" if fails else ""))
+              + (f", 파싱 실패 {dict(fails)}" if fails else "") + (f", 사용자 수정 {overridden}칸" if overridden else ""))

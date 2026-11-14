@@ -33,6 +33,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 import psycopg
 import requests
 from psycopg import sql as pgsql
+from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from authlib.integrations.flask_client import OAuth
 from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
@@ -41,6 +42,8 @@ from playwright.sync_api import sync_playwright
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
+import refined_db
+import refined_edit
 import scrape_hidden_tabs
 import wiki_comments
 import wiki_refine
@@ -408,6 +411,10 @@ def _pipeline_worker() -> None:
                     ("materialize_tarotcard.py", None, 120),
                     ("build_search_index.py", None, 120),
                 ]
+                # 정제 데이터(웹앱 화면의 원본) = 크롤링 원본에서 만든 값 + 사용자 수정 덮어쓰기 — 원본이 바뀌면 다시 만든다
+                # (plan-refined-source.md). 정제 스크립트가 없는 배포본(NAS 이미지)에서는 건너뛴다.
+                if (PROJECT_ROOT / "build_refined_all.py").exists():
+                    steps.append(("build_refined_all.py", None, 600))
                 if full:
                     # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
                     # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
@@ -1543,8 +1550,10 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     direction = ("desc" if dir_param == "desc" else "asc") if dir_param else ("desc" if sort == "updated_at" else "asc")
     page = max(1, request.args.get("page", 1, type=int))
 
-    order = {"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort) or pgsql.Identifier("r", sort)
-    cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"])) for f in fields)
+    # 매개변수 쿼리라 칸 이름의 '%'('최대 속도 증가(%)')는 '%%'로
+    order = ({"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort)
+             or pgsql.Identifier("r", sort.replace("%", "%%")))
+    cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"].replace("%", "%%"))) for f in fields)
     query = pgsql.SQL(
         "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
         "LEFT JOIN {table} r ON r.item_id = ic.item_id "
@@ -2706,12 +2715,16 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
     ).fetchone()
     names = refined_names(db, meta["fields"])
     raw = {r["label"]: r for r in rows if r["type"] == "attr"}
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
+    } if _refined_table_exists(db, "overrides") else set()
     fields = [
         {
             "name": f["name"], "rule": f["rule"], "note": f["note"], "source": f["source"], "raw": raw.get(f["source"]),
             "value": refined_value(rec[f["name"]] if rec else None, f["type"], names),
             # 빈 값과 기본값 거짓(거래 불가 아님 등)은 본문에서 숨긴다 — 원본 섹션에서 확인 가능
             "empty": not rec or rec[f["name"]] in (None, [], {}, False),
+            "overridden": f["name"] in overridden,  # 웹앱에서 사용자가 고친 칸
         }
         for f in meta["fields"]
     ]
@@ -3488,6 +3501,146 @@ def item_new(category):
     )
 
 
+# ---------------------------------------------------------------------------
+# 정제 데이터 수정 — 고친 칸은 refined.overrides에 저장(재적재해도 남음)하고 정제 행을 바로 고친다.
+# 고치지 않은 칸은 크롤링 원본이 바뀌면 재적재로 따라간다(plan-refined-source.md, 선택지 나).
+# ---------------------------------------------------------------------------
+SAMPLE_VALUES = 2000  # jsonb 칸 종류(표 칸 구성 등)를 정할 때 보는 같은 카테고리 값 수
+
+
+def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict]) -> dict[str, dict]:
+    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다."""
+    specs = {}
+    for f in fields:
+        samples = []
+        if f["column_type"] == "jsonb":
+            col = pgsql.Identifier(f["name"])
+            samples = [r["v"] for r in db.execute(pgsql.SQL("SELECT {} AS v FROM {} WHERE {} IS NOT NULL LIMIT {}").format(
+                col, pgsql.Identifier("refined", category), col, pgsql.Literal(SAMPLE_VALUES)))]
+        specs[f["name"]] = refined_edit.field_kind(f, samples)
+    return specs
+
+
+def refined_resolver(db: psycopg.Connection):
+    """수정 화면의 이름 → 참조. '이름#123'은 번호로, 아니면 지금 값의 참조(원본 링크 글자) → 항목 이름 순으로 찾는다."""
+    def resolve(text: str, cats: list[str], known: list[dict]) -> dict:
+        m = re.fullmatch(r"(.*?)#(\d+)", text)
+        cat_filter = " AND category = ANY(%s)" if cats else ""
+        cat_args = [cats] if cats else []
+        if m:
+            rows = db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE item_id = %s"
+                              + cat_filter, [int(m.group(2)), *cat_args]).fetchall()
+        else:
+            for r in known:
+                if r.get("name") == text:
+                    return r
+            rows = db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+                              "WHERE (name = %s OR title = %s)" + cat_filter, [text, text, *cat_args]).fetchall()
+        if len(rows) == 1:
+            return {"category": rows[0]["category"], "item_id": rows[0]["item_id"], "name": rows[0]["name"]}
+        if not rows:
+            raise refined_edit.EditError(f"'{text}' 항목을 찾을 수 없음")
+        raise refined_edit.EditError(f"같은 이름이 여러 개 — 번호로 지정: "
+                                     + ", ".join(f"{r['name']}#{r['item_id']}" for r in rows[:6]))
+    return resolve
+
+
+def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
+    category, item_id = item["category"], item["item_id"]
+    table = pgsql.Identifier("refined", category)
+    rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(table), (item_id,)).fetchone()
+    if rec is None:
+        abort(409, "정제 데이터에 아직 없는 항목입니다(정제 적재 이후 추가됨). 원본 수정(?raw=1) 후 재적재를 기다려 주세요.")
+    specs = refined_field_specs(db, category, meta["fields"])
+    names = {(r["category"], r["item_id"]): r["name"]
+             for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+    dups = refined_edit.name_counts((k[0], v) for k, v in names.items())  # 이름이 겹치면 '이름#번호'로
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))}
+    gathers = db.execute(
+        'SELECT "순서", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
+        "WHERE category = %s AND item_id = %s AND \"종류\" = '채집/조달' ORDER BY \"순서\"", (category, item_id),
+    ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
+
+    fields, errors = [], {}
+    for n, f in enumerate(meta["fields"]):
+        spec = specs[f["name"]]
+        text = refined_edit.encode(rec[f["name"]], spec, names, dups=dups)
+        if request.method == "POST":
+            text = request.form.get(f"f{n}", "")
+        fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
+                       "text": text, "overridden": f["name"] in overridden,
+                       "columns": [s or k for k, s in spec.get("cols", [])]})
+
+    if request.method == "POST":
+        resolve = refined_resolver(db)
+        changes, reverts = {}, []
+        for fld, f in zip(fields, meta["fields"]):
+            spec = specs[f["name"]]
+            if request.form.get(f"revert{fld['n']}"):
+                reverts.append(f["name"])
+                continue
+            try:
+                value = refined_edit.decode(fld["text"], spec, resolve, rec[f["name"]])
+            except refined_edit.EditError as e:
+                errors[fld["n"]] = str(e)
+                continue
+            if refined_edit.canonical(value, spec) != refined_edit.canonical(rec[f["name"]], spec):
+                changes[f["name"]] = (value, f["column_type"])
+        name = request.form.get("name", "").strip()
+        if not name:
+            errors["name"] = "이름은 비울 수 없습니다"
+        if not errors:
+            user = current_user()
+            wdb = get_write_db()
+            try:
+                with wdb.transaction():
+                    title = request.form.get("title", "").strip() or name
+                    description = request.form.get("description", "").strip() or None
+                    if (name, title, description) != (item["name"], item["title"], item["description"]):
+                        wdb.execute("UPDATE items_core SET name = %s, title = %s, description = %s "
+                                    "WHERE category = %s AND item_id = %s", (name, title, description, category, item_id))
+                        wdb.execute(pgsql.SQL("UPDATE {} SET name = %s WHERE item_id = %s").format(table), (name, item_id))
+                    for fname, (value, ctype) in changes.items():
+                        wdb.execute(
+                            "INSERT INTO refined.overrides (category, item_id, field, value, updated_by) VALUES (%s, %s, %s, %s, %s) "
+                            "ON CONFLICT (category, item_id, field) DO UPDATE SET value = EXCLUDED.value, "
+                            "updated_by = EXCLUDED.updated_by, updated_at = now()",
+                            (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                        wdb.execute(pgsql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(
+                            table, refined_db.param_ident(fname)), (refined_db.to_db(value, ctype), item_id))
+                    for fname in reverts:
+                        wdb.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s AND field = %s",
+                                    (category, item_id, fname))
+                    for g_row in gathers:
+                        choice = request.form.get(f"gather{g_row['순서']}", "") or None
+                        if choice != g_row["채집 구분"]:
+                            wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
+                                        'WHERE category = %s AND item_id = %s AND "순서" = %s',
+                                        (choice, category, item_id, g_row["순서"]))
+            finally:
+                wdb.close()
+            if reverts:
+                # 되돌린 칸은 원본에서 만든 값으로 돌아가야 하므로 정제 데이터를 다시 만든다(백그라운드, 약 30초)
+                run_pipeline_async(category, full=False)
+            return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    return render_template(
+        "refined_form.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        item=item,
+        form_name=request.form.get("name", item["name"]) if request.method == "POST" else item["name"],
+        form_title=request.form.get("title", item["title"]) if request.method == "POST" else item["title"],
+        form_description=(request.form.get("description", item["description"] or "") if request.method == "POST"
+                          else item["description"] or ""),
+        fields=fields,
+        errors=errors,
+        gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
+    )
+
+
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])
 @allowed_required
 def item_edit(category, item_id):
@@ -3499,6 +3652,11 @@ def item_edit(category, item_id):
     ).fetchone()
     if item is None:
         abort(404)
+
+    # 정제 데이터가 웹앱의 원본 — 수정도 정제 데이터에(plan-refined-source.md). 크롤링 원본 수정은 ?raw=1
+    refined_meta = None if request.args.get("raw") == "1" else refined_category(db, category)
+    if refined_meta:
+        return refined_item_edit(db, item, refined_meta)
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()

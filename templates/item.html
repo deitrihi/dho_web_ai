@@ -38,7 +38,7 @@
           {% if shown %}
             <dl class="row mb-0">
               {% for f in shown %}
-                <dt class="col-sm-3 col-lg-2 border-top py-2" title="원본: {{ f.source }} · {{ f.rule }}{% if f.note %} · {{ f.note }}{% endif %}">{{ f.name }}</dt>
+                <dt class="col-sm-3 col-lg-2 border-top py-2" title="원본: {{ f.source }} · {{ f.rule }}{% if f.note %} · {{ f.note }}{% endif %}">{{ f.name }}{% if f.overridden %} <span class="badge text-bg-warning fw-normal" title="웹앱에서 고친 값 — 크롤링이 바뀌어도 유지">수정됨</span>{% endif %}</dt>
                 <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0 value-text">{{ f.value }}</dd>
               {% endfor %}
             </dl>
@@ -127,7 +127,8 @@
         </section>
         {# 레시피는 원본 표에 붙은 생산 계획 도구 때문에 원본을 펼친 채로 둔다 #}
         <details class="mt-3 border-top pt-2" id="raw-data"{% if item['category'] == 'recipe' %} open{% endif %}>
-          <summary class="h6 text-body-secondary mb-2">원본 데이터 <span class="small fw-normal">(크롤링 원문 그대로)</span></summary>
+          <summary class="h6 text-body-secondary mb-2">원본 데이터 <span class="small fw-normal">(크롤링 원문 그대로)</span>
+            {% if user_allowed and not public %}<a class="small fw-normal ms-2" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id'], raw=1) }}">크롤링 원본 수정</a>{% endif %}</summary>
       {% endif %}
       {% if rows %}
         <dl class="row mb-0">

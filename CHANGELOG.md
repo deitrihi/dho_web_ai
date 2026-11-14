@@ -2,6 +2,16 @@
 
 ## [미커밋]
 
+- `refined_db.py` — 사용자 수정 칸 `refined.overrides`(재적재해도 유지) 생성·재적재 때 덮어쓰기, 매개변수 쿼리용 칸 이름 '%' 처리
+- `build_refined_all.py` — 6개 그룹 전체 재적재 스크립트 신규(웹앱 파이프라인 마지막 단계)
+- `refined_edit.py` — 정제 값 ↔ 수정 화면 글자 변환기 신규(참조 이름·이름#번호, 시대, 표 탭 구분, 묶음 값)
+- `dho_webapp.py` — 정제 수정 화면(`refined_item_edit`, 고친 칸만 overrides 저장·정제 행 즉시 반영·되돌리기·채집 구분), 원본 수정은 `?raw=1`, 상세 '수정됨' 표시, 파이프라인에 정제 재적재, 목록 칸 이름 '%' 처리
+- `templates/refined_form.html` — 정제 수정 화면 신규(기존 수정 화면과 같은 모양)
+- `templates/item.html` — '수정됨' 표시, 원본 데이터의 '크롤링 원본 수정' 링크
+- `Dockerfile` — 정제 모듈·재적재 스크립트 복사 추가
+- `test_refined_edit.py`, `test_refined_source.py` — 값 왕복 테스트, 수정·재적재·되돌리기 흐름 테스트 신규
+- `plan/checklist/context-notes-refined-source.md` — 정제 데이터 원본 전환 작업 문서 신규
+
 ## 2026-11-14 | b80daaf
 
 - `dho_webapp.py` — 정제 목록 값(dict 목록)을 표로 표시(`_refined_table`, 레벨 묶음은 모험·교역·전투 칸으로 분리)

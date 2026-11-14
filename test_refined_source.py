@@ -1,0 +1,151 @@
+# 정제 데이터 수정 흐름 테스트 — 수정 화면 저장 → overrides·정제 행 반영 → 재적재 후에도 유지 → 되돌리기 (DATABASE_URL의 Postgres 필요)
+import os
+import unittest
+from html.parser import HTMLParser
+
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("ALLOWED_EMAILS", "Editor@Example.com")
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+
+import psycopg
+
+import dho_webapp
+
+AUTH = {"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"}
+CATEGORY = "aide"
+
+
+class FormScraper(HTMLParser):
+    """수정 화면의 입력값(input/textarea/select)을 브라우저가 보내는 그대로 모은다."""
+
+    def __init__(self):
+        super().__init__()
+        self.data, self.labels = {}, {}
+        self._textarea = self._select = None
+        self._label_for = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "input" and a.get("name") and a.get("type") != "checkbox":
+            self.data[a["name"]] = a.get("value", "")
+        elif tag == "textarea":
+            self._textarea = a["name"]
+            self.data[self._textarea] = ""
+        elif tag == "select":
+            self._select = a["name"]
+        elif tag == "option" and self._select and ("selected" in a or self._select not in self.data):
+            self.data[self._select] = a.get("value", "")
+        elif tag == "label" and a.get("for"):
+            self._label_for = a["for"]
+
+    def handle_endtag(self, tag):
+        if tag == "textarea":
+            self._textarea = None
+        elif tag == "select":
+            self._select = None
+        elif tag == "label":
+            self._label_for = None
+
+    def handle_data(self, data):
+        if self._textarea:
+            self.data[self._textarea] += data
+        if self._label_for and data.strip() and self._label_for not in self.labels:
+            self.labels[self._label_for] = data.strip()
+
+
+@unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL 필요")
+class RefinedEditFlow(unittest.TestCase):
+    def setUp(self):
+        self.db = psycopg.connect(os.environ["DATABASE_URL"], autocommit=True)
+        if not self.db.execute("SELECT to_regclass('refined.aide')").fetchone()[0]:
+            self.skipTest("refined.aide 없음")
+        self.item_id = self.db.execute('SELECT item_id FROM refined.aide WHERE "스킬" IS NOT NULL ORDER BY item_id LIMIT 1').fetchone()[0]
+        self.client = dho_webapp.app.test_client()
+        self.url = f"/{CATEGORY}/{self.item_id}/edit"
+        self.before = self.db.execute('SELECT "성별", "스킬" FROM refined.aide WHERE item_id = %s', (self.item_id,)).fetchone()
+
+    def tearDown(self):
+        if hasattr(self, "before"):
+            self.db.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s", (CATEGORY, self.item_id))
+            self.db.execute('UPDATE refined.aide SET "성별" = %s, "스킬" = %s WHERE item_id = %s',
+                            (self.before[0], psycopg.types.json.Jsonb(self.before[1]), self.item_id))
+        self.db.close()
+
+    def form(self):
+        r = self.client.get(self.url, headers=AUTH)
+        self.assertEqual(r.status_code, 200)
+        scraper = FormScraper()
+        scraper.feed(r.get_data(as_text=True))
+        return scraper
+
+    def field_key(self, scraper, label):
+        return next(k for k, v in scraper.labels.items() if v == label)
+
+    def test_unchanged_save_writes_nothing(self):
+        s = self.form()
+        r = self.client.post(self.url, headers=AUTH, data=s.data)
+        self.assertEqual(r.status_code, 302)
+        n = self.db.execute("SELECT count(*) FROM refined.overrides WHERE category = %s AND item_id = %s",
+                            (CATEGORY, self.item_id)).fetchone()[0]
+        self.assertEqual(n, 0, "아무것도 안 고치고 저장하면 수정 기록이 생기면 안 됨")
+
+    def test_edit_persists_and_survives_rebuild_and_reverts(self):
+        s = self.form()
+        gender_key = self.field_key(s, "성별")
+        skill_key = self.field_key(s, "스킬")
+        new_gender = "여성" if self.before[0] != "여성" else "남성"
+        s.data[gender_key] = new_gender
+        lines = s.data[skill_key].splitlines()
+        cols = lines[1].split("\t")
+        header = lines[0].split("\t")
+        cols[header.index("모험")] = "77"  # 첫 행 스킬의 필요 모험 레벨
+        lines[1] = "\t".join(cols)
+        s.data[skill_key] = "\n".join(lines)
+        r = self.client.post(self.url, headers=AUTH, data=s.data)
+        self.assertEqual(r.status_code, 302, r.get_data(as_text=True)[:500])
+
+        row = self.db.execute('SELECT "성별", "스킬" FROM refined.aide WHERE item_id = %s', (self.item_id,)).fetchone()
+        self.assertEqual(row[0], new_gender)
+        self.assertEqual(row[1][0]["필요 레벨"]["모험"], 77)
+        fields = {f for (f,) in self.db.execute("SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s",
+                                                (CATEGORY, self.item_id))}
+        self.assertEqual(fields, {"성별", "스킬"})
+
+        # 재적재(원본에서 다시 만듦)해도 사용자 수정은 남는다
+        import build_refined_person
+        build_refined_person.main()
+        row = self.db.execute('SELECT "성별", "스킬" FROM refined.aide WHERE item_id = %s', (self.item_id,)).fetchone()
+        self.assertEqual(row[0], new_gender)
+        self.assertEqual(row[1][0]["필요 레벨"]["모험"], 77)
+
+        # 상세 화면에 '수정됨' 표시
+        self.assertIn("수정됨", self.client.get(f"/{CATEGORY}/{self.item_id}", headers=AUTH).get_data(as_text=True))
+
+        # 되돌리기 → overrides에서 빠지고, 재적재하면 원본 값
+        s = self.form()
+        s.data["revert" + gender_key[1:]] = "1"
+        self.assertEqual(self.client.post(self.url, headers=AUTH, data=s.data).status_code, 302)
+        build_refined_person.main()
+        row = self.db.execute('SELECT "성별" FROM refined.aide WHERE item_id = %s', (self.item_id,)).fetchone()
+        self.assertEqual(row[0], self.before[0])
+
+    def test_bad_input_shows_error_and_saves_nothing(self):
+        s = self.form()
+        s.data[self.field_key(s, "직업")] = "없는직업이름xyz"
+        r = self.client.post(self.url, headers=AUTH, data=s.data)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("찾을 수 없음", r.get_data(as_text=True))
+        n = self.db.execute("SELECT count(*) FROM refined.overrides WHERE category = %s AND item_id = %s",
+                            (CATEGORY, self.item_id)).fetchone()[0]
+        self.assertEqual(n, 0)
+
+    def test_raw_edit_still_available(self):
+        r = self.client.get(self.url + "?raw=1", headers=AUTH)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('name="attr_label"', r.get_data(as_text=True))
+
+
+if __name__ == "__main__":
+    unittest.main()
