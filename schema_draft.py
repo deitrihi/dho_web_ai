@@ -283,25 +283,15 @@ def npc_location(item: Item, label: str = "장소") -> dict | None:
     return {"경로": path, "위치": last, "도시": last if last["category"] == "city" else None}
 
 
-def build_report(group: str, schema: dict[str, tuple[list[Field], list[Relation]]], output: str, script: str,
-                 decisions: list[str], questions: list[str], extra_slugs: tuple[str, ...] = (),
-                 extra_sections: Callable[[dict[str, dict[int, Item]]], list[str]] | None = None,
-                 prepare: Callable[[Any], None] | None = None) -> None:
-    """그룹의 카테고리마다 schema(기본 속성 + 관계)를 원본에 적용해 Markdown 보고서를 쓴다.
-    extra_slugs: 교차 검증용으로만 함께 적재할 다른 그룹 카테고리, extra_sections: 그룹 고유 섹션(교차 검증 등),
-    prepare: 파싱 전에 DB에서 참조표(국가 이름 등)를 채우는 훅."""
-    db = connect()
-    if prepare:
-        prepare(db)
-    categories = [
-        (slug, label)
-        for slug, label in db.execute(
-            "SELECT slug, label_ko FROM category_localization WHERE group_title_ko = %s ORDER BY order_in_group", (group,)
-        )
-    ]
-    slugs = [s for s, _ in categories] + list(extra_slugs)
-    known = {(c, i) for c, i in db.execute("SELECT category, item_id FROM items_core")}
+def group_categories(db, group: str) -> list[tuple[str, str]]:
+    """그룹에 속한 (slug, 한글 이름) 목록 — 사이트 메뉴 순서."""
+    return list(db.execute(
+        "SELECT slug, label_ko FROM category_localization WHERE group_title_ko = %s ORDER BY order_in_group", (group,)
+    ))
 
+
+def load_items(db, slugs: list[str]) -> dict[str, dict[int, Item]]:
+    """원본 계층(items_core/raw_attrs/raw_tables)에서 카테고리들의 항목을 Item으로 읽는다."""
     items: dict[str, dict[int, Item]] = defaultdict(dict)
     for c, i, n in db.execute("SELECT category, item_id, name FROM items_core WHERE category = ANY(%s)", (slugs,)):
         items[c][i] = Item(c, i, n)
@@ -313,6 +303,36 @@ def build_report(group: str, schema: dict[str, tuple[list[Field], list[Relation]
         "SELECT category, item_id, label, headers_json, rows_json FROM raw_tables WHERE category = ANY(%s)", (slugs,)
     ):
         items[c][i].tables[label].append((json.loads(headers or "[]"), json.loads(rows or "[]")))
+    return items
+
+
+def relation_links(item: Item, rel: Relation) -> list[dict]:
+    """관계 정의(표·열·대상)에 맞는 셀 링크 목록. target '*'는 모든 카테고리."""
+    found = []
+    for headers, rows in item.tables.get(rel.table, []):
+        if rel.column not in headers:
+            continue
+        col = headers.index(rel.column)
+        for r in rows:
+            if col < len(r):
+                found += [l for l in r[col].get("links", []) if rel.target == "*" or l.get("category") == rel.target]
+    return found
+
+
+def build_report(group: str, schema: dict[str, tuple[list[Field], list[Relation]]], output: str, script: str,
+                 decisions: list[str], questions: list[str], extra_slugs: tuple[str, ...] = (),
+                 extra_sections: Callable[[dict[str, dict[int, Item]]], list[str]] | None = None,
+                 prepare: Callable[[Any], None] | None = None) -> None:
+    """그룹의 카테고리마다 schema(기본 속성 + 관계)를 원본에 적용해 Markdown 보고서를 쓴다.
+    extra_slugs: 교차 검증용으로만 함께 적재할 다른 그룹 카테고리, extra_sections: 그룹 고유 섹션(교차 검증 등),
+    prepare: 파싱 전에 DB에서 참조표(국가 이름 등)를 채우는 훅."""
+    db = connect()
+    if prepare:
+        prepare(db)
+    categories = group_categories(db, group)
+    slugs = [s for s, _ in categories] + list(extra_slugs)
+    known = {(c, i) for c, i in db.execute("SELECT category, item_id FROM items_core")}
+    items = load_items(db, slugs)
 
     out = [
         f"# 정제 스키마 초안 — {group} 그룹",
@@ -358,14 +378,7 @@ def build_report(group: str, schema: dict[str, tuple[list[Field], list[Relation]
         for rel in relations:
             have, total_links, targets, rel_broken = 0, 0, Counter(), 0
             for it in cat_items:
-                found = []
-                for headers, rows in it.tables.get(rel.table, []):
-                    if rel.column not in headers:
-                        continue
-                    col = headers.index(rel.column)
-                    for r in rows:
-                        if col < len(r):
-                            found += [l for l in r[col].get("links", []) if rel.target == "*" or l.get("category") == rel.target]
+                found = relation_links(it, rel)
                 if found:
                     have += 1
                     total_links += len(found)

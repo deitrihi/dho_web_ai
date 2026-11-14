@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `schema_draft.py` — 원본 항목 로더(`load_items`)·그룹 카테고리 조회·관계 링크 추출을 함수로 분리(보고서 결과 동일)
+- `draft_world_schema.py` — 교역품 판매 합집합 계산을 `merge_trade_sales()`로 분리(보고서 결과 동일)
+- `refined_db.py` — 확정 규칙을 로컬 Postgres `refined` 스키마 파생 테이블로 적재하는 공용 엔진 신규
+- `build_refined_world.py` — 세계 그룹 11개 카테고리 정제 테이블 + 도시 교역품 판매(`city_trade_sales`) 적재 스크립트 신규
+- `plan/checklist/context-notes-refined-world.md` — 세계 그룹 정제 테이블 + 웹앱 확인 작업 문서 신규
+
 ## 2026-11-14 | 52e62f6
 
 - `draft_npc_schema.py` — 사용자 결정 반영: 교환 대가 확정, '?' 표기 원문 유지(특징 필드), 갑판전 '불가능'만 기록, 같은 이름 가나돌 단계 표시(선행 조건 순서), 가나돌 이미지 유지

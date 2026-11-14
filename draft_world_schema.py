@@ -293,15 +293,15 @@ SALES_SAMPLE_CITIES = ["런던", "도버", "르아브르", "서안", "나가사�
 
 
 
-def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
-    """도시 관계 '교역품 판매'를 판매NPC 목록 + 도시 판매 표 합집합으로 만들고 결과를 보여준다."""
-    city_by_name = sorted(((c.name, c.item_id) for c in items["city"].values()), key=lambda x: -len(x[0]))
+def merge_trade_sales(items: dict[str, dict[int, Item]]) -> tuple[list[dict], list[str]]:
+    """도시 관계 '교역품 판매' = 판매NPC 목록 + 도시 판매 표를 (도시, 교역품) 기준으로 합친 행과 파싱 실패 목록.
+    행: 도시(item_id), 품목 id/이름, 판매자(원래 이름), 가격, 발전도/투자/공헌도, 시대, 출처(set), 가격 충돌."""
     merged: dict[tuple[int, int], dict] = {}
     fails: list[str] = []
 
     def add(city_id: int, good: dict, cols: dict, source: str, seller: str | None):
         key = (city_id, good["item_id"])
-        row = merged.setdefault(key, {"도시": city_id, "품목": good.get("text"), "판매자": None, "가격": None,
+        row = merged.setdefault(key, {"도시": city_id, "품목 id": good["item_id"], "품목": good.get("text"), "판매자": None, "가격": None,
                                       "발전도": None, "투자": None, "공헌도": None, "시대": None, "출처": set(), "가격 충돌": False})
         row["출처"].add(source)
         if seller:
@@ -331,8 +331,13 @@ def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
     for c in items["city"].values():
         for good, cols in sale_rows(c.tables.get("판매 아이템", [])):
             add(c.item_id, good, cols, "도시 표", None)
+    return list(merged.values()), fails
 
-    rows = list(merged.values())
+
+def trade_sales_section(items: dict[str, dict[int, Item]]) -> list[str]:
+    """도시 관계 '교역품 판매'(판매NPC 목록 + 도시 판매 표 합집합) 결과를 보고서 섹션으로."""
+    city_by_name = sorted(((c.name, c.item_id) for c in items["city"].values()), key=lambda x: -len(x[0]))
+    rows, fails = merge_trade_sales(items)
     by_source = Counter(" + ".join(sorted(r["출처"])) for r in rows)
     no_price = Counter(r["판매자"] or "(판매자 미상)" for r in rows if r["가격"] is None)
     out = [
