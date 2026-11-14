@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 44cefb3
+
 - `schema_draft.py` — 툴팁 아이콘 자리 '?'를 지우는 `no_tip()` 추가(구조화 값 전용, 자유 서술 제외)
 - `draft_npc_schema.py`, `draft_item_schema.py`, `draft_ship_schema.py`, `draft_person_schema.py`, `draft_adventure_schema.py` — '?' 제거 적용('희귀?'→'희귀', '소비 공헌도?'→'소비 공헌도', '( ?3 )'→'( 3 )' 등)
 - `draft_person_schema.py` — 부관 스킬 표를 필요 레벨·필요 능력치로 이름 붙임, 인물·스킬 그룹 규칙 확정
