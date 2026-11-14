@@ -250,7 +250,8 @@ def exchange_cost(cols: dict, kind: str):
     return int(m.group(1).replace(",", ""))
 
 
-def sales_section(items) -> list[str]:
+def sale_items(items) -> tuple[list[dict], list[str]]:
+    """판매NPC '판매 아이템' 표 전체를 거래 수단별로 정리한 행과 파싱 실패 목록."""
     rows, fails = [], []
     for npc in items["sellerNpc"].values():
         kind = safe(lambda: currency(npc)) or "두캇"
@@ -260,7 +261,7 @@ def sales_section(items) -> list[str]:
                 cells = {h: r[k] for k, h in enumerate(headers) if k < len(r)}
                 cols = {h: c.get("text", "") for h, c in cells.items()}
                 good = next(iter(cells.get("아이템", {}).get("links", [])), None)
-                row = {"판매자": npc.name, "역할": seller_role(npc), "거래 수단": kind, "위치": loc.get("위치"),
+                row = {"판매자 id": npc.item_id, "판매자": npc.name, "소속 도시": loc.get("도시"), "역할": seller_role(npc), "거래 수단": kind, "위치": loc.get("위치"),
                        "분류": cols.get("분류"), "품목": good, "품목 원문": cols.get("아이템")}
                 try:
                     row["가격"] = price(cols.get("가격"))
@@ -274,7 +275,11 @@ def sales_section(items) -> list[str]:
                     fails.append(f"{npc.name}@{loc.get('위치', {}).get('name') if loc.get('위치') else '?'} {cols.get('아이템')}: {e}")
                     continue
                 rows.append(row)
+    return rows, fails
 
+
+def sales_section(items) -> list[str]:
+    rows, fails = sale_items(items)
     by_kind = Counter(r["거래 수단"] for r in rows)
     no_link = sum(1 for r in rows if r["품목"] is None)
     target = Counter((r["품목"] or {}).get("category", "(링크 없음)") for r in rows)

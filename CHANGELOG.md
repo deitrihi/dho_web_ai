@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `draft_npc_schema.py` — 판매NPC 판매 행 계산을 `sale_items()`로 분리(판매자 id·소속 도시 추가, 보고서 결과 동일)
+- `build_refined_npc.py` — NPC 그룹 5개 카테고리 정제 테이블 + 판매NPC 판매 전체(`npc_sales`) 적재 스크립트 신규
+
 ## 2026-11-14 | c046311
 
 - `dho_webapp.py` — 정제 계층 확인 화면: 항목 상세 '정제 데이터' 패널(정제 값·원본 값·관계·도시 교역품 판매), `/refined/<category>` 전체 표 라우트
