@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 카테고리 목록을 정제 칸 기준으로(`refined_category_list`, 정렬·검색·페이지 유지, `?view=raw` 원본 목록), 상세의 빈 값 숨김·정제가 원본보다 오래됨 안내, `/refined/<category>` 확인 페이지 제거
+- `templates/item.html` — 정제 데이터를 본문으로(속성 | 값), 원본은 접힌 '원본 데이터'(레시피는 펼침)
+- `templates/category.html` — 정제 칸 목록 표, '원본으로 보기'/'정제 데이터로 보기' 전환
+- `templates/refined_list.html` — 삭제(목록이 대체)
+- `plan/checklist/context-notes-refined-default-view.md` — 기본 화면 정제 데이터 전환 작업 문서 신규
+
 ## 2026-11-14 | 44cefb3
 
 - `schema_draft.py` — 툴팁 아이콘 자리 '?'를 지우는 `no_tip()` 추가(구조화 값 전용, 자유 서술 제외)

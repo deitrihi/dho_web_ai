@@ -1448,6 +1448,12 @@ def category_list(category):
             "SELECT COUNT(*) AS total FROM items_core ic WHERE ic.category = %s" + name_filter, [category, *filter_params]
         ).fetchone()["total"]
 
+    # 정제 데이터가 있으면 목록도 정제 칸으로 보여준다(plan-refined-default-view.md). ?view=raw는 원본 열 목록.
+    # 공개 페이지와 refined 스키마가 없는 DB(NAS)는 원본 목록 그대로.
+    refined_meta = None if public_mode() else refined_category(db, category)
+    if refined_meta and request.args.get("view") != "raw":
+        return refined_category_list(db, category, refined_meta, q, name_filter, filter_params, total)
+
     # 기본 정렬은 최근 등록/수정순(updated_at desc) — 명시적으로 다른 컬럼을 클릭해
     # 정렬한 경우(sort 파라미터가 온 경우)에는 그 컬럼 기준 asc가 기본(기존 동작 유지).
     sort_param = request.args.get("sort")
@@ -1514,7 +1520,60 @@ def category_list(category):
         total_pages=total_pages,
         total=total,
         q=q,
-        has_refined=not public_mode() and refined_category(db, category) is not None,  # 정제 확인 화면은 공개 페이지에 안 보임
+        has_refined=refined_meta is not None,  # 원본 목록에서 정제 목록으로 돌아가는 버튼(공개 페이지는 None)
+        view="raw" if refined_meta else None,
+    )
+
+
+def refined_list_column(field: dict) -> bool:
+    """목록 열로 쓸 정제 칸 — 자유 서술(text)·목록 값([])은 길어서 빼고 상세에서 본다."""
+    return field["type"] != "text" and not field["type"].endswith("[]")
+
+
+def refined_category_list(db, category: str, meta: dict, q: str, name_filter: str, filter_params: list, total: int):
+    """카테고리 목록(정제 칸). 이름 검색·페이지·정렬은 원본 목록과 같은 방식."""
+    fields = [f for f in meta["fields"] if refined_list_column(f)]
+    # 정렬 가능한 칸: 숫자·텍스트·참/거짓(참조 칸은 item_id라 정렬 의미 없음)
+    sortable = {f["name"] for f in fields
+                if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
+    sort = request.args.get("sort") or "updated_at"
+    if sort not in {"name", "updated_at"} | sortable:
+        sort = "updated_at"
+    dir_param = request.args.get("dir")
+    direction = ("desc" if dir_param == "desc" else "asc") if dir_param else ("desc" if sort == "updated_at" else "asc")
+    page = max(1, request.args.get("page", 1, type=int))
+
+    order = {"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort) or pgsql.Identifier("r", sort)
+    cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"])) for f in fields)
+    query = pgsql.SQL(
+        "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
+        "LEFT JOIN {table} r ON r.item_id = ic.item_id "
+        "WHERE ic.category = %s{name_filter} ORDER BY {order} {dir} NULLS LAST, ic.item_id ASC LIMIT %s OFFSET %s"
+    ).format(cols=cols, table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter),
+             order=order, dir=pgsql.SQL(direction.upper()))
+    names = refined_names(db, fields)
+    items = [
+        {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
+         "cells": [refined_value(r[f["name"]], f["type"], names) for f in fields]}
+        for r in db.execute(query, [category, *filter_params, PER_PAGE, (page - 1) * PER_PAGE])
+    ]
+    return render_template(
+        "category.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        columns=[],
+        refined_columns=[{"label": f["name"], "sortable": f["name"] in sortable,
+                          "title": f"원본: {f['source']} · {f['rule']}"} for f in fields],
+        items=items,
+        sort=sort,
+        dir=direction,
+        page=page,
+        total_pages=max(1, (total + PER_PAGE - 1) // PER_PAGE),
+        total=total,
+        q=q,
+        has_refined=True,
+        view="refined",
     )
 
 
@@ -2449,7 +2508,8 @@ def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 정제 계층(refined 스키마) 확인 화면 — build_refined_*.py가 로컬 DB에 만든 파생 테이블을 원본과 나란히 보여준다.
+# 정제 계층(refined 스키마) 화면 — build_refined_*.py가 로컬 DB에 만든 파생 테이블을 기본 화면으로 보여준다
+# (plan-refined-default-view.md, 원본은 상세의 접힌 '원본 데이터'와 목록 ?view=raw).
 # refined 스키마가 없는 DB(NAS 등)에서는 아무것도 보이지 않는다(plan-refined-world.md).
 # ---------------------------------------------------------------------------
 REFINED_REF_RE = re.compile(r"→(\w+)")
@@ -2616,9 +2676,16 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         {
             "name": f["name"], "rule": f["rule"], "note": f["note"], "source": f["source"], "raw": raw.get(f["source"]),
             "value": refined_value(rec[f["name"]] if rec else None, f["type"], names),
+            # 빈 값과 기본값 거짓(거래 불가 아님 등)은 본문에서 숨긴다 — 원본 섹션에서 확인 가능
+            "empty": not rec or rec[f["name"]] in (None, [], {}, False),
         }
         for f in meta["fields"]
     ]
+    # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
+    updated = db.execute(
+        "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+    ).fetchone()
+    stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
     relations: dict[str, list[dict]] = {}
     for r in db.execute(
         "SELECT relation, target_category, target_item_id, target_name FROM refined.relations "
@@ -2647,7 +2714,7 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
     if trade_sales or merchant_sales:
         # '판매 품목' 관계는 위 판매 표들에 가격·조건과 함께 다 들어 있다(도시 표 품목 전부 포함 확인) — 중복 목록은 숨김
         relations.pop("판매 품목", None)
-    return {"meta": meta, "missing": rec is None, "fields": fields, "relations": relations,
+    return {"meta": meta, "missing": rec is None, "stale": stale, "fields": fields, "relations": relations,
             "trade_sales": trade_sales, "merchant_sales": merchant_sales, "acquisitions": acquisitions}
 
 
@@ -2675,27 +2742,6 @@ def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]
                                             "currency": r["거래 수단"], "rows": []})
         s["rows"].append({**r, "cost": cost, "cond": Markup(", ").join(cond)})
     return list(sellers.values())
-
-
-@app.route("/refined/<category>")
-def refined_list(category):
-    """정제 테이블 전체를 한 표로 — 카테고리 전 항목의 정제 속성을 훑어보는 확인용 페이지."""
-    db = get_db()
-    meta = refined_category(db, category)
-    if meta is None:
-        abort(404)
-    names = refined_names(db, meta["fields"])
-    rows = [
-        {"item_id": r["item_id"], "name": r["name"],
-         "cells": [refined_value(r[f["name"]], f["type"], names) for f in meta["fields"]]}
-        for r in db.execute(pgsql.SQL("SELECT * FROM {} ORDER BY item_id").format(pgsql.Identifier("refined", category)))
-    ]
-    return render_template(
-        "refined_list.html",
-        meta=meta,
-        rows=rows,
-        categories=db.execute("SELECT category, group_title, label FROM refined.categories ORDER BY group_title, position").fetchall(),
-    )
 
 
 @app.route("/<category>/<int:item_id>")
