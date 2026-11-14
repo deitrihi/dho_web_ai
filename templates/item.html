@@ -82,13 +82,13 @@
             <div class="table-responsive">
               <table class="table table-bordered table-sm mb-0 align-middle small">
                 <thead class="table-light">
-                  <tr><th>교역품</th><th>판매자 역할 (원래 이름)</th><th class="text-end">가격</th><th>구매 조건</th><th>시대</th><th>출처</th></tr>
+                  <tr><th>분류</th><th>교역품</th><th class="text-end">가격</th><th>구매 조건</th><th>시대</th><th>출처</th></tr>
                 </thead>
                 <tbody>
                   {% for s in refined.trade_sales %}
                     <tr>
+                      <td>{{ s['분류 표시'] }}</td>
                       <td>{{ item_anchor('tradeGoods', s['교역품'], s['교역품 이름']) }}</td>
-                      <td>{{ s['판매자 역할'] }}{% if s['판매자'] %} <span class="text-body-secondary">({{ s['판매자'] }})</span>{% endif %}</td>
                       <td class="text-end">{% if s['가격'] is not none %}{{ '{:,}'.format(s['가격']) }} 두캇{% else %}<span class="text-body-secondary">–</span>{% endif %}{% if s['가격 충돌'] %} <span class="badge text-bg-warning">출처 간 가격 다름</span>{% endif %}</td>
                       <td>{% if s['구매 조건'] %}{{ refined_json(s['구매 조건'], true) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
                       <td>{% if s['시대'] %}{{ refined_json(s['시대']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
@@ -115,7 +115,7 @@
                   <tbody>
                     {% for r in s.rows %}
                       <tr>
-                        <td class="text-body-secondary">{{ r['분류'] or '–' }}</td>
+                        <td>{{ r['분류 표시'] or '–' }}</td>
                         <td>{% if r['품목'] %}{{ item_anchor(r['품목 카테고리'], r['품목'], r['품목 이름']) }}{% else %}{{ r['품목 이름'] or '–' }}{% endif %}</td>
                         <td class="text-end">{% if r.cost %}{{ r.cost }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
                         <td class="text-end">{{ r['수량'] if r['수량'] is not none else '' }}</td>

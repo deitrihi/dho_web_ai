@@ -2724,15 +2724,24 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
     stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
     trade_sales = []
     if category == "city" and _refined_table_exists(db, "city_trade_sales"):
+        # 분류는 교역품 자신의 정제 정보로 '교역품 >> 의약품 ( 카테고리 1 )', 원본 표처럼 분류끼리 모이게 정렬
         trade_sales = db.execute(
-            'SELECT * FROM refined.city_trade_sales WHERE "도시" = %s ORDER BY "교역품 이름"', (item_id,)
+            'SELECT s.* FROM refined.city_trade_sales s LEFT JOIN refined."tradeGoods" g ON g.item_id = s."교역품" '
+            'WHERE s."도시" = %s ORDER BY g."교역품 카테고리" NULLS LAST, g."품목 종류", s."교역품 이름"', (item_id,)
         ).fetchall()
+        classes = item_classes(db, [("tradeGoods", r["교역품"]) for r in trade_sales])
+        trade_sales = [{**r, "분류 표시": classes.get(("tradeGoods", r["교역품"]), "교역품")} for r in trade_sales]
     # 상인 판매(NPC 그룹 npc_sales): 도시는 그 도시 상인들의 교역품 외 판매(교역품은 위 표), 판매NPC는 자기 판매 전체
     merchant_sales = []
     if category == "city" and _refined_table_exists(db, "npc_sales"):
         merchant_sales = npc_sales_by_seller(db, '"소속 도시" = %s AND "품목 카테고리" IS DISTINCT FROM \'tradeGoods\'', item_id)
     elif category == "sellerNpc" and _refined_table_exists(db, "npc_sales"):
         merchant_sales = npc_sales_by_seller(db, '"판매자" = %s', item_id)
+    if merchant_sales:  # 분류는 품목 자신의 정제 정보로 '소비품 >> 항해'(링크 없는 품목은 원본 분류)
+        classes = item_classes(db, [(r["품목 카테고리"], r["품목"]) for s in merchant_sales for r in s["rows"]])
+        for s in merchant_sales:
+            for r in s["rows"]:
+                r["분류 표시"] = classes.get((r["품목 카테고리"], r["품목"])) or r["분류"]
     # 획득처(아이템 그룹 item_acquisitions): 원본 '획득 방법' 표를 종류별로 정리 + 레시피 생산품에서 보완한 행
     acquisitions = []
     if _refined_table_exists(db, "item_acquisitions"):
@@ -2968,8 +2977,48 @@ def body_labels(subs: list[dict], label: str) -> set[str]:
     return {s for s, n in seen.items() if n > 1}
 
 
+# 아이템 분류 표시 — '카테고리 >> 분류' (2026-11-14 사용자 요청). 카테고리별로 분류에 해당하는 정제 칸(주, 세부).
+ITEM_CLASS_FIELDS = {
+    "consumable": ("분류", "세부 분류"), "equipment": ("장비 부위", "무기 종류"), "itemEffect": ("분류", "세부 분류"),
+    "recipe": ("생산 분류", None), "recipeBook": ("생산 분류", None), "furniture": ("수납 종류", None),
+    "certificate": ("분류", None), "itemShop": ("분류", None), "transmutation": ("정책", None),
+    "ship": ("용도", "선박 크기"), "cannon": ("포 위치", "포탄 종류"), "studdingSail": ("돛 종류", None),
+    "shipMaterial": ("재료 종류", None),
+}
+
+
+def item_classes(db: psycopg.Connection, refs: list[tuple[str, int]]) -> dict[tuple[str, int], str]:
+    """(카테고리, item_id) → '소비품 >> 전투 (해상 전투)', 교역품은 '교역품 >> 의약품 ( 카테고리 1 )'.
+    분류 칸이 없는 카테고리는 카테고리 이름만."""
+    by_cat: dict[str, set[int]] = {}
+    for c, i in refs:
+        if c and i is not None:
+            by_cat.setdefault(c, set()).add(i)
+    out = {}
+    for cat, ids in by_cat.items():
+        label = get_category_label(db, cat)
+        if cat == "tradeGoods" and _refined_table_exists(db, "tradeGoods"):
+            for r in db.execute('SELECT item_id, "품목 종류", "교역품 카테고리" FROM refined."tradeGoods" WHERE item_id = ANY(%s)',
+                                (list(ids),)):
+                out[(cat, r["item_id"])] = (f"{label} >> {r['품목 종류']} ( 카테고리 {r['교역품 카테고리']} )"
+                                            if r["품목 종류"] else label)
+        elif cat in ITEM_CLASS_FIELDS and _refined_table_exists(db, cat):
+            main, sub = ITEM_CLASS_FIELDS[cat]
+            cols = pgsql.SQL(", ").join(pgsql.Identifier(c) for c in (main, sub) if c)
+            for r in db.execute(pgsql.SQL("SELECT item_id, {} FROM {} WHERE item_id = ANY(%s)").format(
+                    cols, pgsql.Identifier("refined", cat)), (list(ids),)):
+                text = f"{label} >> {r[main]}" if r[main] else label
+                if sub and r[sub]:
+                    text += f" ({r[sub]})"
+                out[(cat, r["item_id"])] = text
+        for i in ids:
+            out.setdefault((cat, i), label)
+    return out
+
+
 def _refined_table_exists(db: psycopg.Connection, table: str) -> bool:
-    return db.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (f"refined.{table}",)).fetchone()["ok"]
+    # 테이블 이름에 대문자가 있어서('tradeGoods') 따옴표로 감싸야 소문자로 바뀌지 않는다
+    return db.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (f'refined."{table}"',)).fetchone()["ok"]
 
 
 # 교환 대가 단위 — draft_npc_schema.EXCHANGE_UNITS와 같은 값(웹앱은 정제 스크립트를 import하지 않는다)
