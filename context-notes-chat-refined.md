@@ -15,3 +15,4 @@
   프롬프트: 정제 테이블 우선, 참조 칸은 정수/jsonb → items_core 조인, 교역소 유무는 npc_sales '교역품 상인'.
 - 챗봇 DB 계정은 웹앱과 같은 POSTGRES_USER라 refined 권한 추가 필요 없음.
 - 안 바꾼 것: 임베딩(item_embeddings)·위키 청크(원본에서 생성, 재생성 비용), 원본 파생 테이블(폴백용으로 유지).
+- 2026-11-14 NAS 배포(`./deploy.sh chat`). 챗봇 API는 webapp 로그인 쿠키가 필요해 실제 대화는 사용자 확인으로 남김 — 대신 SSH 터널 없이 NAS Postgres(5434)로 도구 함수를 직접 돌려 확인(고고학 역링크 퀘스트 1,162 등).
