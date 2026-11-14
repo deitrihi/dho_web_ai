@@ -15,3 +15,9 @@
 - 지도 팝업 매크로 분리 검증: 레시피 생산 26개 + 생산 담기 1개 페이지를 분리 전후로 렌더링해 공백·주석 무시 비교 → 차이 0.
 - 공개 페이지(/public)는 레시피만이라 퀘스트 공략 화면은 내부 전용. 상세의 "공략" 버튼은 정제 데이터가 있을 때만.
 - Dockerfile 정제 COPY 목록에 quest_route.py를 넣어야 NAS 파이프라인 재적재(build_refined_adventure import)가 깨지지 않는다.
+- 2026-11-15 NAS 배포 후 점검 사고: 컨테이너 안에서 `import dho_webapp`(테스트 클라이언트)로 점검 → import 때 도는
+  `ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at`이 7시간째 idle in transaction이던 연결(위키 재생성
+  `build_wikijs_pages.py --all` run 컨테이너) 뒤에서 잠금 대기 → 그 뒤 모든 items_core 조회가 줄 서서 사이트 무응답.
+  ALTER를 끊어도 타임아웃으로 재시작한 gunicorn 워커가 같은 ALTER를 다시 실행해 또 막힘. 다른 세션에서 처리.
+  교훈: 운영 점검은 웹앱을 import하지 말고 `curl -H 'Authorization: Bearer $ADMIN_TOKEN' http://localhost:5050/...`로.
+- 복구 후 운영 확인(curl): 퀘스트 상세 "공략" 버튼, /quest/240920·62513·15802/route 지도 있음, 17019(자유 서술) 원문만, 생산·공개 생산 200.
