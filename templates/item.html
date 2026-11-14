@@ -45,6 +45,7 @@
                 {% elif d.type == 'table' %}
                   <dt class="col-12 border-top py-2">{{ d.heading }}{{ badge }}</dt>
                   <dd class="col-12 mb-0">{{ d.html }}</dd>
+                  {% if d.recipe_plan %}{% set plan = d.recipe_plan %}{% include "_recipe_plan.html" %}{% endif %}
                 {% elif d.type == 'raw' and d.row.type == 'attr' %}
                   <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.row.label }}</dt>
                   <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0">
@@ -133,8 +134,7 @@
             </dl>
           {% endif %}
         </section>
-        {# 레시피는 원본 표에 붙은 생산 계획 도구 때문에 원본을 펼친 채로 둔다 #}
-        <details class="mt-3 border-top pt-2" id="raw-data"{% if item['category'] == 'recipe' %} open{% endif %}>
+        <details class="mt-3 border-top pt-2" id="raw-data">
           <summary class="h6 text-body-secondary mb-2">원본 데이터 <span class="small fw-normal">(크롤링 원문 그대로)</span>
             {% if user_allowed and not public %}<a class="small fw-normal ms-2" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id'], raw=1) }}">크롤링 원본 수정</a>{% endif %}</summary>
       {% endif %}
@@ -177,158 +177,7 @@
                 </div>
               </dd>
               {% if r.recipe_plan %}
-                {% set plan = r.recipe_plan %}
-                {# 창고에는 교역품만 들어간다 — 슬롯 계산은 교역품만, 선박재료·추가장갑 등은 구매 수량만 계산 #}
-                {% set storage_mats = plan.materials | selectattr('link') | selectattr('link.category', 'equalto', 'tradeGoods') | selectattr('qty', 'ne', none) | list %}
-                {% set non_storage = [] %}
-                {% for m in plan.materials if not (m.link and m.link.category == 'tradeGoods') %}{% set _ = non_storage.append(m) %}{% endfor %}
-                <dt class="col-12 border-top py-2">계획</dt>
-                <dd class="col-12 mb-0 pb-2" id="recipe-plan">
-                  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <label for="plan-count" class="small">제작 횟수</label>
-                    <input type="number" id="plan-count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="1">
-                    <span id="plan-storage-info" class="small text-body-secondary"></span>
-                  </div>
-                  {% if storage_mats %}
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                      <span class="small">창고 수량</span>
-                      {% for i in range(1, 5) %}
-                        <input type="number" class="form-control form-control-sm plan-slot" style="width: 6rem;" min="0" step="1"
-                               placeholder="슬롯 {{ i }}" aria-label="창고 슬롯 {{ i }} 수량">
-                      {% endfor %}
-                      {% if non_storage %}<span class="small text-body-secondary">교역품만 계산 (제외: {{ non_storage | map(attribute='name') | join(', ') }})</span>{% endif %}
-                    </div>
-                  {% endif %}
-                  <div class="table-responsive">
-                    <table class="table table-bordered table-sm mb-0">
-                      <thead class="table-light">
-                        <tr><th>재료</th><th class="text-end">1회</th><th class="text-end">구매 수량</th></tr>
-                      </thead>
-                      <tbody>
-                        {% for m in plan.materials %}
-                          <tr>
-                            <td>{% if m.link %}{{ item_anchor(m.link.category, m.link.item_id, m.name) }}{% else %}{{ m.name }}{% endif %}</td>
-                            {% if m.qty is not none %}
-                              <td class="text-end">{{ m.qty }}</td>
-                              <td class="text-end fw-semibold" data-per="{{ m.qty }}"{% if m in storage_mats %} data-storage{% endif %}>{{ m.qty }}</td>
-                            {% else %}
-                              <td class="text-end text-body-secondary" colspan="2"{% if m.link and m.link.category == 'tradeGoods' %} data-unknown{% endif %}>수량 미상</td>
-                            {% endif %}
-                          </tr>
-                        {% endfor %}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div class="table-responsive mt-2" id="plan-slots" hidden>
-                    <table class="table table-bordered table-sm mb-0">
-                      <thead class="table-light">
-                        <tr>
-                          <th>슬롯</th><th class="text-end">용량</th><th class="text-end">제작 횟수</th>
-                          {% for m in storage_mats %}<th class="text-end">{{ m.name }}</th>{% endfor %}
-                          <th class="text-end">적재 합계</th>
-                        </tr>
-                      </thead>
-                      <tbody></tbody>
-                    </table>
-                  </div>
-                  {% if plan.products %}
-                    <div class="table-responsive mt-2">
-                      <table class="table table-bordered table-sm mb-0">
-                        <thead class="table-light">
-                          <tr><th>결과</th><th>생산품</th><th class="text-end">1회</th><th class="text-end">예상 생산량</th></tr>
-                        </thead>
-                        <tbody>
-                          {% for p in plan.products %}
-                            <tr>
-                              <td>{{ p.result }}</td>
-                              <td>{{ p.cell.text | with_links(p.cell.links) }}</td>
-                              <td class="text-end">{{ p.qty_text }}</td>
-                              {% if p.yield %}
-                                <td class="text-end" data-min="{{ p.yield[0] }}" data-max="{{ p.yield[1] }}">{{ p.qty_text }}</td>
-                              {% else %}
-                                <td class="text-end text-body-secondary">-</td>
-                              {% endif %}
-                            </tr>
-                          {% endfor %}
-                        </tbody>
-                      </table>
-                    </div>
-                  {% endif %}
-                  <script>
-                    // 제작 횟수 × 1회 수량으로 구매 수량/예상 생산량을 입력 즉시 갱신.
-                    // 창고 슬롯(최대 4칸)마다 ⌊용량 ÷ 1회 교역품 합계⌋회분을 세트로 섞어 싣는다(창고에는 교역품만) —
-                    // 최대 제작 횟수 = 슬롯별 횟수 합. 슬롯 입력 시 제작 횟수를 최대값으로 채우고,
-                    // 제작 횟수가 그보다 작으면 슬롯 1부터 순서대로 채운다.
-                    (function () {
-                      var input = document.getElementById('plan-count');
-                      var slots = document.querySelectorAll('#recipe-plan .plan-slot');
-                      var info = document.getElementById('plan-storage-info');
-                      var plan = document.getElementById('recipe-plan');
-                      var slotWrap = document.getElementById('plan-slots');
-                      var slotBody = slotWrap.querySelector('tbody');
-                      var fmt = function (n) { return n.toLocaleString('ko-KR'); };
-                      var mats = [];  // 창고에 들어가는 교역품만, 수량 미상 재료 제외
-                      plan.querySelectorAll('[data-storage]').forEach(function (td) { mats.push(Number(td.dataset.per)); });
-                      var perCraft = mats.reduce(function (a, b) { return a + b; }, 0);
-                      var toInt = function (el) { return Math.max(0, Math.floor(Number(el.value) || 0)); };
-                      function filledSlots() {
-                        var out = [];
-                        slots.forEach(function (el, i) {
-                          if (el.value) out.push({ no: i + 1, cap: toInt(el), crafts: Math.floor(toInt(el) / perCraft) });
-                        });
-                        return out;
-                      }
-                      function cell(text, cls) {
-                        var td = document.createElement('td');
-                        td.className = 'text-end' + (cls ? ' ' + cls : '');
-                        td.textContent = text;
-                        return td;
-                      }
-                      function update() {
-                        var n = toInt(input);
-                        plan.querySelectorAll('[data-per]').forEach(function (td) {
-                          td.textContent = fmt(n * Number(td.dataset.per));
-                        });
-                        plan.querySelectorAll('[data-min]').forEach(function (td) {
-                          var lo = n * Number(td.dataset.min), hi = n * Number(td.dataset.max);
-                          td.textContent = lo === hi ? fmt(lo) : fmt(lo) + ' ~ ' + fmt(hi);
-                        });
-                        var used = perCraft ? filledSlots() : [];
-                        slotWrap.hidden = !used.length;
-                        slotBody.replaceChildren();
-                        if (!used.length) { info.textContent = ''; return; }
-                        var max = 0, capSum = 0, left = n;
-                        used.forEach(function (s) {
-                          max += s.crafts; capSum += s.cap;
-                          var k = Math.min(s.crafts, left);
-                          left -= k;
-                          var tr = document.createElement('tr');
-                          var no = document.createElement('td');
-                          no.textContent = '슬롯 ' + s.no;
-                          tr.append(no, cell(fmt(s.cap)), cell(fmt(k)));
-                          mats.forEach(function (q) { tr.append(cell(fmt(k * q))); });
-                          tr.append(cell(fmt(k * perCraft) + ' / ' + fmt(s.cap), 'fw-semibold'));
-                          slotBody.append(tr);
-                        });
-                        info.textContent = '최대 ' + fmt(max) + '회 (1회 ' + fmt(perCraft) + '개, 창고 ' + fmt(capSum) + ')' +
-                          (left > 0 ? ' — ' + fmt(left) + '회분은 창고에 안 들어감' : '') +
-                          (plan.querySelector('[data-unknown]') ? ' — 수량 미상 재료 제외' : '');
-                        info.classList.toggle('text-danger', left > 0);
-                        info.classList.toggle('text-body-secondary', left === 0);
-                      }
-                      input.addEventListener('input', update);
-                      slots.forEach(function (el) {
-                        el.addEventListener('input', function () {
-                          if (perCraft) {
-                            var used = filledSlots();
-                            if (used.length) input.value = used.reduce(function (a, s) { return a + s.crafts; }, 0);
-                          }
-                          update();
-                        });
-                      });
-                    })();
-                  </script>
-                </dd>
+                {% set plan = r.recipe_plan %}{% include "_recipe_plan.html" %}
               {% endif %}
             {% endif %}
           {% endfor %}

@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 생산(레시피 계획·레시피 생산·생산 담기)을 정제 데이터로: 정제 레시피(`_refined_produce_recipe`), 재료 조달(`produce_sources`: 정제 획득처·판매 목록), 장소 좌표(정제 도시·농장·필드), 레시피 상세 계획을 정제 레시피로(`refined_recipe_plan`)
+- `templates/_recipe_plan.html` — 레시피 생산 계획 블록 분리(정제·원본 영역 공용) 신규
+- `templates/item.html` — 정제 영역 '필요' 표 뒤에 생산 계획, 레시피도 원본 영역 접음
+- `test_refined_source.py` — 정제 레시피 수정이 생산 계산·계획에 반영되는지 테스트 추가
+
 ## 2026-11-14 | 8d3b694
 
 - `dho_webapp.py` — 비교를 정제 데이터로(`refined_compare_parts`, 상세와 같은 배치, 선박 재질 %는 정제 기본 재질), 표시 목록의 표 항목에 헤더·행 데이터 추가(`_table_entry`), 원본 행 읽기를 `load_item_rows`로 분리

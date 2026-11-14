@@ -1736,6 +1736,138 @@ def get_produce_stop_penalty(db: psycopg.Connection) -> float:
     return float(row["value"]) if row else PRODUCE_STOP_PENALTY_DEFAULT
 
 
+# ---------------------------------------------------------------------------
+# 생산(레시피 계획·레시피 생산·생산 담기)의 데이터도 정제 데이터로(2026-11-14 사용자 요청) — 계산 코드는 그대로 두고
+# 원본 표를 읽던 자리만 정제 테이블로 바꾼다. 정제 데이터가 없으면(NAS·공개 페이지) 원본 그대로.
+# ---------------------------------------------------------------------------
+
+
+def _refined_on(db: psycopg.Connection, *tables: str) -> bool:
+    return not public_mode() and all(_refined_table_exists(db, t) for t in tables)
+
+
+def _item_names(db: psycopg.Connection, refs) -> dict[tuple[str, int], str]:
+    """(카테고리, item_id) 목록 → 이름(정제 참조의 이름은 원본 링크 글자일 수 있어 항목 이름을 다시 읽는다)."""
+    refs = {(c, i) for c, i in refs if c and i is not None}
+    if not refs:
+        return {}
+    cats, ids = zip(*refs)
+    return {(r["category"], r["item_id"]): r["name"] for r in db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+        "WHERE (category, item_id) IN (SELECT * FROM unnest(%s::text[], %s::int[]))", (list(cats), list(ids)))}
+
+
+def refined_recipe_materials(materials: list | None, names: dict) -> list[dict]:
+    """정제 재료 [{아이템, 수량}] → 생산 계산이 쓰는 [{name, qty, link}] (원본 parse_recipe_materials와 같은 모양)."""
+    out = []
+    for m in materials or []:
+        a = m.get("아이템")
+        if isinstance(a, dict):
+            name = names.get((a["category"], a["item_id"])) or a.get("name") or str(a["item_id"])
+            out.append({"name": name, "qty": m.get("수량"),
+                        "link": {"category": a["category"], "item_id": a["item_id"], "text": name}})
+        elif a:
+            out.append({"name": str(a), "qty": m.get("수량"), "link": None})
+    return out
+
+
+def _refined_recipe_row(db: psycopg.Connection, recipe_id: int) -> dict | None:
+    if not _refined_on(db, "recipe"):
+        return None
+    return db.execute('SELECT * FROM refined.recipe WHERE item_id = %s', (recipe_id,)).fetchone()
+
+
+def refined_recipe_plan(db: psycopg.Connection, rec: dict) -> dict | None:
+    """레시피 상세의 계획(제작 횟수·창고 슬롯) 데이터를 정제 레시피로 — build_recipe_plan과 같은 모양."""
+    if not rec.get("재료"):
+        return None
+    refs = [(m["아이템"]["category"], m["아이템"]["item_id"]) for m in rec["재료"] if isinstance(m.get("아이템"), dict)]
+    refs += [(p["아이템"]["category"], p["아이템"]["item_id"]) for p in rec.get("생산품") or [] if isinstance(p.get("아이템"), dict)]
+    names = _item_names(db, refs)
+    products = []
+    for p in rec.get("생산품") or []:
+        a = p.get("아이템")
+        link = ({"category": a["category"], "item_id": a["item_id"], "text": names.get((a["category"], a["item_id"])) or a.get("name")}
+                if isinstance(a, dict) else None)
+        qty = f"{p['최소']}" if p["최소"] == p["최대"] else f"{p['최소']} ~ {p['최대']}"
+        products.append({"result": p.get("결과"), "cell": {"text": link["text"] if link else str(a), "links": [link] if link else []},
+                         "qty_text": qty, "yield": (p["최소"], p["최대"])})
+    return {"materials": refined_recipe_materials(rec["재료"], names), "products": products}
+
+
+def _refined_produce_recipe(db: psycopg.Connection, recipe_id: int, item: dict) -> dict | None:
+    """load_produce_recipe의 정제판 — 레시피 책, 스킬, 재료, 생산품(링크별 최소 생산량), 생산 NPC."""
+    rec = _refined_recipe_row(db, recipe_id)
+    if rec is None:
+        return None
+    refs = [("recipeBook", rec["레시피 책"])] if rec["레시피 책"] else []
+    refs += [(s["스킬"]["category"], s["스킬"]["item_id"]) for s in rec["필요 스킬"] or [] if isinstance(s.get("스킬"), dict)]
+    refs += [(m["아이템"]["category"], m["아이템"]["item_id"]) for m in rec["재료"] or [] if isinstance(m.get("아이템"), dict)]
+    places = [p for n in rec["생산 NPC"] or [] if isinstance(n.get("장소"), list) for p in n["장소"]]
+    refs += [(p["category"], p["item_id"]) for p in places]
+    names = _item_names(db, refs)
+    book = ({"category": "recipeBook", "item_id": rec["레시피 책"], "text": names.get(("recipeBook", rec["레시피 책"]))}
+            if rec["레시피 책"] else None)
+    skill = ", ".join(
+        f"{names.get((s['스킬']['category'], s['스킬']['item_id'])) or s['스킬'].get('name')} {s['레벨']}"
+        if isinstance(s.get("스킬"), dict) else str(s.get("스킬")) for s in rec["필요 스킬"] or []) or None
+    yields: dict = {}
+    for p in rec["생산품"] or []:
+        a = p.get("아이템")
+        if isinstance(a, dict) and p.get("최소"):
+            key = (a["category"], a["item_id"])
+            yields[key] = min(yields.get(key, p["최소"]), p["최소"])
+    # 생산 NPC의 지역은 장소(도시)의 정제 지역
+    city_ids = [p["item_id"] for p in places if p["category"] == "city"]
+    regions = {r["item_id"]: r["name"] for r in db.execute(
+        'SELECT c.item_id, rg.name FROM refined.city c JOIN items_core rg ON rg.category = \'region\' AND rg.item_id = c."지역" '
+        "WHERE c.item_id = ANY(%s)", (city_ids,))} if city_ids and _refined_on(db, "city") else {}
+    npcs = []
+    for n in rec["생산 NPC"] or []:
+        place_ref = n["장소"][-1] if isinstance(n.get("장소"), list) and n["장소"] else None
+        place = (names.get((place_ref["category"], place_ref["item_id"])) or place_ref.get("name")) if place_ref else n.get("장소")
+        npcs.append({"region": regions.get(place_ref["item_id"]) if place_ref and place_ref["category"] == "city" else None,
+                     "place": place, "npc": n.get("NPC"), "era": _format_eras(n["시대"]) if n.get("시대") else None})
+    book_owned = bool(book and db.execute(
+        "SELECT 1 FROM refined.item_acquisitions WHERE category = 'recipeBook' AND item_id = %s LIMIT 1", (book["item_id"],)
+    ).fetchone()) if _refined_on(db, "item_acquisitions") else False
+    guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
+    return {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book, "skill": skill,
+            "materials": refined_recipe_materials(rec["재료"], names), "yields": yields, "npcs": npcs,
+            "book_owned": book_owned, "guild": guild}
+
+
+def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list]:
+    """재료 하나의 (만드는 레시피 목록, 구입처 목록) — 정제 획득처(레시피 생산품에서 보완한 레시피 포함)와
+    정제 판매 목록(두캇 거래만). 구입처 이름 뒤 ' *'는 구매 조건(발전도·투자)이나 시대 조건이 있는 곳(원본 표기와 같음).
+    정제 데이터가 없으면 원본 파생 테이블(item_acquisition_recipe/seller)."""
+    if _refined_on(db, "item_acquisitions", "npc_sales", "recipe", "city"):
+        recipes = db.execute(
+            'SELECT (a."출처"->0->>\'item_id\')::int AS recipe_item_id, COALESCE(rc.name, rc.title) AS recipe_name, '
+            "COALESCE(bk.name, bk.title) AS recipe_book_name FROM refined.item_acquisitions a "
+            "LEFT JOIN items_core rc ON rc.category = 'recipe' AND rc.item_id = (a.\"출처\"->0->>'item_id')::int "
+            "LEFT JOIN refined.recipe r ON r.item_id = rc.item_id "
+            "LEFT JOIN items_core bk ON bk.category = 'recipeBook' AND bk.item_id = r.\"레시피 책\" "
+            "WHERE a.category = %s AND a.item_id = %s AND a.\"종류\" = '레시피 생산' ORDER BY a.\"순서\"",
+            (category, item_id)).fetchall()
+        sellers = db.execute(
+            'SELECT DISTINCT s."판매자 이름" AS seller_npc, rg.name AS region, '
+            "COALESCE(pc.name, s.\"위치\"->>'name') || CASE WHEN bool_or(s.\"구매 조건\" IS NOT NULL OR s.\"시대\" IS NOT NULL) "
+            "OVER (PARTITION BY s.\"판매자\") THEN ' *' ELSE '' END AS place_name "
+            "FROM refined.npc_sales s LEFT JOIN items_core pc ON pc.category = 'city' AND pc.item_id = s.\"소속 도시\" "
+            'LEFT JOIN refined.city c ON c.item_id = s."소속 도시" '
+            "LEFT JOIN items_core rg ON rg.category = 'region' AND rg.item_id = c.\"지역\" "
+            "WHERE s.\"품목 카테고리\" = %s AND s.\"품목\" = %s AND s.\"거래 수단\" = '두캇' ORDER BY region, place_name",
+            (category, item_id)).fetchall()
+        return recipes, sellers
+    return (
+        db.execute("SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
+                   "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
+        db.execute("SELECT seller_npc, region, place_name FROM item_acquisition_seller "
+                   "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
+    )
+
+
 def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
     """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량),
     생산 NPC. "NPC" 표는 레시피 책의 "생산 NPC" 표와 같아서, 있으면 그 NPC에게 가야만 생산할 수 있다
@@ -1748,6 +1880,10 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
     if item is None:
         cache[recipe_id] = None
         return None
+    refined = _refined_produce_recipe(db, recipe_id, item)  # 정제 레시피가 있으면 그것으로
+    if refined is not None:
+        cache[recipe_id] = refined
+        return refined
     book = None
     for a in db.execute(
         "SELECT links_json FROM raw_attrs WHERE category = 'recipe' AND item_id = %s AND label = '레시피 책'",
@@ -1828,18 +1964,7 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
             # 창고 최대 횟수를 찾느라 트리를 여러 번 만들므로 재료별 조회 결과는 cache에 둔다
             acq_key = ("acq", link["category"], link["item_id"])
             if acq_key not in cache:
-                cache[acq_key] = (
-                    db.execute(
-                        "SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
-                        "WHERE category = %s AND item_id = %s",
-                        (link["category"], link["item_id"]),
-                    ).fetchall(),
-                    db.execute(
-                        "SELECT seller_npc, region, place_name FROM item_acquisition_seller "
-                        "WHERE category = %s AND item_id = %s",
-                        (link["category"], link["item_id"]),
-                    ).fetchall(),
-                )
+                cache[acq_key] = produce_sources(db, link["category"], link["item_id"])
             recipe_rows, node["sellers"] = cache[acq_key]
             seen = set()
             for r in recipe_rows:
@@ -2048,28 +2173,41 @@ def get_place_coords(db: psycopg.Connection) -> dict:
     좌표 없는 내륙 도시(피렌체 등)는 "입구"(도시 또는 필드 → 그 필드의 입구 도시)를 따라가 처음 나오는
     좌표 있는 도시의 좌표를 빌리고 via에 그 도시명을 남긴다. 끝까지 없으면(가상 도시 등) xy=None."""
     places, entrance = {}, {}
-    for r in db.execute(
-        "SELECT ic.category, ic.item_id, ic.name, ra.label, ra.text, ra.links_json FROM items_core ic "
-        "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
-        "AND ra.label IN ('좌표', '해역', '입구', '분류') "
-        "WHERE ic.category IN ('city', 'privateFarm', 'field')"
-    ):
-        key = (r["category"], r["item_id"])
-        if r["category"] != "field":
-            place = places.setdefault(r["name"], {"category": r["category"], "item_id": r["item_id"],
-                                                  "xy": None, "via": None, "kind": None})
-            text = (r["text"] or "").strip()
-            if r["label"] == "분류":
-                place["kind"] = text
-            m = (_COORD_RE.match(text) if r["label"] == "좌표" and r["category"] == "city"
-                 else _SEA_COORD_RE.search(text) if r["label"] == "해역" and r["category"] == "privateFarm"
-                 else None)
-            if m:
-                place["xy"] = (int(m.group(1)), int(m.group(2)))
-        if r["label"] == "입구":
-            link = next(iter(_parse_links(r["links_json"])), None)
-            if link:
-                entrance[key] = (link["category"], link["item_id"])
+    if _refined_on(db, "city", "privateFarm", "field"):
+        # 정제 데이터: 도시 좌표·도시 종류(해적섬 등)·입구, 개인 농장 좌표, 필드 입구 (좌표는 원본과 같은 값 — 항로 거리표 그대로)
+        for r in db.execute('SELECT item_id, name, "좌표", "도시 종류", "입구" FROM refined.city'):
+            xy = (r["좌표"]["x"], r["좌표"]["y"]) if r["좌표"] else None
+            places[r["name"]] = {"category": "city", "item_id": r["item_id"], "xy": xy, "via": None, "kind": r["도시 종류"]}
+            if r["입구"]:
+                entrance[("city", r["item_id"])] = (r["입구"][0]["category"], r["입구"][0]["item_id"])
+        for r in db.execute('SELECT item_id, name, "좌표" FROM refined."privateFarm"'):
+            xy = (r["좌표"]["x"], r["좌표"]["y"]) if r["좌표"] else None
+            places[r["name"]] = {"category": "privateFarm", "item_id": r["item_id"], "xy": xy, "via": None, "kind": None}
+        for r in db.execute('SELECT item_id, "입구" FROM refined.field WHERE "입구" IS NOT NULL'):
+            entrance[("field", r["item_id"])] = (r["입구"]["category"], r["입구"]["item_id"])
+    else:
+        for r in db.execute(
+            "SELECT ic.category, ic.item_id, ic.name, ra.label, ra.text, ra.links_json FROM items_core ic "
+            "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
+            "AND ra.label IN ('좌표', '해역', '입구', '분류') "
+            "WHERE ic.category IN ('city', 'privateFarm', 'field')"
+        ):
+            key = (r["category"], r["item_id"])
+            if r["category"] != "field":
+                place = places.setdefault(r["name"], {"category": r["category"], "item_id": r["item_id"],
+                                                      "xy": None, "via": None, "kind": None})
+                text = (r["text"] or "").strip()
+                if r["label"] == "분류":
+                    place["kind"] = text
+                m = (_COORD_RE.match(text) if r["label"] == "좌표" and r["category"] == "city"
+                     else _SEA_COORD_RE.search(text) if r["label"] == "해역" and r["category"] == "privateFarm"
+                     else None)
+                if m:
+                    place["xy"] = (int(m.group(1)), int(m.group(2)))
+            if r["label"] == "입구":
+                link = next(iter(_parse_links(r["links_json"])), None)
+                if link:
+                    entrance[key] = (link["category"], link["item_id"])
     by_id = {(p["category"], p["item_id"]): (name, p) for name, p in places.items()}
     for name, place in places.items():
         key = (place["category"], place["item_id"])
@@ -2814,6 +2952,16 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         ).fetchall()
     sections = {"acquisitions": acquisitions, "sales": bool(trade_sales or merchant_sales)}
     display = refined_display(rows, meta["fields"], rec, names, overridden, sections) if rec else []
+    if category == "recipe" and rec and display:
+        # 생산 계획(제작 횟수·창고 슬롯)도 정제 레시피로 — '필요' 표 바로 뒤(없으면 맨 끝)
+        plan = refined_recipe_plan(db, rec)
+        if plan:
+            target = next((d for d in display if d["type"] == "table" and d.get("heading") == "필요"), None)
+            if target is None:
+                target = {"type": "table", "heading": "계획 재료", "overridden": False,
+                          "html": refined_value(rec["재료"], "아이템×수량[]", names)}
+                display.append(target)
+            target["recipe_plan"] = plan
     return {"meta": meta, "missing": rec is None, "stale": stale,
             "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display}
 
@@ -3183,8 +3331,9 @@ def item_detail(category, item_id):
         abort(404)
 
     rows = load_item_rows(db, category, item_id)
-    if category == "recipe":
-        build_recipe_plan(rows)
+    refined = None if public_mode() else refined_detail(db, category, item_id, rows)
+    if category == "recipe" and not (refined and refined["display"]):
+        build_recipe_plan(rows)  # 정제 데이터가 없으면 원본 표로 계획(정제가 있으면 refined_detail이 정제 레시피로 붙임)
 
     try:
         wiki_list = wiki_comments.fetch_comments(WIKIJS_URL, category, item_id)
@@ -3214,7 +3363,7 @@ def item_detail(category, item_id):
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         rows=rows,
-        refined=None if public_mode() else refined_detail(db, category, item_id, rows),
+        refined=refined,
         backlinks=get_backlinks(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,

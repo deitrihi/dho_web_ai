@@ -153,6 +153,28 @@ class RefinedEditFlow(unittest.TestCase):
         self.assertIn({"label": "성별", "text": new_gender}, [{"label": a["label"], "text": a["text"]} for a in item["attrs"]])
         self.assertEqual(self.client.get(f"/compare?items={CATEGORY}:{self.item_id}", headers=AUTH).status_code, 200)
 
+    def test_produce_uses_refined_recipe(self):
+        """생산 계산·레시피 계획도 정제 레시피 — 재료 수량을 고치면(정제 행) 계산에 바로 반영된다."""
+        rid, materials = self.db.execute(
+            'SELECT item_id, "재료" FROM refined.recipe WHERE jsonb_array_length("재료") > 0 '
+            "AND (\"재료\"->0->'아이템') ? 'item_id' ORDER BY item_id LIMIT 1").fetchone()
+        changed = [dict(materials[0], 수량=987)] + materials[1:]
+        try:
+            self.db.execute('UPDATE refined.recipe SET "재료" = %s WHERE item_id = %s',
+                            (psycopg.types.json.Jsonb(changed), rid))
+            with dho_webapp.app.test_request_context("/"):
+                tree = dho_webapp.build_produce_tree(dho_webapp.get_db(), rid, 2, {}, set(),
+                                                     {"given": {}, "left": {}, "shown": set()}, {})
+            self.assertEqual(tree[0]["qty"], 987)
+            self.assertEqual(tree[0]["total"], 1974)
+            page = self.client.get(f"/recipe/{rid}", headers=AUTH).get_data(as_text=True)
+            self.assertEqual(page.count('id="recipe-plan"'), 1)
+            self.assertIn('data-per="987"', page)
+            self.assertEqual(self.client.get(f"/recipe/{rid}/produce?count=2", headers=AUTH).status_code, 200)
+        finally:
+            self.db.execute('UPDATE refined.recipe SET "재료" = %s WHERE item_id = %s',
+                            (psycopg.types.json.Jsonb(materials), rid))
+
     def test_raw_edit_still_available(self):
         r = self.client.get(self.url + "?raw=1", headers=AUTH)
         self.assertEqual(r.status_code, 200)
