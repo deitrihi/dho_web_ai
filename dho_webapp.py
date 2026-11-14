@@ -2706,7 +2706,7 @@ app.jinja_env.globals["refined_json"] = refined_json
 
 
 def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: list[dict]) -> dict | None:
-    """항목 상세의 '정제 데이터' 패널 — 속성마다 정제 값과 원본(같은 라벨의 원본 속성)을 나란히."""
+    """항목 상세의 정제 데이터 — 원본 화면 배치 그대로 값만 정제(refined_display), 도시·판매NPC는 판매 표."""
     meta = refined_category(db, category)
     if meta is None:
         return None
@@ -2714,32 +2714,14 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
     ).fetchone()
     names = refined_names(db, meta["fields"])
-    raw = {r["label"]: r for r in rows if r["type"] == "attr"}
     overridden = {r["field"] for r in db.execute(
         "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
     } if _refined_table_exists(db, "overrides") else set()
-    fields = [
-        {
-            "name": f["name"], "rule": f["rule"], "note": f["note"], "source": f["source"], "raw": raw.get(f["source"]),
-            "value": refined_value(rec[f["name"]] if rec else None, f["type"], names),
-            # 빈 값과 기본값 거짓(거래 불가 아님 등)은 본문에서 숨긴다 — 원본 섹션에서 확인 가능
-            "empty": not rec or rec[f["name"]] in (None, [], {}, False),
-            "overridden": f["name"] in overridden,  # 웹앱에서 사용자가 고친 칸
-        }
-        for f in meta["fields"]
-    ]
     # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
     updated = db.execute(
         "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
     ).fetchone()
     stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
-    relations: dict[str, list[dict]] = {}
-    for r in db.execute(
-        "SELECT relation, target_category, target_item_id, target_name FROM refined.relations "
-        "WHERE category = %s AND item_id = %s ORDER BY relation, position",
-        (category, item_id),
-    ):
-        relations.setdefault(r["relation"], []).append(r)
     trade_sales = []
     if category == "city" and _refined_table_exists(db, "city_trade_sales"):
         trade_sales = db.execute(
@@ -2758,11 +2740,232 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
             'SELECT "종류", "출처", "상세", "원본 표에 없음", "채집 구분" FROM refined.item_acquisitions '
             'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id),
         ).fetchall()
-    if trade_sales or merchant_sales:
-        # '판매 품목' 관계는 위 판매 표들에 가격·조건과 함께 다 들어 있다(도시 표 품목 전부 포함 확인) — 중복 목록은 숨김
-        relations.pop("판매 품목", None)
-    return {"meta": meta, "missing": rec is None, "stale": stale, "fields": fields, "relations": relations,
-            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "acquisitions": acquisitions}
+    sections = {"acquisitions": acquisitions, "sales": bool(trade_sales or merchant_sales)}
+    display = refined_display(rows, meta["fields"], rec, names, overridden, sections) if rec else []
+    return {"meta": meta, "missing": rec is None, "stale": stale,
+            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display}
+
+
+def _source_parts(source: str) -> list[tuple[str, str, str | None]]:
+    """정제 칸의 원본 표기 → [(attr|table, 라벨, 하위)]. '기본 성능 표 · 내구도' → (table, 기본 성능, 내구도),
+    '분류 툴팁' → (attr, 분류), '필요 / 필요 표' → 둘 다, '장비 부분 X' / '내구도·세로돛 …' → 와일드카드."""
+    out = []
+    for part in re.split(r" / | \+ ", source):
+        part = part.strip().strip("'")
+        if m := re.fullmatch(r"(.+) 표 · (.+)", part):
+            out.append(("table", m.group(1), m.group(2)))
+        elif m := re.fullmatch(r"(.+) 표", part):
+            out.append(("table", m.group(1), None))
+        elif m := re.fullmatch(r"(.+) 툴팁", part):
+            out.append(("attr", m.group(1), None))
+        else:
+            out.append(("attr", part, None))
+    return out
+
+
+def _attr_matches(part_label: str, raw_label: str, value) -> bool:
+    if part_label == raw_label or raw_label in part_label.split("/"):
+        return True
+    if part_label.endswith(" X' 속성") or part_label.endswith(" X"):  # '장비 부분 X' → '장비 부분 깃발'
+        return raw_label.startswith(part_label.split(" X")[0] + " ")
+    if "…" in part_label and isinstance(value, dict):  # '내구도·세로돛 … 속성' → 값의 키(성능 이름)인 원본 속성
+        return raw_label in value
+    return False
+
+
+def _raw_cell(cell: dict) -> Markup:
+    return render_text_with_links(cell.get("text", ""), cell.get("links", []))
+
+
+def _table_html(headers: list, body_rows: list[list]) -> Markup:
+    """원본 표와 같은 모양의 표(table-bordered table-sm, 헤더 table-light)."""
+    head = Markup("").join(Markup("<th>{}</th>").format(h) for h in headers)
+    body = Markup("").join(
+        Markup("<tr>{}</tr>").format(Markup("").join(Markup('<td class="value-text">{}</td>').format(c) for c in row))
+        for row in body_rows)
+    return Markup('<div class="table-responsive"><table class="table table-bordered table-sm mb-0">'
+                  '<thead class="table-light"><tr>{}</tr></thead><tbody>{}</tbody></table></div>').format(head, body)
+
+
+def _raw_table_html(raw: dict) -> Markup:
+    return _table_html(raw["headers"], [[_raw_cell(c) for c in row] for row in raw["rows"]])
+
+
+def _whole_table_html(value, ftype: str, names: dict, raw: dict, overridden: bool) -> Markup:
+    """표 전체에서 온 정제 값 → 원본 표 모양. 묶음 값({성능: 값})은 원본 헤더 한 줄로, 'Y' 표는 표시된 칸만 Y로,
+    행 목록은 칸 구성이 원본과 같으면 원본 헤더 순서로. 칸 구성이 다르면(선박 스킬: 재료 칸을 하나로 모음) 사용자가
+    고치지 않은 동안은 원본 표를 그대로 보여준다(같은 내용)."""
+    headers = raw["headers"]
+    if isinstance(value, dict) and len(raw["rows"]) <= 1:
+        cols = headers + [k for k in value if k not in headers]
+        return _table_html(cols, [[refined_json(value[h]) if value.get(h) is not None else "" for h in cols]])
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value) and set(value) <= set(headers):
+        return _table_html(headers, [["Y" if h in value else "" for h in headers]])
+    if isinstance(value, list) and value and all(isinstance(v, dict) and "item_id" not in v for v in value):
+        cols = refined_edit.table_columns(value)
+        labels = [s or k for k, s in cols]
+        if set(labels) <= set(headers):
+            order = [cols[labels.index(h)] for h in headers if h in labels]
+            return _table_html([s or k for k, s in order], [
+                [refined_json(v) if (v := ((r.get(k) or {}).get(s) if s else r.get(k))) not in (None, [], {}) else ""
+                 for k, s in order] for r in value])
+        return _refined_table(value) if overridden else _raw_table_html(raw)
+    if isinstance(value, list) and all(isinstance(v, dict) and "item_id" in v for v in value) and not overridden:
+        return _raw_table_html(raw)  # 참조 목록(일반 건조 도시 등) — 원본 표(지역별 행)가 같은 내용
+    return refined_value(value, ftype, names)
+
+
+def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> list[dict]:
+    """획득처를 종류별 표로 — 원본 '획득 방법' 표의 헤더 순서를 쓰고, 출처 칸(장소·퀘스트 …)에 정제한 링크를 넣는다.
+    채집/조달 구분과 '원본 표에 없음'(레시피 생산품에서 보완)은 '비고' 칸."""
+    import draft_adventure_schema  # noqa: F401 — 보물지도 획득 방법 표 모양('지역/필드' 등)을 ACQ_KINDS에 등록
+    from draft_item_schema import ACQ_KINDS  # 헤더 모양 → (종류, 출처 칸)
+    kinds: dict[str, list[dict]] = {}
+    for a in acquisitions:
+        kinds.setdefault(a["종류"], []).append(a)
+    shapes = {}
+    for t in raw_tables:
+        kind = ACQ_KINDS.get(frozenset(t["headers"]))
+        if kind and kind[0] not in shapes:
+            shapes[kind[0]] = (t["headers"], kind[1])
+    key_of = {name: key for name, key in ACQ_KINDS.values()}
+    out = []
+    for kind, rows in kinds.items():
+        headers, key = shapes.get(kind, (None, key_of.get(kind)))
+        if headers is None:
+            detail_keys = [k for r in rows for k in (r["상세"] or {})]
+            headers = ([key] if key else []) + list(dict.fromkeys(detail_keys))
+        note = any(r["원본 표에 없음"] or r["종류"] == "채집/조달" for r in rows)
+        body = []
+        for r in rows:
+            cells = [refined_json(r["출처"]) if h == key else escape((r["상세"] or {}).get(h, "")) for h in headers]
+            if note:
+                marks = []
+                if r["원본 표에 없음"]:
+                    marks.append(Markup('<span class="badge text-bg-warning">원본 표에 없음</span>'))
+                if r["종류"] == "채집/조달":
+                    marks.append(Markup('<span class="badge {}">채집 구분: {}</span>').format(
+                        "text-bg-success" if r["채집 구분"] else "text-bg-light border", r["채집 구분"] or "미정"))
+                cells.append(Markup(" ").join(marks))
+            body.append(cells)
+        out.append({"type": "table", "heading": f"획득 방법 — {kind}", "overridden": False,
+                    "html": _table_html(headers + (["비고"] if note else []), body)})
+    return out
+
+
+def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict, overridden: set,
+                    sections: dict) -> list[dict]:
+    """원본 화면 배치(속성·표 순서와 모양)는 그대로 두고 값만 정제 데이터로 바꾼 표시 목록(2026-11-14 사용자 요청).
+    정제 칸은 원본 표기(source)가 가리키는 첫 원본 속성·표 자리에 놓는다. 원본에 짝이 없는 정제 칸은 맨 끝에.
+    항목: {type: attr|table|raw|section, ...} — raw는 정제 칸이 없는 원본 그대로, section은 획득처·판매 표 자리."""
+    info = [{"f": f, "parts": _source_parts(f["source"]), "value": rec.get(f["name"]),
+             "empty": rec.get(f["name"]) in (None, [], {}, False), "overridden": f["name"] in overridden}
+            for f in fields]
+    placed: set[str] = set()
+    out: list[dict] = []
+    done_sections: set[str] = set()
+
+    def attr_row(i):
+        return {"type": "attr", "label": i["f"]["name"], "overridden": i["overridden"],
+                "html": refined_value(i["value"], i["f"]["type"], names)}
+
+    # 항목 이름에서 만든 칸(가나돌 '표시 이름', 판매NPC '역할')은 원본에 짝 속성이 없어 맨 위에
+    for i in info:
+        if any(k == "attr" and lab == "이름" for k, lab, _ in i["parts"]):
+            placed.add(i["f"]["name"])
+            if not i["empty"]:
+                out.append(attr_row(i))
+
+    for r in rows:
+        if r["type"] == "attr":
+            # 원본 표기가 이 속성을 가리키거나, 정제 칸 이름이 원본 속성 이름과 같으면(퀘스트 '난이도') 이 자리에 둔다
+            def matches(i):
+                return i["f"]["name"] == r["label"] or any(
+                    k == "attr" and _attr_matches(lab, r["label"], i["value"]) for k, lab, _ in i["parts"])
+            hits = [i for i in info if i["f"]["name"] not in placed and matches(i)]
+            covered = any(matches(i) for i in info)
+            for i in hits:
+                placed.add(i["f"]["name"])
+                if not i["empty"]:
+                    out.append(attr_row(i))
+            if not covered and ((r.get("text") or "").strip() or r.get("images")):  # 빈 원본 속성(아이콘이 빠진 칸)은 숨김
+                out.append({"type": "raw", "row": r})
+            continue
+
+        label = r.get("label")
+        whole = [i for i in info if i["f"]["name"] not in placed
+                 and any(k == "table" and lab == label and sub is None for k, lab, sub in i["parts"])]
+        subs = [i for i in info if i["f"]["name"] not in placed
+                and any(k == "table" and lab == label and sub is not None for k, lab, sub in i["parts"])]
+        for i in whole:
+            placed.add(i["f"]["name"])
+            if not i["empty"]:
+                out.append({"type": "table", "heading": r["heading"] if len(whole) == 1 else i["f"]["name"],
+                            "overridden": i["overridden"],
+                            "html": _whole_table_html(i["value"], i["f"]["type"], names, r, i["overridden"])})
+        if subs:
+            for i in subs:
+                placed.add(i["f"]["name"])
+            if r["headers"][:2] == ["종류", "내용"]:
+                # 종류/내용 표: '필요 표 · 스킬' → 스킬 행, '필요 표 · 그 외' → 남은 조건 행들
+                body = []
+                for i in subs:
+                    sub = next(s for k, lab, s in i["parts"] if k == "table" and lab == label)
+                    if i["empty"]:
+                        continue
+                    if sub in ("그 외",) and isinstance(i["value"], list):
+                        body += [[escape(d.get("종류") or ""), refined_json(d["대상"]) if d.get("대상") else escape(d.get("내용") or "")]
+                                 for d in i["value"]]
+                    else:
+                        body.append([escape(i["f"]["name"] if sub in body_labels(subs, label) else sub),
+                                     refined_value(i["value"], i["f"]["type"], names)])
+                if body:
+                    out.append({"type": "table", "heading": r["heading"], "overridden": any(i["overridden"] for i in subs),
+                                "html": _table_html(["종류", "내용"], body)})
+            else:
+                # 한 줄 표(기본 성능 등): 원본 헤더 그대로, 정제 칸이 있는 칸만 정제 값
+                by_col = {next(s for k, lab, s in i["parts"] if k == "table" and lab == label): i for i in subs}
+                raw_row = r["rows"][0] if r["rows"] else []
+                cells = [refined_value(by_col[h]["value"], by_col[h]["f"]["type"], names) if h in by_col
+                         else (_raw_cell(raw_row[n]) if n < len(raw_row) else "") for n, h in enumerate(r["headers"])]
+                out.append({"type": "table", "heading": r["heading"], "overridden": any(i["overridden"] for i in subs),
+                            "html": _table_html(r["headers"], [cells])})
+        if whole or subs:
+            continue
+        if label == "획득 방법" and sections.get("acquisitions"):
+            if "acquisitions" not in done_sections:  # 원본 '획득 방법' 표들(모양별로 여러 개) 자리에 종류별 표
+                done_sections.add("acquisitions")
+                out += _acquisition_tables(sections["acquisitions"], [t for t in rows if t.get("label") == "획득 방법"])
+            continue
+        if label == "판매 아이템" and sections.get("sales"):
+            if "sales" not in done_sections:
+                done_sections.add("sales")
+                out.append({"type": "section", "name": "sales"})
+            continue
+        out.append({"type": "raw", "row": r})
+
+    if sections.get("sales") and "sales" not in done_sections:
+        out.append({"type": "section", "name": "sales"})
+    if sections.get("acquisitions") and "acquisitions" not in done_sections:  # 원본 표 없이 레시피에서 보완한 획득처
+        out += _acquisition_tables(sections["acquisitions"], [])
+    for i in info:  # 원본에 짝이 없는 정제 칸(최대 조타 숙련도, 보너스 장비 등)
+        if i["f"]["name"] not in placed and not i["empty"]:
+            if isinstance(i["value"], list) and i["value"] and all(isinstance(v, dict) and "item_id" not in v for v in i["value"]):
+                out.append({"type": "table", "heading": i["f"]["name"], "overridden": i["overridden"],
+                            "html": _refined_table(i["value"])})
+            else:
+                out.append(attr_row(i))
+    return out
+
+
+def body_labels(subs: list[dict], label: str) -> set[str]:
+    """같은 하위 행(예: '보상 표 · 두캇' — 보상금·선금)에 정제 칸이 여러 개면 행 이름을 칸 이름으로 쓴다."""
+    seen: dict[str, int] = {}
+    for i in subs:
+        for k, lab, s in i["parts"]:
+            if k == "table" and lab == label:
+                seen[s] = seen.get(s, 0) + 1
+    return {s for s, n in seen.items() if n > 1}
 
 
 def _refined_table_exists(db: psycopg.Connection, table: str) -> bool:
@@ -2843,6 +3046,7 @@ def item_detail(category, item_id):
             {
                 "type": "table",
                 "position": tr["position"],
+                "label": tr["label"],  # 정제 칸 원본 표기('기본 성능 표 · 내구도')와 맞출 때 쓴다
                 "heading": heading,
                 "headers": headers,
                 "rows": json.loads(tr["rows_json"]),

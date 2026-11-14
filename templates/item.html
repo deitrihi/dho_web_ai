@@ -34,25 +34,49 @@
           {% elif refined.stale %}
             <p class="small text-warning-emphasis mb-2">원본이 정제 적재({{ refined.meta.built_at | kst }}) 이후에 수정됐습니다. 최신 값은 아래 원본 데이터를 확인하세요.</p>
           {% endif %}
-          {% set shown = refined.fields | rejectattr('empty') | list %}
-          {% if shown %}
+          {# 원본 화면 배치(속성·표 순서와 모양) 그대로, 값만 정제 데이터 — refined_display() #}
+          {% if refined.display %}
             <dl class="row mb-0">
-              {% for f in shown %}
-                <dt class="col-sm-3 col-lg-2 border-top py-2" title="원본: {{ f.source }} · {{ f.rule }}{% if f.note %} · {{ f.note }}{% endif %}">{{ f.name }}{% if f.overridden %} <span class="badge text-bg-warning fw-normal" title="웹앱에서 고친 값 — 크롤링이 바뀌어도 유지">수정됨</span>{% endif %}</dt>
-                <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0 value-text">{{ f.value }}</dd>
-              {% endfor %}
-            </dl>
-          {% endif %}
-          {% if refined.relations %}
-            <dl class="row small mb-2 mt-3">
-              {% for name, links in refined.relations.items() %}
-                <dt class="col-sm-3 col-lg-2">{{ name }} <span class="text-body-secondary fw-normal">({{ links | length }})</span></dt>
-                <dd class="col-sm-9 col-lg-10 mb-1">
-                  {% for l in links %}{{ item_anchor(l.target_category, l.target_item_id, l.target_name) }}{% if not loop.last %}, {% endif %}{% endfor %}
-                </dd>
-              {% endfor %}
-            </dl>
-          {% endif %}
+              {% for d in refined.display %}
+                {% set badge %}{% if d.overridden %} <span class="badge text-bg-warning fw-normal" title="웹앱에서 고친 값 — 크롤링이 바뀌어도 유지">수정됨</span>{% endif %}{% endset %}
+                {% if d.type == 'attr' %}
+                  <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.label }}{{ badge }}</dt>
+                  <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0"><div class="value-text">{{ d.html }}</div></dd>
+                {% elif d.type == 'table' %}
+                  <dt class="col-12 border-top py-2">{{ d.heading }}{{ badge }}</dt>
+                  <dd class="col-12 mb-0">{{ d.html }}</dd>
+                {% elif d.type == 'raw' and d.row.type == 'attr' %}
+                  <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.row.label }}</dt>
+                  <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0">
+                    <p class="value-text mb-0">{{ d.row.text | with_links(d.row.links) }}</p>
+                    {% if d.row.images %}
+                      <div class="d-flex flex-wrap gap-3 mt-2">
+                        {% for img in d.row.images %}
+                          <figure class="mb-0">
+                            <img src="{{ img.src }}" alt="{{ img.alt }}" loading="lazy" class="img-fluid rounded" style="max-height: 240px;">
+                            {% if img.caption %}<figcaption class="small text-body-secondary mt-1">{{ img.caption }}</figcaption>{% endif %}
+                          </figure>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </dd>
+                {% elif d.type == 'raw' %}
+                  <dt class="col-12 border-top py-2">{{ d.row.heading }}</dt>
+                  <dd class="col-12 mb-0">
+                    <div class="table-responsive">
+                      <table class="table table-bordered table-sm mb-0">
+                        <thead class="table-light"><tr>{% for h in d.row.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+                        <tbody>
+                          {% for row in d.row.rows %}
+                            <tr>{% for cell in row %}<td class="value-text">{{ cell.text | with_links(cell.links) }}</td>{% endfor %}</tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </dd>
+                {% elif d.type == 'section' and d.name == 'sales' %}
+                  <dt class="col-12 border-top py-2">판매 아이템</dt>
+                  <dd class="col-12 mb-0">
           {% if refined.trade_sales %}
             <h3 class="h6 mt-2">교역품 판매 <span class="text-body-secondary fw-normal small">({{ refined.trade_sales | length }}종 · 판매NPC 목록 + 도시 판매 표 합집합)</span></h3>
             <div class="table-responsive">
@@ -69,27 +93,6 @@
                       <td>{% if s['구매 조건'] %}{{ refined_json(s['구매 조건'], true) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
                       <td>{% if s['시대'] %}{{ refined_json(s['시대']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
                       <td class="text-body-secondary">{{ s['출처'] | join(' + ') }}</td>
-                    </tr>
-                  {% endfor %}
-                </tbody>
-              </table>
-            </div>
-          {% endif %}
-          {% if refined.acquisitions %}
-            <h3 class="h6 mt-3">획득처 <span class="text-body-secondary fw-normal small">({{ refined.acquisitions | length }}건 · 원본 '획득 방법' 표를 종류별로 정리)</span></h3>
-            <div class="table-responsive">
-              <table class="table table-bordered table-sm mb-0 align-middle small">
-                <thead class="table-light"><tr><th>종류</th><th>출처</th><th>상세</th><th>비고</th></tr></thead>
-                <tbody>
-                  {% for a in refined.acquisitions %}
-                    <tr>
-                      <td class="text-nowrap">{{ a['종류'] }}</td>
-                      <td>{% if a['출처'] %}{{ refined_json(a['출처']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
-                      <td class="text-body-secondary">{% if a['상세'] %}{{ refined_json(a['상세']) }}{% else %}–{% endif %}</td>
-                      <td class="text-nowrap">
-                        {% if a['원본 표에 없음'] %}<span class="badge text-bg-warning">원본 표에 없음</span>{% endif %}
-                        {% if a['종류'] == '채집/조달' %}<span class="badge {{ 'text-bg-success' if a['채집 구분'] else 'text-bg-light border' }}">채집 구분: {{ a['채집 구분'] or '미정' }}</span>{% endif %}
-                      </td>
                     </tr>
                   {% endfor %}
                 </tbody>
@@ -123,6 +126,11 @@
                 </table>
               </div>
             {% endfor %}
+          {% endif %}
+                  </dd>
+                {% endif %}
+              {% endfor %}
+            </dl>
           {% endif %}
         </section>
         {# 레시피는 원본 표에 붙은 생산 계획 도구 때문에 원본을 펼친 채로 둔다 #}
