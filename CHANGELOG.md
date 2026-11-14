@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 93e9595
+
 - `dho_webapp.py` — 생산(레시피 계획·레시피 생산·생산 담기)을 정제 데이터로: 정제 레시피(`_refined_produce_recipe`), 재료 조달(`produce_sources`: 정제 획득처·판매 목록), 장소 좌표(정제 도시·농장·필드), 레시피 상세 계획을 정제 레시피로(`refined_recipe_plan`)
 - `templates/_recipe_plan.html` — 레시피 생산 계획 블록 분리(정제·원본 영역 공용) 신규
 - `templates/item.html` — 정제 영역 '필요' 표 뒤에 생산 계획, 레시피도 원본 영역 접음
