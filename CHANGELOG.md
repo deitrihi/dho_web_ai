@@ -2,6 +2,15 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 퀘스트 공략 동선 `/quest/<id>/route`(정류지 좌표: 도시·필드 입구·해역 좌표/경계 중심, 지도: 바다 항로 실선 + 항구↔바다 지점 점선, 같은 자리 점 합치기), 지도 범위 계산을 `_map_frame`으로 분리
+- `templates/_produce_macros.html` — 동선 보기 팝업을 `route_map_modal` 매크로로 분리(범례는 caller, 점 색 `color`·점선 `dashes` 지원), 생산 화면 출력 변화 없음
+- `templates/quest_route.html` — 퀘스트 공략 동선 페이지 신규(정류지 목록·행동 태그·지도 팝업·공략 원문)
+- `templates/item.html` — 퀘스트 상세에 "공략" 버튼
+- `test_quest_route.py` — 지도 함수 테스트(해역 중심 순환, 행동 태그, 같은 자리 점 합치기, 바다 지점 점선)
+- `Dockerfile` — `quest_route.py` 포함(정제 재적재용)
+
+## 2026-11-15 | a3e92ab
+
 - `quest_route.py` — 퀘스트 공략(번호 단계 + 장소 링크) → 정류지 목록 파서 신규(연속 같은 장소 묶기, 바다 지점 좌표, 의뢰도시 → 의뢰 장소)
 - `test_quest_route.py` — 공략 파서 단위 테스트 신규
 - `build_refined_adventure.py` — `refined.quest_route(item_id, stops)` 적재

@@ -2298,10 +2298,16 @@ def build_route_map(stops: list[dict], cities: dict) -> dict | None:
             marks.append({"x": pos[0], "y": pos[1], "label": str(no), "name": s["name"], "produce": bool(s["produces"]),
                           "start": no == 1})
         prev = (xy, pos)
+    return _map_frame(marks, lines)
+
+
+def _map_frame(marks: list[dict], lines: list[str], dashes: list[str] | None = None) -> dict | None:
+    """정류지 점·선(지도 픽셀)을 다 담는 viewBox와 배경을 깔 x 위치(가로 순환)를 정한다. dashes = 점선 구간."""
     if not marks:
         return None
-    xs = [m["x"] for m in marks] + [float(p.split(",")[0]) for l in lines for p in l.split()]
-    ys = [m["y"] for m in marks] + [float(p.split(",")[1]) for l in lines for p in l.split()]
+    pts = [p for l in lines + (dashes or []) for p in l.split()]
+    xs = [m["x"] for m in marks] + [float(p.split(",")[0]) for p in pts]
+    ys = [m["y"] for m in marks] + [float(p.split(",")[1]) for p in pts]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     w, h = max(x1 - x0, 120) * 1.12, max(y1 - y0, 60) * 1.2  # 여백
     w, h = max(w, h * 1.6), max(h, w / 2.6)  # 너무 길쭉하지 않게
@@ -2310,7 +2316,130 @@ def build_route_map(stops: list[dict], cities: dict) -> dict | None:
     tiles = [k * MAP_W for k in range(int(vx // MAP_W) - 1, int((vx + w) // MAP_W) + 2)]
     return {"view": [round(vx, 1), round(vy, 1), round(w, 1), round(h, 1)], "tiles": tiles, "map_w": MAP_W,
             "map_h": MAP_H, "bounds": [tiles[0], tiles[-1] + MAP_W, 0, MAP_H],
-            "lines": lines, "marks": marks}
+            "lines": lines, "dashes": dashes or [], "marks": marks}
+
+
+# 퀘스트 공략 동선(plan-quest-route.md) — 정제 적재 때 quest_route.py가 만든 정류지 목록(refined.quest_route)에
+# 지도 좌표를 붙이고 생산 동선과 같은 지도로 그린다. 점 색: 출발 / 육지(도시·필드) / 바다 지점(해역·공략 좌표)
+QUEST_MARK_COLORS = {"start": "#2f9e44", "land": "#c92a2a", "sea": "#1c7ed6"}
+_QUEST_ACTION_RE = re.compile("생태조사|대화|열람|탐색|인식|관찰|측량|채집|납품|전달|보고|전투|토벌|조우|구입|클릭|조사")
+
+
+def quest_action_tags(text: str) -> list[str]:
+    """행동 글자에 나오는 행동 키워드(나온 순서, 중복 없이 최대 3개)."""
+    return list(dict.fromkeys(_QUEST_ACTION_RE.findall(text or "")))[:3]
+
+
+def _sea_center(bound: dict) -> tuple[int, int]:
+    """해역 경계(동서남북, 게임 좌표)의 중심. 서 > 동이면 가로 순환 경계(x = 0)를 넘는 해역."""
+    west, east = bound["서"], bound["동"]
+    if west > east:
+        east += WORLD_WIDTH
+    return round((west + east) / 2) % WORLD_WIDTH, round((bound["북"] + bound["남"]) / 2)
+
+
+def resolve_quest_stops(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """정류지마다 지도 좌표(map_xy), 기준 도시(via), 바다 지점 여부(sea), 단계별 행동 태그를 붙인다.
+    도시 = 장소 좌표(내륙 도시는 입구 도시), 필드·던전 = 자체 좌표(상륙지) 또는 입구를 따라간 도시,
+    해역 = 공략 좌표 또는 해역 경계 중심, 장소 미상 = 공략 좌표가 있을 때만."""
+    places = get_place_coords(db)
+    by_id = {(p["category"], p["item_id"]): (name, p) for name, p in places.items()}
+    fields = {r["item_id"]: r for r in db.execute('SELECT item_id, "좌표", "입구" FROM refined.field')}
+    dungeons = {r["item_id"]: r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.dungeon')}
+    seas = {r["item_id"]: r["경계"] for r in db.execute('SELECT item_id, "경계" FROM refined.sea')}
+
+    def land(cat: str, iid: int) -> tuple[tuple[int, int] | None, str | None]:
+        hopped = False
+        for _ in range(6):  # 던전 → 유적 내부 → 외곽 → 도시처럼 여러 단계일 수 있다
+            if cat == "dungeon":
+                ent = dungeons.get(iid)
+            elif cat == "field":
+                f = fields.get(iid)
+                if f and f["좌표"]:
+                    return (f["좌표"]["x"], f["좌표"]["y"]), None
+                ent = f and f["입구"]
+            else:
+                name, p = by_id.get((cat, iid), (None, {}))
+                if not p.get("xy"):
+                    return None, None
+                return p["xy"], p["via"] or (name if hopped else None)
+            if not ent:
+                return None, None
+            cat, iid, hopped = ent["category"], ent["item_id"], True
+        return None, None
+
+    out = []
+    for s in stops:
+        place, xy, via, sea = s["place"], None, None, False
+        if s["xy"]:
+            xy, sea = (s["xy"]["x"], s["xy"]["y"]), True
+        elif place and place["category"] == "sea":
+            if seas.get(place["item_id"]):
+                xy, sea = _sea_center(seas[place["item_id"]]), True
+        elif place:
+            xy, via = land(place["category"], place["item_id"])
+        steps = [{**st, "tags": quest_action_tags(st["text"])} for st in s["steps"]]
+        out.append({**s, "steps": steps, "map_xy": xy, "via": via, "sea": sea})
+    return out
+
+
+def _port_near(p: tuple[int, int]) -> tuple[int, int]:
+    """항로표에 있는 가장 가까운 장소(항구) 좌표. p가 표에 있으면 그대로."""
+    if p in SEA_PATH_NODE:
+        return p
+    return min(SEA_PATH_NODE, key=lambda q: city_distance(p, q), default=p)
+
+
+def _straight_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[float, float]]:
+    """좌표 a → b 직선(지도 픽셀). b는 가로 순환을 풀어 a에 가까운 쪽."""
+    ax, ay, bx, by = a[0] / MAP_SCALE, a[1] / MAP_SCALE, b[0] / MAP_SCALE, b[1] / MAP_SCALE
+    return [(ax, ay), (bx + MAP_W * round((ax - bx) / MAP_W), by)]
+
+
+def quest_leg_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[bool, list[tuple[float, float]]]]:
+    """좌표 a → b 구간을 [(점선 여부, 선)]으로. 항로표에 있는 곳끼리는 바다 항로, 바다 지점(표에 없는 좌표)은
+    가까운 항구까지 항로 + 항구 ↔ 지점 점선 직선. 두 끝의 가까운 항구가 같으면 점선 직선 하나."""
+    pa, pb = _port_near(a), _port_near(b)
+    if pa == pb:
+        return [(True, _straight_px(a, b))] if a != b else []
+    pieces = []
+    if pa != a:
+        pieces.append((True, _straight_px(a, pa)))
+    pieces.append((False, sea_path_px(pa, pb)))
+    if pb != b:
+        pieces.append((True, _straight_px(pb, b)))
+    return pieces
+
+
+def build_quest_map(stops: list[dict]) -> dict | None:
+    """퀘스트 동선 지도 — 좌표 있는 정류지를 번호 점으로 잇는다. 구간 조각마다 앞 조각 끝에 맞춰 지도 폭만큼 옮겨
+    동선 전체가 이어지게 한다. 점이 2개 미만이면(한 곳에서 끝나는 퀘스트) 지도 없음."""
+    marks, lines, dashes = [], [], []
+    prev = None  # (게임 좌표, 지도 위치)
+    for no, s in enumerate(stops, 1):
+        xy = s["map_xy"]
+        if not xy:
+            continue
+        if prev is None:
+            pos = ((xy[0] / MAP_SCALE) % MAP_W, xy[1] / MAP_SCALE)
+        else:
+            pos = prev[1]
+            for dashed, line in quest_leg_px(prev[0], xy):
+                k = MAP_W * round((pos[0] - line[0][0]) / MAP_W)
+                line = [(x + k, y) for x, y in line]
+                (dashes if dashed else lines).append(" ".join(f"{x:.1f},{y:.1f}" for x, y in line))
+                pos = line[-1]
+        name = s["place"]["name"] if s["place"] else (s["label"] or "바다 지점")
+        same = next((m for m in marks if abs(m["x"] - pos[0]) < 1 and abs(m["y"] - pos[1]) < 1), None)
+        if same:  # 같은 자리(다시 들르기, 내륙 도시·필드가 입구 도시 좌표를 빌림)면 번호·이름을 합친다
+            same["label"] += f"·{no}"
+            if name not in same["name"].split(" / "):
+                same["name"] += f" / {name}"
+        else:
+            kind = "start" if not marks else "sea" if s["sea"] else "land"
+            marks.append({"x": pos[0], "y": pos[1], "label": str(no), "name": name, "color": QUEST_MARK_COLORS[kind]})
+        prev = (xy, pos)
+    return _map_frame(marks, lines, dashes) if len(marks) >= 2 else None
 
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
@@ -3548,6 +3677,31 @@ def recipe_produce(item_id):
     ))
     save_produce_ends(response, ends)
     return response
+
+
+@app.route("/quest/<int:item_id>/route")
+def quest_route(item_id):
+    """퀘스트 공략 동선 — 공략을 정류지(장소) 순서로 묶은 목록과 지도(정제 적재 때 만든 refined.quest_route).
+    번호 단계가 없는 자유 서술 공략은 원문만 보여준다."""
+    db = get_db()
+    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
+        abort(404)
+    quest = db.execute('SELECT item_id, name, "공략", "의뢰 장소" FROM refined.quest WHERE item_id = %s',
+                       (item_id,)).fetchone()
+    if quest is None:
+        abort(404)
+    row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
+    stops = resolve_quest_stops(db, row["stops"]) if row else []
+    return render_template(
+        "quest_route.html",
+        quest=quest,
+        stops=stops,
+        step_count=sum(len(s["steps"]) for s in stops),
+        route_map=build_quest_map(stops),
+        colors=QUEST_MARK_COLORS,
+        group_title=get_group_title(db, "quest"),
+        category_label=get_category_label(db, "quest"),
+    )
 
 
 @app.route("/produce")

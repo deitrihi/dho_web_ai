@@ -1,4 +1,5 @@
 # quest_route.py 공략 → 정류지 파싱 테스트
+import os
 import unittest
 
 from quest_route import parse_route
@@ -61,6 +62,42 @@ class ParseRouteTest(unittest.TestCase):
         self.assertIsNone(parse_route(None, []))
         quest = link("quest", 9, "히혼")
         self.assertIsNone(parse_route("1. 히혼 , 대화", [quest])[0]["place"])
+
+
+@unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL 필요(웹앱 import)")
+class QuestMapTest(unittest.TestCase):
+    """웹앱의 퀘스트 동선 지도 함수(DB 없이 도는 부분)."""
+
+    @classmethod
+    def setUpClass(cls):
+        for k, v in {"GOOGLE_CLIENT_ID": "t", "GOOGLE_CLIENT_SECRET": "t", "SECRET_KEY": "t", "ADMIN_TOKEN": "t"}.items():
+            os.environ.setdefault(k, v)
+        import dho_webapp
+        cls.w = dho_webapp
+
+    def stop(self, name, xy, sea=False):
+        return {"place": {"category": "city", "item_id": 0, "name": name}, "label": name, "map_xy": xy, "sea": sea}
+
+    def test_sea_center_wraps(self):
+        self.assertEqual(self.w._sea_center({"서": 15104, "동": 15872, "북": 3584, "남": 4096}), (15488, 3840))
+        self.assertEqual(self.w._sea_center({"서": 16000, "동": 400, "북": 0, "남": 100}), (16392 % 16384, 50))
+
+    def test_action_tags(self):
+        self.assertEqual(self.w.quest_action_tags("관찰 후 생태조사, 다시 대화"), ["관찰", "생태조사", "대화"])
+
+    def test_same_position_marks_merge_and_single_point_has_no_map(self):
+        stops = [self.stop("런던", (16000, 2400)), self.stop("옥스포드", (16000, 2400))]
+        self.assertIsNone(self.w.build_quest_map(stops))
+        stops.insert(0, self.stop("리스본", (15784, 3044)))
+        m = self.w.build_quest_map(stops)
+        self.assertEqual([(k["label"], k["name"]) for k in m["marks"]], [("1", "리스본"), ("2·3", "런던 / 옥스포드")])
+
+    def test_sea_point_leg_is_dashed(self):
+        port = next(iter(self.w.SEA_PATH_NODE), None)
+        if port is None:
+            self.skipTest("sea_paths.json 없음")
+        pieces = self.w.quest_leg_px(port, (port[0] + 40, port[1] + 40))
+        self.assertEqual([d for d, _ in pieces], [True])
 
 
 if __name__ == "__main__":

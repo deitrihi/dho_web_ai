@@ -20,6 +20,9 @@
         <a class="btn btn-sm btn-primary" href="{{ url_for('recipe_produce', item_id=item['item_id']) }}">생산</a>
         <button type="button" class="btn btn-sm btn-secondary" data-produce-toggle="{{ item['item_id'] }}" data-name="{{ item['name'] or item['title'] }}">생산 담기</button>
       {% endif %}
+      {% if item['category'] == 'quest' and refined %}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('quest_route', item_id=item['item_id']) }}">공략</a>
+      {% endif %}
     </div>
     <div class="card-body">
       {% if item['description'] %}

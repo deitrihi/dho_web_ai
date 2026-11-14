@@ -27,7 +27,7 @@ COPY schema_draft.py refined_db.py refined_edit.py refined_index.py build_refine
      build_refined_world.py build_refined_npc.py build_refined_item.py build_refined_ship.py \
      build_refined_person.py build_refined_adventure.py \
      draft_world_schema.py draft_npc_schema.py draft_item_schema.py draft_ship_schema.py \
-     draft_person_schema.py draft_adventure_schema.py ./
+     draft_person_schema.py draft_adventure_schema.py quest_route.py ./
 
 EXPOSE 5050
 # --timeout: /wiki/refine이 DeepSeek 응답을 기다리는 동안(긴 문서는 1분 이상) gunicorn 기본
