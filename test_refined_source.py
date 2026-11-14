@@ -202,6 +202,20 @@ class RefinedEditFlow(unittest.TestCase):
         page = self.client.get(f"/job/{new_id}", headers=AUTH).get_data(as_text=True)
         self.assertIn(f"/{CATEGORY}/{self.item_id}", page)
 
+    def test_wiki_markdown_uses_refined(self):
+        """위키 페이지 마크다운도 정제 데이터(상세와 같은 배치) — 고친 값이 위키 내용에 들어간다."""
+        os.environ.setdefault("WIKI_ADMIN_EMAIL", "x")
+        os.environ.setdefault("WIKI_ADMIN_PASS", "x")
+        import build_wikijs_pages
+        from psycopg.rows import dict_row
+        s = self.form()
+        new_gender = "여성" if self.before[0] != "여성" else "남성"
+        s.data[self.field_key(s, "성별")] = new_gender
+        self.assertEqual(self.client.post(self.url, headers=AUTH, data=s.data).status_code, 302)
+        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as db:
+            md = build_wikijs_pages.build_markdown(db, CATEGORY, self.item_id, "이름", None)
+        self.assertIn(f"- **성별**: {new_gender}", md)
+
     def _refresh_index(self):
         """tearDown이 정제 행을 되돌린 뒤 검색 글자·역링크도 되돌린다(addCleanup은 tearDown 다음에 돈다)."""
         import refined_index

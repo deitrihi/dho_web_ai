@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-items_search(build_search_index.py가 만든 name/title/description/속성 통합 텍스트)를
+refined.search(refined_index.py가 만든 정제 검색 글자, 없으면 items_search — name/title/description/속성 통합 텍스트)를
 OpenAI 임베딩 API로 벡터화해서 item_embeddings(pgvector)에 저장하는 스크립트.
 
 chat의 시맨틱 검색(자연어로 비슷한 의미의 아이템 찾기)이 이 테이블을 조회한다. 키워드
@@ -90,7 +90,10 @@ def build(full: bool = False) -> None:
     conn.commit()
 
     with conn.cursor() as cur:
-        cur.execute("SELECT category, item_id, search_text FROM items_search ORDER BY category, item_id")
+        # 정제 검색 글자(refined_index.py — 정제 데이터가 웹앱의 원본)가 있으면 그걸 임베딩한다(plan-wiki-refined.md)
+        cur.execute("SELECT to_regclass('refined.search') IS NOT NULL")
+        source = "refined.search" if cur.fetchone()[0] else "items_search"
+        cur.execute(f"SELECT category, item_id, search_text FROM {source} ORDER BY category, item_id")
         rows = cur.fetchall()
 
     existing: dict[tuple[str, int], str] = {}
@@ -109,7 +112,7 @@ def build(full: bool = False) -> None:
     stale_keys = [key for key in existing if key not in current_keys]
 
     print(
-        f"[embeddings] items_search {len(rows)}건 중 신규/변경 {len(targets)}건, "
+        f"[embeddings] {source} {len(rows)}건 중 신규/변경 {len(targets)}건, "
         f"삭제 대상 {len(stale_keys)}건, 모델: {EMBEDDING_MODEL}"
         + (" (--full)" if full else "")
     )

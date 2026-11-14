@@ -1053,7 +1053,8 @@ def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -
         if d["type"] == "raw":
             r = d["row"]
             if r["type"] == "attr":
-                attrs.append({"label": r["label"], "text": r["text"], "links": r["links"], "position": n})
+                attrs.append({"label": r["label"], "text": r["text"], "links": r["links"], "position": n,
+                              "images": r.get("images", [])})
             else:
                 tables.append({"label": r["heading"], "headers": r["headers"], "rows": r["rows"], "position": n})
         elif d["type"] == "table" and "headers" in d:

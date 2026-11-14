@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DHO 구조화 데이터(items_core/raw_attrs/raw_tables)를 Markdown으로 변환해서
+"""DHO 데이터(정제 데이터 — 웹앱 상세와 같은 배치, 없으면 items_core/raw_attrs/raw_tables)를 Markdown으로 변환해서
 Wiki.js GraphQL API로 페이지를 생성/갱신하는 스크립트.
 
 dho_webapp.py의 item_detail()과 같은 방식(attrs+tables를 position 순으로 병합,
@@ -38,6 +38,10 @@ from concurrent.futures import ThreadPoolExecutor
 import psycopg
 import requests
 from psycopg.rows import dict_row
+
+# 정제 데이터 배치(refined_compare_parts)를 웹앱과 같이 쓰려고 import한다. import 때 웹앱이 자체 커넥션으로
+# CREATE TABLE IF NOT EXISTS를 돌리므로, 이 스크립트가 커넥션(트랜잭션)을 열기 전에 해야 서로 기다리지 않는다.
+import dho_webapp
 
 # Windows 콘솔 기본 코드페이지(cp949)는 em dash(—) 등 일부 문자를 인코딩 못 해서 print()가
 # UnicodeEncodeError로 죽는 문제가 있었음 — stdout/stderr를 UTF-8로 강제 전환해서 방지.
@@ -230,39 +234,58 @@ def render_table_cell(cell: dict) -> str:
     return md_table_cell(text)
 
 
+def refined_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list] | None:
+    """정제 데이터로 만든 속성·표(웹앱 상세와 같은 배치 — 비교 화면이 쓰는 dho_webapp.refined_compare_parts 그대로).
+    정제 데이터가 없는 카테고리·항목은 None(원본으로 만든다). plan-wiki-refined.md"""
+    with dho_webapp.app.test_request_context("/"):  # 링크 주소(url_for) 계산에 요청 문맥이 필요
+        return dho_webapp.refined_compare_parts(db, category, item_id)
+
+
+def raw_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list]:
+    attrs = [
+        {"label": r["label"], "text": r["text"],
+         "links": json.loads(r["links_json"]) if r["links_json"] else [],
+         "images": json.loads(r["images_json"]) if r["images_json"] else []}
+        for r in db.execute(
+            "SELECT label, text, links_json, images_json FROM raw_attrs "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    tables = [
+        {"label": r["label"], "headers": json.loads(r["headers_json"]), "rows": json.loads(r["rows_json"])}
+        for r in db.execute(
+            "SELECT label, headers_json, rows_json FROM raw_tables "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    return attrs, tables
+
+
 def build_markdown(db: psycopg.Connection, category: str, item_id: int, name: str, description: str | None) -> str:
     parts: list[str] = [f"# {name}"]
     if description:
         parts.append(description)
 
-    attr_rows = db.execute(
-        "SELECT label, text, links_json, images_json, position FROM raw_attrs "
-        "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
-        (category, item_id),
-    ).fetchall()
-    table_rows = db.execute(
-        "SELECT label, headers_json, rows_json, position FROM raw_tables "
-        "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
-        (category, item_id),
-    ).fetchall()
+    # 정제 데이터가 웹앱의 원본 — 위키도 정제 값으로(없으면 크롤링 원본)
+    attrs, tables = refined_parts(db, category, item_id) or raw_parts(db, category, item_id)
 
-    if attr_rows:
+    if attrs:
         attr_lines = ["## 속성"]
-        for row in attr_rows:
-            links = json.loads(row["links_json"]) if row["links_json"] else []
-            text = render_text_with_links(row["text"], links)
+        for row in attrs:
+            text = render_text_with_links(row["text"], row.get("links") or [])
             attr_lines.append(f"- **{row['label']}**: {text}")
-            images = json.loads(row["images_json"]) if row["images_json"] else []
-            for img in images:
+            for img in row.get("images") or []:
                 caption = f" \"{img['caption']}\"" if img.get("caption") else ""
                 attr_lines.append(f"  ![{img.get('alt', '')}]({img['src']}{caption})")
         parts.append("\n".join(attr_lines))
 
     label_counts: dict[str, int] = {}
-    for tr in table_rows:
+    for tr in tables:
         label_counts[tr["label"]] = label_counts.get(tr["label"], 0) + 1
-    for tr in table_rows:
-        headers = json.loads(tr["headers_json"])
+    for tr in tables:
+        headers = tr["headers"]
         heading = tr["label"]
         if label_counts[tr["label"]] > 1 and headers:
             heading = f"{tr['label']} — {headers[0]}"
@@ -270,7 +293,7 @@ def build_markdown(db: psycopg.Connection, category: str, item_id: int, name: st
         if headers:
             table_lines.append("| " + " | ".join(md_table_cell(h) for h in headers) + " |")
             table_lines.append("|" + "|".join(["---"] * len(headers)) + "|")
-        for row in json.loads(tr["rows_json"]):
+        for row in tr["rows"]:
             table_lines.append("| " + " | ".join(render_table_cell(c) for c in row) + " |")
         parts.append("\n".join(table_lines))
 

@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `build_wikijs_pages.py` — 위키 페이지를 정제 데이터로(웹앱 상세와 같은 배치, `refined_compare_parts` 재사용, 정제 없으면 원본), 웹앱 import를 커넥션 전에
+- `build_embeddings.py` — 아이템 임베딩을 정제 검색 글자(`refined.search`)로(없으면 `items_search`)
+- `dho_webapp.py` — `refined_compare_parts`의 원본 속성에 이미지 포함
+- `test_refined_source.py` — 정제 수정이 위키 마크다운에 반영되는지 테스트 추가
+- `plan-wiki-refined.md`, `checklist-wiki-refined.md`, `context-notes-wiki-refined.md` — 위키·임베딩 정제 재생성 계획·기록 신규
+
 ## 2026-11-14 | f8757ef
 
 - `chat/lib/dho-db.ts` — 챗봇 도구가 정제 데이터를 읽게: 이름 찾기 `refined.search`(이름 일치 우선), 상세는 정제 행 + 획득처·판매 목록(참조는 이름), 역링크 `refined.backlinks`, 지역 판매처는 정제 도시·판매 목록, 테이블 찾기·스키마에 refined 테이블(정제 테이블이 없으면 원본)
