@@ -30,13 +30,10 @@ DECISIONS = [
     "'분류'(필드/해역)는 상세에 남김).",
     "무기 종류 '곤봉 지팡이'는 원본 그대로 하나의 분류(지팡이·곤봉·망치 61개).",
     "장비효과별 장비 목록은 장비 쪽 '장비효과' 속성에서 거꾸로 만든다(장비효과 페이지 표는 72건만 실림, 전부 일치).",
+    "레시피 생산 획득처는 레시피 생산품에서도 가져와 합친다. 아이템 '획득 방법' 표에 없던 레시피는 **'원본 표에 없음'** 표시를 "
+    "붙이고 생산 결과(성공/대성공/실패)를 상세에 남긴다.",
 ]
-OPEN_QUESTIONS = [
-    "**레시피 생산 획득처** — 아이템 '획득 방법' 표에 한 번도 안 실린 레시피 685개(예: 단검 강화-입문 → 숏소드). 레시피와 "
-    "레시피 책은 정상적으로 있고 책도 살 수 있다(검 만들기 입문 — 런던·암스테르담 판매). 빠진 건 **생산품 쪽 페이지의 "
-    "'이 레시피로 만들 수 있음' 표기**다. 레시피 생산품에서 가져와 '원본 획득 방법 표에 없음' 표시를 붙여 넣을지(추천), "
-    "원본 표에 있는 것만 둘지.",
-]
+OPEN_QUESTIONS: list[str] = []
 
 # ---------------------------------------------------------------------------
 # 아이템 그룹 고유 규칙
@@ -339,7 +336,30 @@ def acquisition(item: Item):
                         "상세": {h: c.get("text", "") for h, c in cells.items() if h != key and c.get("text")}})
             if name == "채집/조달":
                 out[-1]["채집 구분"] = None  # 채집인지 조달인지 사용자가 나중에 고른다(2026-11-14 결정)
+    # 레시피 생산품에서 가져온 레시피 — 원본 획득 방법 표에 없던 것만 표시를 붙여 추가(2026-11-14 결정)
+    listed = {s["item_id"] for r in out if r["종류"] == "레시피 생산" for s in r["출처"]}
+    for made in RECIPE_MADE.get((item.category, item.item_id), []):
+        if made["레시피"]["item_id"] not in listed:
+            out.append({"종류": "레시피 생산", "출처": [made["레시피"]], "상세": {"결과": "·".join(made["결과"])},
+                        "원본 표에 없음": True})
     return out or None
+
+
+RECIPE_MADE: dict[tuple[str, int], list[dict]] = {}  # (카테고리, item_id) → [{레시피, 결과[]}] (prepare에서 채움)
+
+
+def load_recipe_made(db) -> None:
+    """레시피 생산품 → 생산품별로 그걸 만드는 레시피와 결과(성공/대성공/실패) 목록."""
+    for rc in sorted(load_items(db, ["recipe"])["recipe"].values(), key=lambda r: r.item_id):
+        for p in safe(lambda: products(rc)) or []:
+            if not isinstance(p["아이템"], dict):
+                continue
+            rows = RECIPE_MADE.setdefault((p["아이템"]["category"], p["아이템"]["item_id"]), [])
+            row = next((r for r in rows if r["레시피"]["item_id"] == rc.item_id), None)
+            if row is None:
+                rows.append({"레시피": {"category": "recipe", "item_id": rc.item_id, "name": rc.name}, "결과": [p["결과"]]})
+            elif p["결과"] not in row["결과"]:
+                row["결과"].append(p["결과"])
 
 
 def acq_field():
@@ -581,14 +601,14 @@ def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
     for slug in ACQ_CATEGORIES:
         for it in items[slug].values():
             acq = {s["item_id"] for r in (safe(lambda: acquisition(it)) or []) if r["종류"] == "레시피 생산"
-                   for s in r["출처"] if s["category"] == "recipe"}
+                   and not r.get("원본 표에 없음") for s in r["출처"] if s["category"] == "recipe"}
             made = made_by.get((slug, it.item_id), set())
             if acq:
                 pairs.append((acq <= made, f"{it.name}: 레시피 생산품에 없는 레시피 {len(acq - made)}개"))
     check("획득처 '레시피 생산' ⊂ 레시피 생산품", pairs)
-    missing = sum(len(made - {s["item_id"] for r in (safe(lambda: acquisition(items[c][i])) or []) if r["종류"] == "레시피 생산"
-                              for s in r["출처"]}) for (c, i), made in made_by.items() if c in ACQ_CATEGORIES and i in items[c])
-    results.append(("(참고) 레시피 생산품인데 아이템 획득처 표에 없는 레시피", missing, 0, ["원본 획득 방법 표 누락 — 질문 1"]))
+    added = sum(1 for c in ACQ_CATEGORIES for it in items[c].values() for r in (safe(lambda: acquisition(it)) or [])
+                if r.get("원본 표에 없음"))
+    results.append(("(참고) 레시피 생산품에서 가져와 추가한 레시피 획득처('원본 표에 없음')", added, 0, ["원본 획득 방법 표 누락분 보완"]))
 
     # 3. 레시피의 레시피 책 ⇔ 레시피책의 수록 레시피
     book_of = {rc.item_id: (safe(lambda: one_link(rc, "레시피 책", "recipeBook")) or {}).get("item_id") for rc in items["recipe"].values()}
@@ -643,7 +663,12 @@ def load_effect_equips(db) -> None:
 
 def main() -> None:
     build_report(GROUP, SCHEMA, OUTPUT, "draft_item_schema.py", DECISIONS, OPEN_QUESTIONS,
-                 extra_slugs=("sellerNpc",), extra_sections=item_sections, prepare=load_effect_equips)
+                 extra_slugs=("sellerNpc",), extra_sections=item_sections, prepare=prepare)
+
+
+def prepare(db) -> None:
+    load_effect_equips(db)
+    load_recipe_made(db)
 
 
 if __name__ == "__main__":
