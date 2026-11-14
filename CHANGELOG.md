@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | c2f52bb
+
 - `schema_draft.py` — 원본 항목 로더(`load_items`)·그룹 카테고리 조회·관계 링크 추출을 함수로 분리(보고서 결과 동일)
 - `draft_world_schema.py` — 교역품 판매 합집합 계산을 `merge_trade_sales()`로 분리(보고서 결과 동일)
 - `refined_db.py` — 확정 규칙을 로컬 Postgres `refined` 스키마 파생 테이블로 적재하는 공용 엔진 신규
