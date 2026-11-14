@@ -2505,6 +2505,13 @@ def refined_json(v, commas: bool = False) -> Markup:
         return escape(v)
     if isinstance(v, dict) and "item_id" in v:
         return item_link(v["category"], v["item_id"], v.get("name") or v["item_id"])
+    if isinstance(v, dict) and v.keys() == {"아이템", "수량"}:
+        # 아이템 + 수량(가나돌 준비 아이템) → '국가공헌 훈장증서 × 5' (jsonb는 키 순서를 바꿔 저장하므로 직접 조립)
+        return Markup("{} × {}").format(refined_json(v["아이템"]), v["수량"]) if v["수량"] is not None else refined_json(v["아이템"])
+    if isinstance(v, dict) and {"종류", "택일"} <= v.keys():
+        # 가나돌 선행 조건 {종류, 내용, 대상, 택일} → '역사적 사건: 프레베자 해전 (택일)'
+        target = refined_json(v["대상"], commas) if v.get("대상") else escape(v.get("내용") or "")
+        return Markup("{}: {}{}").format(v["종류"], target, " (택일)" if v["택일"] else "")
     if isinstance(v, list) and v and all(isinstance(e, dict) and ("세기" in e or "특수" in e) for e in v):
         return escape(_format_eras(v))
     if isinstance(v, list):
@@ -2556,11 +2563,47 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
     ):
         relations.setdefault(r["relation"], []).append(r)
     trade_sales = []
-    if category == "city" and db.execute("SELECT to_regclass('refined.city_trade_sales') IS NOT NULL AS ok").fetchone()["ok"]:
+    if category == "city" and _refined_table_exists(db, "city_trade_sales"):
         trade_sales = db.execute(
             'SELECT * FROM refined.city_trade_sales WHERE "도시" = %s ORDER BY "교역품 이름"', (item_id,)
         ).fetchall()
-    return {"meta": meta, "missing": rec is None, "fields": fields, "relations": relations, "trade_sales": trade_sales}
+    # 상인 판매(NPC 그룹 npc_sales): 도시는 그 도시 상인들의 교역품 외 판매(교역품은 위 표), 판매NPC는 자기 판매 전체
+    merchant_sales = []
+    if category == "city" and _refined_table_exists(db, "npc_sales"):
+        merchant_sales = npc_sales_by_seller(db, '"소속 도시" = %s AND "품목 카테고리" IS DISTINCT FROM \'tradeGoods\'', item_id)
+    elif category == "sellerNpc" and _refined_table_exists(db, "npc_sales"):
+        merchant_sales = npc_sales_by_seller(db, '"판매자" = %s', item_id)
+    if trade_sales or merchant_sales:
+        # '판매 품목' 관계는 위 판매 표들에 가격·조건과 함께 다 들어 있다(도시 표 품목 전부 포함 확인) — 중복 목록은 숨김
+        relations.pop("판매 품목", None)
+    return {"meta": meta, "missing": rec is None, "fields": fields, "relations": relations,
+            "trade_sales": trade_sales, "merchant_sales": merchant_sales}
+
+
+def _refined_table_exists(db: psycopg.Connection, table: str) -> bool:
+    return db.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (f"refined.{table}",)).fetchone()["ok"]
+
+
+# 교환 대가 단위 — draft_npc_schema.EXCHANGE_UNITS와 같은 값(웹앱은 정제 스크립트를 import하지 않는다)
+EXCHANGE_UNITS = {"로마 코인": "개", "산업 공헌도": "점", "문화 공헌도": "점", "대형 금괴": "g"}
+
+
+def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]:
+    """refined.npc_sales 행을 판매NPC별로 묶는다. 각 행에 화면용 '값'(두캇 가격 또는 교환 대가)과 '조건'을 붙인다."""
+    sellers: dict[int, dict] = {}
+    for r in db.execute(f'SELECT * FROM refined.npc_sales WHERE {where} ORDER BY "역할", "판매자", "순서"', (param,)):
+        if r["거래 수단"] == "두캇":
+            cost = f"{r['가격']:,} 두캇" if r["가격"] is not None else None
+        else:
+            cost = f"{r['교환 대가']:,} {EXCHANGE_UNITS.get(r['거래 수단'], '')} ({r['거래 수단']})" if r["교환 대가"] is not None else None
+        cond = [refined_json(r["구매 조건"], True)] if r["구매 조건"] else []
+        cond += [escape(_format_eras(r["시대"]))] if r["시대"] else []
+        cond += [escape("중심 도시")] if r["중심 도시"] else []
+        cond += [escape(f"그룹 {r['그룹']}")] if r["그룹"] is not None else []
+        s = sellers.setdefault(r["판매자"], {"id": r["판매자"], "name": r["판매자 이름"], "role": r["역할"],
+                                            "currency": r["거래 수단"], "rows": []})
+        s["rows"].append({**r, "cost": cost, "cond": Markup(", ").join(cond)})
+    return list(sellers.values())
 
 
 @app.route("/refined/<category>")

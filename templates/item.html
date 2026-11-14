@@ -87,6 +87,34 @@
               </table>
             </div>
           {% endif %}
+          {% if refined.merchant_sales %}
+            <h3 class="h6 mt-3">{% if item['category'] == 'city' %}상인 판매 <span class="text-body-secondary fw-normal small">(교역품 외 · 판매NPC {{ refined.merchant_sales | length }}명 · 역할별)</span>{% else %}판매 품목{% endif %}</h3>
+            {% for s in refined.merchant_sales %}
+              <div class="small fw-semibold mt-2 mb-1">
+                {{ s.role }}{% if s.role != s.name %} <span class="text-body-secondary fw-normal">({{ item_anchor('sellerNpc', s.id, s.name) }})</span>{% elif item['category'] == 'city' %} <span class="fw-normal">{{ item_anchor('sellerNpc', s.id, '→') }}</span>{% endif %}
+                {% if s.currency != '두캇' %}<span class="badge text-bg-info">교환 대가: {{ s.currency }}</span>{% endif %}
+                <span class="text-body-secondary fw-normal">{{ s.rows | length }}종</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-bordered table-sm mb-1 align-middle small">
+                  <thead class="table-light">
+                    <tr><th>분류</th><th>품목</th><th class="text-end">{{ '가격' if s.currency == '두캇' else '교환 대가' }}</th><th class="text-end">수량</th><th>조건</th></tr>
+                  </thead>
+                  <tbody>
+                    {% for r in s.rows %}
+                      <tr>
+                        <td class="text-body-secondary">{{ r['분류'] or '–' }}</td>
+                        <td>{% if r['품목'] %}{{ item_anchor(r['품목 카테고리'], r['품목'], r['품목 이름']) }}{% else %}{{ r['품목 이름'] or '–' }}{% endif %}</td>
+                        <td class="text-end">{% if r.cost %}{{ r.cost }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                        <td class="text-end">{{ r['수량'] if r['수량'] is not none else '' }}</td>
+                        <td>{% if r.cond %}{{ r.cond }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endfor %}
+          {% endif %}
         </section>
         <h2 class="h6 text-body-secondary">원본 데이터</h2>
       {% endif %}
