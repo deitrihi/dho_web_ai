@@ -7,12 +7,27 @@
 
 원본 계층은 읽기만 한다. 규칙 정의는 draft_adventure_schema.py(보고서와 같은 코드)를 그대로 쓰고, 보물지도 획득처는
 아이템·선박 그룹과 같은 refined.item_acquisitions에 모험 그룹 카테고리 행만 바꿔 넣는다.
+퀘스트 공략 동선(quest_route.py)은 refined.quest_route에 따로 넣는다(quest 테이블 칸이 아님 — context-notes-quest-route.md).
 """
+from psycopg.types.json import Jsonb
+
 from build_refined_item import ACQ_FIELD, write_acquisitions
-from draft_adventure_schema import GROUP, SCHEMA, prepare
+from draft_adventure_schema import GROUP, SCHEMA, prepare, refs_of
 from pg_conn import connect
+from quest_route import parse_route
 from refined_db import write_group
 from schema_draft import group_categories, load_items
+
+
+def write_quest_routes(db, quests) -> None:
+    """퀘스트 공략 → 정류지 목록. 번호 단계가 없는 자유 서술 공략은 행을 넣지 않는다."""
+    db.execute("DROP TABLE IF EXISTS refined.quest_route")
+    db.execute("CREATE TABLE refined.quest_route (item_id INTEGER PRIMARY KEY, stops JSONB NOT NULL)")
+    rows = [(it.item_id, Jsonb(stops)) for it in quests.values()
+            if (stops := parse_route(it.text("공략"), it.links("공략"), refs_of(it, "의뢰 장소", {"city"})))]
+    with db.cursor() as cur:
+        cur.executemany("INSERT INTO refined.quest_route VALUES (%s, %s)", rows)
+    print(f"퀘스트 공략 동선 {len(rows):,}건")
 
 
 def main() -> None:
@@ -24,6 +39,7 @@ def main() -> None:
     print(f"{GROUP} 그룹 정제 테이블 적재 (refined 스키마)")
     write_group(db, GROUP, schema, items)
     write_acquisitions(db, items, acq_categories)
+    write_quest_routes(db, items["quest"])
     db.commit()
     print("완료")
 

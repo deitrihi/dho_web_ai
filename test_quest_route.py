@@ -1,0 +1,67 @@
+# quest_route.py 공략 → 정류지 파싱 테스트
+import unittest
+
+from quest_route import parse_route
+
+
+def link(category, item_id, text):
+    return {"category": category, "item_id": item_id, "text": text}
+
+
+HIHON, NANTES = link("city", 11617, "히혼"), link("city", 11615, "낭트")
+CANARY = link("sea", 3141, "카나리아 앞바다")
+
+
+class ParseRouteTest(unittest.TestCase):
+    def test_groups_consecutive_same_place(self):
+        text = ("1. 히혼 , 무뚝뚝한 소년과 대화\n2. 히혼 , 고상한 소녀와 대화\n"
+                "3. 낭트 , 교역소주인과 대화 (라일락 1상자 사서간다)\n4. 히혼 , 고상한 소녀와 대화")
+        stops = parse_route(text, [HIHON, NANTES])
+        self.assertEqual([s["label"] for s in stops], ["히혼", "낭트", "히혼"])
+        self.assertEqual([st["no"] for st in stops[0]["steps"]], [1, 2])
+        self.assertEqual(stops[1]["steps"][0]["text"], "교역소주인과 대화 (라일락 1상자 사서간다)")
+        self.assertEqual(stops[0]["place"], {"category": "city", "item_id": 11617, "name": "히혼"})
+
+    def test_sea_coordinate_and_map_source_removed(self):
+        text = "1. 카나리아 앞바다 , 밤 중에 인식 × 15586, 3616 + - 지도 출처 : 루아노"
+        stop = parse_route(text, [CANARY])[0]
+        self.assertEqual(stop["xy"], {"x": 15586, "y": 3616})
+        self.assertEqual(stop["steps"][0]["text"], "밤 중에 인식")
+
+    def test_city_step_does_not_keep_coordinate(self):
+        stop = parse_route("1. 히혼 , 광장에서 탐색 × 100, 200", [HIHON])[0]
+        self.assertIsNone(stop["xy"])
+
+    def test_continuation_line_becomes_note(self):
+        stops = parse_route("1. 히혼 , 대화\n※ 이벤트 대화 발생\n2. 낭트 , 대화", [HIHON, NANTES])
+        self.assertEqual(stops[0]["steps"][0]["notes"], ["※ 이벤트 대화 발생"])
+
+    def test_request_city(self):
+        req = [{"category": "city", "item_id": 1, "name": "리스본"}]
+        stop = parse_route("1. 의뢰도시 , 주점주인에게 보고", [], req)[0]
+        self.assertEqual(stop["place"], req[0])
+        many = req + [{"category": "city", "item_id": 2, "name": "세비야"}]
+        stop = parse_route("1. 의뢰도시 , 보고", [], many)[0]
+        self.assertIsNone(stop["place"])
+        self.assertEqual(stop["label"], "의뢰 도시 (리스본 / 세비야)")
+
+    def test_place_link_at_start_without_comma(self):
+        brunei = link("city", 5, "브루나이")
+        stop = parse_route("1. 브루나이에 입항하여 폐허를 클릭", [brunei])[0]
+        self.assertEqual(stop["place"]["item_id"], 5)
+        self.assertEqual(stop["steps"][0]["text"], "브루나이에 입항하여 폐허를 클릭")
+
+    def test_unresolved_step_is_kept_without_place(self):
+        stops = parse_route("1. 파루와 세비야 중간에서 생태조사(좌표 15811, 3400)", [])
+        self.assertIsNone(stops[0]["place"])
+        self.assertEqual(stops[0]["label"], "")
+
+    def test_free_text_and_non_place_links(self):
+        self.assertIsNone(parse_route("동 지중해에서 해적 토벌", [CANARY]))
+        self.assertIsNone(parse_route(None, []))
+        quest = link("quest", 9, "히혼")
+        self.assertIsNone(parse_route("1. 히혼 , 대화", [quest])[0]["place"])
+
+
+if __name__ == "__main__":
+    unittest.main()

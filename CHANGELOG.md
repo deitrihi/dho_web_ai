@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `quest_route.py` — 퀘스트 공략(번호 단계 + 장소 링크) → 정류지 목록 파서 신규(연속 같은 장소 묶기, 바다 지점 좌표, 의뢰도시 → 의뢰 장소)
+- `test_quest_route.py` — 공략 파서 단위 테스트 신규
+- `build_refined_adventure.py` — `refined.quest_route(item_id, stops)` 적재
+- `plan-quest-route.md`, `checklist-quest-route.md`, `context-notes-quest-route.md` — 퀘스트 공략 동선 계획·기록 신규
+
 ## 2026-11-15 | 8e1eb36
 
 - `build_wikijs_pages.py` — 위키 페이지를 정제 데이터로(웹앱 상세와 같은 배치, `refined_compare_parts` 재사용, 정제 없으면 원본), 웹앱 import를 커넥션 전에
