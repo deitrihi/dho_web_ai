@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `build_wikijs_pages.py` — DB 커넥션을 autocommit으로(열린 트랜잭션이 items_core 잠금을 쥐어 webapp 기동 ALTER와 모든 조회가 멈추던 문제)
+
 ## 2026-11-15 | 8575744
 
 - `dho_webapp.py` — 퀘스트 공략 동선 `/quest/<id>/route`(정류지 좌표: 도시·필드 입구·해역 좌표/경계 중심, 지도: 바다 항로 실선 + 항구↔바다 지점 점선, 같은 자리 점 합치기), 지도 범위 계산을 `_map_frame`으로 분리

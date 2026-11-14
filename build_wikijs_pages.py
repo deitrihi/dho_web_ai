@@ -70,7 +70,9 @@ def get_conn() -> psycopg.Connection:
     """스레드마다 자신만의 DB 커넥션을 연다(psycopg.Connection은 스레드 세이프하지 않음)."""
     conn = getattr(_thread_local, "conn", None)
     if conn is None:
-        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+        # autocommit: 조회만 하고 건너뛰는 경로에서 트랜잭션이 열린 채 items_core 잠금을 쥐고 있으면
+        # webapp 기동 때의 ALTER TABLE items_core가 막히고 그 뒤 모든 조회가 줄줄이 멈춘다(2026-11-15 NAS).
+        conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
         _thread_local.conn = conn
     return conn
 
@@ -496,7 +498,8 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=8, help="카테고리 내 동시 처리 항목 수 (기본 8)")
     args = parser.parse_args()
 
-    db = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=False)
+    # autocommit: 몇 시간 도는 동안 메인 커넥션이 트랜잭션을 열어 두지 않게(get_conn 주석 참고)
+    db = psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True)
     ensure_state_table(db)
 
     if args.all:
