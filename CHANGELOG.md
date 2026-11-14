@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-14 | 8d3b694
+
 - `dho_webapp.py` — 비교를 정제 데이터로(`refined_compare_parts`, 상세와 같은 배치, 선박 재질 %는 정제 기본 재질), 표시 목록의 표 항목에 헤더·행 데이터 추가(`_table_entry`), 원본 행 읽기를 `load_item_rows`로 분리
 - `test_refined_source.py` — 정제 수정이 비교에 반영되는지 테스트 추가
 
