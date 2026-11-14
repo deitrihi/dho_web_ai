@@ -2527,6 +2527,15 @@ def refined_json(v, commas: bool = False) -> Markup:
         # 범위 → '0~20 (기대 10)' — 선박재료 성능은 최소/최대이고 기본 기대값은 중간값, 던전 층 '1~3'
         exp = f" (기대 {v['기대']})" if v.get("기대") is not None else ""
         return escape(f"{v['최소']}~{v['최대']}{exp}")
+    if isinstance(v, dict) and v.keys() == {"대상", "전문"}:
+        # 우대 스킬·우대 직업 → '낚시 (전문)' — '*' 표시 = 전문 스킬(+1 보정, 최대 랭크 16 가능)
+        return Markup("{}{}").format(refined_json(v["대상"]), " (전문)" if v["전문"] else "")
+    if isinstance(v, dict) and v.keys() == {"분류", "스킬", "필요 레벨", "필요 능력치"}:
+        # 부관 스킬 → '인식 (모험 15, 교역 2, 전투 1 · 감시 40)' — 배우고 활성화하는 데 필요한 레벨·능력치
+        need = ", ".join(f"{k} {n}" for k, n in _game_order(v["필요 레벨"] or {}))
+        trait = ", ".join(f"{k} {n}" for k, n in _game_order(v["필요 능력치"] or {}))
+        cond = " · ".join(x for x in (need, trait) if x)
+        return Markup("{}{}").format(refined_json(v["스킬"]), f" ({cond})" if cond else "")
     if isinstance(v, dict) and v.keys() == {"스킬", "필요 재료"}:
         # 선박 스킬 → '강화기뢰 (화약고 + 특수기뢰)', 재료가 없으면 기본 보유 스킬
         if not v["필요 재료"]:
@@ -2554,8 +2563,19 @@ def refined_json(v, commas: bool = False) -> Markup:
         return Markup(" / ").join(refined_json(e, commas) for e in v)
     if isinstance(v, dict):
         return Markup(", ").join(
-            Markup("{} {}").format(k, refined_json(x, commas)) for k, x in v.items() if x not in (None, [], {}))
+            Markup("{} {}").format(k, refined_json(x, commas)) for k, x in _game_order(v) if x not in (None, [], {}))
     return escape(str(v))
+
+
+# jsonb는 키 순서를 바꿔 저장한다 — 레벨·부관 능력치·선박 성능은 게임 화면 순서로 다시 정렬해서 보여준다
+GAME_KEY_ORDER = ["모험", "교역", "전투", "합계", "항해장", "감시", "회계사", "창고당번", "부함장", "선의",
+                  "내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고",
+                  "북", "서", "남", "동", "소형1", "소형2", "중형", "대형1", "대형2"]
+
+
+def _game_order(d: dict) -> list[tuple]:
+    rank = {k: n for n, k in enumerate(GAME_KEY_ORDER)}
+    return sorted(d.items(), key=lambda kv: rank.get(kv[0], len(rank)))
 
 
 def _ref_amount(v: dict):

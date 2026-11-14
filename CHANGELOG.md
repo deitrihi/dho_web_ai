@@ -2,6 +2,14 @@
 
 ## [미커밋]
 
+- `schema_draft.py` — 툴팁 아이콘 자리 '?'를 지우는 `no_tip()` 추가(구조화 값 전용, 자유 서술 제외)
+- `draft_npc_schema.py`, `draft_item_schema.py`, `draft_ship_schema.py`, `draft_person_schema.py`, `draft_adventure_schema.py` — '?' 제거 적용('희귀?'→'희귀', '소비 공헌도?'→'소비 공헌도', '( ?3 )'→'( 3 )' 등)
+- `draft_person_schema.py` — 부관 스킬 표를 필요 레벨·필요 능력치로 이름 붙임, 인물·스킬 그룹 규칙 확정
+- `draft_adventure_schema.py` — 퀘스트 난이도(다른 페이지 참조의 첫 숫자, 4,324/5,052), 보물지도 '필드 탐색' 유지, 모험 그룹 규칙 확정
+- `정제-스키마-초안-*.md` — 6개 그룹 재생성(확인 필요 0, 파싱 실패 0)
+- `build_refined_person.py`, `build_refined_adventure.py` — 인물·스킬, 모험 그룹 적재 스크립트 신규(6개 그룹 전부 로컬 적재: 70개 카테고리 33,497건)
+- `dho_webapp.py` — 전문 스킬·부관 스킬 표기, jsonb 키를 게임 화면 순서(모험·교역·전투, 항해장·감시 …)로 정렬
+
 ## 2026-11-14 | ce21000
 
 - `draft_ship_schema.py` — 사용자 결정 반영('?' = 툴팁 → 버리고 최대 조타 숙련도 칸 추가, 선박재료 범위에 기대값(중간값)), 선박 그룹 규칙 확정

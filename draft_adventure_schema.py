@@ -15,14 +15,14 @@ from collections import defaultdict
 
 from draft_item_schema import ACQ_KINDS, acq_field, cell_amounts, contents, load_recipe_made, memorial
 from schema_draft import (
-    Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, map_source, npc_location, one_link,
-    plain_int, ref, safe, table_links, xy,
+    Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, map_source, no_tip, npc_location,
+    one_link, plain_int, ref, safe, table_links, xy,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-모험.md"
 GROUP = "모험"
 
-# 보물지도 '획득 방법' 표에만 있는 모양 — 아이템 그룹 획득처 분류에 추가(질문 3)
+# 보물지도 '획득 방법' 표에만 있는 모양 — 아이템 그룹 획득처 분류에 추가('지역/필드'는 필드 탐색, 사용자 확인)
 ACQ_KINDS.update({
     frozenset(("지역", "필드")): ("필드 탐색", "필드"),
     frozenset(("필드", "육상 NPC")): ("육상NPC", "육상 NPC"),
@@ -30,22 +30,16 @@ ACQ_KINDS.update({
 })
 
 DECISIONS = [
-    "(앞 그룹에서 확정) 시대 eras(), 두캇 숫자만 저장, '?' 표기 원문 유지(띄어쓰기만 '한 번만 가능 ?' → '한 번만 가능?'으로 통일), "
+    "(앞 그룹에서 확정) 시대 eras(), 두캇 숫자만 저장, '?'(툴팁 아이콘 자리)는 구조화 값에서 지움(공략·진행 대사의 진짜 물음표는 그대로), "
     "트레져박스 가격은 원(유료), 획득처 통합.",
     "퀘스트·발견물 등의 '공략'·'진행'·'모험기'는 사람이 쓴 자유 서술이라 원문 그대로 둔다.",
-    "퀘스트 '난이도'(5,052건)·'이미지', 발견물 '난이도'는 원본이 전부 빈 값(크롤링 때 아이콘이 빠짐) — 칸을 만들지 않는다.",
+    "퀘스트 '이미지', 발견물 '난이도'는 원본이 전부 빈 값(크롤링 때 아이콘이 빠짐) — 칸을 만들지 않는다.",
+    "퀘스트 난이도(1~10)는 자기 페이지에서는 비어 있어, 다른 페이지의 퀘스트 참조 '[퀘스트] 모험 | 이름 ( 8 …)'의 첫 숫자로 채운다"
+    "(사용자 확인). 참조가 없는 퀘스트는 비움.",
+    "퀘스트 특징은 쉼표 목록(한 번만 가능/협회 스킬/희귀/에피소드). 발견물 분류는 대분류 + 소분류, 논전콤보 분류는 효과 종류 + 효과.",
+    "보물지도 '지역/필드' 획득처는 '필드 탐색'으로 따로 둔다(채집/조달과 합치지 않음, 사용자 확인).",
 ]
-OPEN_QUESTIONS = [
-    "**퀘스트 난이도** — 원본 '난이도'가 모든 퀘스트에서 비어 있다(가나돌처럼 아이콘이라 크롤링 때 빠진 것으로 보임). 퀘스트 참조 "
-    "'( 6 탐색 4, … )'의 맨 앞 숫자 6이 난이도(별 개수)로 보이는데, 이 값을 난이도로 채울지.",
-    "**퀘스트 특징** — '한 번만 가능?', '협회 스킬?', '희귀?', '에피소드' 4종이 쉼표로 섞여 있다. 목록으로 나누고 '?'는 원문대로 둔다. "
-    "'?' 자리가 무슨 아이콘인지 알면 반영할게.",
-    "**보물지도 획득 방법 '지역/필드'(276건)** — 예: '유럽 동부 / 아테네 북서쪽'. 랭크 없이 필드만 있다. '필드 탐색'으로 이름 붙였는데, "
-    "채집/조달처럼 합칠지(분류 '육지 재조사' 지도 68개와 관련 있어 보임) 따로 둘지.",
-    "**발견물 분류** — '유물 역사유물', '지리·천문 지리'를 대분류(유물/지리·천문/보물/생물…) + 소분류로 나눈다. 괜찮은지.",
-    "**논전콤보 분류** — '포인트 보너스 포인트 +18 & 다음 세트 2배'를 효과 종류(포인트 보너스/특수 효과/자신 강화/상대 약화/양쪽 강화·약화/"
-    "카드 공개) + 효과 내용으로 나눈다.",
-]
+OPEN_QUESTIONS: list[str] = []
 
 # ---------------------------------------------------------------------------
 # 모험 그룹 고유 규칙
@@ -71,11 +65,11 @@ def quest_kind(item: Item, part: int):
 
 
 def flags(item: Item):
-    """'한 번만 가능 ?, 희귀?' → ['한 번만 가능?', '희귀?'] ('?' 앞 띄어쓰기만 통일)."""
+    """'한 번만 가능 ?, 희귀?' → ['한 번만 가능', '희귀'] (툴팁 '?' 제거, '?' 단독 항목은 버림)."""
     t = item.text("특징")
     if t is None:
         return None
-    return [re.sub(r"\s+\?", "?", p.strip()) for p in t.split(",") if p.strip()]
+    return [x for x in (no_tip(p) for p in t.split(",")) if x] or None
 
 
 def attr_amounts(item: Item, label: str, key: str = "아이템"):
@@ -136,7 +130,7 @@ def need_others(item: Item):
             kind = r[0].get("text", "")
             if kind == "스킬":
                 continue
-            row = {"종류": kind, "내용": r[1].get("text", ""),
+            row = {"종류": no_tip(kind), "내용": no_tip(r[1].get("text", "")) or "",
                    "대상": [ref(l) for l in r[1].get("links", []) if l.get("category") != "skill"]}
             if kind == "시대":
                 row["시대"] = eras(row["내용"])
@@ -238,8 +232,8 @@ def combos(item: Item):
             c = {h: r[k] for k, h in enumerate(headers) if k < len(r)}
             piece = c.get("레거시 피스", {}).get("links", [])
             out.append({"레거시 피스": ref(piece[0]) if piece else c.get("레거시 피스", {}).get("text"),
-                        "획득 방법": c.get("획득 방법", {}).get("text"),
-                        "상세": c.get("획득 방법 상세", {}).get("text"),
+                        "획득 방법": no_tip(c.get("획득 방법", {}).get("text")),
+                        "상세": no_tip(c.get("획득 방법 상세", {}).get("text")),
                         "조합": [int(h) for h in headers if h.isdigit() and c.get(h, {}).get("text") == "Y"]})
     return out or None
 
@@ -264,13 +258,15 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
         [
             Field("계열", "enum", "분류", "'[ 모험 ] 일반' → 모험", lambda i: quest_kind(i, 1)),
             Field("종류", "enum", "분류", "'[ 모험 ] 일반' → 일반(일반/추구/전직/칙명 …)", lambda i: quest_kind(i, 2)),
+            Field("난이도", "int", "다른 페이지의 퀘스트 참조", "'[퀘스트] 모험 | 이름 ( 8 …'의 첫 숫자(1~10)",
+                  lambda i: QUEST_DIFFICULTY.get(i.item_id), "참조 없는 퀘스트는 비움"),
             Field("기한(일)", "int", "기한", "'30 일' → 30", lambda i: int_with_unit(i, "기한", "일")),
             Field("의뢰 장소", "→city[]", "의뢰 장소", "도시 링크 목록", lambda i: refs_of(i, "의뢰 장소", {"city"})),
             Field("목적지", "→city|field|sea|dungeon", "목적지", "링크 1개(마지막)",
                   lambda i: ref(i.links("목적지")[-1]) if i.links("목적지") else None),
             Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
             Field("크로노 퀘스트", "시대[]", "크로노 퀘스트", "eras()", lambda i: eras(i.text("크로노 퀘스트"))),
-            Field("특징", "text[]", "특징", "쉼표 목록, '?' 원문(질문 2)", flags),
+            Field("특징", "text[]", "특징", "쉼표 목록(툴팁 '?' 제거)", flags),
             Field("준비 아이템", "아이템×수량[]", "준비 아이템", "'밀가루 10' → [아이템, 수량]", lambda i: attr_amounts(i, "준비 아이템")),
             Field("필요 스킬", "→skill×레벨[]", "필요 표 · 스킬", "[스킬, 레벨]", need_skills_table),
             Field("필요 조건", "조건[]", "필요 표 · 그 외", "선행 발견/퀘스트·명성·입항허가·국적 … [종류, 내용, 대상[]]", need_others),
@@ -292,7 +288,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     ),
     "discovery": (
         [
-            Field("대분류", "enum", "분류", "'유물 역사유물' → 유물 (질문 4)", lambda i: split_head(i, 1)),
+            Field("대분류", "enum", "분류", "'유물 역사유물' → 유물", lambda i: split_head(i, 1)),
             Field("소분류", "enum", "분류", "→ 역사유물", lambda i: split_head(i, 2)),
             *[Field(n, "int", src, "정수", (lambda src: lambda i: plain_int(i, src))(src))
               for n, src in [("카드 포인트", "카드 포인트"), ("발견 경험치", "발견 경험치"), ("카드 획득 경험치", "카드 획득 경험치"),
@@ -375,7 +371,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("테마", "→legacyTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "legacyTheme")),
             Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
             Field("목적지", "→field|city", "목적지", "링크 경로의 마지막", path_last("목적지")),
-            Field("목적지 원문", "text", "목적지", "원문('?' 포함)", lambda i: i.text("목적지")),
+            Field("목적지 원문", "text", "목적지", "원문(툴팁 '?' 제거)", lambda i: no_tip(i.text("목적지"))),
             Field("선행 조건", "→*[]", "필요", "발견물·퀘스트·보물지도 링크", lambda i: refs_of(i, "필요", {"discovery", "quest", "treasureMap"})),
             Field("선행 조건 원문", "text", "필요 내용", "원문", lambda i: i.text("필요 내용")),
             Field("보상 소피아", "int", "보상 표 · 소피아", "정수", reward_part("소피아")),
@@ -395,7 +391,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     ),
     "legacyClue": (
         [
-            Field("획득 방법", "enum", "획득 방법", "15종('방문?' 등 '?' 원문)", lambda i: i.text("획득 방법")),
+            Field("획득 방법", "enum", "획득 방법", "'방문?' → '방문' (툴팁 '?' 제거)", lambda i: no_tip(i.text("획득 방법"))),
             Field("테마", "→legacyTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "legacyTheme")),
             Field("획득 방법 상세", "text", "획득 방법 상세", "원문", lambda i: i.text("획득 방법 상세")),
             Field("상세 링크", "→*[]", "획득 방법 상세", "링크 목록(퀘스트·필드·레시피 …)",
@@ -428,7 +424,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
     ),
     "debateCombo": (
         [
-            Field("효과 종류", "enum", "분류", "포인트 보너스/특수 효과/자신 강화/상대 약화/양쪽 강화·약화/카드 공개 (질문 5)",
+            Field("효과 종류", "enum", "분류", "포인트 보너스/특수 효과/자신 강화/상대 약화/양쪽 강화·약화/카드 공개",
                   lambda i: split_head(i, 1, DEBATE_KINDS)),
             Field("효과", "text", "분류", "효과 종류 뒤 원문('포인트 +18 & 다음 세트 2배')", lambda i: split_head(i, 2, DEBATE_KINDS)),
             Field("포인트 합계", "int", "포인트 합계", "정수", lambda i: plain_int(i, "포인트 합계")),
@@ -514,9 +510,46 @@ def adventure_sections(items) -> list[str]:
     return out
 
 
+QUEST_DIFFICULTY: dict[int, int] = {}  # 퀘스트 item_id → 난이도 (prepare에서 채움)
+
+
+def load_quest_difficulty(db) -> None:
+    """모든 원본 속성·표 셀에서 퀘스트 링크 바로 뒤 '( N'을 찾아 그 퀘스트의 난이도로 쓴다(자기 페이지 난이도는 비어 있음).
+    한 퀘스트에 다른 값이 나오면 쓰지 않는다(2026-11-14 확인 때 충돌 0건)."""
+    import json
+    seen: dict[int, set[int]] = defaultdict(set)
+
+    def scan(text: str, links: list[dict]) -> None:
+        pos = 0
+        for l in links:
+            if l.get("category") != "quest":
+                continue
+            idx = text.find(l.get("text") or "", pos)
+            if idx < 0:
+                continue
+            end = idx + len(l.get("text") or "")
+            m = re.match(r"\s*\(\s*(\d+)\b", text[end:])
+            if m:
+                seen[l["item_id"]].add(int(m.group(1)))
+            pos = end
+
+    for text, links in db.execute("SELECT text, links_json FROM raw_attrs WHERE links_json LIKE '%%quest%%'"):
+        scan(text or "", json.loads(links or "[]"))
+    for (rows,) in db.execute("SELECT rows_json FROM raw_tables WHERE rows_json LIKE '%%quest%%'"):
+        for r in json.loads(rows):
+            for c in r:
+                scan(c.get("text", ""), c.get("links", []))
+    QUEST_DIFFICULTY.update({q: next(iter(v)) for q, v in seen.items() if len(v) == 1 and 1 <= next(iter(v)) <= 10})
+
+
+def prepare(db) -> None:
+    load_recipe_made(db)
+    load_quest_difficulty(db)
+
+
 def main() -> None:
     build_report(GROUP, SCHEMA, OUTPUT, "draft_adventure_schema.py", DECISIONS, OPEN_QUESTIONS,
-                 extra_slugs=ALBUM_HOLDERS, extra_sections=adventure_sections, prepare=load_recipe_made)
+                 extra_slugs=ALBUM_HOLDERS, extra_sections=adventure_sections, prepare=prepare)
 
 
 if __name__ == "__main__":

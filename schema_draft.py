@@ -114,6 +114,19 @@ def map_source(text: str | None):
     return m.group(1).strip()
 
 
+TOOLTIP_MARK = re.compile(r"\s*\?(?![…?!])")
+
+
+def no_tip(text: str | None) -> str | None:
+    """원본 사이트 툴팁 아이콘 자리 '?'를 지운다(2026-11-14 사용자 확인: '?'는 모두 툴팁).
+    '희귀?' → '희귀', '투자 ?: 2,000,000' → '투자: 2,000,000', '?' 단독 → None. '?…'(목록 생략 표시)는 그대로.
+    짧은 구조화 값에만 쓴다 — 공략·진행 같은 자유 서술에는 진짜 물음표가 있다."""
+    if text is None:
+        return None
+    t = TOOLTIP_MARK.sub("", text).strip()
+    return t or None
+
+
 SPECIAL_ERAS = {"신화시대", "기원전"}
 
 

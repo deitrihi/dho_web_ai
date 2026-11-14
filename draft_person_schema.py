@@ -13,25 +13,25 @@ import sys
 from draft_item_schema import linked_amounts
 from draft_ship_schema import action_cost, levels
 from schema_draft import (
-    Field, Item, ParseError, Relation, build_report, cell, int_with_unit, many_links, one_link, plain_int, ref, safe,
-    table_links,
+    Field, Item, ParseError, Relation, build_report, cell, int_with_unit, many_links, no_tip, one_link, plain_int, ref,
+    safe, table_links,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-인물.md"
 GROUP = "인물 · 스킬"
 
 DECISIONS = [
-    "(앞 그룹에서 확정) 두캇은 숫자만 저장해 'N 두캇'으로 표시, 수치 붙은 링크 [대상, 수치], '?' 표기 원문 유지.",
+    "(앞 그룹에서 확정) 두캇은 숫자만 저장해 'N 두캇'으로 표시, 수치 붙은 링크 [대상, 수치], '?'(툴팁 아이콘 자리) 제거.",
     "스킬별 보너스 장비 목록은 장비 쪽 '스킬 보너스'에서 거꾸로 만든다 — 스킬 페이지 장비품 표는 일부만 실림(장비효과와 같은 결정).",
     "'*' 표시는 **전문 스킬** — 기본 +1 보정치를 갖고 최대 랭크를 16까지 올릴 수 있는 경우가 있다(사용자 확인). 직업의 우대 스킬, "
     "스킬의 우대 직업(그 직업에서 이 스킬이 전문)에 '전문' 참/거짓으로 남긴다.",
     "분류 '협회 교역'·'대학 모험'은 기관(협회/대학) + 계열로 나눈다(연구·전공도 같음).",
     "호칭 효과(최대 6줄 자유 서술)는 줄 단위 목록.",
+    "부관 스킬 표의 모험/교역/전투 숫자는 그 스킬을 배우고 활성화하는 데 필요한 부관 레벨, 특성(감시 40)은 필요 능력치다"
+    "(사용자 확인). 부관은 플레이어처럼 모험·교역·전투 레벨과 별도로 항해장·감시·회계사·창고당번·부함장·선의 능력치를 가지며, "
+    "능력치는 해당 레벨이 8~10이 되면 초기값을 받고 100까지(특정 퀘스트 후 120까지) 오른다.",
 ]
-OPEN_QUESTIONS = [
-    "**부관 스킬 표의 숫자** — 부관 '스킬' 표의 모험/교역/전투 칸(예: 인식 15·2·1)과 특성(감시 40)이 무엇인지(스킬을 배우는 "
-    "레벨? 랭크?) 알려주면 칸 이름을 붙인다. 지금은 원본 칸 이름 그대로 둔다.",
-]
+OPEN_QUESTIONS: list[str] = []
 
 # ---------------------------------------------------------------------------
 # 인물·스킬 그룹 고유 규칙
@@ -78,7 +78,7 @@ def kind_rows(item: Item, table: str):
         if headers[:2] != ["종류", "내용"]:
             raise ParseError(f"'{table}' 표 헤더가 다름: {headers}")
         for r in rows:
-            row = {"종류": r[0].get("text", ""), "내용": r[1].get("text", "")}
+            row = {"종류": no_tip(r[0].get("text", "")), "내용": no_tip(r[1].get("text", "")) or ""}  # '스킬?' → '스킬' 
             if r[1].get("links"):
                 row["대상"] = ref(r[1]["links"][0])
             out.append(row)
@@ -127,7 +127,7 @@ def traits(text: str | None):
 
 
 def aide_skills(item: Item):
-    """부관 '스킬' 표 → [{분류, 스킬, 모험, 교역, 전투, 특성}] — 숫자 칸 의미는 질문 1, 특성 '감시 40'은 {감시: 40}."""
+    """부관 '스킬' 표 → [{분류, 스킬, 필요 레벨{모험, 교역, 전투}, 필요 능력치{감시: 40}}] — 스킬을 배우고 활성화하는 조건(사용자 확인)."""
     out = []
     for headers, rows in item.tables.get("스킬", []):
         for r in rows:
@@ -137,13 +137,15 @@ def aide_skills(item: Item):
             tm = re.fullmatch(r"(\S+) (\d+)", trait)
             if trait and not tm:
                 raise ParseError(f"특성 형식 아님: {trait!r}")
-            row = {"분류": c.get("분류", {}).get("text"),
-                   "스킬": ref(skill[0]) if skill else c.get("스킬", {}).get("text")}
+            need = {}
             for k in ("모험", "교역", "전투"):
                 v = c.get(k, {}).get("text", "").strip()
-                row[k] = int(v) if v.isdigit() else None
-            row["특성"] = {tm.group(1): int(tm.group(2))} if tm else None
-            out.append(row)
+                if v.isdigit():
+                    need[k] = int(v)
+            out.append({"분류": c.get("분류", {}).get("text"),
+                        "스킬": ref(skill[0]) if skill else c.get("스킬", {}).get("text"),
+                        "필요 레벨": need or None,
+                        "필요 능력치": {tm.group(1): int(tm.group(2))} if tm else None})
     return out or None
 
 
@@ -218,7 +220,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
         [
             Field("계열", "enum", "분류", "'협회 교역' → 교역", lambda i: split_org(i, "계열")),
             Field("기관", "enum", "분류", "'협회 교역' → 협회", lambda i: split_org(i, "기관")),
-            Field("습득 조건", "조건[]", "습득 조건 표", "[종류(연구동 Lv/스킬?/논문 제출/직업/기타), 내용, 대상] — '스킬?' 원문 유지",
+            Field("습득 조건", "조건[]", "습득 조건 표", "[종류(연구동 Lv/스킬/논문 제출/직업/기타), 내용, 대상]",
                   lambda i: kind_rows(i, "습득 조건")),
         ],
         [Relation("연구", "연구", "연구", "research", "전공·획득 스킬 칸 동반")],
@@ -281,9 +283,10 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("국적", "→nation", "국적", "링크 1개", lambda i: one_link(i, "국적", "nation")),
             Field("고용 도시", "→city[]", "고용 도시", "링크 목록", lambda i: many_links(i, "고용 도시", "city")),
             Field("최고 필요 레벨", "레벨{}", "최고 필요 레벨", "'모험 Lv 20, …' → {모험: 20, …}", lambda i: levels(i.text("최고 필요 레벨"))),
-            Field("최고 필요 특성", "특성{}", "최고 필요 특성", "'항해장 : 65, …' → {항해장: 65, …}", lambda i: traits(i.text("최고 필요 특성"))),
+            Field("최고 필요 능력치", "능력치{}", "최고 필요 특성", "'항해장 : 65, …' → {항해장: 65, …} (모든 스킬 활성화에 필요한 최고값)",
+                  lambda i: traits(i.text("최고 필요 특성"))),
             Field("구조", "bool", "구조", "'Y'면 참(구조 해역에서 만날 수 있음)", lambda i: i.text("구조") == "Y"),
-            Field("스킬", "스킬×레벨[]", "스킬 표", "[분류, 스킬, 모험·교역·전투, 특성] (질문 1)", aide_skills),
+            Field("스킬", "스킬×필요 레벨×능력치[]", "스킬 표", "[분류, 스킬, 필요 레벨{모험·교역·전투}, 필요 능력치{감시: 40}]", aide_skills),
         ],
         [Relation("구조 해역", "구조 해역", "해역", "sea")],
     ),

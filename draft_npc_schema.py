@@ -14,7 +14,7 @@ from collections import Counter
 
 from schema_draft import (
     Field, Item, ParseError, Relation, amount, build_report, cell, ducat, enum, eras, many_links, npc_location,
-    num, one_link, plain_int, price, ref, safe, show, show_eras, table_links,
+    no_tip, num, one_link, plain_int, price, ref, safe, show, show_eras, table_links,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-NPC.md"
@@ -32,7 +32,7 @@ DECISIONS = [
     "시대는 (세기, 기) 목록, 가격 없는 품목은 원본 그대로 비움.",
     "NPC 위치는 링크 경로이고 마지막 링크가 실제 위치(도시·필드·던전). 위치가 도시면 그 도시가 소속 도시.",
     "두캇이 아닌 로마 코인·산업 공헌도·문화 공헌도·대형 금괴는 가격이 아니라 **교환 대가**(종류 + 수치)로 저장.",
-    "'희귀?'·'기습?'·'유형'·'( ?N )' 등 '?'가 들어간 표기는 우선 원문 그대로 둔다(원본 아이콘 자리로 추정).",
+    "'희귀?'·'기습?' 등의 '?'는 원본 사이트 툴팁 아이콘 자리라 지운다(2026-11-14 사용자 확인) → '희귀', '기습'.",
     "해상NPC 갑판전은 '불가능'만 기록하고, 가능은 기본값이라 표기하지 않는다.",
     "같은 이름의 가나돌은 난이도가 다른 경우라 이름 옆에 단계로 구분('구스타프 2세 아돌프 (1단계)'). 단계 순서는 "
     "같은 이름 안의 선행 조건 연결로 정하고, 연결이 없으면 공격력 순으로 매겨 '추정'을 붙인다.",
@@ -104,9 +104,9 @@ def ganador_requirements(item: Item):
     for headers, table_rows in item.tables.get("필요", []):
         for r in table_rows:
             cells = {h: r[k].get("text", "") for k, h in enumerate(headers) if k < len(r)}
-            rows.append({"종류": cells.get("종류"), "내용": cells.get("내용")})
+            rows.append({"종류": cells.get("종류"), "내용": no_tip(cells.get("내용"))})  # "( ?3 )" → "( 3 )"
     if not rows and (item.text("필요 종류") or item.text("필요 내용")):
-        rows.append({"종류": item.text("필요 종류"), "내용": item.text("필요 내용")})
+        rows.append({"종류": item.text("필요 종류"), "내용": no_tip(item.text("필요 내용"))})
     if not rows and item.text("필요") is None:
         return None
     targets = [ref(l) for l in item.links("필요")]
@@ -139,7 +139,7 @@ SCHEMA = {
     "landNpc": (
         [
             Field("레벨", "int", "레벨", "정수", lambda i: plain_int(i, "레벨")),
-            Field("특징", "text", "특징", "원문 표기 그대로('희귀?')", lambda i: i.text("특징"), "'?'는 원본 아이콘 자리"),
+            Field("특징", "text", "특징", "'희귀?' → '희귀' (툴팁 '?' 제거)", lambda i: no_tip(i.text("특징"))),
         ],
         [
             Relation("출현 필드", "필드", "필드", "*", "'지역' 열은 필드의 지역과 같은 값"),
@@ -151,7 +151,7 @@ SCHEMA = {
         [
             Field("함대 수", "int", "함대 수", "정수", lambda i: plain_int(i, "함대 수")),
             Field("국적", "→nation", "국적", "링크 1개(해적 등은 없음)", lambda i: one_link(i, "국적", "nation")),
-            Field("특징", "text", "특징", "원문 표기 그대로('기습?', '희귀?')", lambda i: i.text("특징"), "'?'는 원본 아이콘 자리"),
+            Field("특징", "text", "특징", "'기습?' → '기습' (툴팁 '?' 제거)", lambda i: no_tip(i.text("특징"))),
             Field("갑판전", "text", "갑판전", "'불가능'만 기록, 가능은 기본값이라 비움", deck_battle),
             Field("패널티 레벨", "int", "패널티 레벨", "정수", lambda i: plain_int(i, "패널티 레벨")),
         ],

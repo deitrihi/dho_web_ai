@@ -14,16 +14,16 @@ from collections import Counter, defaultdict
 
 from schema_draft import (
     Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, load_items, many_links, one_link,
-    plain_int, ref, safe, show, table_links,
+    no_tip, plain_int, ref, safe, show, table_links,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-아이템.md"
 GROUP = "아이템"
 
 DECISIONS = [
-    "(앞 그룹에서 확정) 두캇 가격은 숫자만 저장하고 'N 두캇'으로 표시, 시대는 (세기, 기) 목록, '?' 표기는 원문 그대로.",
+    "(앞 그룹에서 확정) 두캇 가격은 숫자만 저장하고 'N 두캇'으로 표시, 시대는 (세기, 기) 목록, '?'(툴팁 아이콘 자리)는 지운다.",
     "아이템샵은 유료 아이템이라 가격을 원(현금) 그대로 '가격(원)'에 둔다 — 두캇과 섞지 않는다.",
-    "레시피 필요 조건의 '소비 공헌도?', '투자 ?: N' 등 '?' 표기는 원문 그대로 둔다.",
+    "레시피 필요 조건의 '소비 공헌도?', '투자 ?: N' 등의 '?'는 툴팁 아이콘 자리라 지운다 → '소비 공헌도', '투자: N'(2026-11-14 사용자 확인).",
     "장비 장착 조건 '명성'은 어느 명성인지 표시가 없어 '필요 명성' 숫자로만 둔다.",
     "'지역/장소/랭크' 획득처는 종류 **채집/조달**로 표기하고, 채집인지 조달인지 나중에 고를 수 있게 '채집 구분' 칸을 비워 둔다.",
     "랭크 없이 필드·해역만 있는 '분류/지역/장소' 획득처(62건)도 채집/조달로 같이 정리한다(데이터가 없거나 다른 조건일 수 있음, "
@@ -156,7 +156,7 @@ def need_others(item: Item, allowed: set[str]):
         if kind not in allowed:
             raise ParseError(f"정의되지 않은 필요 종류: {kind!r}")
         for c in cells:
-            row = {"종류": kind, "내용": c.get("text", "")}
+            row = {"종류": no_tip(kind), "내용": no_tip(c.get("text", "")) or ""}
             if kind == "시대":
                 row["시대"] = eras(c.get("text"))
             if c.get("links"):
@@ -345,7 +345,7 @@ def acquisition(item: Item):
             out.append({"종류": name,
                         "출처": [ref(l) for l in cells.get(key, {}).get("links", [])
                                if name not in ACQ_SOURCE_ONLY or l.get("category") in ACQ_SOURCE_ONLY[name]] if key else [],
-                        "상세": {h: c.get("text", "") for h, c in cells.items() if h != key and c.get("text")}})
+                        "상세": {h: no_tip(c.get("text")) for h, c in cells.items() if h != key and no_tip(c.get("text"))}})
             if name == "채집/조달":
                 out[-1]["채집 구분"] = None  # 채집인지 조달인지 사용자가 나중에 고른다(2026-11-14 결정)
     # 레시피 생산품에서 가져온 레시피 — 원본 획득 방법 표에 없던 것만 표시를 붙여 추가(2026-11-14 결정)
@@ -441,7 +441,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("자택생산", "bool", "자택생산", "'Y'면 참", lambda i: i.text("자택생산") == "Y"),
             Field("필요 스킬", "→skill×레벨[]", "필요 표 · 스킬", "'봉제 13' → [스킬, 레벨]", need_skills),
             Field("재료", "아이템×수량[]", "필요 표 · 재료", "'포탄 70, 강철 130' → [아이템, 수량]", need_materials),
-            Field("기타 조건", "조건[]", "필요 표 · 그 외", "소비 공헌도?/기타/소피아/도시/시대/호칭 — 원문 + 링크('?' 원문 유지)",
+            Field("기타 조건", "조건[]", "필요 표 · 그 외", "소비 공헌도/기타/소피아/도시/시대/호칭 — 원문 + 링크(툴팁 '?' 제거)",
                   lambda i: need_others(i, RECIPE_OTHER_NEEDS)),
             Field("생산품", "결과×아이템×수량[]", "생산품 표", "[결과(성공/대성공/실패), 아이템, 최소~최대]", products),
             Field("생산 NPC", "장소×NPC[]", "NPC 표", "[장소 링크, NPC 이름, 시대]", lambda i: production_npcs(i, "NPC")),
