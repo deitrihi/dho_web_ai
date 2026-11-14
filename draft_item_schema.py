@@ -298,6 +298,7 @@ ACQ_KINDS: dict[frozenset, tuple[str, str | None]] = {
         (("육상 NPC", "필드"), ("육상NPC", "육상 NPC")),
         (("육상 NPC", "특징", "필드"), ("육상NPC", "육상 NPC")),
         (("해상 NPC", "함대 수", "해역"), ("해상NPC", "해상 NPC")),
+        (("해상 NPC", "함대 수"), ("해상NPC", "해상 NPC")),
         (("해상 NPC", "함대 수", "특징", "해역"), ("해상NPC", "해상 NPC")),
         (("분류", "난이도", "가나돌"), ("가나돌", "가나돌")),
         (("획득 방법", "유적 던전"), ("유적 던전", "유적 던전")),
@@ -565,14 +566,8 @@ def acquisition_section(items) -> list[str]:
     return out
 
 
-def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
-    results = []
-
-    def check(title, pairs):
-        bad = [m for ok, m in pairs if not ok]
-        results.append((title, len(pairs), len(bad), bad[:5]))
-
-    # 1. 획득처 '판매NPC' ⇔ 판매NPC '판매 아이템' 표
+def seller_pairs(items, categories: list[str]) -> list[tuple[bool, str]]:
+    """획득처 '판매NPC' 출처 = 그 항목을 '판매 아이템' 표에 가진 판매NPC 집합인지(항목마다 한 쌍). 다른 그룹도 쓴다."""
     sold_by: dict[tuple, set] = defaultdict(set)
     for npc in items["sellerNpc"].values():
         for headers, rows in npc.tables.get("판매 아이템", []):
@@ -582,13 +577,25 @@ def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
                     for l in (r[col].get("links", []) if col < len(r) else []):
                         sold_by[(l["category"], l["item_id"])].add(npc.item_id)
     pairs = []
-    for slug in ACQ_CATEGORIES:
+    for slug in categories:
         for it in items[slug].values():
             acq = {s["item_id"] for r in (safe(lambda: acquisition(it)) or []) if r["종류"] == "판매NPC"
                    for s in r["출처"] if s["category"] == "sellerNpc"}
             npc = sold_by.get((slug, it.item_id), set())
             if acq or npc:
                 pairs.append((acq == npc, f"{it.name}: 획득처에만 {len(acq - npc)}명, 판매NPC 표에만 {len(npc - acq)}명"))
+    return pairs
+
+
+def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
+    results = []
+
+    def check(title, pairs):
+        bad = [m for ok, m in pairs if not ok]
+        results.append((title, len(pairs), len(bad), bad[:5]))
+
+    # 1. 획득처 '판매NPC' ⇔ 판매NPC '판매 아이템' 표
+    pairs = seller_pairs(items, ACQ_CATEGORIES)
     check("획득처 '판매NPC' = 판매NPC 판매 표", pairs)
 
     # 2. 획득처 '레시피 생산' ⇔ 레시피 생산품
