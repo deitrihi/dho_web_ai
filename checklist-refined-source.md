@@ -10,4 +10,4 @@
 - [x] 테스트 137개 통과(왕복·수정 흐름 포함), 로컬 수정 화면 확인, 문서·로그·커밋
 - [x] Dockerfile에 정제 모듈·재적재 스크립트 추가(NAS 배포 대비)
 - [ ] 사용자 화면 확인
-- [ ] NAS 반영(정제 테이블 적재 + 배포) — 사용자 결정 후
+- [x] NAS 반영: `./deploy.sh webapp` + NAS에서 `docker exec dho-webapp python build_refined_all.py`(2026-11-14, 파싱 실패 0, 운영 화면·로그 확인)
