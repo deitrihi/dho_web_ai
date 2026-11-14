@@ -13,8 +13,8 @@ import sys
 from collections import Counter, defaultdict
 
 from schema_draft import (
-    Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, many_links, one_link, plain_int, ref,
-    safe, show, table_links,
+    Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, load_items, many_links, one_link,
+    plain_int, ref, safe, show, table_links,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-아이템.md"
@@ -26,17 +26,16 @@ DECISIONS = [
     "레시피 필요 조건의 '소비 공헌도?', '투자 ?: N' 등 '?' 표기는 원문 그대로 둔다.",
     "장비 장착 조건 '명성'은 어느 명성인지 표시가 없어 '필요 명성' 숫자로만 둔다.",
     "'지역/장소/랭크' 획득처는 종류 **채집/조달**로 표기하고, 채집인지 조달인지 나중에 고를 수 있게 '채집 구분' 칸을 비워 둔다.",
+    "랭크 없이 필드·해역만 있는 '분류/지역/장소' 획득처(62건)도 채집/조달로 같이 정리한다(데이터가 없거나 다른 조건일 수 있음, "
+    "'분류'(필드/해역)는 상세에 남김).",
+    "무기 종류 '곤봉 지팡이'는 원본 그대로 하나의 분류(지팡이·곤봉·망치 61개).",
+    "장비효과별 장비 목록은 장비 쪽 '장비효과' 속성에서 거꾸로 만든다(장비효과 페이지 표는 72건만 실림, 전부 일치).",
 ]
 OPEN_QUESTIONS = [
-    "**'지역 획득'(분류/지역/장소, 62건)** — '유니콘의 뿔 ← 발트해 북쪽·서시베리아 평원 (필드)', '← 백해 (해역)'처럼 "
-    "랭크 없이 필드·해역만 있다. 이것도 채집/조달(구분 칸 포함)로 합칠지, 따로 둘지.",
-    "**무기 종류 '곤봉 지팡이'(61개)** — 지팡이·곤봉·망치(묠니르, 모르겐스테른, 전투용 망치 등)가 원본에서 한 분류다. "
-    "하나의 무기 종류로 두고 표시만 '곤봉·지팡이'로 할지.",
-    "**레시피 생산 획득처** — 아이템 '획득 방법' 표에 한 번도 안 실린 레시피 685개(예: 단검 강화-입문 → 숏소드, "
-    "플레이트 아머 제조법 → 플레이트 아머, 철광석 추출 → 철광석). 레시피 생산품에서 가져와 획득처에 넣되 "
-    "'원본 획득 방법 표에 없음' 표시를 붙일지, 원본 표에 있는 것만 둘지.",
-    "**장비효과별 장비 목록** — 예: 장비효과 '항해 속도 상승' 페이지 표에는 '청새치 다랑어' 1개만 있지만, 장비 쪽을 보면 "
-    "75개(디바이더 EX 5, 원더러즈 웨어 8 …)가 이 효과를 가진다. 장비효과 화면의 장비 목록을 장비 쪽에서 거꾸로 만들지.",
+    "**레시피 생산 획득처** — 아이템 '획득 방법' 표에 한 번도 안 실린 레시피 685개(예: 단검 강화-입문 → 숏소드). 레시피와 "
+    "레시피 책은 정상적으로 있고 책도 살 수 있다(검 만들기 입문 — 런던·암스테르담 판매). 빠진 건 **생산품 쪽 페이지의 "
+    "'이 레시피로 만들 수 있음' 표기**다. 레시피 생산품에서 가져와 '원본 획득 방법 표에 없음' 표시를 붙여 넣을지(추천), "
+    "원본 표에 있는 것만 둘지.",
 ]
 
 # ---------------------------------------------------------------------------
@@ -310,7 +309,7 @@ ACQ_KINDS: dict[frozenset, tuple[str, str | None]] = {
         (("지역", "도시", "투자"), ("투자 답례", "도시")),
         (("지역", "도시", "거래"), ("거래 답례", "도시")),
         (("지역", "장소", "랭크"), ("채집/조달", "장소")),
-        (("분류", "지역", "장소"), ("지역 획득", "장소")),
+        (("분류", "지역", "장소"), ("채집/조달", "장소")),
         (("판매기간", "수량", "가격"), ("아이템샵", None)),
         (("판매기간", "수량"), ("아이템샵", None)),
         (("판매기간", "가격"), ("아이템샵", None)),
@@ -485,8 +484,12 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
         [Relation("효과 아이템", "효과 아이템", "아이템", "*", "'종류' 열(소비품/장비품/선수상…) 동반")],
     ),
     "equippedEffect": (
-        [Field("범위", "enum", "범위", "자신/함대", lambda i: i.text("범위"))],
-        [Relation("장비품", "장비품", "장비품", "equipment"), Relation("선원 장비", "선원 장비", "선원 장비", "sailorEquipment")],
+        [
+            Field("범위", "enum", "범위", "자신/함대", lambda i: i.text("범위")),
+            Field("장비품", "→equipment×수치[]", "장비품의 '장비효과' 속성", "장비 쪽에서 거꾸로 모음(효과 페이지 표는 일부만 실림)",
+                  lambda i: EFFECT_EQUIPS.get(i.item_id), "장비효과 수치 큰 순"),
+        ],
+        [Relation("선원 장비", "선원 장비", "선원 장비", "sailorEquipment", "선박 그룹에서 다시 확인")],
     ),
     "installationEffect": (
         [Field("범위", "enum", "범위", "자신/함대", lambda i: i.text("범위"))],
@@ -585,7 +588,7 @@ def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
     check("획득처 '레시피 생산' ⊂ 레시피 생산품", pairs)
     missing = sum(len(made - {s["item_id"] for r in (safe(lambda: acquisition(items[c][i])) or []) if r["종류"] == "레시피 생산"
                               for s in r["출처"]}) for (c, i), made in made_by.items() if c in ACQ_CATEGORIES and i in items[c])
-    results.append(("(참고) 레시피 생산품인데 아이템 획득처 표에 없는 레시피", missing, 0, ["원본 획득 방법 표 누락 — 질문 3"]))
+    results.append(("(참고) 레시피 생산품인데 아이템 획득처 표에 없는 레시피", missing, 0, ["원본 획득 방법 표 누락 — 질문 1"]))
 
     # 3. 레시피의 레시피 책 ⇔ 레시피책의 수록 레시피
     book_of = {rc.item_id: (safe(lambda: one_link(rc, "레시피 책", "recipeBook")) or {}).get("item_id") for rc in items["recipe"].values()}
@@ -603,7 +606,7 @@ def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
     check("장비효과의 장비품 표 → 장비의 장비효과", pairs)
     listed = sum(len(table_links(e, "장비품", "장비품", "equipment")) for e in items["equippedEffect"].values())
     results.append(("(참고) 장비효과를 가진 장비 중 장비효과 쪽 표에 실린 수", sum(1 for v in effects_of.values() if v), 0,
-                    [f"표에 실린 장비 {listed}건뿐 — 장비효과 → 장비 목록은 장비 쪽에서 역으로 만들지(질문 4)"]))
+                    [f"표에 실린 장비 {listed}건뿐 — 장비효과 → 장비 목록은 장비 쪽에서 역으로 만든다(확정)"]))
 
     # 5. 장식품 설치 효과 ⇔ 설치효과의 장식품 표
     pairs = []
@@ -625,9 +628,22 @@ def item_sections(items) -> list[str]:
     return out + acquisition_section(items)
 
 
+EFFECT_EQUIPS: dict[int, list[dict]] = {}  # 장비효과 item_id → [{장비, 수치}] (prepare에서 채움)
+
+
+def load_effect_equips(db) -> None:
+    """장비효과별 장비 목록을 장비 쪽 '장비효과' 속성에서 거꾸로 만든다."""
+    for eq in load_items(db, ["equipment"])["equipment"].values():
+        for x in safe(lambda: linked_amounts(eq, "장비효과", "equippedEffect", "효과", "수치")) or []:
+            EFFECT_EQUIPS.setdefault(x["효과"]["item_id"], []).append(
+                {"장비": {"category": "equipment", "item_id": eq.item_id, "name": eq.name}, "수치": x["수치"]})
+    for rows in EFFECT_EQUIPS.values():
+        rows.sort(key=lambda r: (-r["수치"], r["장비"]["name"]))
+
+
 def main() -> None:
     build_report(GROUP, SCHEMA, OUTPUT, "draft_item_schema.py", DECISIONS, OPEN_QUESTIONS,
-                 extra_slugs=("sellerNpc",), extra_sections=item_sections)
+                 extra_slugs=("sellerNpc",), extra_sections=item_sections, prepare=load_effect_equips)
 
 
 if __name__ == "__main__":
