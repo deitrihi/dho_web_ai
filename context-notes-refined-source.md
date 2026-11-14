@@ -26,3 +26,8 @@
   (교역품은 '교역품 >> 의약품 ( 카테고리 1 )', 나머지 '소비품 >> 항해', 세부가 있으면 '소비품 >> 전투 (육상 전투)'). `item_classes()`.
   교역품 판매는 원본 표처럼 분류끼리 모이게 교역품 카테고리 → 품목 종류 → 이름 순.
 - 버그: `_refined_table_exists`가 'refined.tradeGoods'를 따옴표 없이 찾아 소문자로 바뀌어 못 찾음 → 따옴표로 감쌈.
+- 2026-11-14 비교 전환(사용자: "비교부터"): 비교 화면·계산(compare.py)은 그대로, `load_compare_item`이 정제 데이터로 원본 형식
+  (attrs/tables)을 만들어 넘긴다(`refined_compare_parts`). 배치는 상세 화면과 같은 `refined_display`를 쓰고, 표 항목은 헤더·행 데이터를
+  같이 담도록 바꿈(`_table_entry`) — 상세는 html, 비교는 데이터. 값 HTML → 글자+링크 변환(`_html_text_links`).
+  판매 표는 비교에서 원본 표 그대로. 선박 재질 환산 %는 refined.shipBaseMaterial '내구도(%)' 등. 정제 없는 항목은 원본 비교.
+  70개 카테고리 비교 오류 0, 수정 → 비교 반영 테스트 추가.

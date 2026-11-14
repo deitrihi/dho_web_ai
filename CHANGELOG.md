@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 비교를 정제 데이터로(`refined_compare_parts`, 상세와 같은 배치, 선박 재질 %는 정제 기본 재질), 표시 목록의 표 항목에 헤더·행 데이터 추가(`_table_entry`), 원본 행 읽기를 `load_item_rows`로 분리
+- `test_refined_source.py` — 정제 수정이 비교에 반영되는지 테스트 추가
+
 ## 2026-11-14 | 28f5b1c
 
 - `dho_webapp.py` — 판매 표 분류를 아이템 정제 정보로 '카테고리 >> 분류'(`item_classes`, 교역품은 '( 카테고리 N )'), 교역품 판매 분류순 정렬, 대문자 테이블 이름 확인 버그 수정

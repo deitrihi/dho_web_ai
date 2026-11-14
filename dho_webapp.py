@@ -1012,6 +1012,56 @@ def search():
     return render_template("search.html", q=q, results=results)
 
 
+_LINK_RE = re.compile(r'<a href="/([A-Za-z]+)/(\d+)">(.*?)</a>', re.S)
+
+
+def _html_text_links(html) -> tuple[str, list[dict]]:
+    """정제 값 HTML(refined_value가 만든 링크·표) → 비교 화면이 쓰는 원본 형식(글자 + 링크 목록). 표의 행은 줄로."""
+    s = re.sub(r"</t[dh]>", " ", re.sub(r"</tr>", "\n", str(html)))
+    links = [{"category": m.group(1), "item_id": int(m.group(2)),
+              "text": html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(3)))} for m in _LINK_RE.finditer(s)]
+    text = html_lib.unescape(re.sub(r"<[^>]+>", "", s))
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip()), links
+
+
+def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list] | None:
+    """비교용 속성·표(원본 형식)를 정제 데이터로 — 상세 화면과 같은 배치(refined_display)를 쓴다.
+    정제 데이터가 없는 카테고리·항목(NAS, 적재 이후 추가)은 None → 원본 그대로 비교."""
+    meta = None if public_mode() else refined_category(db, category)
+    if meta is None:
+        return None
+    rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)),
+                     (item_id,)).fetchone()
+    if rec is None:
+        return None
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
+    } if _refined_table_exists(db, "overrides") else set()
+    acquisitions = db.execute(
+        'SELECT "종류", "출처", "상세", "원본 표에 없음", "채집 구분" FROM refined.item_acquisitions '
+        'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id),
+    ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
+    rows = load_item_rows(db, category, item_id)
+    # 판매 표는 비교에서 원본 표 그대로(sales=False) — 도시 교역품 수십 줄을 나란히 놓는 용도가 아님
+    display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
+                              {"acquisitions": acquisitions, "sales": False})
+    attrs, tables = [], []
+    for n, d in enumerate(display):
+        if d["type"] == "raw":
+            r = d["row"]
+            if r["type"] == "attr":
+                attrs.append({"label": r["label"], "text": r["text"], "links": r["links"], "position": n})
+            else:
+                tables.append({"label": r["heading"], "headers": r["headers"], "rows": r["rows"], "position": n})
+        elif d["type"] == "table" and "headers" in d:
+            tables.append({"label": d["heading"], "headers": d["headers"], "position": n, "rows": [
+                [dict(zip(("text", "links"), _html_text_links(c))) for c in row] for row in d["rows"]]})
+        elif d["type"] in ("attr", "table"):
+            text, links = _html_text_links(d["html"])
+            attrs.append({"label": d.get("label") or d["heading"], "text": text, "links": links, "position": n})
+    return attrs, tables
+
+
 def load_compare_item(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
     item = db.execute(
         "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
@@ -1020,6 +1070,12 @@ def load_compare_item(db: psycopg.Connection, category: str, item_id: int) -> di
     ).fetchone()
     if item is None:
         return None
+    # 정제 데이터가 웹앱의 원본 — 비교도 정제 값(상세 화면과 같은 배치)으로. 없으면 아래 크롤링 원본.
+    refined_parts = refined_compare_parts(db, category, item_id)
+    if refined_parts:
+        return {"category": category, "item_id": item_id, "name": item["name"] or str(item_id),
+                "category_label": get_category_label(db, category), "key": f"{category}:{item_id}",
+                "attrs": refined_parts[0], "tables": refined_parts[1], "refined": True}
     attrs = [
         {"label": r["label"], "text": r["text"], "links": _parse_links(r["links_json"]), "position": r["position"]}
         for r in db.execute(
@@ -1076,8 +1132,15 @@ def compare_page():
 
 
 def load_ship_materials(db: psycopg.Connection) -> dict[int, dict]:
-    """선박 기본 재질(shipBaseMaterial) 전부와 내구도/세로돛/가로돛 % — {item_id: {item_id, name, pct}}."""
+    """선박 기본 재질(shipBaseMaterial) 전부와 내구도/세로돛/가로돛 % — {item_id: {item_id, name, pct}}.
+    정제 데이터(refined.shipBaseMaterial '내구도(%)' 등)가 있으면 그것을, 없으면 크롤링 원본 속성을 읽는다."""
     materials: dict[int, dict] = {}
+    if not public_mode() and _refined_table_exists(db, "shipBaseMaterial"):
+        cols = pgsql.SQL(", ").join(pgsql.Identifier(f"{s}(%)") for s in MATERIAL_STATS)
+        for r in db.execute(pgsql.SQL('SELECT item_id, name, {} FROM refined."shipBaseMaterial" ORDER BY item_id').format(cols)):
+            materials[r["item_id"]] = {"item_id": r["item_id"], "name": r["name"],
+                                       "pct": {s: r[f"{s}(%)"] for s in MATERIAL_STATS if r[f"{s}(%)"] is not None}}
+        return materials
     for r in db.execute(
         "SELECT ic.item_id, COALESCE(ic.name, ic.title) AS name, ra.label, ra.text "
         "FROM items_core ic JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
@@ -2796,31 +2859,45 @@ def _table_html(headers: list, body_rows: list[list]) -> Markup:
                   '<thead class="table-light"><tr>{}</tr></thead><tbody>{}</tbody></table></div>').format(head, body)
 
 
-def _raw_table_html(raw: dict) -> Markup:
-    return _table_html(raw["headers"], [[_raw_cell(c) for c in row] for row in raw["rows"]])
+def _table_entry(heading: str, headers: list, rows: list[list], overridden: bool = False) -> dict:
+    """표시 목록의 표 항목 — 헤더·행(칸은 Markup) 데이터와 상세 화면용 html을 같이 담는다(비교 화면은 데이터를 쓴다)."""
+    return {"type": "table", "heading": heading, "headers": headers, "rows": rows, "overridden": overridden,
+            "html": _table_html(headers, rows)}
 
 
-def _whole_table_html(value, ftype: str, names: dict, raw: dict, overridden: bool) -> Markup:
+def _raw_table_data(raw: dict) -> tuple[list, list[list]]:
+    return raw["headers"], [[_raw_cell(c) for c in row] for row in raw["rows"]]
+
+
+def _refined_rows(rows: list[dict], commas: bool = False) -> tuple[list, list[list]]:
+    """dict 목록 → (헤더, 행). 레벨 묶음은 칸을 나눈다 — _refined_table과 같은 칸 구성."""
+    cols = refined_edit.table_columns(rows)
+    return [s or k for k, s in cols], [
+        [refined_json(v, commas) if (v := ((r.get(k) or {}).get(s) if s else r.get(k))) not in (None, [], {}) else "–"
+         for k, s in cols] for r in rows]
+
+
+def _whole_table_data(value, ftype: str, names: dict, raw: dict, overridden: bool):
     """표 전체에서 온 정제 값 → 원본 표 모양. 묶음 값({성능: 값})은 원본 헤더 한 줄로, 'Y' 표는 표시된 칸만 Y로,
     행 목록은 칸 구성이 원본과 같으면 원본 헤더 순서로. 칸 구성이 다르면(선박 스킬: 재료 칸을 하나로 모음) 사용자가
-    고치지 않은 동안은 원본 표를 그대로 보여준다(같은 내용)."""
+    고치지 않은 동안은 원본 표를 그대로 보여준다(같은 내용). 반환: (헤더, 행), 표가 아닌 값이면 Markup."""
     headers = raw["headers"]
     if isinstance(value, dict) and len(raw["rows"]) <= 1:
         cols = headers + [k for k in value if k not in headers]
-        return _table_html(cols, [[refined_json(value[h]) if value.get(h) is not None else "" for h in cols]])
+        return cols, [[refined_json(value[h]) if value.get(h) is not None else "" for h in cols]]
     if isinstance(value, list) and value and all(isinstance(v, str) for v in value) and set(value) <= set(headers):
-        return _table_html(headers, [["Y" if h in value else "" for h in headers]])
+        return headers, [["Y" if h in value else "" for h in headers]]
     if isinstance(value, list) and value and all(isinstance(v, dict) and "item_id" not in v for v in value):
         cols = refined_edit.table_columns(value)
         labels = [s or k for k, s in cols]
         if set(labels) <= set(headers):
             order = [cols[labels.index(h)] for h in headers if h in labels]
-            return _table_html([s or k for k, s in order], [
+            return [s or k for k, s in order], [
                 [refined_json(v) if (v := ((r.get(k) or {}).get(s) if s else r.get(k))) not in (None, [], {}) else ""
-                 for k, s in order] for r in value])
-        return _refined_table(value) if overridden else _raw_table_html(raw)
+                 for k, s in order] for r in value]
+        return _refined_rows(value) if overridden else _raw_table_data(raw)
     if isinstance(value, list) and all(isinstance(v, dict) and "item_id" in v for v in value) and not overridden:
-        return _raw_table_html(raw)  # 참조 목록(일반 건조 도시 등) — 원본 표(지역별 행)가 같은 내용
+        return _raw_table_data(raw)  # 참조 목록(일반 건조 도시 등) — 원본 표(지역별 행)가 같은 내용
     return refined_value(value, ftype, names)
 
 
@@ -2857,8 +2934,7 @@ def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> lis
                         "text-bg-success" if r["채집 구분"] else "text-bg-light border", r["채집 구분"] or "미정"))
                 cells.append(Markup(" ").join(marks))
             body.append(cells)
-        out.append({"type": "table", "heading": f"획득 방법 — {kind}", "overridden": False,
-                    "html": _table_html(headers + (["비고"] if note else []), body)})
+        out.append(_table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body))
     return out
 
 
@@ -2909,9 +2985,10 @@ def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict
         for i in whole:
             placed.add(i["f"]["name"])
             if not i["empty"]:
-                out.append({"type": "table", "heading": r["heading"] if len(whole) == 1 else i["f"]["name"],
-                            "overridden": i["overridden"],
-                            "html": _whole_table_html(i["value"], i["f"]["type"], names, r, i["overridden"])})
+                heading = r["heading"] if len(whole) == 1 else i["f"]["name"]
+                data = _whole_table_data(i["value"], i["f"]["type"], names, r, i["overridden"])
+                out.append(_table_entry(heading, *data, i["overridden"]) if isinstance(data, tuple) else
+                           {"type": "table", "heading": heading, "overridden": i["overridden"], "html": data})
         if subs:
             for i in subs:
                 placed.add(i["f"]["name"])
@@ -2929,16 +3006,14 @@ def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict
                         body.append([escape(i["f"]["name"] if sub in body_labels(subs, label) else sub),
                                      refined_value(i["value"], i["f"]["type"], names)])
                 if body:
-                    out.append({"type": "table", "heading": r["heading"], "overridden": any(i["overridden"] for i in subs),
-                                "html": _table_html(["종류", "내용"], body)})
+                    out.append(_table_entry(r["heading"], ["종류", "내용"], body, any(i["overridden"] for i in subs)))
             else:
                 # 한 줄 표(기본 성능 등): 원본 헤더 그대로, 정제 칸이 있는 칸만 정제 값
                 by_col = {next(s for k, lab, s in i["parts"] if k == "table" and lab == label): i for i in subs}
                 raw_row = r["rows"][0] if r["rows"] else []
                 cells = [refined_value(by_col[h]["value"], by_col[h]["f"]["type"], names) if h in by_col
                          else (_raw_cell(raw_row[n]) if n < len(raw_row) else "") for n, h in enumerate(r["headers"])]
-                out.append({"type": "table", "heading": r["heading"], "overridden": any(i["overridden"] for i in subs),
-                            "html": _table_html(r["headers"], [cells])})
+                out.append(_table_entry(r["heading"], r["headers"], [cells], any(i["overridden"] for i in subs)))
         if whole or subs:
             continue
         if label == "획득 방법" and sections.get("acquisitions"):
@@ -2949,7 +3024,7 @@ def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict
         if label == "판매 아이템" and sections.get("sales"):
             if "sales" not in done_sections:
                 done_sections.add("sales")
-                out.append({"type": "section", "name": "sales"})
+                out.append({"type": "section", "name": "sales", "raw": [t for t in rows if t.get("label") == "판매 아이템"]})
             continue
         out.append({"type": "raw", "row": r})
 
@@ -2960,8 +3035,7 @@ def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict
     for i in info:  # 원본에 짝이 없는 정제 칸(최대 조타 숙련도, 보너스 장비 등)
         if i["f"]["name"] not in placed and not i["empty"]:
             if isinstance(i["value"], list) and i["value"] and all(isinstance(v, dict) and "item_id" not in v for v in i["value"]):
-                out.append({"type": "table", "heading": i["f"]["name"], "overridden": i["overridden"],
-                            "html": _refined_table(i["value"])})
+                out.append(_table_entry(i["f"]["name"], *_refined_rows(i["value"]), i["overridden"]))
             else:
                 out.append(attr_row(i))
     return out
@@ -3043,17 +3117,8 @@ def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]
     return list(sellers.values())
 
 
-@app.route("/<category>/<int:item_id>")
-def item_detail(category, item_id):
-    db = get_db()
-    item = db.execute(
-        "SELECT category, item_id, name, title, description FROM items_core "
-        "WHERE category = %s AND item_id = %s",
-        (category, item_id),
-    ).fetchone()
-    if item is None:
-        abort(404)
-
+def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
+    """원본 속성·표를 원본 문서 순서(position)대로 한 목록으로 — 항목 상세와 비교(정제 배치)가 같이 쓴다."""
     # attrs/tables를 원본 문서 순서(position)대로 하나의 리스트로 합쳐서 렌더링한다.
     # (예전엔 속성 전부 -> 표 전부 순으로 따로 렌더링해서, 원본에서는 "필요"/"보상" 표가
     # "분류"/"난이도" 바로 다음에 나오는데 여기선 맨 아래로 밀려나는 문제가 있었음)
@@ -3103,6 +3168,21 @@ def item_detail(category, item_id):
         )
 
     rows.sort(key=lambda r: r["position"])
+    return rows
+
+
+@app.route("/<category>/<int:item_id>")
+def item_detail(category, item_id):
+    db = get_db()
+    item = db.execute(
+        "SELECT category, item_id, name, title, description FROM items_core "
+        "WHERE category = %s AND item_id = %s",
+        (category, item_id),
+    ).fetchone()
+    if item is None:
+        abort(404)
+
+    rows = load_item_rows(db, category, item_id)
     if category == "recipe":
         build_recipe_plan(rows)
 

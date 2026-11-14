@@ -141,6 +141,18 @@ class RefinedEditFlow(unittest.TestCase):
                             (CATEGORY, self.item_id)).fetchone()[0]
         self.assertEqual(n, 0)
 
+    def test_compare_uses_refined_and_edits(self):
+        """비교 화면도 정제 데이터 — 웹앱에서 고친 값이 비교에 바로 보인다."""
+        s = self.form()
+        new_gender = "여성" if self.before[0] != "여성" else "남성"
+        s.data[self.field_key(s, "성별")] = new_gender
+        self.assertEqual(self.client.post(self.url, headers=AUTH, data=s.data).status_code, 302)
+        with dho_webapp.app.test_request_context("/compare"):
+            item = dho_webapp.load_compare_item(dho_webapp.get_db(), CATEGORY, self.item_id)
+        self.assertTrue(item.get("refined"))
+        self.assertIn({"label": "성별", "text": new_gender}, [{"label": a["label"], "text": a["text"]} for a in item["attrs"]])
+        self.assertEqual(self.client.get(f"/compare?items={CATEGORY}:{self.item_id}", headers=AUTH).status_code, 200)
+
     def test_raw_edit_still_available(self):
         r = self.client.get(self.url + "?raw=1", headers=AUTH)
         self.assertEqual(r.status_code, 200)
