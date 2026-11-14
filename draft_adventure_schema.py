@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+# 모험 그룹 14개 카테고리의 정제 스키마 초안(기본 속성 + 파싱 규칙)을 원본 데이터에 적용해 검증 보고서를 만드는 스크립트
+"""
+사용법
+------
+    DATABASE_URL=postgresql://... python draft_adventure_schema.py [출력파일]   # 기본: 정제-스키마-초안-모험.md
+
+DB는 읽기만 한다. 획득처·재료 셀·내용물(아이템 그룹), 종류/내용 표(인물 그룹), 시대 eras()·NPC 위치 경로(공통) 규칙을
+가져다 쓴다. 퀘스트 참조 표기 '[퀘스트] 모험 | 이름 ( 6 탐색 4, … ) - 도시'는 핵심 링크(퀘스트·보물지도 등)만 뽑는다
+(스킬·도시는 그 퀘스트 자체에 있는 정보).
+"""
+import re
+import sys
+from collections import defaultdict
+
+from draft_item_schema import ACQ_KINDS, acq_field, cell_amounts, contents, load_recipe_made, memorial
+from schema_draft import (
+    Field, Item, ParseError, Relation, build_report, cell, eras, int_with_unit, map_source, npc_location, one_link,
+    plain_int, ref, safe, table_links, xy,
+)
+
+OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-모험.md"
+GROUP = "모험"
+
+# 보물지도 '획득 방법' 표에만 있는 모양 — 아이템 그룹 획득처 분류에 추가(질문 3)
+ACQ_KINDS.update({
+    frozenset(("지역", "필드")): ("필드 탐색", "필드"),
+    frozenset(("필드", "육상 NPC")): ("육상NPC", "육상 NPC"),
+    frozenset(("필드", "특징", "육상 NPC")): ("육상NPC", "육상 NPC"),
+})
+
+DECISIONS = [
+    "(앞 그룹에서 확정) 시대 eras(), 두캇 숫자만 저장, '?' 표기 원문 유지(띄어쓰기만 '한 번만 가능 ?' → '한 번만 가능?'으로 통일), "
+    "트레져박스 가격은 원(유료), 획득처 통합.",
+    "퀘스트·발견물 등의 '공략'·'진행'·'모험기'는 사람이 쓴 자유 서술이라 원문 그대로 둔다.",
+    "퀘스트 '난이도'(5,052건)·'이미지', 발견물 '난이도'는 원본이 전부 빈 값(크롤링 때 아이콘이 빠짐) — 칸을 만들지 않는다.",
+]
+OPEN_QUESTIONS = [
+    "**퀘스트 난이도** — 원본 '난이도'가 모든 퀘스트에서 비어 있다(가나돌처럼 아이콘이라 크롤링 때 빠진 것으로 보임). 퀘스트 참조 "
+    "'( 6 탐색 4, … )'의 맨 앞 숫자 6이 난이도(별 개수)로 보이는데, 이 값을 난이도로 채울지.",
+    "**퀘스트 특징** — '한 번만 가능?', '협회 스킬?', '희귀?', '에피소드' 4종이 쉼표로 섞여 있다. 목록으로 나누고 '?'는 원문대로 둔다. "
+    "'?' 자리가 무슨 아이콘인지 알면 반영할게.",
+    "**보물지도 획득 방법 '지역/필드'(276건)** — 예: '유럽 동부 / 아테네 북서쪽'. 랭크 없이 필드만 있다. '필드 탐색'으로 이름 붙였는데, "
+    "채집/조달처럼 합칠지(분류 '육지 재조사' 지도 68개와 관련 있어 보임) 따로 둘지.",
+    "**발견물 분류** — '유물 역사유물', '지리·천문 지리'를 대분류(유물/지리·천문/보물/생물…) + 소분류로 나눈다. 괜찮은지.",
+    "**논전콤보 분류** — '포인트 보너스 포인트 +18 & 다음 세트 2배'를 효과 종류(포인트 보너스/특수 효과/자신 강화/상대 약화/양쪽 강화·약화/"
+    "카드 공개) + 효과 내용으로 나눈다.",
+]
+
+# ---------------------------------------------------------------------------
+# 모험 그룹 고유 규칙
+# ---------------------------------------------------------------------------
+
+
+def refs_of(item: Item, label: str, categories: set[str]):
+    """속성 링크 중 지정 카테고리만(퀘스트 참조 표기의 스킬·도시 링크 제외). 원문이 있는데 링크가 없으면 빈 목록."""
+    if item.text(label) is None:
+        return None
+    return [ref(l) for l in item.links(label) if l.get("category") in categories]
+
+
+def quest_kind(item: Item, part: int):
+    """'[ 모험 ] 일반' → (모험, 일반)."""
+    t = item.text("분류")
+    if t is None:
+        return None
+    m = re.fullmatch(r"\[ (\S+) \] (.+)", t)
+    if not m:
+        raise ParseError(f"퀘스트 분류 형식 아님: {t!r}")
+    return m.group(part)
+
+
+def flags(item: Item):
+    """'한 번만 가능 ?, 희귀?' → ['한 번만 가능?', '희귀?'] ('?' 앞 띄어쓰기만 통일)."""
+    t = item.text("특징")
+    if t is None:
+        return None
+    return [re.sub(r"\s+\?", "?", p.strip()) for p in t.split(",") if p.strip()]
+
+
+def attr_amounts(item: Item, label: str, key: str = "아이템"):
+    """속성 '밀가루 10, 목재 20' → [{아이템, 수량}] (재료 셀 규칙)."""
+    t = item.text(label)
+    if t is None:
+        return None
+    return cell_amounts({"text": t, "links": item.links(label)}, key)
+
+
+def reward(item: Item):
+    """퀘스트 '보상' 표 → {보상금, 경험치, 명성, 아이템[], 호칭, 테크닉, 이민자}."""
+    out = {}
+    for headers, rows in item.tables.get("보상", []):
+        for r in rows:
+            kind, c = r[0].get("text", ""), r[1]
+            t = c.get("text", "")
+            if kind == "두캇":
+                # '보상금 : 365,000 두캇 , 선금 : 50,000 두캇' / '선금 : 400 두캇'만 / '7,560 두캇'(이름 없음 = 보상금)
+                parts = re.findall(r"(?:(보상금|선금) : )?([\d,]+) 두캇", t)
+                if not parts or re.sub(r"(?:(?:보상금|선금) : )?[\d,]+ 두캇|\s|,", "", t):
+                    raise ParseError(f"보상금 형식 아님: {t!r}")
+                for name, v in parts:
+                    out[name or "보상금"] = int(v.replace(",", ""))
+            elif kind == "경험치":
+                for k, v in re.findall(r"(보고시 경험치|보고시 명성 \?|발견 경험치|카드 획득 경험치) ?: ([\d,]+)", t):
+                    out[k.replace(" ?", "").replace("보고시 ", "보고 ")] = int(v.replace(",", ""))
+            elif kind == "아이템":
+                out["아이템"] = cell_amounts(c, "아이템")
+            elif kind in ("호칭", "테크닉", "변성연금"):
+                out[kind] = ref(c["links"][0]) if c.get("links") else t
+            elif kind == "소피아":
+                out["소피아"] = int(t.replace(",", ""))
+            else:
+                out[kind] = t
+    return out or None
+
+
+def reward_part(key: str):
+    return lambda i: (reward(i) or {}).get(key)
+
+
+def need_skills_table(item: Item):
+    """'필요' 표의 스킬 행 → [{스킬, 레벨}] (레벨 없는 '고고학'은 레벨 None)."""
+    out = []
+    for headers, rows in item.tables.get("필요", []):
+        for r in rows:
+            if r[0].get("text") == "스킬":
+                out += cell_amounts(r[1], "스킬", {"skill"}, qty="레벨")
+    return out or None
+
+
+def need_others(item: Item):
+    """'필요' 표의 스킬 외 행 → [{종류, 내용(원문), 대상[]}] — 선행 발견/퀘스트는 발견물·퀘스트 링크를 대상으로."""
+    out = []
+    for headers, rows in item.tables.get("필요", []):
+        for r in rows:
+            kind = r[0].get("text", "")
+            if kind == "스킬":
+                continue
+            row = {"종류": kind, "내용": r[1].get("text", ""),
+                   "대상": [ref(l) for l in r[1].get("links", []) if l.get("category") != "skill"]}
+            if kind == "시대":
+                row["시대"] = eras(row["내용"])
+            out.append(row)
+    return out or None
+
+
+def split_head(item: Item, part: int, heads: list[str] | None = None):
+    """'유물 역사유물' → (유물, 역사유물). heads가 있으면 그 접두어로 자른다(여러 단어 접두어용)."""
+    t = item.text("분류")
+    if t is None:
+        return None
+    if heads:
+        head = next((h for h in heads if t.startswith(h + " ")), None)
+        if head is None:
+            raise ParseError(f"분류 접두어 없음: {t!r}")
+        return head if part == 1 else t[len(head) + 1:]
+    head, _, rest = t.partition(" ")
+    return head if part == 1 else (rest or None)
+
+
+def method_kind(item: Item):
+    """발견 방법 '[유적 던전] 룩소르 신전 심계층' → 유적 던전."""
+    t = item.text("발견 방법")
+    if t is None:
+        return None
+    m = re.match(r"\[([^\]]+)\]", t)
+    return m.group(1).strip() if m else None
+
+
+def coords_in(text: str | None):
+    """'… (12983, 3729)' / '× 12983, 3729 + - 지도 출처 : 루아노' → {x, y}, 좌표 없으면 None."""
+    if text is None or not re.search(r"\d+, \d+", text):
+        return None
+    return xy(text)
+
+
+def map_src(label: str):
+    return lambda i: map_source(i.text(label)) if i.text(label) and "지도 출처" in i.text(label) else None
+
+
+def floors(item: Item):
+    """'1 층 ~ 3 층' → {최소 1, 최대 3}."""
+    t = item.text("층")
+    if t is None:
+        return None
+    m = re.fullmatch(r"(\d+) 층 ~ (\d+) 층", t)
+    if not m:
+        raise ParseError(f"층 형식 아님: {t!r}")
+    return {"최소": int(m.group(1)), "최대": int(m.group(2))}
+
+
+def path_last(label: str):
+    """링크 경로('카이로 건너편 기자지방 기자피라미드 유적 내부')의 마지막 링크 = 실제 위치."""
+    return lambda i: (npc_location(i, label) or {}).get("위치")
+
+
+def roman_sales(item: Item):
+    """유적던전 '판매 아이템' 표(분류, 아이템, 수량, 로마 코인) → [{아이템, 수량, 로마 코인}]."""
+    out = []
+    for headers, rows in item.tables.get("판매 아이템", []):
+        for r in rows:
+            c = {h: r[k] for k, h in enumerate(headers) if k < len(r)}
+            links = c.get("아이템", {}).get("links", [])
+            coin = re.fullmatch(r"([\d,]+) 개", c.get("로마 코인", {}).get("text", "").strip())
+            if not coin:
+                raise ParseError(f"로마 코인 형식 아님: {c.get('로마 코인', {}).get('text')!r}")
+            out.append({"아이템": ref(links[0]) if links else c.get("아이템", {}).get("text"),
+                        "수량": int(c["수량"]["text"].replace(",", "")) if c.get("수량", {}).get("text") else None,
+                        "로마 코인": int(coin.group(1).replace(",", ""))})
+    return out or None
+
+
+def sale_period(item: Item):
+    t = item.text("판매기간")
+    if t is None:
+        return None
+    m = re.fullmatch(r"(\d{4}-\d\d-\d\d) ~ ?(\d{4}-\d\d-\d\d)?", t)
+    if not m:
+        raise ParseError(f"판매기간 형식 아님: {t!r}")
+    return {"시작": m.group(1), "종료": m.group(2)}
+
+
+def won(item: Item):
+    t = item.text("가격")
+    if t is None:
+        return None
+    m = re.fullmatch(r"([\d,]+) 원", t)
+    if not m:
+        raise ParseError(f"'N 원' 형식 아님: {t!r}")
+    return int(m.group(1).replace(",", ""))
+
+
+def combos(item: Item):
+    """레거시 '추천 조합' 표 → [{레거시 피스, 획득 방법, 상세, 조합[번호]}] — 'Y'가 표시된 조합 번호 목록."""
+    out = []
+    for headers, rows in item.tables.get("추천 조합", []):
+        for r in rows:
+            c = {h: r[k] for k, h in enumerate(headers) if k < len(r)}
+            piece = c.get("레거시 피스", {}).get("links", [])
+            out.append({"레거시 피스": ref(piece[0]) if piece else c.get("레거시 피스", {}).get("text"),
+                        "획득 방법": c.get("획득 방법", {}).get("text"),
+                        "상세": c.get("획득 방법 상세", {}).get("text"),
+                        "조합": [int(h) for h in headers if h.isdigit() and c.get(h, {}).get("text") == "Y"]})
+    return out or None
+
+
+def album_items(item: Item):
+    """메모리얼 앨범 '항목' 표 → [{아이템, 부연 설명}]."""
+    out = []
+    for headers, rows in item.tables.get("항목", []):
+        for r in rows:
+            c = {h: r[k] for k, h in enumerate(headers) if k < len(r)}
+            links = c.get("아이템", {}).get("links", [])
+            out.append({"아이템": ref(links[0]) if links else c.get("아이템", {}).get("text"),
+                        "부연 설명": c.get("부연 설명", {}).get("text") or None})
+    return out or None
+
+
+QUEST_REFS = {"quest", "treasureMap"}
+DEBATE_KINDS = ["포인트 보너스", "특수 효과", "자신 강화", "상대 약화", "양쪽 강화", "양쪽 약화", "카드 공개"]
+
+SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
+    "quest": (
+        [
+            Field("계열", "enum", "분류", "'[ 모험 ] 일반' → 모험", lambda i: quest_kind(i, 1)),
+            Field("종류", "enum", "분류", "'[ 모험 ] 일반' → 일반(일반/추구/전직/칙명 …)", lambda i: quest_kind(i, 2)),
+            Field("기한(일)", "int", "기한", "'30 일' → 30", lambda i: int_with_unit(i, "기한", "일")),
+            Field("의뢰 장소", "→city[]", "의뢰 장소", "도시 링크 목록", lambda i: refs_of(i, "의뢰 장소", {"city"})),
+            Field("목적지", "→city|field|sea|dungeon", "목적지", "링크 1개(마지막)",
+                  lambda i: ref(i.links("목적지")[-1]) if i.links("목적지") else None),
+            Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
+            Field("크로노 퀘스트", "시대[]", "크로노 퀘스트", "eras()", lambda i: eras(i.text("크로노 퀘스트"))),
+            Field("특징", "text[]", "특징", "쉼표 목록, '?' 원문(질문 2)", flags),
+            Field("준비 아이템", "아이템×수량[]", "준비 아이템", "'밀가루 10' → [아이템, 수량]", lambda i: attr_amounts(i, "준비 아이템")),
+            Field("필요 스킬", "→skill×레벨[]", "필요 표 · 스킬", "[스킬, 레벨]", need_skills_table),
+            Field("필요 조건", "조건[]", "필요 표 · 그 외", "선행 발견/퀘스트·명성·입항허가·국적 … [종류, 내용, 대상[]]", need_others),
+            Field("보상금", "두캇", "보상 표 · 두캇", "'보상금 : 56,000 두캇' → 56000", reward_part("보상금")),
+            Field("선금", "두캇", "보상 표 · 두캇", "', 선금 : 50,000 두캇' → 50000", reward_part("선금")),
+            Field("보고 경험치", "int", "보상 표 · 경험치", "'보고시 경험치 : 60' → 60", reward_part("보고 경험치")),
+            Field("보고 명성", "int", "보상 표 · 경험치", "'보고시 명성 ?: 48' → 48", reward_part("보고 명성")),
+            Field("보상 아이템", "아이템×수량[]", "보상 표 · 아이템", "[아이템, 수량]", reward_part("아이템")),
+            Field("보상 호칭", "→title", "보상 표 · 호칭", "링크 1개", reward_part("호칭")),
+            Field("보상 테크닉", "→technic", "보상 표 · 테크닉", "링크 1개", reward_part("테크닉")),
+            Field("이민자", "text", "보상 표 · 이민자", "원문('농산, 사회')", reward_part("이민자")),
+            Field("연결 지도/퀘스트", "→quest|treasureMap[]", "연결 지도/퀘스트", "참조 표기에서 퀘스트·보물지도 링크만",
+                  lambda i: refs_of(i, "연결 지도/퀘스트", QUEST_REFS)),
+            Field("연속 퀘스트", "→quest[]", "연속 퀘스트", "순서대로 퀘스트 링크만", lambda i: refs_of(i, "연속 퀘스트", {"quest"})),
+            Field("공략", "text", "공략", "원문", lambda i: i.text("공략")),
+            Field("진행", "text", "진행", "원문(대사·진행 서술)", lambda i: i.text("진행")),
+        ],
+        [Relation("렐릭 피스", "렐릭 피스", "렐릭 피스", "relicClue", "테마·렐릭 칸 동반")],
+    ),
+    "discovery": (
+        [
+            Field("대분류", "enum", "분류", "'유물 역사유물' → 유물 (질문 4)", lambda i: split_head(i, 1)),
+            Field("소분류", "enum", "분류", "→ 역사유물", lambda i: split_head(i, 2)),
+            *[Field(n, "int", src, "정수", (lambda src: lambda i: plain_int(i, src))(src))
+              for n, src in [("카드 포인트", "카드 포인트"), ("발견 경험치", "발견 경험치"), ("카드 획득 경험치", "카드 획득 경험치"),
+                             ("보고 명성", "보고시 명성 ?")]],
+            Field("발견 방법 종류", "enum", "발견 방법", "'[유적 던전] …' → 유적 던전", method_kind),
+            Field("발견 방법 출처", "→quest|treasureMap[]", "발견 방법", "퀘스트·보물지도 링크만",
+                  lambda i: refs_of(i, "발견 방법", QUEST_REFS)),
+            Field("발견 방법 원문", "text", "발견 방법", "원문", lambda i: i.text("발견 방법")),
+            Field("연결 지도/퀘스트", "→quest|treasureMap[]", "연결 지도/퀘스트", "퀘스트·보물지도 링크만",
+                  lambda i: refs_of(i, "연결 지도/퀘스트", QUEST_REFS)),
+            Field("좌표", "x,y", "공략", "'× x, y + - 지도 출처 : X'에서 좌표", lambda i: coords_in(i.text("공략"))),
+            Field("지도 출처", "text", "공략", "'지도 출처 : X'", map_src("공략")),
+        ],
+        [Relation("논전 콤보", "논전 콤보", "논전 콤보", "debateCombo"), Relation("장식품", "장식품", "장식품", "ornament")],
+    ),
+    "shipwreck": (
+        [
+            Field("해역", "→sea", "목적지", "링크 1개", lambda i: one_link(i, "목적지", "sea")),
+            Field("좌표", "x,y", "목적지 / 세계 지도", "'(12983, 3729)' 또는 '× x, y'",
+                  lambda i: coords_in(i.text("목적지")) or coords_in(i.text("세계 지도"))),
+            Field("지도 출처", "text", "세계 지도", "'지도 출처 : X'", map_src("세계 지도")),
+            Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
+            Field("필요 스킬", "→skill×레벨[]", "필요 / 필요 표", "'인식 4' → [스킬, 레벨] ('고고학'처럼 레벨 없으면 None)",
+                  lambda i: attr_amounts(i, "필요", "스킬") or need_skills_table(i)),
+            Field("망망대해 가능", "bool", "특징", "'망망대해 가능'이면 참", lambda i: i.text("특징") == "망망대해 가능"),
+        ],
+        [Relation("획득 아이템", "획득 아이템", "아이템", "*", "'종류' 칸 동반")],
+    ),
+    "dungeon": (
+        [
+            Field("분류", "enum", "분류", "일반/대미궁", lambda i: i.text("분류")),
+            Field("층", "최소~최대", "층", "'1 층 ~ 3 층' → {최소, 최대}", floors),
+            *[Field(s, "int", s, "정수", (lambda s: lambda i: plain_int(i, s))(s)) for s in ["랭크", "유적 탐험도", "승선권"]],
+            Field("입구", "→field|city", "입구", "링크 경로의 마지막", path_last("입구")),
+            Field("입구 경로", "→*[]", "입구", "링크 경로 전체", lambda i: (npc_location(i, "입구") or {}).get("경로")),
+            Field("필드 지도 출처", "text", "필드 지도", "'지도 출처 : X'", map_src("필드 지도")),
+            Field("던전 지도 출처", "text", "유적 던전 지도", "'… 지도 출처 : X'", map_src("유적 던전 지도")),
+            Field("입장 조건", "조건[]", "필요 표", "[종류, 내용, 대상[]]", need_others),
+            Field("로마 코인 판매", "아이템×수량×로마 코인[]", "판매 아이템 표", "[아이템, 수량, 로마 코인]", roman_sales),
+        ],
+        [
+            Relation("획득 아이템", "획득 아이템", "아이템", "*"),
+            Relation("발견물", "발견물", "발견물", "discovery", "'발견 방법' 칸(보스층 완료 등) 동반"),
+            Relation("관련 퀘스트", "목적지", "내용", "quest"),
+        ],
+    ),
+    "treasureMap": (
+        [
+            Field("분류", "enum", "분류", "서고/NPC/육지 재조사/퀘스트/이벤트/기타", lambda i: i.text("분류")),
+            Field("서고", "text[]", "서고", "' , ' 구분 도시 이름(원본에 링크 없음)",
+                  lambda i: [p.strip() for p in i.text("서고").split(",") if p.strip()] if i.text("서고") else None),
+            Field("학문 분야", "enum", "학문 분야", "7종", lambda i: i.text("학문 분야")),
+            Field("목적지", "→field|city|sea", "목적지", "링크 1개(마지막)", lambda i: ref(i.links("목적지")[-1]) if i.links("목적지") else None),
+            Field("좌표", "x,y", "목적지", "'리스본 앞바다 (15750, 3172)'의 좌표", lambda i: coords_in(i.text("목적지"))),
+            Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
+            Field("필요 스킬", "→skill×레벨[]", "필요 표 · 스킬", "[스킬, 레벨]", need_skills_table),
+            Field("필요 조건", "조건[]", "필요 표 · 그 외", "선행 발견/퀘스트·도시 [종류, 내용, 대상[]]", need_others),
+            Field("발견 경험치", "int", "보상 표 · 경험치", "정수", reward_part("발견 경험치")),
+            Field("카드 획득 경험치", "int", "보상 표 · 경험치", "정수", reward_part("카드 획득 경험치")),
+            Field("보상금", "두캇", "보상 표 · 두캇", "'7,560 두캇' → 7560", reward_part("보상금")),
+            Field("보상 아이템", "아이템×수량[]", "보상 표 · 아이템", "[아이템, 수량]", reward_part("아이템")),
+            Field("연결 지도/퀘스트", "→quest|treasureMap[]", "연결 지도/퀘스트", "퀘스트·보물지도 링크만",
+                  lambda i: refs_of(i, "연결 지도/퀘스트", QUEST_REFS)),
+            Field("공략", "text", "공략", "원문", lambda i: i.text("공략")),
+            memorial(), acq_field(),
+        ],
+        [],
+    ),
+    "treasureBox": (
+        [
+            Field("판매 기간", "date~date", "판매기간", "'YYYY-MM-DD ~ YYYY-MM-DD'", sale_period),
+            Field("가격(원)", "int", "가격", "'2,500 원' → 2500 (유료)", won),
+            Field("내용물", "아이템×수량[]", "아이템 표", "[아이템, 수량, 세트]", contents),
+        ],
+        [],
+    ),
+    "legacy": (
+        [
+            Field("위치", "enum", "위치", "7칸(가운데·왼쪽 위 …)", lambda i: i.text("위치")),
+            Field("테마", "→legacyTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "legacyTheme")),
+            Field("발견물", "→discovery", "발견물", "링크 1개", lambda i: one_link(i, "발견물", "discovery")),
+            Field("목적지", "→field|city", "목적지", "링크 경로의 마지막", path_last("목적지")),
+            Field("목적지 원문", "text", "목적지", "원문('?' 포함)", lambda i: i.text("목적지")),
+            Field("선행 조건", "→*[]", "필요", "발견물·퀘스트·보물지도 링크", lambda i: refs_of(i, "필요", {"discovery", "quest", "treasureMap"})),
+            Field("선행 조건 원문", "text", "필요 내용", "원문", lambda i: i.text("필요 내용")),
+            Field("보상 소피아", "int", "보상 표 · 소피아", "정수", reward_part("소피아")),
+            Field("보상 아이템", "아이템×수량[]", "보상 표 · 아이템", "[아이템, 수량]", reward_part("아이템")),
+            Field("보상 변성연금", "→transmutation", "보상 표 · 변성연금", "링크 1개", reward_part("변성연금")),
+            Field("추천 조합", "피스×조합[]", "추천 조합 표", "[레거시 피스, 획득 방법, 상세, 조합 번호[]]", combos),
+        ],
+        [],
+    ),
+    "legacyTheme": (
+        [
+            Field("선행 조건", "→*[]", "필요", "발견물·퀘스트 링크", lambda i: refs_of(i, "필요", {"discovery", "quest", "treasureMap"})),
+            Field("선행 조건 원문", "text", "필요 내용", "원문", lambda i: i.text("필요 내용")),
+        ],
+        [Relation("레거시", "레거시", "레거시", "legacy", "위치·목적지·소피아·획득 아이템 칸 동반"),
+         Relation("레거시 피스", "레거시 피스", "레거시 피스", "legacyClue")],
+    ),
+    "legacyClue": (
+        [
+            Field("획득 방법", "enum", "획득 방법", "15종('방문?' 등 '?' 원문)", lambda i: i.text("획득 방법")),
+            Field("테마", "→legacyTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "legacyTheme")),
+            Field("획득 방법 상세", "text", "획득 방법 상세", "원문", lambda i: i.text("획득 방법 상세")),
+            Field("상세 링크", "→*[]", "획득 방법 상세", "링크 목록(퀘스트·필드·레시피 …)",
+                  lambda i: [ref(l) for l in i.links("획득 방법 상세")] if i.text("획득 방법 상세") else None),
+        ],
+        [],
+    ),
+    "treasureHuntTheme": (
+        [
+            Field("랭크", "int", "랭크", "정수", lambda i: plain_int(i, "랭크")),
+            Field("필요 조건", "조건[]", "필요 표", "시대(eras)·선행 발견/퀘스트·아이템·역사적 사건", need_others),
+        ],
+        [Relation("렐릭 피스", "렐릭", "렐릭 피스", "relicClue", "랭크·퀘스트 칸 동반")],
+    ),
+    "relic": (
+        [
+            Field("테마", "→treasureHuntTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "treasureHuntTheme")),
+            Field("모험기", "text", "모험기", "원문", lambda i: i.text("모험기")),
+        ],
+        [Relation("렐릭 피스", "렐릭 피스", "렐릭 피스", "relicClue", "랭크·퀘스트 칸 동반")],
+    ),
+    "relicClue": (
+        [
+            Field("랭크", "int", "랭크", "정수", lambda i: plain_int(i, "랭크")),
+            Field("렐릭", "→relic", "렐릭", "링크 1개", lambda i: one_link(i, "렐릭", "relic")),
+            Field("테마", "→treasureHuntTheme", "테마", "링크 1개", lambda i: one_link(i, "테마", "treasureHuntTheme")),
+            Field("퀘스트", "→quest", "퀘스트", "퀘스트 링크만", lambda i: one_link(i, "퀘스트", "quest")),
+        ],
+        [],
+    ),
+    "debateCombo": (
+        [
+            Field("효과 종류", "enum", "분류", "포인트 보너스/특수 효과/자신 강화/상대 약화/양쪽 강화·약화/카드 공개 (질문 5)",
+                  lambda i: split_head(i, 1, DEBATE_KINDS)),
+            Field("효과", "text", "분류", "효과 종류 뒤 원문('포인트 +18 & 다음 세트 2배')", lambda i: split_head(i, 2, DEBATE_KINDS)),
+            Field("포인트 합계", "int", "포인트 합계", "정수", lambda i: plain_int(i, "포인트 합계")),
+        ],
+        [Relation("발견물 카드", "발견물 카드", "발견물 카드", "discovery", "카드 포인트·발견 방법 칸 동반")],
+    ),
+    "memorialAlbum": (
+        [
+            Field("분류", "enum", "분류", "10종", lambda i: i.text("분류")),
+            Field("보상 NPC", "→cityNpc", "보상 NPC", "도시인물 링크", lambda i: one_link(i, "보상 NPC", "cityNpc")),
+            Field("보상 도시", "→city", "보상 NPC", "'( 리스본 )' 도시 링크", lambda i: one_link(i, "보상 NPC", "city")),
+            Field("보상품", "→*", "보상품", "링크 1개", lambda i: ref(i.links("보상품")[0]) if i.links("보상품") else None),
+            Field("항목", "아이템×설명[]", "항목 표", "[아이템, 부연 설명]", album_items),
+        ],
+        [],
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# 교차 검증
+# ---------------------------------------------------------------------------
+
+ALBUM_HOLDERS = ("equipment", "consumable", "tradeGoods", "furniture", "ornament", "cannon", "figurehead", "extraArmor",
+                 "studdingSail", "shipMaterial", "sailorEquipment", "crest", "shipDecor")
+
+
+def cross_checks(items) -> list[tuple[str, int, int, list[str]]]:
+    results = []
+
+    def check(title, pairs):
+        bad = [m for ok, m in pairs if not ok]
+        results.append((title, len(pairs), len(bad), bad[:5]))
+
+    disc_src = {d.item_id: {l["item_id"] for l in d.links("발견 방법")} for d in items["discovery"].values()}
+    for cat, title in [("quest", "퀘스트의 발견물 → 발견물의 발견 방법"), ("treasureMap", "보물지도의 발견물 → 발견물의 발견 방법")]:
+        pairs = []
+        for it in items[cat].values():
+            d = safe(lambda: one_link(it, "발견물", "discovery"))
+            if d:
+                pairs.append((it.item_id in disc_src.get(d["item_id"], set()), f"{it.name}: 발견물 '{d['name']}'의 발견 방법에 없음"))
+        check(title, pairs)
+
+    relic_pieces = {r.item_id: {l["item_id"] for l in table_links(r, "렐릭 피스", "렐릭 피스", "relicClue")} for r in items["relic"].values()}
+    pairs = []
+    for c in items["relicClue"].values():
+        r = safe(lambda: one_link(c, "렐릭", "relic"))
+        if r:
+            pairs.append((c.item_id in relic_pieces.get(r["item_id"], set()), f"{c.name}: 렐릭 '{r['name']}'의 피스 표에 없음"))
+    check("렐릭피스의 렐릭 → 렐릭의 피스 표", pairs)
+
+    for cat, table, title in [("legacyClue", "레거시 피스", "레거시피스의 테마 → 테마의 피스 표"),
+                              ("legacy", "레거시", "레거시의 테마 → 테마의 레거시 표")]:
+        theme_rows = {t.item_id: {l["item_id"] for l in table_links(t, table, table, cat)} for t in items["legacyTheme"].values()}
+        pairs = []
+        for it in items[cat].values():
+            th = safe(lambda: one_link(it, "테마", "legacyTheme"))
+            if th:
+                pairs.append((it.item_id in theme_rows.get(th["item_id"], set()), f"{it.name}: 테마 '{th['name']}' 표에 없음"))
+        check(title, pairs)
+
+    combo_cards = {c.item_id: {l["item_id"] for l in table_links(c, "발견물 카드", "발견물 카드", "discovery")} for c in items["debateCombo"].values()}
+    pairs = [(d.item_id in combo_cards.get(l["item_id"], set()), f"{d.name}: 논전콤보 '{l.get('text')}'의 카드 표에 없음")
+             for d in items["discovery"].values() for l in table_links(d, "논전 콤보", "논전 콤보", "debateCombo")]
+    check("발견물의 논전 콤보 → 논전콤보의 카드 표", pairs)
+
+    holder_album = {(c, i): {l["item_id"] for l in it.links("메모리얼 앨범", "memorialAlbum")}
+                    for c in ALBUM_HOLDERS for i, it in items.get(c, {}).items()}
+    pairs = []
+    for a in items["memorialAlbum"].values():
+        for row in safe(lambda: album_items(a)) or []:
+            if isinstance(row["아이템"], dict) and row["아이템"]["category"] in ALBUM_HOLDERS:
+                key = (row["아이템"]["category"], row["아이템"]["item_id"])
+                pairs.append((a.item_id in holder_album.get(key, set()), f"{a.name}: 항목 '{row['아이템']['name']}'의 메모리얼 앨범 속성에 없음"))
+    check("메모리얼 앨범 항목 → 아이템의 메모리얼 앨범", pairs)
+    return results
+
+
+def adventure_sections(items) -> list[str]:
+    out = ["", "## 교차 검증", "", "같은 사실이 두 곳에 기록된 경우 서로 맞는지 확인했다.", "",
+           "| 검사 | 검사 건수 | 불일치 | 예시 |", "|---|---:|---:|---|"]
+    for title, n, bad, ex in cross_checks(items):
+        out.append(f"| {title} | {n:,} | {'**' + str(bad) + '**' if bad else 0} | {cell('<br>'.join(ex), 400) if ex else '–'} |")
+    return out
+
+
+def main() -> None:
+    build_report(GROUP, SCHEMA, OUTPUT, "draft_adventure_schema.py", DECISIONS, OPEN_QUESTIONS,
+                 extra_slugs=ALBUM_HOLDERS, extra_sections=adventure_sections, prepare=load_recipe_made)
+
+
+if __name__ == "__main__":
+    main()

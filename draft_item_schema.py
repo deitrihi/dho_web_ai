@@ -103,10 +103,21 @@ def cell_amounts(c: dict, key: str, categories: set[str] | None = None, qty: str
     segs = [s.strip() for s in text.split(",") if s.strip()]
     links = [l for l in c.get("links", []) if categories is None or l.get("category") in categories]
     if len(segs) != len(links):
-        raise ParseError(f"조각 {len(segs)}개 ≠ 링크 {len(links)}개: {text!r}")
+        # 이름에 쉼표가 있거나('타한인 (지도,녹색허리띠)') 수량에 천 단위 쉼표('맥주 1,000')가 있으면 쉼표로 못 자른다 →
+        # 링크 표시 텍스트 위치를 기준으로 바로 뒤 숫자를 수량으로 본다
+        out, pos = [], 0
+        for l in links:
+            idx = text.find(l.get("text") or "", pos)
+            if idx < 0:
+                raise ParseError(f"링크 '{l.get('text')}' 위치를 못 찾음: {text!r}")
+            end = idx + len(l.get("text") or "")
+            m = re.match(r"\s+(\d[\d,]*)(?![\d가-힣])", text[end:])
+            out.append({key: ref(l), qty: int(m.group(1).replace(",", "")) if m else None})
+            pos = end + (m.end() if m else 0)
+        return out
     out = []
     for seg, l in zip(segs, links):
-        m = re.search(r"\s(\d[\d,]*)$", seg)
+        m = re.search(r"\s(\d[\d,]*)(?:\s*\*)?$", seg)  # '공예 13 *'처럼 뒤에 붙은 '*' 표시는 무시
         out.append({key: ref(l), qty: int(m.group(1).replace(",", "")) if m else None})
     return out
 
