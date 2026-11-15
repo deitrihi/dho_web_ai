@@ -4225,7 +4225,8 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         spec = specs[f["name"]]
         text = refined_edit.encode(rec[f["name"]], spec, names, dups=dups)
         if request.method == "POST":
-            text = request.form.get(f"f{n}", "")
+            # 브라우저는 여러 줄 입력칸 줄바꿈을 CRLF로 보낸다 — 그대로 비교하면 손대지 않은 칸도 바뀐 값으로 저장됨
+            text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
         fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
                        "text": text, "overridden": f["name"] in overridden,
                        "columns": [s or k for k, s in spec.get("cols", [])]})
@@ -4254,7 +4255,7 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
             try:
                 with wdb.transaction():
                     title = request.form.get("title", "").strip() or name
-                    description = request.form.get("description", "").strip() or None
+                    description = request.form.get("description", "").replace("\r\n", "\n").strip() or None
                     if (name, title, description) != (item["name"], item["title"], item["description"]):
                         wdb.execute("UPDATE items_core SET name = %s, title = %s, description = %s "
                                     "WHERE category = %s AND item_id = %s", (name, title, description, category, item_id))

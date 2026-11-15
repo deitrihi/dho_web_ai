@@ -229,6 +229,37 @@ class WebappCommentsTest(unittest.TestCase):
         self.assertGreaterEqual(page.count(upload), 2)  # 설명 + 텍스트 칸
         self.assertIn("comment_paste_image.js", page)
 
+    def test_unchanged_multiline_fields_with_crlf_are_not_saved(self):
+        """브라우저처럼 여러 줄 칸을 CRLF로 보내도 손대지 않은 칸은 수정본으로 저장하지 않는다."""
+        import html
+        import re
+        row = self.conn.execute(
+            "SELECT q.item_id FROM refined.quest q WHERE position(chr(10) in q.\"진행\") > 0 "
+            "AND NOT EXISTS (SELECT 1 FROM refined.overrides o WHERE o.category = 'quest' AND o.item_id = q.item_id) "
+            "ORDER BY q.item_id LIMIT 1").fetchone()
+        if row is None:
+            self.skipTest("여러 줄 '진행'이 있는 퀘스트 없음")
+        url = f"/quest/{row['item_id']}/edit"
+        self.login(0)
+        page = self.client.get(url).get_data(as_text=True)
+        form = {}
+        for m in re.finditer(r'<input[^>]*name="([^"]+)"[^>]*type="text"[^>]*value="([^"]*)"', page):
+            form[m[1]] = html.unescape(m[2])
+        for m in re.finditer(r'<textarea[^>]*name="([^"]+)"[^>]*>(.*?)</textarea>', page, re.S):
+            form[m[1]] = html.unescape(m[2]).replace("\n", "\r\n")
+        for m in re.finditer(r'<select[^>]*name="([^"]+)".*?</select>', page, re.S):
+            sel = re.search(r'<option value="([^"]*)" selected', m[0])
+            form[m[1]] = html.unescape(sel[1]) if sel else ""
+        self.assertTrue(any("\r\n" in v for v in form.values()))
+        try:
+            r = self.client.post(url, data=form)
+            self.assertEqual(r.status_code, 302)
+            saved = self.conn.execute("SELECT field FROM refined.overrides WHERE category = 'quest' AND item_id = %s",
+                                      (row["item_id"],)).fetchall()
+            self.assertEqual(saved, [])
+        finally:
+            self.conn.execute("DELETE FROM refined.overrides WHERE category = 'quest' AND item_id = %s", (row["item_id"],))
+
 
 class TextWithImagesTest(unittest.TestCase):
     def test_only_wiki_asset_images_become_img(self):
