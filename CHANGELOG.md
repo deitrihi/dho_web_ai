@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 1a3a29e
+
 - `dho_webapp.py` — 이름 검색(/compare/search) 결과의 퀘스트에 수주 위치 `place`("[리스본]", 3곳 넘으면 "외 N") 추가
 - `static/quest_cart.js`, `static/compare.js` — 검색 결과 퀘스트 이름 옆에 수주 위치 표시
 - `test_quest_route.py` — 수주 위치 글자·같은 이름 퀘스트(안전대책) 구분 테스트
