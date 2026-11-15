@@ -21,7 +21,21 @@
         <button type="button" class="btn btn-sm btn-secondary" data-produce-toggle="{{ item['item_id'] }}" data-name="{{ item['name'] or item['title'] }}">생산 담기</button>
       {% endif %}
       {% if item['category'] == 'quest' and refined %}
-        <a class="btn btn-sm btn-primary" href="{{ url_for('quest_route', item_id=item['item_id']) }}">공략</a>
+        {# 누르면 페이지 이동 대신 공략 팝업(quest_route_popup.js). 스크립트가 없으면 공략 페이지로 간다 #}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('quest_route', item_id=item['item_id']) }}"
+           data-quest-route="{{ url_for('quest_route', item_id=item['item_id'], partial=1) }}">공략</a>
+        <div class="modal fade" id="quest-route-modal" tabindex="-1" aria-labelledby="quest-route-title" aria-hidden="true">
+          <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h2 class="modal-title h6" id="quest-route-title">{{ item['name'] or item['title'] }} 공략</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+              </div>
+              <div class="modal-body" data-quest-route-body></div>
+            </div>
+          </div>
+        </div>
+        <script src="{{ url_for('static', filename='quest_route_popup.js') }}" defer></script>
       {% endif %}
     </div>
     <div class="card-body">

@@ -3693,7 +3693,8 @@ def quest_route(item_id):
     row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
     stops = resolve_quest_stops(db, row["stops"]) if row else []
     return render_template(
-        "quest_route.html",
+        # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
+        "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
         quest=quest,
         stops=stops,
         step_count=sum(len(s["steps"]) for s in stops),
