@@ -36,7 +36,7 @@
         </div>
         <div class="list-group list-group-flush">
           {% for it in g.entries %}
-            <a class="list-group-item list-group-item-action" href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{{ it.name }}</a>
+            <a class="list-group-item list-group-item-action" href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{% if it.place %}<span class="small text-body-secondary me-1">{{ it.place }}</span>{% endif %}{{ it.name }}</a>
           {% endfor %}
           {% if g.more > 0 %}
             <div class="list-group-item small fst-italic text-body-secondary">외 {{ g.more }}건 더</div>

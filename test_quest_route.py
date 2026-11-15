@@ -288,6 +288,15 @@ class QuestMapTest(unittest.TestCase):
         res = c.get("/compare/search?category=recipe&q=올리브", headers=h).get_json()["results"]
         self.assertFalse(any("place" in r for r in res))
 
+    def test_full_search_page_shows_request_place(self):
+        """일반 검색 결과 페이지(/search)도 퀘스트 이름 앞에 수주 위치."""
+        r = self.w.app.test_client().get("/search?q=안전대책",
+                                         headers={"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"})
+        html = r.get_data(as_text=True)
+        if html.count(">안전대책</a>") < 2:
+            self.skipTest("안전대책 퀘스트가 여럿 아님")
+        self.assertIn('me-1">[리스본]</span>안전대책</a>', html)
+
     def test_quest_combo_page(self):
         """올리브 납품(364043) + 로즈마리 납품(1806067) 통합 공략 페이지 — 두 퀘스트 단계가 다 들어가고, 3번째는 무시."""
         with self.w.app.test_request_context():

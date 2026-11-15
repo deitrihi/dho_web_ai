@@ -994,6 +994,11 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
             {"item_id": r["item_id"], "name": r["name"] or r["title"] or r["item_id"]}
         )
 
+    # 퀘스트는 같은 이름이 도시마다 있어서 수주 위치 "[리스본]"을 이름 앞에 보여준다
+    places = quest_place_labels(db, [e["item_id"] for e in entries_by_category.get("quest", [])])
+    for e in entries_by_category.get("quest", []):
+        e["place"] = places.get(e["item_id"], "")
+
     group_rank = {title: i for i, title in enumerate(get_search_group_order(db))}
     customized_groups = get_customized_search_groups(db)
     category_rank_cache: dict[str, dict[str, int]] = {}
@@ -1199,11 +1204,7 @@ def compare_search():
         (f"%{q}%", category, category, q, f"{q}%"),
     ).fetchall()
     # 퀘스트는 같은 이름이 도시마다 있어서(안전대책 등) 수주 위치(의뢰 장소)를 "[리스본]"처럼 붙인다
-    quest_ids = [r["item_id"] for r in rows if r["category"] == "quest"]
-    places = {}
-    if quest_ids and _refined_on(db, "quest"):
-        places = {r["item_id"]: quest_place_label(r["의뢰 장소"]) for r in db.execute(
-            'SELECT item_id, "의뢰 장소" FROM refined.quest WHERE item_id = ANY(%s)', (quest_ids,))}
+    places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
     return {
         "results": [
             {
@@ -1227,6 +1228,14 @@ def quest_place_label(places: list[dict] | None) -> str:
         return ""
     more = len(names) - QUEST_PLACE_LABEL_MAX
     return "[" + ", ".join(names[:QUEST_PLACE_LABEL_MAX]) + (f" 외 {more}" if more > 0 else "") + "]"
+
+
+def quest_place_labels(db: psycopg.Connection, ids: list[int]) -> dict[int, str]:
+    """퀘스트 id → 수주 위치 글자(quest_place_label). 정제 데이터가 없으면(공개 화면 등) 빈 dict."""
+    if not ids or not _refined_on(db, "quest"):
+        return {}
+    return {r["item_id"]: quest_place_label(r["의뢰 장소"]) for r in db.execute(
+        'SELECT item_id, "의뢰 장소" FROM refined.quest WHERE item_id = ANY(%s)', (ids,))}
 
 
 def get_link_matches(db: psycopg.Connection, name: str) -> list[dict]:
