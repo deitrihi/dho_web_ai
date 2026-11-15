@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `templates/refined_form.html`, `dho_webapp.py` — 정보 수정 화면 설명·텍스트 칸에 Ctrl+V 이미지 붙여넣기(댓글 이미지 업로드 경로 재사용)
+- `static/comment_paste_image.js` — 붙여넣기 대상을 `textarea`에서 `data-image-url`이 붙은 모든 입력칸으로(짧은 텍스트 칸은 `<input>`)
+- `dho_webapp.py`, `templates/item.html` — 상세 페이지 설명·정제 텍스트 값에서 위키 에셋 주소 이미지 Markdown만 `<img>`로 표시(`with_images`)
+- `test_webapp_comments.py` — 수정 화면 붙여넣기 속성, `with_images` 렌더링·이스케이프 테스트
+- `plan/checklist/context-notes-edit-paste-image.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-11-15 | 95c8227
 
 - `templates/item.html`, `static/quest_route_popup.js` — 퀘스트 상세 공략 버튼을 페이지 이동 대신 팝업으로(본문을 `?partial=1`로 처음 열 때 한 번 불러옴, 동선 보기 지도를 닫으면 공략 팝업으로 복귀)

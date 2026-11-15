@@ -317,6 +317,28 @@ def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
 
 app.jinja_env.filters["with_links"] = render_text_with_links
 
+IMAGE_MD_RE = re.compile(r"!\[([^\]\n]*)\]\((\S+?)\)")
+
+
+def render_text_with_images(text) -> Markup:
+    """글자를 이스케이프하되 수정 화면에서 붙여넣은 이미지 Markdown(위키 에셋 주소)만 <img>로
+    (plan-edit-paste-image.md). 다른 주소는 외부 이미지라 글자 그대로 둔다."""
+    text = "" if text is None else str(text)
+    prefix = WIKIJS_PUBLIC_URL.rstrip("/") + "/"
+    pieces, pos = [], 0
+    for m in IMAGE_MD_RE.finditer(text):
+        if not m.group(2).startswith(prefix):
+            continue
+        pieces.append(escape(text[pos:m.start()]))
+        pieces.append(Markup('<img src="{}" alt="{}" loading="lazy" class="img-fluid rounded d-block my-1">').format(
+            m.group(2), m.group(1)))
+        pos = m.end()
+    pieces.append(escape(text[pos:]))
+    return Markup("").join(pieces)
+
+
+app.jinja_env.filters["with_images"] = render_text_with_images
+
 
 @app.url_defaults
 def static_version(endpoint: str, values: dict) -> None:
@@ -2907,7 +2929,7 @@ def refined_json(v, commas: bool = False) -> Markup:
     if isinstance(v, int):
         return escape(f"{v:,}" if commas else str(v))
     if isinstance(v, str):
-        return escape(v)
+        return render_text_with_images(v)
     if isinstance(v, dict) and "item_id" in v:
         return item_link(v["category"], v["item_id"], v.get("name") or v["item_id"])
     if v is None:
@@ -4260,6 +4282,7 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                           else item["description"] or ""),
         fields=fields,
         errors=errors,
+        image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
         gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
     )
 

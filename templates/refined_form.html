@@ -34,7 +34,8 @@
         </div>
         <div class="mb-4">
           <label for="f-description" class="form-label">설명</label>
-          <textarea id="f-description" name="description" rows="3" class="form-control">{{ form_description }}</textarea>
+          <textarea id="f-description" name="description" rows="3" class="form-control" data-image-url="{{ image_url }}">{{ form_description }}</textarea>
+          <div class="form-text">설명과 텍스트 칸에는 이미지를 붙여넣을 수 있습니다(Ctrl+V).</div>
         </div>
 
         <h2 class="h6">속성</h2>
@@ -51,11 +52,11 @@
                   <option value="예"{% if f.text == '예' %} selected{% endif %}>예</option>
                 </select>
               {% elif f.kind in ('int', 'ref', 'eras') or (f.kind == 'text' and '\n' not in f.text and f.text | length < 60) %}
-                <input id="f{{ f.n }}" name="f{{ f.n }}" type="text" class="form-control form-control-sm{% if errors[f.n] %} is-invalid{% endif %}" value="{{ f.text }}"
+                <input id="f{{ f.n }}" name="f{{ f.n }}" type="text" class="form-control form-control-sm{% if errors[f.n] %} is-invalid{% endif %}" value="{{ f.text }}"{% if f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
                        placeholder="{{ {'int': '숫자', 'ref': '항목 이름', 'eras': '예: 15세기 4·5기, 16세기 1기'}.get(f.kind, '') }}">
               {% else %}
                 <textarea id="f{{ f.n }}" name="f{{ f.n }}" rows="{{ [[f.text.count('\n') + 1, 2] | max, 8] | min }}"
-                          class="form-control form-control-sm{% if f.kind == 'json' %} font-monospace{% endif %}{% if errors[f.n] %} is-invalid{% endif %}"
+                          class="form-control form-control-sm{% if f.kind == 'json' %} font-monospace{% endif %}{% if errors[f.n] %} is-invalid{% endif %}"{% if f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
                           placeholder="{{ {'lines': '한 줄에 하나', 'refs': '한 줄에 항목 이름 하나', 'dict': '한 줄에 키: 값', 'json': 'JSON'}.get(f.kind, '') }}">{{ f.text }}</textarea>
               {% endif %}
               {% if errors[f.n] %}<div class="invalid-feedback d-block">{{ errors[f.n] }}</div>{% endif %}
@@ -125,6 +126,7 @@
           <a class="btn btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item['item_id']) }}">취소</a>
         </div>
       </form>
+      <script src="{{ url_for('static', filename='comment_paste_image.js') }}"></script>
     </div>
   </div>
 {% endblock %}

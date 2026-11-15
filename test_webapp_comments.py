@@ -216,6 +216,39 @@ class WebappCommentsTest(unittest.TestCase):
             self.assertNotIn(f'id="comment-edit-{row["id"]}"', page)
             self.assertIn("보이는 댓글", page)
 
+    def test_refined_edit_form_offers_image_paste(self):
+        """정보 수정 화면 설명·텍스트 칸에 붙여넣기 업로드 주소가 걸린다(plan-edit-paste-image.md)."""
+        row = self.conn.execute(
+            "SELECT c.category, i.item_id FROM refined.categories c "
+            "JOIN refined.fields f ON f.category = c.category AND f.column_type = 'text' "
+            "JOIN items_core i ON i.category = c.category ORDER BY c.category, i.item_id LIMIT 1").fetchone()
+        self.login(0)
+        page = self.client.get(f"/{row['category']}/{row['item_id']}/edit").get_data(as_text=True)
+        upload = f'data-image-url="/{row["category"]}/{row["item_id"]}/comments/image"'
+        self.assertIn(f'name="description" rows="3" class="form-control" {upload}', page)
+        self.assertGreaterEqual(page.count(upload), 2)  # 설명 + 텍스트 칸
+        self.assertIn("comment_paste_image.js", page)
+
+
+class TextWithImagesTest(unittest.TestCase):
+    def test_only_wiki_asset_images_become_img(self):
+        wiki = dho_webapp.WIKIJS_PUBLIC_URL.rstrip("/")
+        html = dho_webapp.render_text_with_images(
+            f"앞 <b>\n![paste-1.png]({wiki}/dho/ship/1/paste-1.png)\n![x](https://evil.example/a.png) 뒤")
+        self.assertEqual(html, (
+            f'앞 &lt;b&gt;\n<img src="{wiki}/dho/ship/1/paste-1.png" alt="paste-1.png" loading="lazy" '
+            'class="img-fluid rounded d-block my-1">\n![x](https://evil.example/a.png) 뒤'))
+
+    def test_attribute_injection_is_escaped(self):
+        wiki = dho_webapp.WIKIJS_PUBLIC_URL.rstrip("/")
+        html = dho_webapp.render_text_with_images(f'![a" onerror="x]({wiki}/a.png)')
+        self.assertIn('alt="a&#34; onerror=&#34;x"', html)
+
+    def test_refined_text_value_renders_image(self):
+        wiki = dho_webapp.WIKIJS_PUBLIC_URL.rstrip("/")
+        self.assertIn("<img ", dho_webapp.refined_json(f"![p]({wiki}/p.png)"))
+        self.assertEqual(dho_webapp.refined_json("<그냥 글자>"), "&lt;그냥 글자&gt;")
+
 
 if __name__ == "__main__":
     unittest.main()
