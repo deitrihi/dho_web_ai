@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-15 | f8a8c9a
+
 - `dho_webapp.py` — 퀘스트 통합 공략 `/quest/route?items=A,B`(최대 2개, 각 퀘스트 단계 순서 유지·항로+정류지 벌점 최소로 끼워 넣기), 단일 공략 계산 `quest_guide` 분리, 담기 목록 계정 저장 키 `dho-quest`
 - `templates/quest_combo.html` (신규) — 통합 공략 페이지(담은 퀘스트·검색·빼기, A/B 단계 배지 동선·지도, 퀘스트별 구입처·원문)
 - `templates/_quest_stops.html`, `templates/_quest_purchases.html` (신규) — 정류지 목록·구입처를 단일/통합 공략이 같이 쓰도록 분리
