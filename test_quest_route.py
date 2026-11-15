@@ -110,6 +110,65 @@ class QuestMapTest(unittest.TestCase):
         self.assertEqual([d for d, _ in pieces], [True])
 
 
+    def test_rank_purchases_by_start_buy_dest_distance(self):
+        """구입처는 (출발 → 구입처 + 구입처 → 목적지) 거리순, 좌표 없는 곳은 뒤. 출발 후보가 여럿이면 합이 짧은 곳."""
+        city = lambda n, i: {"category": "city", "item_id": i, "name": n}
+        dist = lambda a, b: abs(a[0] - b[0])
+        item = {"category": "tradeGoods", "item_id": 1, "name": "로즈마리"}
+        opts = [{"place": city("먼곳", 1), "xy": (100, 0), "price": 10, "seller": "교역소주인", "cond": False},
+                {"place": city("미상", 2), "xy": None, "price": 1, "seller": "교역소주인", "cond": False},
+                {"place": city("중간", 3), "xy": (5, 0), "price": 99, "seller": "교역소주인", "cond": False}]
+        starts = [{"place": city("멀리 출발", 4), "xy": (50, 0)}, {"place": city("출발", 5), "xy": (0, 0)}]
+        start, rows = self.w.rank_quest_purchases(starts, (10, 0), [{"수량": 7, "아이템": item}],
+                                                  {("tradeGoods", 1): opts}, dist)
+        self.assertEqual(start["place"]["name"], "출발")
+        self.assertEqual([o["place"]["name"] for o in rows[0]["options"]], ["중간", "먼곳", "미상"])
+        self.assertEqual(rows[0]["qty"], 7)
+
+    def test_auto_stops_start_buy_deliver(self):
+        city = lambda n, i: {"category": "city", "item_id": i, "name": n}
+        item = {"category": "tradeGoods", "item_id": 2660, "name": "로즈마리"}
+        npc = {"category": "cityNpc", "item_id": 18927, "name": "다빈치"}
+        buy = [{"item": item, "qty": 7, "options": [
+            {"place": city("발렌시아", 11628), "xy": (1, 1), "price": 268, "seller": "교역소주인", "cond": False}]}]
+        stops = self.w.auto_quest_stops({"place": city("사그레스", 1801042)}, buy, city("마르세이유", 11632), npc, "설명")
+        self.assertEqual([s["label"] for s in stops], ["사그레스", "발렌시아", "마르세이유"])
+        self.assertEqual(stops[1]["steps"][0]["text"], "교역소주인에게서 로즈마리 7개 구입 (268두캇 × 7 = 1,876두캇)")
+        self.assertEqual(stops[2]["steps"][0]["text"], "다빈치에게 로즈마리 7개 전달")
+        self.assertEqual(stops[2]["steps"][0]["refs"], [npc])
+        self.assertEqual([st["no"] for s in stops for st in s["steps"]], [1, 2, 3])
+        # 출발지에서 사면 한 정류지로 합친다
+        buy[0]["options"][0]["place"] = city("사그레스", 1801042)
+        stops = self.w.auto_quest_stops({"place": city("사그레스", 1801042)}, buy, city("마르세이유", 11632), None, None)
+        self.assertEqual(len(stops), 2)
+        self.assertEqual(stops[1]["steps"][0]["text"], "로즈마리 7개 전달 (받는 사람은 퀘스트 설명 참고)")
+        # 두캇 판매처가 없는 아이템은 정류지 없이 수주 단계 메모로
+        buy[0]["options"] = []
+        stops = self.w.auto_quest_stops({"place": city("사그레스", 1801042)}, buy, city("마르세이유", 11632), None, None)
+        self.assertEqual([s["label"] for s in stops], ["사그레스", "마르세이유"])
+        self.assertIn("두캇 판매처가 없어", stops[0]["steps"][0]["notes"][0])
+
+    def test_start_nearest_to_dest_when_nothing_to_buy(self):
+        city = lambda n, i: {"category": "city", "item_id": i, "name": n}
+        item = {"category": "consumable", "item_id": 1, "name": "신약"}
+        starts = [{"place": city("먼곳", 1), "xy": (100, 0)}, {"place": city("가까운곳", 2), "xy": (8, 0)}]
+        start, _ = self.w.rank_quest_purchases(starts, (10, 0), [{"수량": 1, "아이템": item}], {},
+                                               lambda a, b: abs(a[0] - b[0]))
+        self.assertEqual(start["place"]["name"], "가까운곳")
+
+    def test_quest_route_page_auto_guide(self):
+        """공략 없는 로즈마리 납품(1806067): 사그레스 → 발렌시아 → 마르세이유 다빈치."""
+        with self.w.app.test_request_context():
+            db = self.w.get_db()
+            quest = db.execute('SELECT q.*, ic.description FROM refined.quest q JOIN items_core ic '
+                               "ON ic.category = 'quest' AND ic.item_id = q.item_id WHERE q.item_id = 1806067").fetchone()
+            if quest is None or quest["공략"]:
+                self.skipTest("로즈마리 납품 퀘스트 없음 또는 공략이 생김")
+            purchases, stops = self.w.quest_guide_extras(db, quest, quest["description"], False)
+        self.assertEqual([s["label"] for s in stops], ["사그레스", "발렌시아", "마르세이유"])
+        self.assertEqual(stops[-1]["steps"][0]["refs"][0]["name"], "다빈치")
+        self.assertEqual(purchases[0]["options"][0]["place"]["name"], "발렌시아")
+
     def test_refresh_quest_route_uses_edited_text(self):
         """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""
         import psycopg

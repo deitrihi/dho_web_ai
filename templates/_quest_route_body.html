@@ -9,6 +9,7 @@
 {% if stops %}
   <h2 class="h6 mt-3 d-flex align-items-center gap-2">
     동선
+    {% if auto %}<span class="badge text-bg-secondary">자동 공략</span>{% endif %}
     <span class="small fw-normal text-body-secondary">정류지 {{ stops | length }}곳 · 단계 {{ step_count }}개</span>
     {% if route_map %}
       <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
@@ -36,6 +37,7 @@
               <span class="text-body-secondary">{{ st.no }}.</span>
               {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
               {{ st.text | with_images }}
+              {% for r in st.refs or [] %}<span class="small">· {{ item_anchor(r.category, r.item_id, r.name) }}</span> {% endfor %}
               {% for n in st.notes %}<div class="text-body-secondary ms-3">{{ n | with_images }}</div>{% endfor %}
             </li>
           {% endfor %}
@@ -44,11 +46,46 @@
     {% endfor %}
   </ol>
   <p class="small text-body-secondary">
-    공략 원문의 장소 링크로 정류지를 정하고, 같은 장소에서 연달아 하는 단계는 한 정류지로 묶었습니다.
-    "위치 미상"은 장소를 정하지 못한 단계로 지도에서 빠집니다.
+    {% if auto %}
+      등록된 공략이 없어 의뢰 장소·준비 아이템·목적지로 만든 동선입니다. 구입처는 의뢰 장소 → 구입처 → 목적지 항로가
+      가장 짧은 곳이고, 받는 사람은 퀘스트 설명으로 확인하세요.
+    {% else %}
+      공략 원문의 장소 링크로 정류지를 정하고, 같은 장소에서 연달아 하는 단계는 한 정류지로 묶었습니다.
+      "위치 미상"은 장소를 정하지 못한 단계로 지도에서 빠집니다.
+    {% endif %}
   </p>
-{% else %}
+{% elif quest['공략'] %}
   <p class="small text-body-secondary">번호 단계로 정리되지 않은 공략이라 동선을 만들지 못했습니다. 아래 원문을 확인하세요.</p>
+{% else %}
+  <p class="small text-body-secondary">등록된 공략이 없습니다.</p>
+  {% if quest.description %}<p class="small">{{ quest.description | with_images }}</p>{% endif %}
+{% endif %}
+
+{% if purchases %}
+  <h2 class="h6 mt-3">준비 아이템 구입처</h2>
+  {% for p in purchases %}
+    <div class="small mb-2">
+      <div class="fw-semibold">{{ item_anchor(p.item.category, p.item.item_id, p.item.name) }} {{ p.qty }}개</div>
+      {% if p.options %}
+        <ul class="list-unstyled ms-3 mb-0">
+          {% for o in p.options %}
+            <li>
+              {% if loop.first %}<span class="badge text-bg-primary me-1">추천</span>{% endif %}
+              {{ item_anchor(o.place.category, o.place.item_id, o.place.name) }}{% if o.cond %} *{% endif %}
+              <span class="text-body-secondary">{{ o.seller }}</span>
+              {% if o.price %}· {{ '{:,}'.format(o.price) }}두캇{% endif %}
+              {% if not o.xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="ms-3 text-body-secondary">두캇 판매처가 없습니다. 아이템 페이지의 획득 방법을 확인하세요.</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <p class="small text-body-secondary">
+    의뢰 장소 → 구입처{% if quest['목적지'] %} → 목적지{% endif %} 항로가 짧은 순입니다. * = 발전도·투자·시대 등 구매 조건이 있는 곳.
+  </p>
 {% endif %}
 
 {% if quest['공략'] %}

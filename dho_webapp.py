@@ -2465,6 +2465,118 @@ def build_quest_map(stops: list[dict]) -> dict | None:
     return _map_frame(marks, lines, dashes) if len(marks) >= 2 else None
 
 
+# 퀘스트 준비 아이템 구입처·자동 공략(plan-quest-auto-guide.md) — 팝업을 열 때 계산한다.
+QUEST_BUY_OPTIONS = 3  # 아이템마다 보여줄 구입처 수(추천 1 + 대안)
+
+
+def rank_quest_purchases(starts: list[dict], dest_xy, items: list[dict], sellers: dict, dist) -> tuple:
+    """(출발지, [{item, qty, options}]) — 준비 아이템마다 판매처를 (출발 → 구입처 + 구입처 → 목적지) 거리로 줄 세워
+    앞 QUEST_BUY_OPTIONS곳. 목적지 좌표가 없으면 출발 쪽 거리만, 출발도 없으면 가격순. 좌표 없는 판매처는 뒤로.
+    출발지 후보(의뢰 장소)가 여럿이면 아이템별 추천 구입처 점수 합이 가장 작은 곳. starts = [{place, xy}],
+    sellers = {(category, item_id): [{place, xy, price, seller, cond}]}."""
+    def score(start_xy, o):
+        if not o["xy"]:
+            return (2, 0, o["price"] or 0)
+        d = (dist(start_xy, o["xy"]) if start_xy else 0) + (dist(o["xy"], dest_xy) if dest_xy else 0)
+        return (0 if start_xy or dest_xy else 1, d, o["price"] or 0)
+
+    best = None
+    for start in starts or [{"place": None, "xy": None}]:
+        rows = []
+        for it in items:
+            ref = it["아이템"]
+            opts = sorted(sellers.get((ref["category"], ref["item_id"]), []), key=lambda o: score(start["xy"], o))
+            rows.append({"item": ref, "qty": it.get("수량") or 1, "options": opts[:QUEST_BUY_OPTIONS]})
+        total = sum(score(start["xy"], r["options"][0])[1] for r in rows if r["options"])
+        if not any(r["options"] for r in rows) and start["xy"] and dest_xy:
+            total = dist(start["xy"], dest_xy)  # 살 게 없으면 목적지에 가까운 의뢰 장소
+        if best is None or total < best[0]:
+            best = (total, start, rows)
+    return best[1], best[2]
+
+
+def auto_quest_stops(start: dict | None, purchases: list[dict], dest: dict, recipient: dict | None,
+                     description: str | None) -> list[dict]:
+    """공략 없는 퀘스트의 정류지(quest_route.parse_route와 같은 모양): 의뢰 장소에서 수주 → 추천 구입처에서
+    준비 아이템 구입(같은 곳은 합침) → 목적지에서 전달. 단계마다 refs(링크로 보여줄 항목)를 붙인다."""
+    stops: list[dict] = []
+
+    def add(place, text, refs, notes=()):
+        if stops and place and stops[-1]["place"] == place:
+            s = stops[-1]
+        else:
+            s = {"place": place, "label": place["name"] if place else "", "xy": None, "steps": []}
+            stops.append(s)
+        s["steps"].append({"no": sum(len(x["steps"]) for x in stops) + 1, "text": text, "notes": list(notes),
+                           "refs": refs})
+
+    # 두캇 판매처가 없는 아이템(생산·채집 등)은 정류지 대신 수주 단계 메모로
+    unbuyable = [f"준비: {p['item']['name']} {p['qty']}개 — 두캇 판매처가 없어 아이템 페이지의 획득 방법 참고"
+                 for p in purchases if not p["options"]]
+    if start:
+        add(start["place"], "퀘스트 수주", [], unbuyable)
+        unbuyable = []
+    for p in purchases:
+        if not p["options"]:
+            continue
+        o = p["options"][0]
+        cost = f" ({o['price']:,}두캇 × {p['qty']} = {o['price'] * p['qty']:,}두캇)" if o["price"] else ""
+        add(o["place"], f"{o['seller']}에게서 {p['item']['name']} {p['qty']}개 구입{cost}", [p["item"]])
+    goods = ", ".join(f"{p['item']['name']} {p['qty']}개" for p in purchases) or "의뢰 물품"
+    text = f"{recipient['name']}에게 {goods} 전달" if recipient else f"{goods} 전달 (받는 사람은 퀘스트 설명 참고)"
+    add(dest, text, [recipient] if recipient else [],
+        unbuyable + ([f"퀘스트 설명: {description}"] if description else []))
+    return stops
+
+
+def quest_recipient(db: psycopg.Connection, dest: dict | None, description: str | None) -> dict | None:
+    """설명에 이름이 나오는 목적지 도시의 도시 인물(긴 이름 우선). 대부분은 '교역소주인' 같은 시설이라 없다."""
+    if not dest or dest["category"] != "city" or not description:
+        return None
+    npcs = db.execute('SELECT item_id, name FROM refined."cityNpc" WHERE "도시" = %s', (dest["item_id"],)).fetchall()
+    for n in sorted(npcs, key=lambda n: -len(n["name"] or "")):
+        if n["name"] and n["name"] in description:
+            return {"category": "cityNpc", "item_id": n["item_id"], "name": n["name"]}
+    return None
+
+
+def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | None, has_route: bool) -> tuple:
+    """(준비 아이템 구입처 목록, 자동 공략 정류지 또는 None). 자동 공략은 공략이 없고(has_route = 공략 동선이나
+    공략 글이 있음) 의뢰 장소·목적지가 있을 때."""
+    items = quest["준비 아이템"] or []
+    dest = quest["목적지"]
+    starts = [c for c in quest["의뢰 장소"] or [] if c.get("category") == "city"]
+    auto = not has_route and starts and dest
+    if not items and not auto:
+        return [], None
+    sellers = {}
+    for it in items:
+        ref = it["아이템"]
+        sellers[(ref["category"], ref["item_id"])] = [
+            {"place": r["위치"], "price": r["가격"], "seller": r["판매자 이름"],
+             "cond": bool(r["구매 조건"] or r["시대"])}
+            for r in db.execute(
+                'SELECT "위치", "가격", "판매자 이름", "구매 조건", "시대" FROM refined.npc_sales '
+                "WHERE \"품목 카테고리\" = %s AND \"품목\" = %s AND \"거래 수단\" = '두캇' AND \"위치\" IS NOT NULL",
+                (ref["category"], ref["item_id"]))]
+    # 출발·목적지·판매처 좌표를 공략 동선과 같은 규칙(resolve_quest_stops)으로 한 번에 정한다
+    places = {(p["category"], p["item_id"]): p for p in
+              starts + ([dest] if dest else []) + [o["place"] for opts in sellers.values() for o in opts]}
+    resolved = resolve_quest_stops(db, [{"place": p, "xy": None, "steps": []} for p in places.values()])
+    xy = {(s["place"]["category"], s["place"]["item_id"]): s["map_xy"] for s in resolved}
+    for opts in sellers.values():
+        for o in opts:
+            o["xy"] = xy.get((o["place"]["category"], o["place"]["item_id"]))
+    start, purchases = rank_quest_purchases(
+        [{"place": c, "xy": xy.get((c["category"], c["item_id"]))} for c in starts],
+        xy.get((dest["category"], dest["item_id"])) if dest else None, items, sellers, sea_distance)
+    stops = None
+    if auto:
+        stops = auto_quest_stops(start if start["place"] else None, purchases, dest,
+                                 quest_recipient(db, dest, description), description)
+    return purchases, stops
+
+
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
                pins: dict | None = None, cargo: dict | None = None) -> dict:
@@ -3709,17 +3821,24 @@ def quest_route(item_id):
     db = get_db()
     if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
         abort(404)
-    quest = db.execute('SELECT item_id, name, "공략", "의뢰 장소" FROM refined.quest WHERE item_id = %s',
-                       (item_id,)).fetchone()
+    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
+                       "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
+                       "WHERE q.item_id = %s", (item_id,)).fetchone()
     if quest is None:
         abort(404)
     row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
     stops = resolve_quest_stops(db, row["stops"]) if row else []
+    # 공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처 (plan-quest-auto-guide.md)
+    purchases, auto_stops = quest_guide_extras(db, quest, quest["description"], bool(stops or quest["공략"]))
+    if auto_stops:
+        stops = resolve_quest_stops(db, auto_stops)
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
         quest=quest,
         stops=stops,
+        auto=bool(auto_stops),
+        purchases=purchases,
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),
         colors=QUEST_MARK_COLORS,
