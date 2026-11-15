@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+## 2026-11-15 | 95c8227
+
+- `templates/item.html`, `static/quest_route_popup.js` — 퀘스트 상세 공략 버튼을 페이지 이동 대신 팝업으로(본문을 `?partial=1`로 처음 열 때 한 번 불러옴, 동선 보기 지도를 닫으면 공략 팝업으로 복귀)
+- `templates/_quest_route_body.html`, `templates/quest_route.html`, `dho_webapp.py` — 공략 본문을 공략 페이지와 팝업이 같이 쓰는 조각으로 분리, `/quest/<id>/route?partial=1`은 본문만 응답
+
 ## 2026-11-15 | eeb2b91
 
 - `build_wikijs_pages.py` — DB 커넥션을 autocommit으로(열린 트랜잭션이 items_core 잠금을 쥐어 webapp 기동 ALTER와 모든 조회가 멈추던 문제)
