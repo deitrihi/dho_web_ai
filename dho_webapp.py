@@ -1198,16 +1198,35 @@ def compare_search():
         "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
         (f"%{q}%", category, category, q, f"{q}%"),
     ).fetchall()
+    # 퀘스트는 같은 이름이 도시마다 있어서(안전대책 등) 수주 위치(의뢰 장소)를 "[리스본]"처럼 붙인다
+    quest_ids = [r["item_id"] for r in rows if r["category"] == "quest"]
+    places = {}
+    if quest_ids and _refined_on(db, "quest"):
+        places = {r["item_id"]: quest_place_label(r["의뢰 장소"]) for r in db.execute(
+            'SELECT item_id, "의뢰 장소" FROM refined.quest WHERE item_id = ANY(%s)', (quest_ids,))}
     return {
         "results": [
             {
                 "key": f"{r['category']}:{r['item_id']}",
                 "name": r["name"],
                 "category_label": r["label_ko"] or r["category"],
+                **({"place": places[r["item_id"]]} if places.get(r["item_id"]) and r["category"] == "quest" else {}),
             }
             for r in rows
         ]
     }
+
+
+QUEST_PLACE_LABEL_MAX = 3  # 검색 결과에 보여줄 의뢰 장소 수(나머지는 "외 N")
+
+
+def quest_place_label(places: list[dict] | None) -> str:
+    """의뢰 장소 참조 목록 → "[리스본]", "[런던, 세비야, 리스본 외 2]". 없으면 빈 글자."""
+    names = [p["name"] for p in places or [] if p.get("name")]
+    if not names:
+        return ""
+    more = len(names) - QUEST_PLACE_LABEL_MAX
+    return "[" + ", ".join(names[:QUEST_PLACE_LABEL_MAX]) + (f" 외 {more}" if more > 0 else "") + "]"
 
 
 def get_link_matches(db: psycopg.Connection, name: str) -> list[dict]:

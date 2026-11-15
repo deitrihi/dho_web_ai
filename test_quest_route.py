@@ -269,6 +269,25 @@ class QuestMapTest(unittest.TestCase):
                          [("세비야", [(0, 1)]), ("팔마", [(0, 2)]), ("마르세이유", [(1, 1)]),
                           ("바르셀로나", [(0, 3), (1, 2)])])
 
+    def test_quest_place_label(self):
+        city = lambda n: {"category": "city", "item_id": 0, "name": n}
+        self.assertEqual(self.w.quest_place_label([city("리스본")]), "[리스본]")
+        self.assertEqual(self.w.quest_place_label([city(n) for n in "ABCDE"]), "[A, B, C 외 2]")
+        self.assertEqual(self.w.quest_place_label(None), "")
+
+    def test_quest_search_shows_request_place(self):
+        """같은 이름 퀘스트(안전대책)가 검색 결과에서 수주 위치로 구분된다. 퀘스트가 아니면 place 없음."""
+        h = {"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"}
+        c = self.w.app.test_client()
+        res = c.get("/compare/search?category=quest&q=안전대책", headers=h).get_json()["results"]
+        places = [r.get("place") for r in res if r["name"] == "안전대책"]
+        if len(places) < 2:
+            self.skipTest("안전대책 퀘스트가 여럿 아님")
+        self.assertIn("[리스본]", places)
+        self.assertEqual(len(set(places)), len(places))
+        res = c.get("/compare/search?category=recipe&q=올리브", headers=h).get_json()["results"]
+        self.assertFalse(any("place" in r for r in res))
+
     def test_quest_combo_page(self):
         """올리브 납품(364043) + 로즈마리 납품(1806067) 통합 공략 페이지 — 두 퀘스트 단계가 다 들어가고, 3번째는 무시."""
         with self.w.app.test_request_context():

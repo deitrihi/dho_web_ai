@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 이름 검색(/compare/search) 결과의 퀘스트에 수주 위치 `place`("[리스본]", 3곳 넘으면 "외 N") 추가
+- `static/quest_cart.js`, `static/compare.js` — 검색 결과 퀘스트 이름 옆에 수주 위치 표시
+- `test_quest_route.py` — 수주 위치 글자·같은 이름 퀘스트(안전대책) 구분 테스트
+
 ## 2026-11-15 | f8a8c9a
 
 - `dho_webapp.py` — 퀘스트 통합 공략 `/quest/route?items=A,B`(최대 2개, 각 퀘스트 단계 순서 유지·항로+정류지 벌점 최소로 끼워 넣기), 단일 공략 계산 `quest_guide` 분리, 담기 목록 계정 저장 키 `dho-quest`

@@ -101,6 +101,12 @@
                   b.disabled = added;
                   var name = document.createElement('span');
                   name.textContent = it.name;
+                  if (it.place) {  // 같은 이름 퀘스트를 구분하는 수주 위치 "[리스본]"
+                    var place = document.createElement('span');
+                    place.className = 'text-body-secondary small ms-1';
+                    place.textContent = it.place;
+                    name.append(place);
+                  }
                   var tag = document.createElement('span');
                   tag.className = 'badge text-bg-secondary fw-normal';
                   tag.textContent = added ? '담김' : it.category_label;
