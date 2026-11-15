@@ -5,7 +5,8 @@
 
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
          "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
-- xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'만 남긴다.
+- xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)만 남긴다.
+- 번호 없는 줄은 바로 위 단계의 notes — 수정 화면에서 붙여넣은 이미지 Markdown 줄도 여기 들어가 화면에서 이미지로 보인다.
 - '의뢰도시'는 의뢰 장소가 하나면 그 도시, 여럿이면 place 없이 label에 후보를 적는다.
 """
 import re
@@ -14,9 +15,9 @@ PLACE_CATEGORIES = {"city", "field", "sea", "dungeon", "privateFarm"}
 REQUEST_WORDS = {"의뢰도시", "의뢰 도시", "각 의뢰도시", "각 의뢰 도시"}
 
 _STEP = re.compile(r"^\s*(\d+)\s*[.)]\s*(.*)$")
-_COORD = re.compile(r"×\s*(\d+),\s*(\d+)")
+_COORD = re.compile(r"×\s*(\d+),\s*(\d+)|(?<![A-Za-z])x\s*[:：]\s*(\d+)\s*,\s*y\s*[:：]\s*(\d+)", re.I)
 _NOISE = [
-    re.compile(r"×\s*\d+,\s*\d+"),
+    _COORD,
     re.compile(r"\+\s*-\s*지도 출처\s*:.*$"),
     re.compile(r"지도 출처\s*:.*$"),
 ]
@@ -66,7 +67,7 @@ def parse_route(text: str | None, links: list[dict], request: list[dict] | None 
                 place = cities[0]
             label = "의뢰 도시" + (f" ({' / '.join(c['name'] for c in cities)})" if len(cities) > 1 else "")
         at_sea = place is None or place["category"] == "sea"
-        xy = {"x": int(cm.group(1)), "y": int(cm.group(2))} if cm and at_sea else None
+        xy = {"x": int(cm.group(1) or cm.group(3)), "y": int(cm.group(2) or cm.group(4))} if cm and at_sea else None
         step = {"no": int(m.group(1)), "text": action, "notes": []}
         prev = stops[-1] if stops else None
         same = (prev is not None and place is not None and prev["place"] is not None

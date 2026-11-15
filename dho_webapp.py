@@ -45,6 +45,7 @@ import build_structured_db
 import refined_db
 import refined_edit
 import refined_index
+from quest_route import parse_route as parse_quest_route
 import scrape_hidden_tabs
 import wiki_comments
 import wiki_refine
@@ -4187,6 +4188,21 @@ def refined_resolver(db: psycopg.Connection):
     return resolve
 
 
+def refresh_quest_route(wdb: psycopg.Connection, item_id: int) -> None:
+    """수정 화면에서 퀘스트 공략을 고치면 그 퀘스트 동선만 다시 만든다(plan-quest-route-images.md).
+    정제 적재(build_refined_adventure.write_quest_routes)와 같은 규칙 — 글은 수정본, 장소 링크는 크롤링 원본."""
+    cur = wdb.cursor(row_factory=dict_row)
+    quest = cur.execute('SELECT "공략", "의뢰 장소" FROM refined.quest WHERE item_id = %s', (item_id,)).fetchone()
+    raw = cur.execute("SELECT links_json FROM raw_attrs WHERE category = 'quest' AND item_id = %s AND label = '공략' "
+                      "ORDER BY position, insert_seq LIMIT 1", (item_id,)).fetchone()
+    links = json.loads(raw["links_json"] or "[]") if raw else []
+    cities = [c for c in (quest["의뢰 장소"] or []) if c.get("category") == "city"] if quest else []
+    stops = parse_quest_route(quest["공략"], links, cities) if quest else None
+    cur.execute("DELETE FROM refined.quest_route WHERE item_id = %s", (item_id,))
+    if stops:
+        cur.execute("INSERT INTO refined.quest_route (item_id, stops) VALUES (%s, %s)", (item_id, Jsonb(stops)))
+
+
 def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
     category, item_id = item["category"], item["item_id"]
     table = pgsql.Identifier("refined", category)
@@ -4251,6 +4267,8 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                             (category, item_id, fname, Jsonb(value), user["email"] if user else None))
                         wdb.execute(pgsql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(
                             table, refined_db.param_ident(fname)), (refined_db.to_db(value, ctype), item_id))
+                    if category == "quest" and "공략" in changes and _refined_table_exists(db, "quest_route"):
+                        refresh_quest_route(wdb, item_id)  # 공략 팝업 동선에 수정본(이미지 포함) 반영
                     for fname in reverts:
                         wdb.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s AND field = %s",
                                     (category, item_id, fname))

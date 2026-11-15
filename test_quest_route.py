@@ -63,6 +63,16 @@ class ParseRouteTest(unittest.TestCase):
         quest = link("quest", 9, "히혼")
         self.assertIsNone(parse_route("1. 히혼 , 대화", [quest])[0]["place"])
 
+    def test_edited_coordinate_and_pasted_image_line(self):
+        """웹앱 수정본 표기 'x:5680, y:4285'와 붙여넣은 이미지 줄(plan-quest-route-images.md)."""
+        img = "![paste-1.png](https://wiki.example/dho/quest/1/paste-1.png)"
+        text = f"1. 히혼 , 대화\n2. 카나리아 앞바다 , 생태 조사.  x:5680, y:4285\n{img}\n 지도 출처 : 루아노"
+        stops = parse_route(text, [HIHON, CANARY])
+        self.assertEqual(stops[1]["xy"], {"x": 5680, "y": 4285})
+        self.assertEqual(stops[1]["steps"][0]["text"], "생태 조사.")
+        self.assertEqual(stops[1]["steps"][0]["notes"], [img])
+        self.assertEqual(parse_route("1. 카나리아 앞바다 , 조사 X:1, Y:2", [CANARY])[0]["xy"], {"x": 1, "y": 2})
+
 
 @unittest.skipUnless(os.environ.get("DATABASE_URL"), "DATABASE_URL 필요(웹앱 import)")
 class QuestMapTest(unittest.TestCase):
@@ -98,6 +108,29 @@ class QuestMapTest(unittest.TestCase):
             self.skipTest("sea_paths.json 없음")
         pieces = self.w.quest_leg_px(port, (port[0] + 40, port[1] + 40))
         self.assertEqual([d for d, _ in pieces], [True])
+
+
+    def test_refresh_quest_route_uses_edited_text(self):
+        """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""
+        import psycopg
+        with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+            row = conn.execute("SELECT q.item_id, a.links_json FROM refined.quest q JOIN raw_attrs a "
+                               "ON a.category = 'quest' AND a.item_id = q.item_id AND a.label = '공략' "
+                               "WHERE a.links_json LIKE '%\"sea\"%' ORDER BY q.item_id LIMIT 1").fetchone()
+            if row is None:
+                self.skipTest("바다 링크가 있는 퀘스트 공략 없음")
+            sea = next(l for l in __import__("json").loads(row[1]) if l["category"] == "sea")
+            img = f"![p.png]({self.w.WIKIJS_PUBLIC_URL}/p.png)"
+            conn.execute('UPDATE refined.quest SET "공략" = %s WHERE item_id = %s',
+                         (f"1. {sea['text']} , 조사 x:10, y:20\n{img}", row[0]))
+            self.w.refresh_quest_route(conn, row[0])
+            [stops] = conn.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (row[0],)).fetchone()
+            self.assertEqual((stops[0]["place"]["item_id"], stops[0]["xy"]), (sea["item_id"], {"x": 10, "y": 20}))
+            self.assertEqual(stops[0]["steps"][0]["notes"], [img])
+            conn.execute('UPDATE refined.quest SET "공략" = NULL WHERE item_id = %s', (row[0],))
+            self.w.refresh_quest_route(conn, row[0])  # 번호 단계가 없어지면 동선 행도 지운다
+            self.assertIsNone(conn.execute("SELECT 1 FROM refined.quest_route WHERE item_id = %s", (row[0],)).fetchone())
+            conn.rollback()
 
 
 if __name__ == "__main__":

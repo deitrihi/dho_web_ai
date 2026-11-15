@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `quest_route.py` — 공략 좌표 `x:5680, y:4285` 표기 인식·단계 글에서 제거(붙여넣은 이미지 줄은 바로 위 단계 보충 줄)
+- `build_refined_adventure.py` — 퀘스트 동선을 크롤링 원본 대신 웹앱 수정본이 반영된 정제 공략으로 생성
+- `dho_webapp.py` — 정보 수정 화면에서 퀘스트 공략 저장 시 그 퀘스트 동선만 바로 다시 생성(`refresh_quest_route`)
+- `templates/_quest_route_body.html` — 공략 팝업 단계 글·보충 줄·공략 원문에 위키 이미지 표시
+- `test_quest_route.py` — 수정본 좌표·이미지 줄 파싱, 저장 시 동선 갱신 테스트
+- `plan/checklist/context-notes-quest-route-images.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-11-15 | 5249b8c
 
 - `templates/refined_form.html`, `dho_webapp.py` — 정보 수정 화면 설명·텍스트 칸에 Ctrl+V 이미지 붙여넣기(댓글 이미지 업로드 경로 재사용)
