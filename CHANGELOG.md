@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-15 | 5249b8c
+
 - `templates/refined_form.html`, `dho_webapp.py` — 정보 수정 화면 설명·텍스트 칸에 Ctrl+V 이미지 붙여넣기(댓글 이미지 업로드 경로 재사용)
 - `static/comment_paste_image.js` — 붙여넣기 대상을 `textarea`에서 `data-image-url`이 붙은 모든 입력칸으로(짧은 텍스트 칸은 `<input>`)
 - `dho_webapp.py`, `templates/item.html` — 상세 페이지 설명·정제 텍스트 값에서 위키 에셋 주소 이미지 Markdown만 `<img>`로 표시(`with_images`)
