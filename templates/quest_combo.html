@@ -34,7 +34,8 @@
                   {% for c in g.quest['의뢰 장소'] %}{{ item_anchor(c.category, c.item_id, c.name) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
               {% endif %}
               {% if g.mode == 'auto' %}<span class="badge text-bg-secondary">자동 공략</span>
-              {% elif g.mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>{% endif %}
+              {% elif g.mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>
+              {% elif g.mode == 'accept' %}<span class="badge text-bg-secondary">수주 단계 자동 보충</span>{% endif %}
               {% if not g.stops %}<span class="badge text-bg-warning">동선 없음</span>{% endif %}
               <button type="button" class="btn btn-sm btn-outline-danger py-0" data-quest-remove="{{ g.quest.item_id }}">빼기</button>
             </li>

@@ -10,7 +10,8 @@
   <h2 class="h6 mt-3 d-flex align-items-center gap-2">
     동선
     {% if guide_mode == 'auto' %}<span class="badge text-bg-secondary">자동 공략</span>
-    {% elif guide_mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>{% endif %}
+    {% elif guide_mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>
+    {% elif guide_mode == 'accept' %}<span class="badge text-bg-secondary">수주 단계 자동 보충</span>{% endif %}
     <span class="small fw-normal text-body-secondary">정류지 {{ stops | length }}곳 · 단계 {{ step_count }}개</span>
     {% if route_map %}
       <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
@@ -30,6 +31,9 @@
     {% elif guide_mode == 'supplement' %}
       "자동" 단계는 공략에 없는 수주·구입 단계를 의뢰 장소·준비 아이템으로 덧붙인 것입니다. 구입처는 의뢰 장소 → 구입처 →
       목적지 항로가 가장 짧은 곳이고, 나머지는 공략 원문입니다.
+    {% elif guide_mode == 'accept' %}
+      공략이 수주 다음 단계부터 적혀 있어 의뢰 장소에서 퀘스트를 받는 "자동" 단계를 맨 앞에 붙였습니다(의뢰 장소가 여럿이면
+      공략 첫 장소에 가장 가까운 곳). 나머지는 공략 원문입니다.
     {% else %}
       공략 원문의 장소 링크로 정류지를 정하고, 같은 장소에서 연달아 하는 단계는 한 정류지로 묶었습니다.
       "위치 미상"은 장소를 정하지 못한 단계로 지도에서 빠집니다.

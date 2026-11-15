@@ -198,8 +198,37 @@ class QuestMapTest(unittest.TestCase):
             self.assertEqual(stops[-1]["steps"], [{**route[0]["steps"][0], "no": 3}])
             _, stops, mode = self.w.quest_guide_extras(db, {**quest, "공략": quest["공략"] + " (팔마에서 구입)"},
                                                        None, route)
-            self.assertIsNone(mode)
-            self.assertEqual(stops, route)
+            # 구입 단계는 안 붙이고, 첫 정류지(바르셀로나)가 의뢰 장소가 아니라 세비야 수주만 붙인다
+            self.assertEqual(mode, "accept")
+            self.assertEqual([s["label"] for s in stops], ["세비야", "바르셀로나"])
+            self.assertEqual(stops[1]["steps"], [{**route[0]["steps"][0], "no": 2}])
+
+    def guide(self, item_id, labels):
+        with self.w.app.test_request_context():
+            g = self.w.quest_guide(self.w.get_db(), item_id)
+        if g is None or [s["label"] for s in g["stops"]][-len(labels):] != labels:
+            self.skipTest(f"퀘스트 {item_id} 공략이 바뀜")
+        return g
+
+    def test_accept_stop_when_route_starts_elsewhere(self):
+        """초급 상인과정 수료 검정 시험(1806027): 공략은 리스본부터지만 의뢰 장소 사그레스에서 수주해야 한다."""
+        g = self.guide(1806027, ["리스본", "파루"])
+        self.assertEqual(g["mode"], "accept")
+        self.assertEqual([s["label"] for s in g["stops"]], ["사그레스", "리스본", "파루"])
+        self.assertEqual(g["stops"][0]["steps"], [{"no": 1, "text": "퀘스트 수주", "notes": [], "refs": [],
+                                                   "tags": [], "auto": True}])
+        self.assertEqual([st["no"] for s in g["stops"][1:] for st in s["steps"]], [2, 3])
+
+    def test_accept_stop_picks_request_city_nearest_first_stop(self):
+        """바다 속의 악마(15898): 의뢰 장소 런던·세비야·제노바 중 첫 장소 아르긴에 가장 가까운 세비야."""
+        g = self.guide(15898, ["아르긴", "북대서양"])
+        self.assertEqual(g["stops"][0]["label"], "세비야")
+
+    def test_no_accept_stop_inside_request_city(self):
+        """모험가라는 상인(16023): 첫 정류지 리스본 주점은 의뢰 도시 리스본 안이라 그대로."""
+        g = self.guide(16023, ["리스본 주점"])
+        self.assertIsNone(g["mode"])
+        self.assertEqual(len(g["stops"]), 1)
 
     def test_refresh_quest_route_uses_edited_text(self):
         """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""

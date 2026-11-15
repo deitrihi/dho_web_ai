@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 공략 첫 정류지가 의뢰 장소(같은 좌표 포함)가 아니면 맨 앞에 "퀘스트 수주" 자동 정류지 추가(의뢰 장소 여럿이면 첫 장소에 가장 가까운 곳), 모드 "accept"
+- `templates/_quest_route_body.html`, `templates/quest_combo.html` — "수주 단계 자동 보충" 배지와 안내
+- `test_quest_route.py` — 사그레스 수주(1806027), 가장 가까운 의뢰 장소(15898), 의뢰 도시 안 건물은 그대로(16023) 테스트, 올리브 납품 기대값 갱신
+
 ## 2026-11-16 | ddbde77
 
 - `dho_webapp.py` — 일반 검색 결과(/search)의 퀘스트에도 수주 위치, 수주 위치 조회를 `quest_place_labels`로 묶어 검색 두 곳이 같이 씀

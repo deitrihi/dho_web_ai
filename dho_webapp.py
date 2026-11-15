@@ -2579,12 +2579,36 @@ def supplement_quest_stops(head: list[dict], route_stops: list[dict]) -> list[di
     return head + [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
 
 
+def accept_quest_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> list[dict] | None:
+    """공략 첫 정류지가 의뢰 장소가 아니면 맨 앞에 붙일 "퀘스트 수주" 정류지(공략이 수주 다음부터 적힌 경우).
+    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 None. 의뢰 장소가 여럿이면 공략에서 처음으로
+    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다."""
+    if not starts or not route_stops:
+        return None
+    first = route_stops[0]
+    if _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
+        return None
+    step = {"no": 1, "text": "퀘스트 수주", "notes": [], "refs": []}
+    cands = resolve_quest_stops(db, [{"place": c, "label": c["name"], "xy": None, "steps": [step]} for c in starts])
+    if first["map_xy"] and any(c["map_xy"] == first["map_xy"] for c in cands):
+        return None
+    target = next((s["map_xy"] for s in route_stops if s["map_xy"]), None)
+    located = [c for c in cands if c["map_xy"]]
+    if len(cands) == 1:
+        return cands
+    if target and located:
+        return [min(located, key=lambda c: sea_distance(c["map_xy"], target))]
+    return [{**cands[0], "place": None, "map_xy": None, "via": None,
+             "label": "의뢰 도시 (" + " / ".join(c["name"] for c in starts) + ")"}]
+
+
 def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | None,
                        route_stops: list[dict]) -> tuple:
     """(준비 아이템 구입처 목록, 보여줄 정류지, 모드). route_stops = 공략에서 만든 정류지(좌표 붙인 것).
     - "auto": 공략이 없고 의뢰 장소·목적지가 있으면 수주 → 구입 → 전달을 통째로 만든다.
     - "supplement": 공략이 목적지에서 전달만 하는 단순 납품(정류지가 모두 목적지, 구입 안내 없음)이고 두캇으로 살 수
       있는 준비 아이템이 있으면, 공략 앞에 수주 → 구입 단계를 붙인다(전달 단계는 공략 원문 그대로).
+    - "accept": 그 외 공략인데 첫 정류지가 의뢰 장소가 아니면 맨 앞에 수주 정류지를 붙인다(accept_quest_head).
     - None: 공략 정류지 그대로."""
     items = quest["준비 아이템"] or []
     dest = quest["목적지"]
@@ -2594,7 +2618,7 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
                   and all(s["place"] and (s["place"]["category"], s["place"]["item_id"])
                           == (dest["category"], dest["item_id"]) for s in route_stops))
     if not items and not auto:
-        return [], route_stops, None
+        return [], *_with_accept_head(db, starts, route_stops)
     sellers = {}
     for it in items:
         ref = it["아이템"]
@@ -2623,7 +2647,13 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     if simple and any(p["options"] for p in purchases):
         head = auto_quest_stops(start, purchases, dest, None, None)[:-1]  # 마지막(전달)은 공략 원문으로
         return purchases, supplement_quest_stops(resolve_quest_stops(db, head), route_stops), "supplement"
-    return purchases, route_stops, None
+    return purchases, *_with_accept_head(db, starts, route_stops)
+
+
+def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
+    """(정류지, 모드) — 수주 정류지를 붙일 게 있으면 붙이고 "accept", 아니면 그대로 None."""
+    head = accept_quest_head(db, starts, route_stops)
+    return (supplement_quest_stops(head, route_stops), "accept") if head else (route_stops, None)
 
 
 def quest_guide(db: psycopg.Connection, item_id: int) -> dict | None:
