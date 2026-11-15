@@ -2540,15 +2540,33 @@ def quest_recipient(db: psycopg.Connection, dest: dict | None, description: str 
     return None
 
 
-def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | None, has_route: bool) -> tuple:
-    """(준비 아이템 구입처 목록, 자동 공략 정류지 또는 None). 자동 공략은 공략이 없고(has_route = 공략 동선이나
-    공략 글이 있음) 의뢰 장소·목적지가 있을 때."""
+# 공략에 이런 말이 있으면 작성자가 준비 아이템 구하는 법을 이미 적은 것으로 보고 구입 단계를 보충하지 않는다
+_QUEST_BUY_WORDS_RE = re.compile("구입|구매|매입|사서|사 서|사고|사온|조달|준비|판매|구해")
+
+
+def supplement_quest_stops(head: list[dict], route_stops: list[dict]) -> list[dict]:
+    """자동으로 만든 앞 단계(수주·구입, auto 표시) 뒤에 공략 정류지를 잇는다. 공략 단계 번호는 앞 단계 수만큼 민다."""
+    k = sum(len(s["steps"]) for s in head)
+    head = [{**s, "steps": [{**st, "auto": True} for st in s["steps"]]} for s in head]
+    return head + [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+
+
+def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | None,
+                       route_stops: list[dict]) -> tuple:
+    """(준비 아이템 구입처 목록, 보여줄 정류지, 모드). route_stops = 공략에서 만든 정류지(좌표 붙인 것).
+    - "auto": 공략이 없고 의뢰 장소·목적지가 있으면 수주 → 구입 → 전달을 통째로 만든다.
+    - "supplement": 공략이 목적지에서 전달만 하는 단순 납품(정류지가 모두 목적지, 구입 안내 없음)이고 두캇으로 살 수
+      있는 준비 아이템이 있으면, 공략 앞에 수주 → 구입 단계를 붙인다(전달 단계는 공략 원문 그대로).
+    - None: 공략 정류지 그대로."""
     items = quest["준비 아이템"] or []
     dest = quest["목적지"]
     starts = [c for c in quest["의뢰 장소"] or [] if c.get("category") == "city"]
-    auto = not has_route and starts and dest
+    auto = not route_stops and not quest["공략"] and starts and dest
+    simple = bool(route_stops and dest and items and not _QUEST_BUY_WORDS_RE.search(quest["공략"] or "")
+                  and all(s["place"] and (s["place"]["category"], s["place"]["item_id"])
+                          == (dest["category"], dest["item_id"]) for s in route_stops))
     if not items and not auto:
-        return [], None
+        return [], route_stops, None
     sellers = {}
     for it in items:
         ref = it["아이템"]
@@ -2570,11 +2588,14 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     start, purchases = rank_quest_purchases(
         [{"place": c, "xy": xy.get((c["category"], c["item_id"]))} for c in starts],
         xy.get((dest["category"], dest["item_id"])) if dest else None, items, sellers, sea_distance)
-    stops = None
+    start = start if start["place"] else None
     if auto:
-        stops = auto_quest_stops(start if start["place"] else None, purchases, dest,
-                                 quest_recipient(db, dest, description), description)
-    return purchases, stops
+        stops = auto_quest_stops(start, purchases, dest, quest_recipient(db, dest, description), description)
+        return purchases, resolve_quest_stops(db, stops), "auto"
+    if simple and any(p["options"] for p in purchases):
+        head = auto_quest_stops(start, purchases, dest, None, None)[:-1]  # 마지막(전달)은 공략 원문으로
+        return purchases, supplement_quest_stops(resolve_quest_stops(db, head), route_stops), "supplement"
+    return purchases, route_stops, None
 
 
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
@@ -3829,15 +3850,14 @@ def quest_route(item_id):
     row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
     stops = resolve_quest_stops(db, row["stops"]) if row else []
     # 공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처 (plan-quest-auto-guide.md)
-    purchases, auto_stops = quest_guide_extras(db, quest, quest["description"], bool(stops or quest["공략"]))
-    if auto_stops:
-        stops = resolve_quest_stops(db, auto_stops)
+    # 단순 납품 공략은 앞에 수주·구입 단계를 보충한다
+    purchases, stops, guide_mode = quest_guide_extras(db, quest, quest["description"], stops)
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
         quest=quest,
         stops=stops,
-        auto=bool(auto_stops),
+        guide_mode=guide_mode,
         purchases=purchases,
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),

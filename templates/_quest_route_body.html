@@ -9,7 +9,8 @@
 {% if stops %}
   <h2 class="h6 mt-3 d-flex align-items-center gap-2">
     동선
-    {% if auto %}<span class="badge text-bg-secondary">자동 공략</span>{% endif %}
+    {% if guide_mode == 'auto' %}<span class="badge text-bg-secondary">자동 공략</span>
+    {% elif guide_mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>{% endif %}
     <span class="small fw-normal text-body-secondary">정류지 {{ stops | length }}곳 · 단계 {{ step_count }}개</span>
     {% if route_map %}
       <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
@@ -35,6 +36,7 @@
           {% for st in s.steps %}
             <li>
               <span class="text-body-secondary">{{ st.no }}.</span>
+              {% if st.auto %}<span class="badge text-bg-secondary me-1">자동</span>{% endif %}
               {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
               {{ st.text | with_images }}
               {% for r in st.refs or [] %}<span class="small">· {{ item_anchor(r.category, r.item_id, r.name) }}</span> {% endfor %}
@@ -46,9 +48,12 @@
     {% endfor %}
   </ol>
   <p class="small text-body-secondary">
-    {% if auto %}
+    {% if guide_mode == 'auto' %}
       등록된 공략이 없어 의뢰 장소·준비 아이템·목적지로 만든 동선입니다. 구입처는 의뢰 장소 → 구입처 → 목적지 항로가
       가장 짧은 곳이고, 받는 사람은 퀘스트 설명으로 확인하세요.
+    {% elif guide_mode == 'supplement' %}
+      "자동" 단계는 공략에 없는 수주·구입 단계를 의뢰 장소·준비 아이템으로 덧붙인 것입니다. 구입처는 의뢰 장소 → 구입처 →
+      목적지 항로가 가장 짧은 곳이고, 나머지는 공략 원문입니다.
     {% else %}
       공략 원문의 장소 링크로 정류지를 정하고, 같은 장소에서 연달아 하는 단계는 한 정류지로 묶었습니다.
       "위치 미상"은 장소를 정하지 못한 단계로 지도에서 빠집니다.

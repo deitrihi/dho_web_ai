@@ -164,10 +164,42 @@ class QuestMapTest(unittest.TestCase):
                                "ON ic.category = 'quest' AND ic.item_id = q.item_id WHERE q.item_id = 1806067").fetchone()
             if quest is None or quest["공략"]:
                 self.skipTest("로즈마리 납품 퀘스트 없음 또는 공략이 생김")
-            purchases, stops = self.w.quest_guide_extras(db, quest, quest["description"], False)
+            purchases, stops, mode = self.w.quest_guide_extras(db, quest, quest["description"], [])
+        self.assertEqual(mode, "auto")
         self.assertEqual([s["label"] for s in stops], ["사그레스", "발렌시아", "마르세이유"])
         self.assertEqual(stops[-1]["steps"][0]["refs"][0]["name"], "다빈치")
         self.assertEqual(purchases[0]["options"][0]["place"]["name"], "발렌시아")
+
+    def test_supplement_stops_renumber(self):
+        city = lambda n, i: {"category": "city", "item_id": i, "name": n}
+        head = [{"place": city("세비야", 1), "label": "세비야", "steps": [{"no": 1, "text": "퀘스트 수주"}]},
+                {"place": city("팔마", 2), "label": "팔마", "steps": [{"no": 2, "text": "구입"}]}]
+        route = [{"place": city("바르셀로나", 3), "label": "바르셀로나", "steps": [{"no": 1, "text": "전달"}]}]
+        stops = self.w.supplement_quest_stops(head, route)
+        self.assertEqual([(st["no"], st.get("auto")) for s in stops for st in s["steps"]],
+                         [(1, True), (2, True), (3, None)])
+        self.assertEqual(route[0]["steps"][0]["no"], 1)  # 원본은 그대로
+
+    def test_simple_delivery_guide_is_supplemented(self):
+        """공략이 '바르셀로나 교역소주인에게 올리브 전달' 한 줄(364043) → 세비야 수주 → 구입 → 공략 전달 단계.
+        구입 안내가 있는 공략은 보충하지 않는다."""
+        with self.w.app.test_request_context():
+            db = self.w.get_db()
+            quest = db.execute('SELECT q.*, ic.description FROM refined.quest q JOIN items_core ic '
+                               "ON ic.category = 'quest' AND ic.item_id = q.item_id WHERE q.item_id = 364043").fetchone()
+            row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = 364043").fetchone()
+            if quest is None or row is None or len(row["stops"]) != 1:
+                self.skipTest("올리브 납품(364043) 공략이 바뀜")
+            route = self.w.resolve_quest_stops(db, row["stops"])
+            _, stops, mode = self.w.quest_guide_extras(db, quest, quest["description"], route)
+            self.assertEqual(mode, "supplement")
+            self.assertEqual(stops[0]["label"], "세비야")
+            self.assertTrue(stops[1]["steps"][0]["auto"])
+            self.assertEqual(stops[-1]["steps"], [{**route[0]["steps"][0], "no": 3}])
+            _, stops, mode = self.w.quest_guide_extras(db, {**quest, "공략": quest["공략"] + " (팔마에서 구입)"},
+                                                       None, route)
+            self.assertIsNone(mode)
+            self.assertEqual(stops, route)
 
     def test_refresh_quest_route_uses_edited_text(self):
         """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""
