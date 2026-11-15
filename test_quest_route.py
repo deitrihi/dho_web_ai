@@ -223,6 +223,68 @@ class QuestMapTest(unittest.TestCase):
             self.assertIsNone(conn.execute("SELECT 1 FROM refined.quest_route WHERE item_id = %s", (row[0],)).fetchone())
             conn.rollback()
 
+    def combo_stop(self, name, x, *nos):
+        return {"place": {"category": "city", "item_id": hash(name) % 1000, "name": name}, "label": name,
+                "xy": None, "map_xy": (x, 0) if x is not None else None, "sea": False,
+                "steps": [{"no": n, "text": f"{name} {n}"} for n in nos]}
+
+    def merged(self, *seqs):
+        out = self.w.merge_quest_stops(list(seqs), lambda a, b: abs(a[0] - b[0]))
+        return [(s["label"], [(st["quest"], st["no"]) for st in s["steps"]]) for s in out]
+
+    def test_merge_interleaves_by_distance_and_joins_same_place(self):
+        """A: X → Y(멀리), B: X → Z(가까이) → X에서 둘 다 수주, Z(B) 먼저 들렀다 Y(A)."""
+        a = [self.combo_stop("X", 0, 1), self.combo_stop("Y", 100, 2)]
+        b = [self.combo_stop("X", 0, 1), self.combo_stop("Z", 10, 2)]
+        self.assertEqual(self.merged(a, b), [("X", [(0, 1), (1, 1)]), ("Z", [(1, 2)]), ("Y", [(0, 2)])])
+
+    def test_merge_keeps_each_quest_order(self):
+        """A는 Y → X 순서라 B의 X를 A의 X와 같이 처리한다(B를 먼저 X에서 해도 거리는 같지만 A 먼저)."""
+        a = [self.combo_stop("Y", 100, 1), self.combo_stop("X", 0, 2)]
+        b = [self.combo_stop("X", 0, 1)]
+        self.assertEqual(self.merged(a, b), [("Y", [(0, 1)]), ("X", [(0, 2), (1, 1)])])
+
+    def test_merge_unlocated_stop_stays_at_previous_place(self):
+        """좌표 없는 정류지는 같은 퀘스트 직전 장소에 있다고 보고 끼운다."""
+        a = [self.combo_stop("X", 0, 1), self.combo_stop("?", None, 2), self.combo_stop("Y", 100, 3)]
+        b = [self.combo_stop("Z", 100, 1)]
+        self.assertEqual(self.merged(a, b), [("X", [(0, 1)]), ("?", [(0, 2)]), ("Y", [(0, 3)]), ("Z", [(1, 1)])])
+
+    def test_merge_single_quest_is_unchanged(self):
+        a = [self.combo_stop("X", 0, 1, 2), self.combo_stop("Y", 5, 3)]
+        self.assertEqual(self.merged(a), [("X", [(0, 1), (0, 2)]), ("Y", [(0, 3)])])
+        self.assertEqual(self.merged(), [])
+
+    def test_merge_prefers_shared_visit_with_stop_penalty(self):
+        """올리브 납품(세비야 → 팔마 → 바르셀로나) + 샐러맨더를 잡아라(마르세이유 → 바르셀로나 → …): 거리만 보면 B를 다
+        끝내고 A를 하는 게 조금 짧지만, 정류지 벌점으로 바르셀로나를 한 번에 들른다."""
+        with self.w.app.test_request_context():
+            db = self.w.get_db()
+            gs = [self.w.quest_guide(db, i) for i in (364043, 15896)]
+        labels = [[s["label"] for s in g["stops"]] if g else None for g in gs]
+        if labels != [["세비야", "팔마", "바르셀로나"], ["마르세이유", "바르셀로나", "마르세이유", "세우타", "모로코 서쪽 해안"]]:
+            self.skipTest("두 퀘스트 공략이 바뀜")
+        out = self.w.merge_quest_stops([g["stops"] for g in gs], self.w.sea_distance, self.w.QUEST_STOP_PENALTY)
+        self.assertEqual([(s["label"], [(st["quest"], st["no"]) for st in s["steps"]]) for s in out][:4],
+                         [("세비야", [(0, 1)]), ("팔마", [(0, 2)]), ("마르세이유", [(1, 1)]),
+                          ("바르셀로나", [(0, 3), (1, 2)])])
+
+    def test_quest_combo_page(self):
+        """올리브 납품(364043) + 로즈마리 납품(1806067) 통합 공략 페이지 — 두 퀘스트 단계가 다 들어가고, 3번째는 무시."""
+        with self.w.app.test_request_context():
+            db = self.w.get_db()
+            guides = [self.w.quest_guide(db, i) for i in (364043, 1806067)]
+        if not all(g and g["stops"] for g in guides):
+            self.skipTest("두 퀘스트 공략 동선 없음")
+        r = self.w.app.test_client().get("/quest/route?items=364043,1806067,364043,999",
+                                         headers={"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"})
+        self.assertEqual(r.status_code, 200)
+        html = r.get_data(as_text=True)
+        for g in guides:
+            self.assertIn(g["quest"]["name"], html)
+        steps = sum(len(s["steps"]) for g in guides for s in g["stops"])
+        self.assertIn(f"단계 {steps}개", html)
+
 
 if __name__ == "__main__":
     unittest.main()

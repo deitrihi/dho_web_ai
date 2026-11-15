@@ -1,5 +1,5 @@
 // 로그인 사용자의 작업 중 목록(localStorage)을 계정과 맞춘다 — 페이지에 심긴 서버 값과 브라우저 값 중 최신 쪽을 쓰고, 바뀌면 서버에 올린다
-// compare.js/produce_cart.js보다 먼저 실행된다. 비로그인이면 아무것도 하지 않는다(loggedIn=false).
+// compare.js/produce_cart.js/quest_cart.js보다 먼저 실행된다. 비로그인이면 아무것도 하지 않는다(loggedIn=false).
 window.DHOState = (function () {
   var el = document.getElementById('dho-user-state');
   var server = el ? JSON.parse(el.textContent) : null;
@@ -47,7 +47,7 @@ window.DHOState = (function () {
     // 로그아웃하면 이 브라우저의 작업 목록을 비운다(계정에 남아 있음) — 다음 사람이 이어받지 않게
     var form = document.querySelector('[data-logout-form]');
     if (form) form.addEventListener('submit', function () {
-      ['dho-compare', 'dho-produce'].forEach(function (k) {
+      ['dho-compare', 'dho-produce', 'dho-quest'].forEach(function (k) {
         try { localStorage.removeItem(k); localStorage.removeItem(k + '-ts'); } catch (e) {}
       });
     });

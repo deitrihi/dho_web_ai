@@ -1,0 +1,29 @@
+{# 퀘스트 공략 정류지 목록 — 단일 공략(_quest_route_body.html)과 통합 공략(quest_combo.html)이 같이 쓴다.
+   통합 공략은 단계마다 quest(퀘스트 순번)가 있어 A/B 배지를 붙인다 #}
+{% set QUEST_TAG_CLASSES = ['text-bg-primary', 'text-bg-success', 'text-bg-danger'] %}
+<ol class="list-group list-group-numbered mb-2">
+  {% for s in stops %}
+    <li class="list-group-item">
+      <span class="fw-semibold">
+        {%- if s.place %}{{ item_anchor(s.place.category, s.place.item_id, s.place.name) }}{% else %}{{ s.label or '장소 미상' }}{% endif -%}
+      </span>
+      {% if s.via %}<span class="small text-body-secondary">(입구 {{ s.via }} 기준)</span>{% endif %}
+      {% if s.xy %}<span class="small text-body-secondary">좌표 {{ s.xy.x }}, {{ s.xy.y }}</span>{% endif %}
+      {% if s.sea %}<span class="badge text-bg-info ms-1">바다</span>{% endif %}
+      {% if not s.map_xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
+      <ul class="list-unstyled small mb-0 mt-1 ms-3">
+        {% for st in s.steps %}
+          <li>
+            {% if st.quest is defined %}<span class="badge {{ QUEST_TAG_CLASSES[st.quest] }} me-1">{{ 'ABC'[st.quest] }}</span>{% endif %}
+            <span class="text-body-secondary">{{ st.no }}.</span>
+            {% if st.auto %}<span class="badge text-bg-secondary me-1">자동</span>{% endif %}
+            {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
+            {{ st.text | with_images }}
+            {% for r in st.refs or [] %}<span class="small">· {{ item_anchor(r.category, r.item_id, r.name) }}</span> {% endfor %}
+            {% for n in st.notes %}<div class="text-body-secondary ms-3">{{ n | with_images }}</div>{% endfor %}
+          </li>
+        {% endfor %}
+      </ul>
+    </li>
+  {% endfor %}
+</ol>

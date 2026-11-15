@@ -22,31 +22,7 @@
       <span style="color: {{ colors.sea }};">●</span> 바다 지점 — 번호는 정류지 순서, 실선은 바다 항로, 점선은 항구 ↔ 바다 지점 직선.
     {% endcall %}
   {% endif %}
-  <ol class="list-group list-group-numbered mb-2">
-    {% for s in stops %}
-      <li class="list-group-item">
-        <span class="fw-semibold">
-          {%- if s.place %}{{ item_anchor(s.place.category, s.place.item_id, s.place.name) }}{% else %}{{ s.label or '장소 미상' }}{% endif -%}
-        </span>
-        {% if s.via %}<span class="small text-body-secondary">(입구 {{ s.via }} 기준)</span>{% endif %}
-        {% if s.xy %}<span class="small text-body-secondary">좌표 {{ s.xy.x }}, {{ s.xy.y }}</span>{% endif %}
-        {% if s.sea %}<span class="badge text-bg-info ms-1">바다</span>{% endif %}
-        {% if not s.map_xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
-        <ul class="list-unstyled small mb-0 mt-1 ms-3">
-          {% for st in s.steps %}
-            <li>
-              <span class="text-body-secondary">{{ st.no }}.</span>
-              {% if st.auto %}<span class="badge text-bg-secondary me-1">자동</span>{% endif %}
-              {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
-              {{ st.text | with_images }}
-              {% for r in st.refs or [] %}<span class="small">· {{ item_anchor(r.category, r.item_id, r.name) }}</span> {% endfor %}
-              {% for n in st.notes %}<div class="text-body-secondary ms-3">{{ n | with_images }}</div>{% endfor %}
-            </li>
-          {% endfor %}
-        </ul>
-      </li>
-    {% endfor %}
-  </ol>
+  {% include "_quest_stops.html" %}
   <p class="small text-body-secondary">
     {% if guide_mode == 'auto' %}
       등록된 공략이 없어 의뢰 장소·준비 아이템·목적지로 만든 동선입니다. 구입처는 의뢰 장소 → 구입처 → 목적지 항로가
@@ -66,32 +42,7 @@
   {% if quest.description %}<p class="small">{{ quest.description | with_images }}</p>{% endif %}
 {% endif %}
 
-{% if purchases %}
-  <h2 class="h6 mt-3">준비 아이템 구입처</h2>
-  {% for p in purchases %}
-    <div class="small mb-2">
-      <div class="fw-semibold">{{ item_anchor(p.item.category, p.item.item_id, p.item.name) }} {{ p.qty }}개</div>
-      {% if p.options %}
-        <ul class="list-unstyled ms-3 mb-0">
-          {% for o in p.options %}
-            <li>
-              {% if loop.first %}<span class="badge text-bg-primary me-1">추천</span>{% endif %}
-              {{ item_anchor(o.place.category, o.place.item_id, o.place.name) }}{% if o.cond %} *{% endif %}
-              <span class="text-body-secondary">{{ o.seller }}</span>
-              {% if o.price %}· {{ '{:,}'.format(o.price) }}두캇{% endif %}
-              {% if not o.xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <div class="ms-3 text-body-secondary">두캇 판매처가 없습니다. 아이템 페이지의 획득 방법을 확인하세요.</div>
-      {% endif %}
-    </div>
-  {% endfor %}
-  <p class="small text-body-secondary">
-    의뢰 장소 → 구입처{% if quest['목적지'] %} → 목적지{% endif %} 항로가 짧은 순입니다. * = 발전도·투자·시대 등 구매 조건이 있는 곳.
-  </p>
-{% endif %}
+{% include "_quest_purchases.html" %}
 
 {% if quest['공략'] %}
   <details class="mt-3" {% if not stops %}open{% endif %}>

@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 퀘스트 통합 공략 `/quest/route?items=A,B`(최대 2개, 각 퀘스트 단계 순서 유지·항로+정류지 벌점 최소로 끼워 넣기), 단일 공략 계산 `quest_guide` 분리, 담기 목록 계정 저장 키 `dho-quest`
+- `templates/quest_combo.html` (신규) — 통합 공략 페이지(담은 퀘스트·검색·빼기, A/B 단계 배지 동선·지도, 퀘스트별 구입처·원문)
+- `templates/_quest_stops.html`, `templates/_quest_purchases.html` (신규) — 정류지 목록·구입처를 단일/통합 공략이 같이 쓰도록 분리
+- `static/quest_cart.js` (신규), `templates/item.html`, `templates/base.html`, `static/user_state.js` — 퀘스트 상세 "공략 담기", 네비 "퀘스트" 개수
+- `test_quest_route.py` — 끼워 넣기·순서 유지·좌표 없는 정류지·정류지 벌점·통합 공략 페이지 테스트
+- `plan/checklist/context-notes-quest-combo.md` (신규) — 계획/체크리스트/결정 기록
+
 ## 2026-11-15 | 941819d
 
 - `dho_webapp.py` — 목적지에서 전달만 하는 단순 납품 공략(구입 안내 없음)에 의뢰 장소 수주·추천 구입처 구입 단계를 자동 보충

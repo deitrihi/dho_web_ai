@@ -25,7 +25,7 @@ import threading
 import time
 from array import array
 from datetime import datetime, timedelta, timezone
-from functools import wraps
+from functools import lru_cache, wraps
 from itertools import combinations, permutations
 from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
@@ -747,7 +747,7 @@ def set_user_setting(key: str, value: str | None) -> None:
         wdb.close()
 
 
-CLIENT_STATE_KEYS = ("dho-compare", "dho-produce")
+CLIENT_STATE_KEYS = ("dho-compare", "dho-produce", "dho-quest")
 
 
 def get_client_state(user: dict) -> dict:
@@ -2598,6 +2598,83 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     return purchases, route_stops, None
 
 
+def quest_guide(db: psycopg.Connection, item_id: int) -> dict | None:
+    """퀘스트 하나의 공략 — {quest, stops(좌표 붙인 정류지), purchases, mode}. 없는 퀘스트면 None.
+    공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처
+    (plan-quest-auto-guide.md). 단순 납품 공략은 앞에 수주·구입 단계를 보충한다."""
+    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
+                       "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
+                       "WHERE q.item_id = %s", (item_id,)).fetchone()
+    if quest is None:
+        return None
+    row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
+    stops = resolve_quest_stops(db, row["stops"]) if row else []
+    purchases, stops, mode = quest_guide_extras(db, quest, quest["description"], stops)
+    return {"quest": quest, "stops": stops, "purchases": purchases, "mode": mode}
+
+
+# 여러 퀘스트 통합 공략(plan-quest-combo.md) — 지금은 최대 2개
+QUEST_COMBO_MAX = 2
+# 정류지 하나를 더 들를 때 거리에 더하는 값 — 생산 동선 기본값과 같다. 거리가 조금 짧아도 같은 곳을 한 번에 들르는 쪽을 고른다
+QUEST_STOP_PENALTY = PRODUCE_STOP_PENALTY_DEFAULT
+app.jinja_env.globals["QUEST_COMBO_MAX"] = QUEST_COMBO_MAX  # base.html의 quest_cart.js data-max
+
+
+def _place_key(s: dict):
+    return (s["place"]["category"], s["place"]["item_id"]) if s["place"] else None
+
+
+def merge_quest_stops(seqs: list[list[dict]], dist, stop_penalty: float = 0) -> list[dict]:
+    """퀘스트별 정류지 목록을 하나로 끼워 넣는다. 각 퀘스트 안 순서는 지키면서 (총 이동 거리(dist) + stop_penalty ×
+    다른 곳으로 옮긴 횟수)가 가장 작은 순서(동점이면 앞 퀘스트 먼저). 좌표 없는 정류지는 같은 퀘스트의 직전(없으면 다음) 좌표에 있다고 본다.
+    단계마다 quest(퀘스트 순번 0, 1, …)를 붙이고, 연달아 같은 장소면 한 정류지로 합친다."""
+    eff = []
+    for seq in seqs:
+        xs, last = [], None
+        for s in seq:
+            last = s["map_xy"] or last
+            xs.append(last)
+        nxt = None
+        for i in range(len(seq) - 1, -1, -1):  # 앞쪽 좌표 없는 정류지는 다음 좌표로
+            nxt = xs[i] or nxt
+            xs[i] = nxt
+        eff.append(xs)
+
+    def leg(a, b):
+        return dist(a, b) + stop_penalty if a and b and a != b else 0
+
+    @lru_cache(maxsize=None)
+    def best(idx: tuple, last: int) -> tuple:
+        """(남은 거리, 다음에 갈 퀘스트) — idx = 퀘스트마다 다음 정류지 번호, last = 방금 들른 정류지의 퀘스트."""
+        pos = eff[last][idx[last] - 1] if last >= 0 else None
+        out = (0, None)
+        for q, i in enumerate(idx):
+            if i >= len(seqs[q]):
+                continue
+            nxt = idx[:q] + (i + 1,) + idx[q + 1:]
+            cost = leg(pos, eff[q][i]) + best(nxt, q)[0]
+            if out[1] is None or cost < out[0]:
+                out = (cost, q)
+        return out
+
+    merged: list[dict] = []
+    idx, last = (0,) * len(seqs), -1
+    while True:
+        q = best(idx, last)[1]
+        if q is None:
+            break
+        s = seqs[q][idx[q]]
+        steps = [{**st, "quest": q} for st in s["steps"]]
+        prev = merged[-1] if merged else None
+        if prev and _place_key(prev) and _place_key(prev) == _place_key(s) and prev.get("xy") == s.get("xy"):
+            prev["steps"] += steps
+        else:
+            merged.append({**s, "steps": steps})
+        idx, last = idx[:q] + (idx[q] + 1,) + idx[q + 1:], q
+    best.cache_clear()
+    return merged
+
+
 def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
                end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
                pins: dict | None = None, cargo: dict | None = None) -> dict:
@@ -3842,28 +3919,48 @@ def quest_route(item_id):
     db = get_db()
     if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
         abort(404)
-    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
-                       "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
-                       "WHERE q.item_id = %s", (item_id,)).fetchone()
-    if quest is None:
+    guide = quest_guide(db, item_id)
+    if guide is None:
         abort(404)
-    row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
-    stops = resolve_quest_stops(db, row["stops"]) if row else []
-    # 공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처 (plan-quest-auto-guide.md)
-    # 단순 납품 공략은 앞에 수주·구입 단계를 보충한다
-    purchases, stops, guide_mode = quest_guide_extras(db, quest, quest["description"], stops)
+    stops = guide["stops"]
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
-        quest=quest,
+        quest=guide["quest"],
         stops=stops,
-        guide_mode=guide_mode,
-        purchases=purchases,
+        guide_mode=guide["mode"],
+        purchases=guide["purchases"],
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),
         colors=QUEST_MARK_COLORS,
         group_title=get_group_title(db, "quest"),
         category_label=get_category_label(db, "quest"),
+    )
+
+
+@app.route("/quest/route")
+def quest_combo():
+    """퀘스트 통합 공략(plan-quest-combo.md) — 담은 퀘스트(items=id 쉼표, 최대 QUEST_COMBO_MAX개)의 공략 정류지를
+    각 퀘스트 단계 순서는 지키면서 항로가 가장 짧게 끼워 넣은 동선과 지도. 담기 목록은 static/quest_cart.js."""
+    db = get_db()
+    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
+        abort(404)
+    guides, seen = [], set()
+    for part in request.args.get("items", "").split(","):
+        qid = int(part) if part.strip().isdigit() else None
+        guide = quest_guide(db, qid) if qid and qid not in seen and len(guides) < QUEST_COMBO_MAX else None
+        if guide:
+            seen.add(qid)
+            guides.append(guide)
+    stops = merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY)
+    return render_template(
+        "quest_combo.html",
+        guides=guides,
+        combo_max=QUEST_COMBO_MAX,
+        stops=stops,
+        step_count=sum(len(s["steps"]) for s in stops),
+        route_map=build_quest_map(stops),
+        colors=QUEST_MARK_COLORS,
     )
 
 

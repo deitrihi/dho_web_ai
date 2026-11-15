@@ -1,0 +1,97 @@
+{# 퀘스트 통합 공략 페이지 — 담은 퀘스트(최대 combo_max개)의 정류지를 끼워 넣은 동선·지도와 퀘스트별 구입처 #}
+{% extends "base.html" %}
+{% from "_produce_macros.html" import route_map_modal %}
+{% set QUEST_TAG_CLASSES = ['text-bg-primary', 'text-bg-success', 'text-bg-danger'] %}
+{% block title %}퀘스트 통합 공략 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">퀘스트 통합 공략</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3" id="quest-cart-page" data-entries='{{ guides | map(attribute="quest.item_id") | map("string") | list | tojson }}'
+       data-max="{{ combo_max }}">
+    <div class="card-header d-flex align-items-center gap-2">
+      <h1 class="h5 mb-0 flex-grow-1">퀘스트 통합 공략</h1>
+      {% if guides %}<button type="button" class="btn btn-sm btn-danger" data-quest-clear>모두 비우기</button>{% endif %}
+    </div>
+    <div class="card-body">
+      {% if guides | length < combo_max %}
+        <div class="position-relative mb-3" style="max-width: 28rem;">
+          <input type="search" id="quest-cart-search" class="form-control form-control-sm" placeholder="퀘스트 이름으로 찾아서 담기" autocomplete="off">
+          <div id="quest-cart-search-results" class="list-group position-absolute w-100 shadow-sm" style="z-index: 10;" hidden></div>
+        </div>
+      {% endif %}
+      {% if not guides %}
+        <p class="text-body-secondary mb-0">담은 퀘스트가 없습니다. 퀘스트 페이지의 "공략 담기" 버튼이나 위 검색으로 담으세요.
+          최대 {{ combo_max }}개까지 같이 진행하는 동선을 만듭니다.</p>
+      {% else %}
+        <ul class="list-unstyled mb-0">
+          {% for g in guides %}
+            <li class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <span class="badge {{ QUEST_TAG_CLASSES[loop.index0] }}">{{ 'ABC'[loop.index0] }}</span>
+              {{ item_anchor('quest', g.quest.item_id, g.quest.name) }}
+              {% if g.quest['의뢰 장소'] %}
+                <span class="small text-body-secondary">의뢰 장소
+                  {% for c in g.quest['의뢰 장소'] %}{{ item_anchor(c.category, c.item_id, c.name) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+              {% endif %}
+              {% if g.mode == 'auto' %}<span class="badge text-bg-secondary">자동 공략</span>
+              {% elif g.mode == 'supplement' %}<span class="badge text-bg-secondary">구입 단계 자동 보충</span>{% endif %}
+              {% if not g.stops %}<span class="badge text-bg-warning">동선 없음</span>{% endif %}
+              <button type="button" class="btn btn-sm btn-outline-danger py-0" data-quest-remove="{{ g.quest.item_id }}">빼기</button>
+            </li>
+          {% endfor %}
+        </ul>
+        {% if guides | length < combo_max %}
+          <p class="small text-body-secondary mt-2 mb-0">퀘스트를 하나 더 담으면 두 퀘스트를 같이 진행하는 동선을 만듭니다.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  {% if stops %}
+    <h2 class="h6 mt-3 d-flex align-items-center gap-2">
+      동선
+      <span class="small fw-normal text-body-secondary">정류지 {{ stops | length }}곳 · 단계 {{ step_count }}개</span>
+      {% if route_map %}
+        <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
+      {% endif %}
+    </h2>
+    {% if route_map %}
+      {% call route_map_modal(route_map) %}
+        <span style="color: {{ colors.start }};">●</span> 출발 · <span style="color: {{ colors.land }};">●</span> 도시·필드 ·
+        <span style="color: {{ colors.sea }};">●</span> 바다 지점 — 번호는 정류지 순서, 실선은 바다 항로, 점선은 항구 ↔ 바다 지점 직선.
+      {% endcall %}
+    {% endif %}
+    {% include "_quest_stops.html" %}
+    <p class="small text-body-secondary">
+      각 퀘스트의 단계 순서는 지키면서 항로가 가장 짧아지도록 정류지를 섞었습니다. 배지(A·B)는 어느 퀘스트 단계인지, 번호는
+      그 퀘스트 공략의 단계 번호입니다. 같은 곳에서 하는 두 퀘스트 단계는 한 정류지로 묶었습니다.
+    </p>
+  {% endif %}
+
+  {% for g in guides %}
+    {% if g.purchases or g.quest['공략'] or not g.stops %}
+      <div class="card mb-3">
+        <div class="card-header py-2 d-flex align-items-center gap-2">
+          <span class="badge {{ QUEST_TAG_CLASSES[loop.index0] }}">{{ 'ABC'[loop.index0] }}</span>
+          <span class="fw-semibold">{{ g.quest.name }}</span>
+        </div>
+        <div class="card-body small">
+          {% if not g.stops %}
+            <p class="text-body-secondary mb-2">
+              {% if g.quest['공략'] %}번호 단계로 정리되지 않은 공략이라 통합 동선에 넣지 못했습니다. 아래 원문을 확인하세요.
+              {% else %}등록된 공략이 없어 통합 동선에 넣지 못했습니다.{% endif %}
+            </p>
+            {% if not g.quest['공략'] and g.quest.description %}<p>{{ g.quest.description | with_images }}</p>{% endif %}
+          {% endif %}
+          {% with quest = g.quest, purchases = g.purchases %}{% include "_quest_purchases.html" %}{% endwith %}
+          {% if g.quest['공략'] %}
+            <details class="mt-2" {% if not g.stops %}open{% endif %}>
+              <summary>공략 원문</summary>
+              <div class="mt-2" style="white-space: pre-wrap;">{{ g.quest['공략'] | with_images }}</div>
+            </details>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  {% endfor %}
+{% endblock %}

@@ -68,6 +68,8 @@
          href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
       <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
          href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
+      <a class="btn btn-sm btn-secondary ms-2 text-nowrap {% if request.path == url_for('quest_combo') %}active{% endif %}"
+         href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략">퀘스트 <span class="badge text-bg-primary" data-quest-count hidden></span></a>
       {% if user_allowed %}
       <a class="btn btn-sm btn-secondary ms-2 {% if request.path == url_for('item_import') %}active{% endif %}"
          href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
@@ -156,5 +158,9 @@
           data-compare-url="{{ url_for('compare_page') }}" data-search-url="{{ url_for('compare_search') }}"></script>
   <script src="{{ url_for('static', filename='produce_cart.js') }}"
           data-produce-url="{{ url_for('produce_cart') }}" data-search-url="{{ url_for('compare_search') }}"></script>
+  {% if not public %}
+  <script src="{{ url_for('static', filename='quest_cart.js') }}" data-max="{{ QUEST_COMBO_MAX }}"
+          data-quest-url="{{ url_for('quest_combo') }}" data-search-url="{{ url_for('compare_search') }}"></script>
+  {% endif %}
 </body>
 </html>

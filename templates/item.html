@@ -24,6 +24,7 @@
         {# 누르면 페이지 이동 대신 공략 팝업(quest_route_popup.js). 스크립트가 없으면 공략 페이지로 간다 #}
         <a class="btn btn-sm btn-primary" href="{{ url_for('quest_route', item_id=item['item_id']) }}"
            data-quest-route="{{ url_for('quest_route', item_id=item['item_id'], partial=1) }}">공략</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-quest-toggle="{{ item['item_id'] }}">공략 담기</button>
         <div class="modal fade" id="quest-route-modal" tabindex="-1" aria-labelledby="quest-route-title" aria-hidden="true">
           <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
             <div class="modal-content">
