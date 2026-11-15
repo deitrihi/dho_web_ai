@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | ddbde77
+
 - `dho_webapp.py` — 일반 검색 결과(/search)의 퀘스트에도 수주 위치, 수주 위치 조회를 `quest_place_labels`로 묶어 검색 두 곳이 같이 씀
 - `templates/search.html` — 퀘스트 이름 앞에 수주 위치("[리스본] 안전대책")
 - `test_quest_route.py` — 일반 검색 결과 수주 위치 테스트
