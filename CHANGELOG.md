@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+- `static/quest_cart.js`, `static/compare.js` — 검색 결과 퀘스트 수주 위치를 이름 앞에 표시("[리스본] 안전대책")
+
 ## 2026-11-16 | 1a3a29e
 
 - `dho_webapp.py` — 이름 검색(/compare/search) 결과의 퀘스트에 수주 위치 `place`("[리스본]", 3곳 넘으면 "외 N") 추가

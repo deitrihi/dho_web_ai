@@ -117,11 +117,11 @@
                 b.disabled = added;
                 var name = document.createElement('span');
                 name.textContent = it.name;
-                if (it.place) {  // 퀘스트: 같은 이름을 구분하는 수주 위치 "[리스본]"
+                if (it.place) {  // 퀘스트: 같은 이름을 구분하는 수주 위치 "[리스본]"(이름 앞)
                   var place = document.createElement('span');
-                  place.className = 'text-body-secondary small ms-1';
+                  place.className = 'text-body-secondary small me-1';
                   place.textContent = it.place;
-                  name.append(place);
+                  name.prepend(place);
                 }
                 var tag = document.createElement('span');
                 tag.className = 'badge text-bg-secondary fw-normal';
