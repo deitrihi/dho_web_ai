@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 5e7e1d5
+
 - `dho_webapp.py` `attach_landing_images` — 퀘스트 공략(팝업·공략 페이지·통합 공략)의 상륙지 정류지에 상륙지 문서 '이미지' 속성 그림을 붙임
 - `templates/_quest_stops.html` — 정류지 아래에 상륙지 이미지 표시
 
