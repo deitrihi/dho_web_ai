@@ -66,6 +66,12 @@ class ExtractTest(unittest.TestCase):
             unknown = extract.extract_rows(img, {})
             self.assertTrue(all(r.price_guessed and r.pct_guessed for r in unknown))  # 사전 없으면 추정 표시
 
+    def test_banner_tells_sell_screen_and_city(self):
+        with Image.open(FIXTURE.with_name("banner_sell.png")) as sell, Image.open(FIXTURE.with_name("banner_city.png")) as city:
+            self.assertTrue(extract.is_sell_screen(sell))
+            self.assertFalse(extract.is_sell_screen(city))
+            self.assertEqual(extract.read_city_name(city), "사그레스")
+
     def test_match_goods_fuzzy(self):
         self.assertEqual(extract.match_goods("쿠멘카 단일", GOODS)["item_id"], 1)
         self.assertIsNone(extract.match_goods("", GOODS))

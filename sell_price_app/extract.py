@@ -300,6 +300,20 @@ def extract_rows(img: Image.Image, templates: dict[str, str]) -> list[Row]:
     return rows
 
 
+def is_sell_screen(img: Image.Image) -> bool:
+    """왼쪽 위 창 제목이 '교역품매각'인지(앞뒤 잡음이 섞여 읽혀도 '매각'은 남는다). 구입창 가격이 섞이지 않게 한다."""
+    return "매각" in "".join(t for t, _ in _ocr(img.convert("RGB").crop((0, 0, 240, 34)), 2)).replace(" ", "")
+
+
+def read_city_name(img: Image.Image) -> str:
+    """도시 화면 왼쪽 위 도시 이름(공백 제거). 3D 배경 위 글씨라 그대로 읽으면 '사그게스'처럼 흔들려서,
+    흰 글씨만 남겨 3배로 키워 읽는다."""
+    crop = img.convert("RGB").crop((0, 0, 240, 34))
+    r, g, b = crop.split()
+    white = ImageChops.darker(ImageChops.darker(r, g), b).point(lambda v: 0 if v > 170 else 255)  # 가장 어두운 채널 > 170 → 검은 글자
+    return "".join(t for t, _ in _ocr(ImageOps.expand(white, 12, fill=255), 3)).replace(" ", "")
+
+
 def match_goods(name: str, goods: list[dict]) -> dict | None:
     """OCR 품목명을 교역품 목록({item_id, name})에서 가장 비슷한 이름으로. 0.6 미만이면 None."""
     if not name:
