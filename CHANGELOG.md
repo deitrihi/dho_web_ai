@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 6e748d7
+
 - `dho_webapp.py` `attach_place_maps`(← `attach_landing_images`) — 필드·던전 정류지에 입구 경로(1차 필드 등)와 경로 장소들의 필드 지도도 붙임
 - `templates/_quest_stops.html` — 2차 필드 등은 "(도시 → 1차 필드 → 정류지)" 경로 표시, 지도마다 장소 이름 캡션
 
