@@ -1,0 +1,68 @@
+{# sell_price_app으로 저장한 교역품 100% 매각 단가를 항구·문화권·교역품으로 걸러 보는 표 #}
+{% extends "base.html" %}
+{% block title %}교역품 매각 단가 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">교역품 매각 단가</li>
+{% endblock %}
+{% block content %}
+  <div class="card">
+    <div class="card-header">
+      <h1 class="h5 mb-2">교역품 매각 단가 <small class="text-body-secondary fs-6">시세 100% 기준</small></h1>
+      <form class="d-flex flex-wrap gap-2 align-items-center" method="get" action="{{ url_for('sell_prices_page') }}">
+        <select class="form-select form-select-sm w-auto" name="city" aria-label="매각 항구">
+          <option value="">모든 항구</option>
+          {% for c in cities %}
+            <option value="{{ c['id'] }}" {% if city_id == c['id'] | string %}selected{% endif %}>{{ c['name'] }}</option>
+          {% endfor %}
+        </select>
+        <select class="form-select form-select-sm w-auto" name="culture" aria-label="문화권">
+          <option value="">모든 문화권</option>
+          {% for c in cultures %}
+            <option value="{{ c['id'] }}" {% if culture_id == c['id'] | string %}selected{% endif %}>{{ c['name'] }}</option>
+          {% endfor %}
+        </select>
+        <input class="form-control form-control-sm w-auto" type="search" name="goods" value="{{ goods }}"
+               placeholder="교역품 이름" aria-label="교역품 이름">
+        <button class="btn btn-sm btn-primary" type="submit">거르기</button>
+        {% if city_id or culture_id or goods %}
+          <a class="btn btn-sm btn-secondary" href="{{ url_for('sell_prices_page') }}">초기화</a>
+        {% endif %}
+        <span class="small text-body-secondary ms-auto">{{ rows | length }}건 / 전체 {{ total }}건</span>
+      </form>
+    </div>
+    {% if rows %}
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th>교역품</th>
+              <th>매각 항구</th>
+              <th>문화권</th>
+              <th class="text-end">100% 단가</th>
+              <th class="text-end">관측 매각가 (시세)</th>
+              <th class="text-nowrap">저장 시각</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td><a href="{{ url_for('item_detail', category='tradeGoods', item_id=r['goods_id']) }}">{{ r['goods'] or r['goods_id'] }}</a></td>
+                <td><a href="{{ url_for('item_detail', category='city', item_id=r['city_id']) }}">{{ r['city'] or r['city_id'] }}</a></td>
+                <td>{% if r['culture_id'] %}<a href="{{ url_for('item_detail', category='culture', item_id=r['culture_id']) }}">{{ r['culture'] }}</a>{% else %}<span class="text-body-secondary">-</span>{% endif %}</td>
+                <td class="text-end fw-semibold">{{ '{:,}'.format(r['base_price']) }} D</td>
+                <td class="text-end text-nowrap">{{ '{:,}'.format(r['observed_price']) }} D ({{ r['observed_percent'] }}%)</td>
+                <td class="small text-body-secondary text-nowrap">{{ r['updated_at'] | kst }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body">
+        <p class="text-body-secondary mb-0">
+          {% if total %}조건에 맞는 단가가 없습니다.{% else %}저장된 단가가 없습니다. <code>sell_price_app</code>으로 게임 매각 화면을 캡처해 저장하세요.{% endif %}
+        </p>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

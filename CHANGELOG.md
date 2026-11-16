@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 교역품 매각 단가 조회 화면 `/sell-prices`(항구·문화권 선택, 교역품 이름 거르기, 저장된 데이터의 항구·문화권만 선택지)
+- `templates/sell_prices.html` (신규) — 교역품·항구·문화권 링크, 100% 단가, 관측 매각가(시세), 저장 시각 표
+- `templates/base.html` — 사이드바에 "교역품 매각 단가" 링크
+- `test_sell_prices.py` — 조회 화면 표시·거르기·비허용 접근 테스트
+
 ## 2026-11-16 | 6b81b1e
 
 - `sell_price_app/` (신규) — 게임 매각 화면 캡처 → 100% 매각 단가 추출 → 항구 선택 → API 저장 데스크톱 앱(tkinter, Windows OCR, 숫자 모양 사전 `digit_templates.json`, 표본 테스트 `test_extract.py`)

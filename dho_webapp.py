@@ -4423,6 +4423,35 @@ def sell_prices_api():
     return {"saved": _sell_price_rows(db, "p.city_id = %s AND p.goods_id = ANY(%s)", (city_id, goods_ids))}, 200
 
 
+@app.route("/sell-prices")
+def sell_prices_page():
+    """sell_price_app으로 저장한 교역품 100% 매각 단가 표. 항구·문화권·교역품 이름으로 거른다(허용 계정 전용, 게이트)."""
+    db = get_db()
+    city_id, culture_id = request.args.get("city", ""), request.args.get("culture", "")
+    goods = request.args.get("goods", "").strip()
+    where, params = ["TRUE"], []
+    if city_id.isdigit():
+        where.append("p.city_id = %s")
+        params.append(int(city_id))
+    if culture_id.isdigit():
+        where.append("p.culture_id = %s")
+        params.append(int(culture_id))
+    if goods:
+        where.append("replace(g.name, ' ', '') LIKE %s")
+        params.append("%" + goods.replace(" ", "").replace("%", r"\%").replace("_", r"\_") + "%")
+    rows = _sell_price_rows(db, " AND ".join(where), tuple(params))
+    # 거르기 선택지는 저장된 데이터에 있는 항구·문화권만
+    cities = db.execute(
+        "SELECT DISTINCT p.city_id AS id, c.name FROM trade_sell_prices p "
+        "JOIN items_core c ON c.category = 'city' AND c.item_id = p.city_id ORDER BY c.name").fetchall()
+    cultures = db.execute(
+        "SELECT DISTINCT p.culture_id AS id, cu.name FROM trade_sell_prices p "
+        "JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = p.culture_id ORDER BY cu.name").fetchall()
+    total = db.execute("SELECT COUNT(*) AS n FROM trade_sell_prices").fetchone()["n"]
+    return render_template("sell_prices.html", rows=rows, cities=cities, cultures=cultures, total=total,
+                           city_id=city_id, culture_id=culture_id, goods=goods)
+
+
 def _wiki_cors(resp):
     """Wiki.js 페이지(WIKIJS_PUBLIC_URL)에 주입된 static/wiki_refine.js만 호출할 수 있게 한다."""
     parts = urlsplit(WIKIJS_PUBLIC_URL)

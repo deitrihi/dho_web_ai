@@ -71,6 +71,28 @@ class SellPricesTest(unittest.TestCase):
                                      base_url=BASE).get_json()["prices"]
         self.assertIn(self.wheat, [p["goods_id"] for p in by_culture])
 
+    def test_page_lists_and_filters(self):
+        cid = self.city["item_id"]
+        self.post({"city_id": cid, "entries": [{"goods_id": self.tile, "price": 722, "percent": 74},
+                                               {"goods_id": self.wheat, "price": 21, "percent": 107}]})
+
+        def page(query=""):
+            r = self.client.get(f"/sell-prices{query}", headers=AUTH, base_url=BASE)
+            self.assertEqual(r.status_code, 200)
+            return r.get_data(as_text=True)
+
+        html = page(f"?city={cid}")
+        self.assertIn("쿠엔카 타일", html)
+        self.assertIn("976 D", html)
+        self.assertIn("722 D (74%)", html)
+        self.assertIn("사그레스", html)
+        html = page(f"?culture={self.city['culture_id']}&goods=쿠엔카타일")  # 공백 무시
+        self.assertIn("쿠엔카 타일", html)
+        self.assertNotIn(f"tradeGoods/{self.wheat}\"", html)
+        self.assertIn("조건에 맞는 단가가 없습니다", page("?goods=없는교역품이름"))
+        self.assertIn("교역품 매각 단가</a>", page())  # 사이드바 링크
+        self.assertEqual(self.client.get("/sell-prices", base_url=BASE).status_code, 302)  # 비허용 → 공개 페이지
+
     def test_rejects_bad_input(self):
         cid = self.city["item_id"]
         self.assertEqual(self.post({"city_id": cid, "entries": [{"goods_id": self.tile, "price": 722, "percent": 0}]}).status_code, 400)
