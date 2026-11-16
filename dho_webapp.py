@@ -2661,16 +2661,16 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
 
 
 def attach_landing_images(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
-    """상륙지 정류지에 상륙지 문서의 '이미지' 속성 그림(images)을 붙인다 — 공략 정류지 아래에 보여준다."""
-    ids = list({s["place"]["item_id"] for s in stops if s["place"] and s["place"]["category"] == "field"})
-    if not ids:
+    """필드(상륙지·도시 외곽·2차 필드)·던전 정류지에 그 문서의 '이미지' 속성 그림(필드 지도)을 붙인다 —
+    공략 정류지 아래에 보여준다."""
+    keys = {_place_key(s) for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")}
+    if not keys:
         return stops
-    images = {r["item_id"]: json.loads(r["images_json"]) for r in db.execute(
-        "SELECT a.item_id, a.images_json FROM raw_attrs a JOIN refined.field f ON f.item_id = a.item_id "
-        "WHERE a.category = 'field' AND a.label = '이미지' AND a.images_json IS NOT NULL "
-        "AND f.\"필드 종류\" = '상륙지' AND a.item_id = ANY(%s)", (ids,))}
-    return [{**s, "images": images.get(s["place"]["item_id"], [])}
-            if s["place"] and s["place"]["category"] == "field" else s for s in stops]
+    images = {(r["category"], r["item_id"]): json.loads(r["images_json"]) for r in db.execute(
+        "SELECT category, item_id, images_json FROM raw_attrs WHERE label = '이미지' AND images_json IS NOT NULL "
+        "AND (category, item_id) IN (SELECT * FROM unnest(%s::text[], %s::int[]))",
+        ([k[0] for k in keys], [k[1] for k in keys]))}
+    return [{**s, "images": images[_place_key(s)]} if _place_key(s) in images else s for s in stops]
 
 
 def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
