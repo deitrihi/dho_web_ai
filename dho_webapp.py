@@ -181,6 +181,15 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS game_accounts_user_idx ON game_accounts (user_id, id)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS game_characters_account_idx ON game_characters (account_id, id)")
+    # 교역품 100% 시세 매각 단가(plan-sell-price.md) — sell_price_app이 매각 화면 OCR 결과를 API로 넣는다.
+    # 항구·교역품은 items_core item_id(재크롤링에도 유지), 문화권은 저장 시점 항구의 문화권. 같은 항구·품목은 최신 관측으로 덮어쓴다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS trade_sell_prices ("
+        "city_id INTEGER NOT NULL, culture_id INTEGER, goods_id INTEGER NOT NULL, base_price INTEGER NOT NULL, "
+        "observed_price INTEGER NOT NULL, observed_percent INTEGER NOT NULL, updated_by TEXT, "
+        "updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (city_id, goods_id))"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS trade_sell_prices_culture_idx ON trade_sell_prices (culture_id, goods_id)")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -692,6 +701,7 @@ GATE_EXEMPT = {
     "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
     "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
     "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
+    "sell_prices_meta", "sell_prices_api",  # sell_price_app 전용 — 라우트 안에서 ADMIN_TOKEN 확인(틀리면 리다이렉트 대신 403)
 }
 
 
@@ -4337,6 +4347,80 @@ def admin_known_items():
     for row in rows:
         result.setdefault(row["category"], []).append(row["item_id"])
     return result, 200
+
+
+def _require_admin_token() -> None:
+    if not _has_admin_token():
+        abort(403)
+
+
+@app.route("/api/sell-prices/meta", methods=["GET"])
+def sell_prices_meta():
+    """sell_price_app의 항구 선택 필드·품목 매칭 목록. `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    _require_admin_token()
+    db = get_db()
+    cities = db.execute(
+        'SELECT c.item_id, c.name, c."문화권" AS culture_id, cu.name AS culture FROM refined.city c '
+        "LEFT JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = c.\"문화권\" ORDER BY c.name"
+    ).fetchall()
+    goods = db.execute("SELECT item_id, name FROM items_core WHERE category = 'tradeGoods' ORDER BY name").fetchall()
+    return {"cities": cities, "goods": goods}, 200
+
+
+def _sell_price_rows(db, where: str, params: tuple):
+    return db.execute(
+        "SELECT p.city_id, c.name AS city, p.culture_id, cu.name AS culture, p.goods_id, g.name AS goods, "
+        "p.base_price, p.observed_price, p.observed_percent, p.updated_by, p.updated_at "
+        "FROM trade_sell_prices p "
+        "LEFT JOIN items_core c ON c.category = 'city' AND c.item_id = p.city_id "
+        "LEFT JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = p.culture_id "
+        "LEFT JOIN items_core g ON g.category = 'tradeGoods' AND g.item_id = p.goods_id "
+        f"WHERE {where} ORDER BY c.name, g.name", params
+    ).fetchall()
+
+
+@app.route("/api/sell-prices", methods=["GET", "POST"])
+def sell_prices_api():
+    """교역품 100% 매각 단가 조회(GET ?city_id= 또는 ?culture_id=)와 저장(POST).
+    POST 본문: {"city_id": n, "entries": [{"goods_id": n, "price": 722, "percent": 74}], "by": "앱 이름(선택)"}
+    100% 단가 = round(price × 100 / percent), 문화권은 refined.city에서 채운다. `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    _require_admin_token()
+    db = get_db()
+    if request.method == "GET":
+        for key, col in (("city_id", "p.city_id"), ("culture_id", "p.culture_id")):
+            if request.args.get(key, "").isdigit():
+                return {"prices": _sell_price_rows(db, f"{col} = %s", (int(request.args[key]),))}, 200
+        return {"prices": _sell_price_rows(db, "TRUE", ())}, 200
+
+    body = request.get_json(silent=True) or {}
+    city_id, entries = body.get("city_id"), body.get("entries")
+    if not isinstance(city_id, int) or not isinstance(entries, list) or not entries:
+        return {"error": "city_id(정수)와 entries(목록)가 필요합니다"}, 400
+    city = db.execute('SELECT "문화권" AS culture_id FROM refined.city WHERE item_id = %s', (city_id,)).fetchone()
+    if city is None:
+        return {"error": f"없는 항구: {city_id}"}, 400
+    rows = []
+    for e in entries:
+        goods_id, price, percent = (e.get(k) if isinstance(e, dict) else None for k in ("goods_id", "price", "percent"))
+        if not all(isinstance(v, int) and v > 0 for v in (goods_id, price, percent)):
+            return {"error": f"goods_id·price·percent는 양의 정수여야 합니다: {e}"}, 400
+        rows.append((goods_id, price, percent, round(price * 100 / percent)))
+    goods_ids = [r[0] for r in rows]
+    known = {r["item_id"] for r in db.execute(
+        "SELECT item_id FROM items_core WHERE category = 'tradeGoods' AND item_id = ANY(%s)", (goods_ids,))}
+    if missing := sorted(set(goods_ids) - known):
+        return {"error": f"없는 교역품: {missing}"}, 400
+    by = str(body.get("by") or "api")[:100]
+    for goods_id, price, percent, base in rows:
+        db.execute(
+            "INSERT INTO trade_sell_prices (city_id, culture_id, goods_id, base_price, observed_price, observed_percent, updated_by) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (city_id, goods_id) DO UPDATE SET "
+            "culture_id = EXCLUDED.culture_id, base_price = EXCLUDED.base_price, observed_price = EXCLUDED.observed_price, "
+            "observed_percent = EXCLUDED.observed_percent, updated_by = EXCLUDED.updated_by, updated_at = now()",
+            (city_id, city["culture_id"], goods_id, base, price, percent, by),
+        )
+    db.commit()
+    return {"saved": _sell_price_rows(db, "p.city_id = %s AND p.goods_id = ANY(%s)", (city_id, goods_ids))}, 200
 
 
 def _wiki_cors(resp):

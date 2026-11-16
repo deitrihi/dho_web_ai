@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 교역품 100% 매각 단가 테이블 `trade_sell_prices`(항구·문화권·교역품, 기동 DDL)와 API `/api/sell-prices/meta`·`/api/sell-prices`(ADMIN_TOKEN, 서버가 100% 단가·문화권 계산 후 upsert, 토큰 틀리면 403)
+- `test_sell_prices.py` (신규) — 저장·덮어쓰기·문화권 조회·입력 검증·인증 테스트
+
 ## 2026-11-16 | 48a5b0d
 
 - `dho_webapp.py` — 공략 첫 정류지가 의뢰 장소(같은 좌표 포함)가 아니면 맨 앞에 "퀘스트 수주" 자동 정류지 추가(의뢰 장소 여럿이면 첫 장소에 가장 가까운 곳), 모드 "accept"
