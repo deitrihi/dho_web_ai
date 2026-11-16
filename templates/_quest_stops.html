@@ -26,9 +26,27 @@
           </li>
         {% endfor %}
       </ul>
-      {% if s.maps %}
+      {% if s.maps or s.point_map %}
         <div class="d-flex flex-wrap gap-3 mt-2 ms-3">
-          {% for m in s.maps %}
+          {% if s.point_map %}{% set pm = s.point_map %}
+            {# 공략 좌표 주변 지도 — 동선 보기와 같은 배경에 좌표 점(빨강)과 범위 안 항구 #}
+            <figure class="mb-0" style="width: 100%; max-width: 360px;">
+              <svg class="d-block w-100 rounded border" viewBox="{{ pm.view | join(' ') }}" role="img"
+                   aria-label="공략 좌표 {{ s.xy.x }}, {{ s.xy.y }} 주변 지도" style="background: #b7d3e9;">
+                {% for x in pm.tiles %}
+                  <image href="{{ url_for('static', filename='worldmap_route.png') }}" x="{{ x }}" y="0" width="{{ pm.map_w + 1 }}" height="{{ pm.map_h }}" preserveAspectRatio="none"/>
+                {% endfor %}
+                {% for c in pm.cities %}
+                  <circle cx="{{ c.x }}" cy="{{ c.y }}" r="2.5" fill="#495057"/>
+                  <text x="{{ c.x + 4 }}" y="{{ c.y }}" font-size="10" fill="#212529" stroke="#fff" stroke-width="2.5" paint-order="stroke" dominant-baseline="central">{{ c.name }}</text>
+                {% endfor %}
+                <circle cx="{{ pm.x }}" cy="{{ pm.y }}" r="7" fill="none" stroke="#c92a2a" stroke-width="2"/>
+                <circle cx="{{ pm.x }}" cy="{{ pm.y }}" r="2" fill="#c92a2a"/>
+              </svg>
+              <figcaption class="small text-body-secondary mt-1">공략 좌표 {{ s.xy.x }}, {{ s.xy.y }}</figcaption>
+            </figure>
+          {% endif %}
+          {% for m in s.maps or [] %}
             {% for img in m.images %}
               <figure class="mb-0">
                 <img src="{{ img.src }}" alt="{{ m.place.name }} {{ img.alt }}" loading="lazy" class="img-fluid rounded" style="max-height: 200px;">

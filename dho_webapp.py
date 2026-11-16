@@ -2698,6 +2698,36 @@ def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
     return out
 
 
+POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)
+
+
+def attach_point_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """공략에 적힌 바다 지점 좌표(xy)가 있는 정류지에 그 주변 지도(point_map: viewBox·배경 위치·좌표 점·범위 안
+    항구)를 붙인다 — 정류지 아래에 좌표를 찍은 작은 지도로 보여준다."""
+    if not any(s.get("xy") for s in stops):
+        return stops
+    ports = [(name, p["xy"]) for name, p in get_place_coords(db).items()
+             if p["category"] == "city" and p["xy"] and not p["via"]]  # 좌표를 빌린 내륙 도시는 뺀다
+    out = []
+    for s in stops:
+        if not s.get("xy"):
+            out.append(s)
+            continue
+        cx, cy = s["xy"]["x"] / MAP_SCALE, s["xy"]["y"] / MAP_SCALE
+        vx, vy = cx - POINT_MAP_W / 2, min(max(cy - POINT_MAP_H / 2, 0), MAP_H - POINT_MAP_H)
+        cities = []
+        for name, (x, y) in ports:
+            px, py = x / MAP_SCALE, y / MAP_SCALE
+            px += MAP_W * round((cx - px) / MAP_W)  # 가로 순환 — 좌표 점에 가까운 쪽 장에 놓는다
+            if vx <= px <= vx + POINT_MAP_W and vy <= py <= vy + POINT_MAP_H:
+                cities.append({"name": name, "x": round(px, 1), "y": round(py, 1)})
+        tiles = [k * MAP_W for k in range(int(vx // MAP_W), int((vx + POINT_MAP_W) // MAP_W) + 1)]
+        out.append({**s, "point_map": {"view": [round(vx, 1), round(vy, 1), POINT_MAP_W, POINT_MAP_H], "tiles": tiles,
+                                       "map_w": MAP_W, "map_h": MAP_H, "x": round(cx, 1), "y": round(cy, 1),
+                                       "cities": cities}})
+    return out
+
+
 def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
     """(정류지, 모드) — 수주 정류지를 붙일 게 있으면 붙이고 "accept", 아니면 그대로 None."""
     head = accept_quest_head(db, starts, route_stops)
@@ -4028,7 +4058,7 @@ def quest_route(item_id):
     guide = quest_guide(db, item_id)
     if guide is None:
         abort(404)
-    stops = attach_place_maps(db, guide["stops"])
+    stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
@@ -4058,7 +4088,7 @@ def quest_combo():
         if guide:
             seen.add(qid)
             guides.append(guide)
-    stops = attach_place_maps(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY))
+    stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY)))
     return render_template(
         "quest_combo.html",
         guides=guides,

@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` `attach_point_maps` — 공략 좌표가 있는 정류지에 주변 지도(좌표 점·범위 안 항구) 정보를 붙임
+- `templates/_quest_stops.html` — 정류지 아래에 공략 좌표를 찍은 작은 지도 표시
+
 - `quest_route.py` — 단계 줄에 좌표가 없으면 바로 아래 보충 줄의 '× x, y' 좌표를 바다 지점 정류지 좌표로 사용
 - `test_quest_route.py` — 다음 줄 좌표·도시 단계 좌표 무시 테스트
 
