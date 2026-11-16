@@ -29,6 +29,8 @@ class Row:
     price_keys: list[str]  # 매각가 숫자 글자 모양 키(확인 후 learn()으로 사전에 넣는다)
     pct_keys: list[str]
     name_pixels: frozenset[int]  # 품목명 칸 글자 픽셀(확인 후 learn_name()으로 기억, 다음엔 match_name()으로 찾는다)
+    price_guessed: bool = False  # 사전에 없는 숫자가 있어 OCR로 추정했다(틀릴 수 있어 사용자가 대조해야 함)
+    pct_guessed: bool = False
 
     @property
     def base_price(self) -> int:
@@ -281,8 +283,8 @@ def extract_rows(img: Image.Image, templates: dict[str, str]) -> list[Row]:
     img = img.convert("RGB")
     rows, seen = [], set()
     for text, box in sorted(_ocr(img), key=lambda l: (l[1][1], l[1][0])):
-        t = text.replace(" ", "")
-        if not t[:1].isdigit() or "(" not in t or not re.search(r"[%％]", t):
+        # 전체 OCR은 '%'를 '彊'로, Đ를 9로 읽는 등 흔들려서 숫자만 있으면 후보로 두고, 판정은 글자 단위 분석에 맡긴다
+        if not re.search(r"\d", text):
             continue
         parsed = _parse_price_line(img, box, templates)
         if parsed is None:
@@ -293,7 +295,8 @@ def extract_rows(img: Image.Image, templates: dict[str, str]) -> list[Row]:
         if (name, price, percent) in seen:  # 오른쪽 '매각 예정' 칸으로 옮긴 같은 품목
             continue
         seen.add((name, price, percent))
-        rows.append(Row(name, price, percent, box, price_keys, pct_keys, _name_pixels(img, nbox)))
+        rows.append(Row(name, price, percent, box, price_keys, pct_keys, _name_pixels(img, nbox),
+                        any(k not in templates for k in price_keys), any(k not in templates for k in pct_keys)))
     return rows
 
 

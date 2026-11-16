@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `sell_price_app/extract.py` — 가격 줄 후보를 숫자가 있는 OCR 줄 전체로 넓힘(전체 OCR이 '%'를 '彊'로 읽어 피혁·밀 행이 빠지던 문제), 사전에 없는 숫자를 OCR로 추정했는지 행에 표시
+- `sell_price_app/app.py` — 추정한 숫자 칸 노란 배경 + "노란 칸 숫자 확인" 안내(안내 문구 한 칸으로 합침)
+- `sell_price_app/digit_templates.json` — 6으로 잘못 학습된 8 모양 바로잡음, 실사용 학습분 반영
+- `sell_price_app/name_templates.json` — 실사용으로 기억한 품목명 반영
+- `sell_price_app/fixtures/faru_sell.png`, `sell_price_app/test_extract.py` — 파루 표본(피혁 행·8) 회귀 테스트
+
 ## 2026-11-16 | 14a85aa
 
 - `sell_price_app/extract.py` — 품목명 칸 글자 픽셀(흰·파란 글씨만) 기억·비교(`learn_name`/`match_name`, 겹침 0.8 이상·1px 어긋남 허용, 고친 이름은 이전 기억 대체), 품목명 칸을 가격 숫자 위치 기준으로 고정

@@ -21,6 +21,7 @@ HERE = Path(__file__).parent
 SETTINGS = HERE / "settings.json"  # 마지막으로 고른 항구(개인 설정, git 제외)
 CAPTURES = HERE / "captures"  # 마지막 캡처(인식이 틀렸을 때 확인용, git 제외)
 GAME_TITLE = "대항해시대 온라인"
+GUESS_BG = "#fde68a"  # OCR로 추정한 숫자 칸 배경
 
 
 def load_env() -> dict[str, str]:
@@ -229,14 +230,17 @@ class App(tk.Tk):
             update_base()
             ttk.Checkbutton(self.table, variable=use).grid(row=i, column=0, padx=2, pady=2)
             goods.grid(row=i, column=1, padx=2, sticky="w")
-            ttk.Entry(self.table, textvariable=price, width=9).grid(row=i, column=2, padx=2)
-            ttk.Entry(self.table, textvariable=pct, width=6).grid(row=i, column=3, padx=2)
+            # 처음 보는 숫자 모양을 OCR로 추정한 칸은 노란 배경 — 틀린 채 저장하면 그 모양이 사전에 잘못 굳는다
+            for col, (var, width, guessed) in enumerate([(price, 9, r.price_guessed), (pct, 6, r.pct_guessed)], start=2):
+                tk.Entry(self.table, textvariable=var, width=width, bg=GUESS_BG if guessed else "white",
+                         relief="solid", bd=1).grid(row=i, column=col, padx=2)
             ttk.Label(self.table, textvariable=base, width=10).grid(row=i, column=4, padx=2)
-            if not match:
-                ttk.Label(self.table, text=f"품목 선택 필요 (OCR: {r.name_ocr or '읽지 못함'})",
-                          foreground="#b45309").grid(row=i, column=5, sticky="w")
-            elif remembered:
-                ttk.Label(self.table, text="기억한 이름", foreground="#4b5563").grid(row=i, column=5, sticky="w")
+            warn = [f"품목 선택 필요 (OCR: {r.name_ocr or '읽지 못함'})"] if not match else []
+            if r.price_guessed or r.pct_guessed:
+                warn.append("노란 칸 숫자 확인")
+            note = " · ".join(warn) or ("기억한 이름" if remembered else "")
+            if note:
+                ttk.Label(self.table, text=note, foreground="#b45309" if warn else "#4b5563").grid(row=i, column=5, sticky="w")
             self.rows.append({"row": r, "use": use, "goods": goods, "price": price, "pct": pct})
         self.save_btn.config(state="normal" if rows else "disabled")
 

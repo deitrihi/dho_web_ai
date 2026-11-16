@@ -56,6 +56,16 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(names.keys(), {"밀"})
         self.assertFalse(extract.learn_name(frozenset({1, 2, 3}), "밀", names))  # 너무 적은 픽셀은 기억하지 않는다
 
+    def test_faru_rows_with_misread_percent_sign_and_eight(self):
+        """전체 OCR이 '%'를 '彊'로 읽은 줄(피혁)도 잡고, 사전의 8을 8로 읽는다(한때 6으로 잘못 학습됨)."""
+        with Image.open(FIXTURE.with_name("faru_sell.png")) as img:
+            rows = extract.extract_rows(img, extract.load_templates())
+            self.assertEqual([(r.price, r.percent) for r in rows], [(54, 101), (541, 113), (814, 104), (2490, 106)])
+            names = extract.load_name_templates()
+            self.assertEqual([extract.match_name(r.name_pixels, names) for r in rows], ["닭", "피혁", "철광석", "머스켓총"])
+            unknown = extract.extract_rows(img, {})
+            self.assertTrue(all(r.price_guessed and r.pct_guessed for r in unknown))  # 사전 없으면 추정 표시
+
     def test_match_goods_fuzzy(self):
         self.assertEqual(extract.match_goods("쿠멘카 단일", GOODS)["item_id"], 1)
         self.assertIsNone(extract.match_goods("", GOODS))
