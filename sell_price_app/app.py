@@ -105,6 +105,7 @@ class App(tk.Tk):
         cfg = load_env()
         self.api = Api(cfg["url"], cfg["token"])
         self.templates = extract.load_templates()
+        self.name_templates = extract.load_name_templates()
         self.cities, self.goods, self.rows = [], [], []
 
         top = ttk.Frame(self, padding=8)
@@ -211,7 +212,9 @@ class App(tk.Tk):
         for i, r in enumerate(rows):
             use = tk.BooleanVar(value=True)
             goods = FilterCombo(self.table, names, width=26)
-            match = extract.match_goods(r.name_ocr, self.goods)
+            # 전에 직접 고른 이름(글자 모양 기억)이 먼저, 없으면 OCR 이름 유사도
+            remembered = extract.match_name(r.name_pixels, self.name_templates)
+            match = next((g for g in self.goods if g["name"] == remembered), None) or extract.match_goods(r.name_ocr, self.goods)
             if match:
                 goods.set(match["name"])
             price, pct, base = tk.StringVar(value=str(r.price)), tk.StringVar(value=str(r.percent)), tk.StringVar()
@@ -232,6 +235,8 @@ class App(tk.Tk):
             if not match:
                 ttk.Label(self.table, text=f"품목 선택 필요 (OCR: {r.name_ocr or '읽지 못함'})",
                           foreground="#b45309").grid(row=i, column=5, sticky="w")
+            elif remembered:
+                ttk.Label(self.table, text="기억한 이름", foreground="#4b5563").grid(row=i, column=5, sticky="w")
             self.rows.append({"row": r, "use": use, "goods": goods, "price": price, "pct": pct})
         self.save_btn.config(state="normal" if rows else "disabled")
 
@@ -256,7 +261,7 @@ class App(tk.Tk):
                 messagebox.showwarning("입력 확인", f"교역품을 목록에서 고르고 숫자를 확인해 주세요: {name or '(빈 품목)'}")
                 return
             entries.append({"goods_id": by_name[name], "price": price, "percent": pct})
-            checked.append((r["row"], price, pct))
+            checked.append((r["row"], price, pct, name))
         if not entries:
             return
         try:
@@ -266,12 +271,15 @@ class App(tk.Tk):
             messagebox.showerror("저장 실패", str(e))
             return
         SETTINGS.write_text(json.dumps({"city_id": city["item_id"]}), encoding="utf-8")
-        changed = False  # 사용자가 확인(필요하면 고친) 숫자로 숫자 모양 사전을 넓힌다
-        for row, price, pct in checked:
+        changed = names_changed = False  # 사용자가 확인(필요하면 고친) 숫자·품목명으로 모양 사전을 넓힌다
+        for row, price, pct, name in checked:
             changed |= extract.learn(row.price_keys, price, self.templates)
             changed |= extract.learn(row.pct_keys, pct, self.templates)
+            names_changed |= extract.learn_name(row.name_pixels, name, self.name_templates)
         if changed:
             extract.save_templates(self.templates)
+        if names_changed:
+            extract.save_name_templates(self.name_templates)
         saved = ", ".join(f"{s['goods']} {s['base_price']:,}" for s in res["saved"])
         self.status.set(f"{city['name']} 저장 완료 — {saved}")
         self.save_btn.config(state="disabled")

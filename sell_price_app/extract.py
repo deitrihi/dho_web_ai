@@ -15,6 +15,9 @@ from winrt.windows.storage.streams import DataWriter
 
 BRIGHT = 150  # 어두운 창 배경 위 글자 픽셀 기준(RGB 최대 채널)
 TEMPLATES = Path(__file__).with_name("digit_templates.json")  # 숫자 모양 키 → 숫자(사용자 확인으로 늘어남)
+NAME_TEMPLATES = Path(__file__).with_name("name_templates.json")  # 교역품 이름 → 품목명 칸 글자 픽셀 목록(사용자 확인으로 늘어남)
+NAME_W, NAME_H = 195, 22  # 품목명 칸 크기
+NAME_MATCH = 0.8  # 기억한 글자 모양으로 인정하는 최소 겹침 비율
 
 
 @dataclass
@@ -25,6 +28,7 @@ class Row:
     box: tuple[int, int, int, int]  # 가격 줄 위치(캡처 이미지 좌표)
     price_keys: list[str]  # 매각가 숫자 글자 모양 키(확인 후 learn()으로 사전에 넣는다)
     pct_keys: list[str]
+    name_pixels: frozenset[int]  # 품목명 칸 글자 픽셀(확인 후 learn_name()으로 기억, 다음엔 match_name()으로 찾는다)
 
     @property
     def base_price(self) -> int:
@@ -181,16 +185,95 @@ def _parse_price_line(img: Image.Image, box, templates: dict[str, str]):
     nums = _read_numbers([price_g, pct_g], templates)
     if nums is None:
         return None
-    return (int(nums[0]), int(nums[1]), bx + tall[pct_end + 1].x1,
+    digit_top = by + min(y for g in price_g for ys in g.cols for y in ys)
+    return (int(nums[0]), int(nums[1]), bx + tall[pct_end + 1].x1, digit_top,
             [glyph_key(g) for g in price_g], [glyph_key(g) for g in pct_g])
 
 
-def _name(img: Image.Image, price_top: int, paren_right: int) -> str:
-    """가격 줄 위 품목명 칸. 오른쪽 끝 ')'에서 왼쪽 170px(아이콘 바로 오른쪽)부터 읽는다."""
-    crop = img.crop((paren_right - 170, max(price_top - 25, 0), paren_right + 25, price_top - 3))
-    gray = ImageOps.invert(_max_channel(crop)).point(lambda v: 0 if v < 120 else 255)
+def _name_box(digit_top: int, paren_right: int) -> tuple[int, int, int, int]:
+    """가격 숫자 위쪽·')' 오른쪽 끝 기준 품목명 칸 — 아이콘 바로 오른쪽부터 NAME_W×NAME_H."""
+    x0, y0 = paren_right - 170, digit_top - 26
+    return x0, y0, x0 + NAME_W, y0 + NAME_H
+
+
+def _name(img: Image.Image, box) -> str:
+    gray = ImageOps.invert(_max_channel(img.crop(box))).point(lambda v: 0 if v < 120 else 255)
     gray = ImageOps.expand(gray, 20, fill=255)
     return " ".join(t for t, _ in _ocr(gray, 2)).strip()
+
+
+def _name_pixels(img: Image.Image, box) -> frozenset[int]:
+    """품목명 칸의 글자 픽셀(y*NAME_W+x). 흰 글씨와 파란 희귀품 글씨만 — 창 뒤로 비치는 초록 NPC 이름표 등은 뺀다."""
+    crop = img.crop(box).convert("RGB")
+    px = crop.load()
+    on = set()
+    for y in range(crop.height):
+        for x in range(crop.width):
+            r, g, b = px[x, y]
+            if min(r, g, b) > 190 or (b > 200 and b - r > 60 and b >= g):
+                on.add(y * NAME_W + x)
+    return frozenset(on)
+
+
+def _similarity(a: frozenset[int], b: frozenset[int]) -> float:
+    """두 글자 픽셀 집합의 겹침 비율(IoU). 캡처마다 1px 어긋날 수 있어 상하좌우 1px 이동 중 최댓값."""
+    best = 0.0
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            shift = dy * NAME_W + dx
+            moved = {p + shift for p in b}
+            union = len(a | moved)
+            if union:
+                best = max(best, len(a & moved) / union)
+    return best
+
+
+def match_name(pixels: frozenset[int], name_templates: dict[str, list[list[int]]]) -> str | None:
+    """기억한 품목명 글자 모양 중 가장 비슷한 이름(겹침 NAME_MATCH 이상)."""
+    if len(pixels) < 10:
+        return None
+    best, best_score = None, NAME_MATCH
+    for name, variants in name_templates.items():
+        for v in variants:
+            score = _similarity(pixels, frozenset(v))
+            if score >= best_score:
+                best, best_score = name, score
+    return best
+
+
+def load_name_templates() -> dict[str, list[list[int]]]:
+    try:
+        return json.loads(NAME_TEMPLATES.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+
+
+def learn_name(pixels: frozenset[int], name: str, name_templates: dict[str, list[list[int]]]) -> bool:
+    """사용자가 확인한 품목명으로 글자 모양을 기억한다. 이미 거의 같은 모양(≥0.95)이 있으면 그대로. 바뀌면 True.
+    같은 모양이 다른 이름으로 기억돼 있으면(잘못 고른 뒤 고친 경우) 그 기억은 지운다. 이름당 최대 3가지 모양."""
+    if len(pixels) < 10:
+        return False
+    changed = False
+    for other, variants in list(name_templates.items()):
+        if other != name:
+            kept = [v for v in variants if _similarity(pixels, frozenset(v)) < NAME_MATCH]
+            if len(kept) != len(variants):
+                changed = True
+                if kept:
+                    name_templates[other] = kept
+                else:
+                    del name_templates[other]
+    variants = name_templates.setdefault(name, [])
+    if any(_similarity(pixels, frozenset(v)) >= 0.95 for v in variants):
+        return changed
+    variants.append(sorted(pixels))
+    del variants[:-3]
+    return True
+
+
+def save_name_templates(name_templates: dict[str, list[list[int]]]) -> None:
+    NAME_TEMPLATES.write_text(json.dumps(name_templates, ensure_ascii=False, separators=(",", ":"), sort_keys=True),
+                              encoding="utf-8")
 
 
 def extract_rows(img: Image.Image, templates: dict[str, str]) -> list[Row]:
@@ -204,12 +287,13 @@ def extract_rows(img: Image.Image, templates: dict[str, str]) -> list[Row]:
         parsed = _parse_price_line(img, box, templates)
         if parsed is None:
             continue
-        price, percent, paren_right, price_keys, pct_keys = parsed
-        name = _name(img, box[1], paren_right)
+        price, percent, paren_right, digit_top, price_keys, pct_keys = parsed
+        nbox = _name_box(digit_top, paren_right)
+        name = _name(img, nbox)
         if (name, price, percent) in seen:  # 오른쪽 '매각 예정' 칸으로 옮긴 같은 품목
             continue
         seen.add((name, price, percent))
-        rows.append(Row(name, price, percent, box, price_keys, pct_keys))
+        rows.append(Row(name, price, percent, box, price_keys, pct_keys, _name_pixels(img, nbox)))
     return rows
 
 

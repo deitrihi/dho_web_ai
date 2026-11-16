@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `sell_price_app/extract.py` — 품목명 칸 글자 픽셀(흰·파란 글씨만) 기억·비교(`learn_name`/`match_name`, 겹침 0.8 이상·1px 어긋남 허용, 고친 이름은 이전 기억 대체), 품목명 칸을 가격 숫자 위치 기준으로 고정
+- `sell_price_app/app.py` — 기억한 이름을 OCR보다 먼저 채우고 "기억한 이름" 표시, 저장할 때 고른 이름으로 학습
+- `sell_price_app/name_templates.json` (신규) — 확인된 6개 품목(쿠엔카 타일·밀·닭·피혁·철광석·머스켓총) 글자 모양
+- `sell_price_app/test_extract.py`, `sell_price_app/README.md` — 이름 기억 테스트·설명
+
 ## 2026-11-16 | 6fb2500
 
 - `dho_webapp.py` — 교역품 매각 단가 조회 화면 `/sell-prices`(항구·문화권 선택, 교역품 이름 거르기, 저장된 데이터의 항구·문화권만 선택지)

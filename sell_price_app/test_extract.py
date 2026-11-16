@@ -36,6 +36,26 @@ class ExtractTest(unittest.TestCase):
         self.assertEqual(t, {"a": "1", "b": "2"})
         self.assertFalse(extract.learn(["a", "b"], 12, t))
 
+    def test_learned_name_is_used_next_time(self):
+        rows = extract.extract_rows(self.img, {})
+        tile, wheat = rows[0].name_pixels, rows[1].name_pixels
+        names = {}
+        self.assertIsNone(extract.match_name(wheat, names))
+        self.assertTrue(extract.learn_name(wheat, "밀", names))
+        self.assertFalse(extract.learn_name(wheat, "밀", names))  # 같은 모양은 다시 넣지 않는다
+        again = extract.extract_rows(self.img, {})
+        self.assertEqual(extract.match_name(again[1].name_pixels, names), "밀")
+        self.assertIsNone(extract.match_name(tile, names))  # 다른 품목은 기억한 이름으로 착각하지 않는다
+        shifted = frozenset(p + 1 for p in wheat)  # 1px 어긋난 캡처
+        self.assertEqual(extract.match_name(shifted, names), "밀")
+
+    def test_corrected_name_replaces_wrong_memory(self):
+        wheat = extract.extract_rows(self.img, {})[1].name_pixels
+        names = {"보리": [sorted(wheat)]}
+        self.assertTrue(extract.learn_name(wheat, "밀", names))
+        self.assertEqual(names.keys(), {"밀"})
+        self.assertFalse(extract.learn_name(frozenset({1, 2, 3}), "밀", names))  # 너무 적은 픽셀은 기억하지 않는다
+
     def test_match_goods_fuzzy(self):
         self.assertEqual(extract.match_goods("쿠멘카 단일", GOODS)["item_id"], 1)
         self.assertIsNone(extract.match_goods("", GOODS))
