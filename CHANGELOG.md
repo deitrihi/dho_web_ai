@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 51890cc
+
 - `sell_price_app/app.py` — 자동 모드로 재작성: 0.7초마다 게임 창을 PrintWindow로 받아(앞으로 가져오지 않음) 도시 화면이면 항구 자동 선택, 매각창이면 품목을 읽어 두 번 같게 읽힌 확실한 값은 자동 저장, 처음 보는 이름·숫자만 확인 칸([확인]/[무시]), 저장 목록 두 번 클릭으로 수정
 - `sell_price_app/extract.py` — 매각창 판별 `is_sell_screen`, 흰 글씨만 남겨 읽는 도시 이름 `read_city_name`
 - `sell_price_app/fixtures/banner_*.png`, `sell_price_app/test_extract.py`, `sell_price_app/README.md` — 판별 테스트·사용법
