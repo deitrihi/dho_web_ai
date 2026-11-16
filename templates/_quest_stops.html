@@ -24,6 +24,13 @@
           </li>
         {% endfor %}
       </ul>
+      {% if s.images %}
+        <div class="d-flex flex-wrap gap-2 mt-2 ms-3">
+          {% for img in s.images %}
+            <img src="{{ img.src }}" alt="{{ img.alt or s.place.name }}" loading="lazy" class="img-fluid rounded" style="max-height: 200px;">
+          {% endfor %}
+        </div>
+      {% endif %}
     </li>
   {% endfor %}
 </ol>

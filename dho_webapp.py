@@ -2660,6 +2660,19 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     return purchases, *_with_accept_head(db, starts, route_stops)
 
 
+def attach_landing_images(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """상륙지 정류지에 상륙지 문서의 '이미지' 속성 그림(images)을 붙인다 — 공략 정류지 아래에 보여준다."""
+    ids = list({s["place"]["item_id"] for s in stops if s["place"] and s["place"]["category"] == "field"})
+    if not ids:
+        return stops
+    images = {r["item_id"]: json.loads(r["images_json"]) for r in db.execute(
+        "SELECT a.item_id, a.images_json FROM raw_attrs a JOIN refined.field f ON f.item_id = a.item_id "
+        "WHERE a.category = 'field' AND a.label = '이미지' AND a.images_json IS NOT NULL "
+        "AND f.\"필드 종류\" = '상륙지' AND a.item_id = ANY(%s)", (ids,))}
+    return [{**s, "images": images.get(s["place"]["item_id"], [])}
+            if s["place"] and s["place"]["category"] == "field" else s for s in stops]
+
+
 def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
     """(정류지, 모드) — 수주 정류지를 붙일 게 있으면 붙이고 "accept", 아니면 그대로 None."""
     head = accept_quest_head(db, starts, route_stops)
@@ -3990,7 +4003,7 @@ def quest_route(item_id):
     guide = quest_guide(db, item_id)
     if guide is None:
         abort(404)
-    stops = guide["stops"]
+    stops = attach_landing_images(db, guide["stops"])
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
@@ -4020,7 +4033,7 @@ def quest_combo():
         if guide:
             seen.add(qid)
             guides.append(guide)
-    stops = merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY)
+    stops = attach_landing_images(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY))
     return render_template(
         "quest_combo.html",
         guides=guides,
