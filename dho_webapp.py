@@ -1665,9 +1665,32 @@ def refined_list_column(field: dict) -> bool:
     return field["type"] != "text" and not field["type"].endswith("[]")
 
 
+# 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
+REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"}}
+REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}}
+# 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
+PREREQ_LABEL = "선행 발견/퀘스트"
+
+
+def prereq_refs(conds: list | None) -> list[dict]:
+    """필요 조건 중 '선행 발견/퀘스트'의 발견물·퀘스트 링크(중복 제거). 대상에 섞인 도시 링크는 뺀다."""
+    out, seen = [], set()
+    for c in conds or []:
+        if c.get("종류") != PREREQ_LABEL:
+            continue
+        for t in c.get("대상") or []:
+            key = (t["category"], t["item_id"])
+            if t["category"] in ("discovery", "quest") and key not in seen:
+                seen.add(key)
+                out.append(t)
+    return out
+
+
 def refined_category_list(db, category: str, meta: dict, q: str, name_filter: str, filter_params: list, total: int):
     """카테고리 목록(정제 칸). 이름 검색·페이지·정렬은 원본 목록과 같은 방식."""
-    fields = [f for f in meta["fields"] if refined_list_column(f)]
+    hide, show = REFINED_LIST_HIDE.get(category, set()), REFINED_LIST_SHOW.get(category, set())
+    fields = [f for f in meta["fields"]
+              if f["name"] not in hide and (refined_list_column(f) or f["name"] in show)]
     # 정렬 가능한 칸: 숫자·텍스트·참/거짓(참조 칸은 item_id라 정렬 의미 없음)
     sortable = {f["name"] for f in fields
                 if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
@@ -1691,7 +1714,8 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     names = refined_names(db, fields)
     items = [
         {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
-         "cells": [refined_value(r[f["name"]], f["type"], names) for f in fields]}
+         "cells": [refined_value(prereq_refs(r[f["name"]]), "", names) if category == "quest" and f["name"] == "필요 조건"
+                   else refined_value(r[f["name"]], f["type"], names) for f in fields]}
         for r in db.execute(query, [category, *filter_params, PER_PAGE, (page - 1) * PER_PAGE])
     ]
     return render_template(
@@ -1700,7 +1724,8 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         columns=[],
-        refined_columns=[{"label": f["name"], "sortable": f["name"] in sortable,
+        refined_columns=[{"label": PREREQ_LABEL if category == "quest" and f["name"] == "필요 조건" else f["name"],
+                          "sortable": f["name"] in sortable,
                           "title": f"원본: {f['source']} · {f['rule']}"} for f in fields],
         items=items,
         sort=sort,

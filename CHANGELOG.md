@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` `refined_category_list` — 퀘스트 목록에서 보상금·선금·보고 경험치·보고 명성 열을 빼고 필요 스킬·선행 발견/퀘스트 열 표시
+- `test_quest_list.py` — 퀘스트 목록 열·선행 발견/퀘스트 추출 테스트
+
 ## 2026-11-16 | 18b2cbb
 
 - `dho_webapp.py` `attach_point_maps` — 공략 좌표가 있는 정류지에 주변 지도(좌표 점·범위 안 항구) 정보를 붙임
