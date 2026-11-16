@@ -7,7 +7,9 @@
       <span class="fw-semibold">
         {%- if s.place %}{{ item_anchor(s.place.category, s.place.item_id, s.place.name) }}{% else %}{{ s.label or '장소 미상' }}{% endif -%}
       </span>
-      {% if s.via %}<span class="small text-body-secondary">(입구 {{ s.via }} 기준)</span>{% endif %}
+      {% if s.path %}
+        <span class="small text-body-secondary">({% if s.via %}{{ s.via }} → {% endif %}{% for p in s.path %}{{ item_anchor(p.category, p.item_id, p.name) }} → {% endfor %}{{ s.place.name }})</span>
+      {% elif s.via %}<span class="small text-body-secondary">(입구 {{ s.via }} 기준)</span>{% endif %}
       {% if s.xy %}<span class="small text-body-secondary">좌표 {{ s.xy.x }}, {{ s.xy.y }}</span>{% endif %}
       {% if s.sea %}<span class="badge text-bg-info ms-1">바다</span>{% endif %}
       {% if not s.map_xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
@@ -24,10 +26,15 @@
           </li>
         {% endfor %}
       </ul>
-      {% if s.images %}
-        <div class="d-flex flex-wrap gap-2 mt-2 ms-3">
-          {% for img in s.images %}
-            <img src="{{ img.src }}" alt="{{ img.alt or s.place.name }}" loading="lazy" class="img-fluid rounded" style="max-height: 200px;">
+      {% if s.maps %}
+        <div class="d-flex flex-wrap gap-3 mt-2 ms-3">
+          {% for m in s.maps %}
+            {% for img in m.images %}
+              <figure class="mb-0">
+                <img src="{{ img.src }}" alt="{{ m.place.name }} {{ img.alt }}" loading="lazy" class="img-fluid rounded" style="max-height: 200px;">
+                <figcaption class="small text-body-secondary mt-1">{{ m.place.name }}</figcaption>
+              </figure>
+            {% endfor %}
           {% endfor %}
         </div>
       {% endif %}

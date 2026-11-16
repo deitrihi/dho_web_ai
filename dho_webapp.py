@@ -2660,17 +2660,42 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     return purchases, *_with_accept_head(db, starts, route_stops)
 
 
-def attach_landing_images(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
-    """필드(상륙지·도시 외곽·2차 필드)·던전 정류지에 그 문서의 '이미지' 속성 그림(필드 지도)을 붙인다 —
-    공략 정류지 아래에 보여준다."""
-    keys = {_place_key(s) for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")}
-    if not keys:
+def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """필드·던전 정류지에 입구 경로(path: 도시와 정류지 사이에 거치는 1차 필드 등, 바깥쪽부터)와
+    경로·정류지 문서의 '이미지' 속성 그림(maps: [{place, images}], 필드 지도)을 붙인다 — 공략 정류지에 보여준다."""
+    targets = [s for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")]
+    if not targets:
         return stops
+    entrances = {("field", r["item_id"]): r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.field')}
+    entrances |= {("dungeon", r["item_id"]): r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.dungeon')}
+
+    def path_of(key: tuple) -> list[dict]:
+        path = []
+        for _ in range(6):  # 던전 → 유적 내부 → 외곽 → 도시처럼 여러 단계일 수 있다 (resolve_quest_stops와 같은 한도)
+            ent = entrances.get(key)
+            if not ent or ent["category"] not in ("field", "dungeon"):
+                break
+            path.insert(0, ent)
+            key = (ent["category"], ent["item_id"])
+        return path
+
+    paths = {_place_key(s): path_of(_place_key(s)) for s in targets}
+    keys = set(paths) | {(p["category"], p["item_id"]) for path in paths.values() for p in path}
     images = {(r["category"], r["item_id"]): json.loads(r["images_json"]) for r in db.execute(
         "SELECT category, item_id, images_json FROM raw_attrs WHERE label = '이미지' AND images_json IS NOT NULL "
         "AND (category, item_id) IN (SELECT * FROM unnest(%s::text[], %s::int[]))",
         ([k[0] for k in keys], [k[1] for k in keys]))}
-    return [{**s, "images": images[_place_key(s)]} if _place_key(s) in images else s for s in stops]
+    out = []
+    for s in stops:
+        key = _place_key(s)
+        if key not in paths:
+            out.append(s)
+            continue
+        places = paths[key] + [s["place"]]
+        maps = [{"place": p, "images": images[(p["category"], p["item_id"])]}
+                for p in places if images.get((p["category"], p["item_id"]))]
+        out.append({**s, "path": paths[key], "maps": maps})
+    return out
 
 
 def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
@@ -4003,7 +4028,7 @@ def quest_route(item_id):
     guide = quest_guide(db, item_id)
     if guide is None:
         abort(404)
-    stops = attach_landing_images(db, guide["stops"])
+    stops = attach_place_maps(db, guide["stops"])
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
@@ -4033,7 +4058,7 @@ def quest_combo():
         if guide:
             seen.add(qid)
             guides.append(guide)
-    stops = attach_landing_images(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY))
+    stops = attach_place_maps(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY))
     return render_template(
         "quest_combo.html",
         guides=guides,
