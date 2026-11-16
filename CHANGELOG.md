@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 14a85aa
+
 - `sell_price_app/extract.py` — 품목명 칸 글자 픽셀(흰·파란 글씨만) 기억·비교(`learn_name`/`match_name`, 겹침 0.8 이상·1px 어긋남 허용, 고친 이름은 이전 기억 대체), 품목명 칸을 가격 숫자 위치 기준으로 고정
 - `sell_price_app/app.py` — 기억한 이름을 OCR보다 먼저 채우고 "기억한 이름" 표시, 저장할 때 고른 이름으로 학습
 - `sell_price_app/name_templates.json` (신규) — 확인된 6개 품목(쿠엔카 타일·밀·닭·피혁·철광석·머스켓총) 글자 모양
