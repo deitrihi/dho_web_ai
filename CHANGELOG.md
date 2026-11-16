@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-16 | 6b81b1e
+
 - `sell_price_app/` (신규) — 게임 매각 화면 캡처 → 100% 매각 단가 추출 → 항구 선택 → API 저장 데스크톱 앱(tkinter, Windows OCR, 숫자 모양 사전 `digit_templates.json`, 표본 테스트 `test_extract.py`)
 - `.gitignore` — 앱 개인 설정·캡처 제외
 - `plan-sell-price.md`, `checklist-sell-price.md`, `context-notes-sell-price.md` (신규) — 계획·진행·결정 기록
