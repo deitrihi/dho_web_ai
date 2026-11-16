@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `quest_route.py` — 단계 줄에 좌표가 없으면 바로 아래 보충 줄의 '× x, y' 좌표를 바다 지점 정류지 좌표로 사용
+- `test_quest_route.py` — 다음 줄 좌표·도시 단계 좌표 무시 테스트
+
 ## 2026-11-16 | 6e748d7
 
 - `dho_webapp.py` `attach_place_maps`(← `attach_landing_images`) — 필드·던전 정류지에 입구 경로(1차 필드 등)와 경로 장소들의 필드 지도도 붙임

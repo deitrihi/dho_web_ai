@@ -29,6 +29,17 @@ class ParseRouteTest(unittest.TestCase):
         self.assertEqual(stop["xy"], {"x": 15586, "y": 3616})
         self.assertEqual(stop["steps"][0]["text"], "밤 중에 인식")
 
+    def test_sea_coordinate_on_next_line(self):
+        text = ("1. 카나리아 앞바다 , 반도의 북쪽에서 인식.\n"
+                "- 15594, 4152 근처 × 15594, 4152 + - 지도 출처 : 루아노")
+        stop = parse_route(text, [CANARY])[0]
+        self.assertEqual(stop["xy"], {"x": 15594, "y": 4152})
+        self.assertEqual(stop["steps"][0]["notes"], ["- 15594, 4152 근처"])
+
+    def test_city_note_coordinate_ignored(self):
+        stop = parse_route("1. 히혼 , 광장에서 탐색\n× 100, 200", [HIHON])[0]
+        self.assertIsNone(stop["xy"])
+
     def test_city_step_does_not_keep_coordinate(self):
         stop = parse_route("1. 히혼 , 광장에서 탐색 × 100, 200", [HIHON])[0]
         self.assertIsNone(stop["xy"])

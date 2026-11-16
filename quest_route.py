@@ -6,6 +6,7 @@
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
          "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
 - xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)만 남긴다.
+  단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다.
 - 번호 없는 줄은 바로 위 단계의 notes — 수정 화면에서 붙여넣은 이미지 Markdown 줄도 여기 들어가 화면에서 이미지로 보인다.
 - '의뢰도시'는 의뢰 장소가 하나면 그 도시, 여럿이면 place 없이 label에 후보를 적는다.
 """
@@ -54,8 +55,14 @@ def parse_route(text: str | None, links: list[dict], request: list[dict] | None 
     for line in text.splitlines():
         m = _STEP.match(line)
         if not m:
-            if last_step is not None and _clean(line):
-                last_step["notes"].append(_clean(line))
+            if last_step is not None:
+                cm = _COORD.search(line)
+                stop = stops[-1]
+                # 단계 줄에 좌표가 없고 다음 줄에 '× x, y'가 있으면 그 좌표를 바다 지점 정류지 좌표로 쓴다
+                if cm and stop["xy"] is None and (stop["place"] is None or stop["place"]["category"] == "sea"):
+                    stop["xy"] = {"x": int(cm.group(1) or cm.group(3)), "y": int(cm.group(2) or cm.group(4))}
+                if _clean(line):
+                    last_step["notes"].append(_clean(line))
             continue
         body = m.group(2)
         cm = _COORD.search(body)
