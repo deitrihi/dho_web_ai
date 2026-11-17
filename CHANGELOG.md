@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-18 | 8f66074
+
 - `dho_webapp.py` — 퀘스트 통합 공략 보고 옵션(`return=1` 의뢰 장소로 돌아가 보고, `report=도시` 보고 도시), 보고 정류지를 붙여 동선 계산(`with_report_stop`)
 - `templates/quest_combo.html` — 의뢰 장소 돌아가기 체크박스·보고 도시 선택
 - `static/quest_report.js` — 돌아가기 체크 시 보고 도시 비활성, 옵션 바꾸면 바로 다시 계산
