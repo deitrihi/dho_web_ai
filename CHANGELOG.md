@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-17 | c29e858
+
 - `sync_apply.py` — `/import` 요청에 ADMIN_TOKEN 헤더 추가(11-10 게이트 도입 후 403으로 전부 실패하던 문제), 실패 항목 목록 반환
 - `sync_check.py` `mark_failed` — 반영 실패 항목의 updated_at을 비워 다음 스캔에서 다시 diff로 잡히게 함
 - `sync_scheduler.py` — 반영 후 실패 항목을 `mark_failed`로 표시
