@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-18 | 2cbbfe8
+
 - `dho_webapp.py` — 퀘스트 통합 공략을 저장·공유 종류에 추가(SAVE_KINDS), 기본 저장 이름 "퀘스트 통합 공략: 퀘스트 이름"
 - `static/quest_cart.js` — 저장·공유 화면 스냅샷에서는 담기 목록을 건드리지 않음
 - `static/quest_report.js` — 공유 화면에서는 보고 옵션을 다시 켜지 않음
