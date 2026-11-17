@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-17 | 9e5c87e
+
 - `dho_webapp.py` — 공개 페이지도 정제 데이터 사용(비교·선박 재질·생산·레시피 목록·상세의 공개 모드 예외 제거, PUBLIC_REFINED_ENDPOINTS 제거)
 - `templates/item.html` — 공개 화면에서 정제 값이 보이면 원본 데이터 섹션 숨김
 - `templates/category.html` — 공개 화면에서 '원본으로 보기' 토글 숨김
