@@ -309,6 +309,49 @@ class QuestMapTest(unittest.TestCase):
                          [("세비야", [(0, 1)]), ("팔마", [(0, 2)]), ("마르세이유", [(1, 1)]),
                           ("바르셀로나", [(0, 3), (1, 2)])])
 
+    def test_report_stop_returns_to_first_stop_or_report_city(self):
+        """돌아가기 = 첫 정류지로 보고 단계 추가(번호는 이어서), 보고 도시 = 그 도시, 의뢰 장소 없으면 그대로."""
+        stops = [self.combo_stop("X", 0, 1), self.combo_stop("Y", 100, 2, 3)]
+        guide = {"quest": {"의뢰 장소": [{"category": "city", "item_id": 1, "name": "X"}]}, "stops": stops}
+        out = self.w.with_report_stop(guide, None)
+        self.assertEqual(out[-1]["label"], "X")
+        self.assertEqual([(st["no"], st["text"], st["auto"]) for st in out[-1]["steps"]], [(4, "퀘스트 보고", True)])
+        self.assertEqual(self.w.with_report_stop(guide, self.combo_stop("Z", 50))[-1]["label"], "Z")
+        self.assertEqual(self.w.with_report_stop({**guide, "quest": {"의뢰 장소": None}}, None), stops)
+
+    def test_return_option_visits_black_sea_before_egypt(self):
+        """상급 모험가과정 고고(1806296)+지리(1824010)의 정류지 좌표: 복귀를 안 세면 흑해 인식이 마지막, 사그레스로 돌아가
+        보고하면 아테네 다음 흑해를 먼저 들르고 이집트에서 돌아온다(복귀 포함 96 짧음)."""
+        def stop(name, xy, *nos):
+            return {**self.combo_stop(name, None, *nos), "map_xy": xy}
+        head = [("사그레스", (15786, 3232)), ("세비야", (15902, 3270))]
+        a = [stop(n, xy, i + 1) for i, (n, xy) in enumerate(head + [("알렉산드리아", (1344, 3534)), ("카이로", (1382, 3601))])]
+        b = [stop(n, xy, i + 1) for i, (n, xy) in enumerate(head + [("아테네", (1088, 3257)), ("흑해", (1515, 2876))])]
+        quest = {"의뢰 장소": [{"category": "city", "item_id": 1801042, "name": "사그레스"}]}
+
+        def order(*seqs):
+            return [s["label"] for s in self.w.merge_quest_stops(list(seqs), self.w.sea_distance, self.w.QUEST_STOP_PENALTY)]
+        self.assertEqual(order(a, b), ["사그레스", "세비야", "아테네", "알렉산드리아", "카이로", "흑해"])
+        back = [self.w.with_report_stop({"quest": quest, "stops": q}, None) for q in (a, b)]
+        self.assertEqual(order(*back), ["사그레스", "세비야", "아테네", "흑해", "알렉산드리아", "카이로", "사그레스"])
+
+    def test_combo_report_options_page(self):
+        """돌아가기 체크 = 보고 도시 무시(빈 값), 보고 도시만 = 그 도시 보고. 퀘스트마다 보고 단계 하나씩."""
+        h = {"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"}
+        c = self.w.app.test_client()
+        base = c.get("/quest/route?items=1806296,1824010", headers=h).get_data(as_text=True)
+        if "상급 모험가과정" not in base:
+            self.skipTest("두 퀘스트가 없음")
+        self.assertNotIn("퀘스트 보고", base)
+        page = c.get("/quest/route?items=1806296,1824010&return=1&report=리스본", headers=h).get_data(as_text=True)
+        self.assertEqual(page.count("퀘스트 보고"), 2)
+        self.assertIn('name="return" value="1" checked', page)
+        self.assertIn('name="report" value=""', page)
+        page = c.get("/quest/route?items=1806296,1824010&report=리스본", headers=h).get_data(as_text=True)
+        self.assertIn('name="report" value="리스본"', page)
+        self.assertEqual(page.count("퀘스트 보고"), 2)
+        self.assertEqual(c.get("/public/quest/route?items=1806296&return=1").status_code, 200)
+
     def test_quest_place_label(self):
         city = lambda n: {"category": "city", "item_id": 0, "name": n}
         self.assertEqual(self.w.quest_place_label([city("리스본")]), "[리스본]")

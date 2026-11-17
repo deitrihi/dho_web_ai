@@ -2785,6 +2785,21 @@ def _place_key(s: dict):
     return (s["place"]["category"], s["place"]["item_id"]) if s["place"] else None
 
 
+def with_report_stop(guide: dict, target: dict | None) -> list[dict]:
+    """퀘스트 정류지 끝에 "퀘스트 보고"(자동) 정류지를 붙인다. target = 보고 도시 정류지, None이면 의뢰 장소로 돌아가기 —
+    첫 정류지(수주 정류지, 또는 의뢰 장소와 같은 곳·좌표). 의뢰 장소(도시)가 없는 퀘스트는 돌아갈 곳이 없어 그대로."""
+    stops = guide["stops"]
+    if not stops:
+        return stops
+    if target is None:
+        if not any(c.get("category") == "city" for c in guide["quest"]["의뢰 장소"] or []):
+            return stops
+        target = stops[0]
+    no = max(st["no"] for s in stops for st in s["steps"]) + 1
+    step = {"no": no, "text": "퀘스트 보고", "notes": [], "refs": [], "tags": [], "auto": True}
+    return stops + [{**target, "steps": [step]}]
+
+
 def merge_quest_stops(seqs: list[list[dict]], dist, stop_penalty: float = 0) -> list[dict]:
     """퀘스트별 정류지 목록을 하나로 끼워 넣는다. 각 퀘스트 안 순서는 지키면서 (총 이동 거리(dist) + stop_penalty ×
     다른 곳으로 옮긴 횟수)가 가장 작은 순서(동점이면 앞 퀘스트 먼저). 좌표 없는 정류지는 같은 퀘스트의 직전(없으면 다음) 좌표에 있다고 본다.
@@ -4113,10 +4128,27 @@ def quest_combo():
         if guide:
             seen.add(qid)
             guides.append(guide)
-    stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops([g["stops"] for g in guides], sea_distance, QUEST_STOP_PENALTY)))
+    # 보고 옵션 — return=1: 퀘스트마다 의뢰 장소로 돌아가 보고, report=도시: 그 도시에서 보고(돌아가기를 고르면 무시)
+    back = request.args.get("return") == "1"
+    coords = get_place_coords(db)
+    report_options = sorted(n for n, c in coords.items() if c["category"] == "city" and c["xy"] and not c["via"])
+    report = request.args.get("report", "").strip()
+    report = report if not back and report in report_options else None
+    seqs = [g["stops"] for g in guides]
+    if back or report:
+        target = None
+        if report:
+            c = coords[report]
+            target = resolve_quest_stops(db, [{"place": {"category": "city", "item_id": c["item_id"], "name": report},
+                                               "label": report, "xy": None, "steps": []}])[0]
+        seqs = [with_report_stop(g, target) for g in guides]
+    stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops(seqs, sea_distance, QUEST_STOP_PENALTY)))
     return render_template(
         "quest_combo.html",
         guides=guides,
+        back=back,
+        report=report,
+        report_options=report_options,
         combo_max=QUEST_COMBO_MAX,
         stops=stops,
         step_count=sum(len(s["steps"]) for s in stops),

@@ -1,6 +1,6 @@
 {# 퀘스트 통합 공략 페이지 — 담은 퀘스트(최대 combo_max개)의 정류지를 끼워 넣은 동선·지도와 퀘스트별 구입처 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import route_map_modal %}
+{% from "_produce_macros.html" import route_map_modal, city_picker_button, city_picker_modal %}
 {% set QUEST_TAG_CLASSES = ['text-bg-primary', 'text-bg-success', 'text-bg-danger'] %}
 {% block title %}퀘스트 통합 공략 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -41,6 +41,18 @@
             </li>
           {% endfor %}
         </ul>
+        {# 보고 옵션 — 바꾸면 바로 다시 계산(static/quest_report.js). 돌아가기를 체크하면 보고 도시는 비활성 #}
+        <form method="get" class="d-flex flex-wrap align-items-center gap-2 mt-2" data-quest-report-form>
+          <input type="hidden" name="items" value="{{ guides | map(attribute='quest.item_id') | join(',') }}">
+          <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" id="quest-return" name="return" value="1" {% if back %}checked{% endif %} data-quest-return>
+            <label class="form-check-label small" for="quest-return">의뢰 장소로 돌아가 보고</label>
+          </div>
+          <label for="quest-report" class="small ms-2">보고 도시</label>
+          {{ city_picker_button('report', report, '없음', '보고 도시', '', 'quest-report') }}
+        </form>
+        {{ city_picker_modal(report_options) }}
+        <script src="{{ url_for('static', filename='quest_report.js') }}" defer></script>
         {% if guides | length < combo_max %}
           <p class="small text-body-secondary mt-2 mb-0">퀘스트를 하나 더 담으면 두 퀘스트를 같이 진행하는 동선을 만듭니다.</p>
         {% endif %}

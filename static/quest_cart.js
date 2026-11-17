@@ -21,7 +21,13 @@
     window.DHOState.changed(KEY, before, list);
   }
   function pageUrl(list) {
-    return list.length ? pageBase + '?items=' + list.join(',') : pageBase;
+    if (!list.length) return pageBase;
+    // 통합 공략 페이지의 보고 옵션(return·report)은 퀘스트를 빼거나 더해도 유지한다
+    var keep = new URLSearchParams(location.search), extra = '';
+    ['return', 'report'].forEach(function (k) {
+      if (keep.has(k)) extra += '&' + k + '=' + encodeURIComponent(keep.get(k));
+    });
+    return pageBase + '?items=' + list.join(',') + extra;
   }
   function renderCount() {
     var n = load().length;

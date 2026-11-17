@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 퀘스트 통합 공략 보고 옵션(`return=1` 의뢰 장소로 돌아가 보고, `report=도시` 보고 도시), 보고 정류지를 붙여 동선 계산(`with_report_stop`)
+- `templates/quest_combo.html` — 의뢰 장소 돌아가기 체크박스·보고 도시 선택
+- `static/quest_report.js` — 돌아가기 체크 시 보고 도시 비활성, 옵션 바꾸면 바로 다시 계산
+- `static/quest_cart.js` — 퀘스트를 빼거나 더해도 보고 옵션 유지
+- `test_quest_route.py` — 보고 정류지·흑해 먼저 들르는 순서·옵션 화면 테스트
+- `plan/checklist/context-notes-quest-report.md` — 보고 옵션 플랜 문서
+
 ## 2026-11-17 | 9e5c87e
 
 - `dho_webapp.py` — 공개 페이지도 정제 데이터 사용(비교·선박 재질·생산·레시피 목록·상세의 공개 모드 예외 제거, PUBLIC_REFINED_ENDPOINTS 제거)
