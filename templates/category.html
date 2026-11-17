@@ -10,7 +10,7 @@
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
       <span class="badge text-bg-secondary">{{ total }}건</span>
-      {% if has_refined %}
+      {% if has_refined and not public %}
         {# 기본은 정제 데이터 목록, ?view=raw는 크롤링 원본 열 목록 #}
         {% if view == 'raw' %}
         <a class="btn btn-sm btn-success" href="{{ url_for('category_list', category=category) }}">정제 데이터로 보기</a>

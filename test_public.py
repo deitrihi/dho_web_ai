@@ -85,6 +85,23 @@ class PublicPageTest(unittest.TestCase):
             self.assertNotIn(hidden, html)
         self.assertIn("전체 기능", self.client(self.editor).get("/public/", base_url=BASE).get_data(as_text=True))
 
+    def test_public_uses_refined(self):
+        if not q("SELECT 1 FROM information_schema.tables WHERE table_schema = 'refined' AND table_name = 'recipe'"):
+            self.skipTest("정제 레시피 없음")
+        rid = q("SELECT item_id FROM refined.recipe ORDER BY item_id LIMIT 1 OFFSET 50")[0][0]
+        c = self.client()
+        detail = c.get(f"/public/recipe/{rid}", base_url=BASE).get_data(as_text=True)
+        self.assertIn('id="refined-heading"', detail)
+        self.assertNotIn('id="raw-data"', detail)  # 정제 값이 보이면 원본 섹션은 공개에서 뺀다
+        listing = c.get("/public/recipe", base_url=BASE).get_data(as_text=True)
+        self.assertNotIn("원본으로 보기", listing)
+        # 공개 비교·생산도 정제 데이터로
+        with dho_webapp.app.test_request_context("/public/compare", base_url=BASE):
+            self.assertTrue(dho_webapp.public_mode())
+            db = dho_webapp.get_db()
+            self.assertIsNotNone(dho_webapp.refined_compare_parts(db, "recipe", rid))
+            self.assertTrue(dho_webapp._refined_on(db, "recipe"))
+
     def test_public_quest_combo(self):
         if not q("SELECT 1 FROM information_schema.tables WHERE table_schema = 'refined' AND table_name = 'quest_route'"):
             self.skipTest("정제 퀘스트 공략 없음")

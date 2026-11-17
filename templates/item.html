@@ -43,6 +43,8 @@
       {% if item['description'] %}
         <p class="text-body-secondary">{{ item['description'] | with_images }}</p>
       {% endif %}
+      {# 공개 화면은 정제 값이 제대로 보이면 원본 데이터 섹션을 뺀다(정제 없음·원본이 더 최신이면 그대로 보임) #}
+      {% set hide_raw = public and refined and refined.display and not refined.missing and not refined.stale %}
       {% if refined %}
         {# 정제 데이터가 기본 화면(plan-refined-default-view.md) — 원본은 아래 접힌 '원본 데이터' #}
         <section aria-labelledby="refined-heading">
@@ -152,11 +154,13 @@
             </dl>
           {% endif %}
         </section>
+        {% if not hide_raw %}
         <details class="mt-3 border-top pt-2" id="raw-data">
           <summary class="h6 text-body-secondary mb-2">원본 데이터 <span class="small fw-normal">(크롤링 원문 그대로)</span>
             {% if user_allowed and not public %}<a class="small fw-normal ms-2" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id'], raw=1) }}">크롤링 원본 수정</a>{% endif %}</summary>
+        {% endif %}
       {% endif %}
-      {% if rows %}
+      {% if rows and not hide_raw %}
         <dl class="row mb-0">
           {% for r in rows %}
             {% if r.type == 'attr' %}
@@ -201,7 +205,7 @@
           {% endfor %}
         </dl>
       {% endif %}
-      {% if refined %}
+      {% if refined and not hide_raw %}
         </details>
       {% endif %}
     </div>

@@ -1068,7 +1068,7 @@ def _html_text_links(html) -> tuple[str, list[dict]]:
 def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list] | None:
     """비교용 속성·표(원본 형식)를 정제 데이터로 — 상세 화면과 같은 배치(refined_display)를 쓴다.
     정제 데이터가 없는 카테고리·항목(NAS, 적재 이후 추가)은 None → 원본 그대로 비교."""
-    meta = None if public_mode() else refined_category(db, category)
+    meta = refined_category(db, category)
     if meta is None:
         return None
     rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)),
@@ -1177,7 +1177,7 @@ def load_ship_materials(db: psycopg.Connection) -> dict[int, dict]:
     """선박 기본 재질(shipBaseMaterial) 전부와 내구도/세로돛/가로돛 % — {item_id: {item_id, name, pct}}.
     정제 데이터(refined.shipBaseMaterial '내구도(%)' 등)가 있으면 그것을, 없으면 크롤링 원본 속성을 읽는다."""
     materials: dict[int, dict] = {}
-    if not public_mode() and _refined_table_exists(db, "shipBaseMaterial"):
+    if _refined_table_exists(db, "shipBaseMaterial"):
         cols = pgsql.SQL(", ").join(pgsql.Identifier(f"{s}(%)") for s in MATERIAL_STATS)
         for r in db.execute(pgsql.SQL('SELECT item_id, name, {} FROM refined."shipBaseMaterial" ORDER BY item_id').format(cols)):
             materials[r["item_id"]] = {"item_id": r["item_id"], "name": r["name"],
@@ -1584,8 +1584,8 @@ def category_list(category):
         ).fetchone()["total"]
 
     # 정제 데이터가 있으면 목록도 정제 칸으로 보여준다(plan-refined-default-view.md). ?view=raw는 원본 열 목록.
-    # 공개 페이지와 refined 스키마가 없는 DB(NAS)는 원본 목록 그대로.
-    refined_meta = None if public_mode() else refined_category(db, category)
+    # refined 스키마가 없는 DB는 원본 목록 그대로.
+    refined_meta = refined_category(db, category)
     if refined_meta and request.args.get("view") != "raw":
         return refined_category_list(db, category, refined_meta, q, name_filter, filter_params, total)
 
@@ -1828,17 +1828,12 @@ def get_produce_stop_penalty(db: psycopg.Connection) -> float:
 
 # ---------------------------------------------------------------------------
 # 생산(레시피 계획·레시피 생산·생산 담기)의 데이터도 정제 데이터로(2026-11-14 사용자 요청) — 계산 코드는 그대로 두고
-# 원본 표를 읽던 자리만 정제 테이블로 바꾼다. 정제 데이터가 없으면(NAS·공개 페이지) 원본 그대로.
+# 원본 표를 읽던 자리만 정제 테이블로 바꾼다. 정제 데이터가 없으면 원본 그대로. 공개 페이지도 정제 데이터(2026-11-17).
 # ---------------------------------------------------------------------------
 
 
-# 퀘스트 공략은 정제 데이터로만 만들 수 있어서 공개 화면 중 퀘스트 통합 공략과 그 검색(수주 위치 표시)만 정제를 읽는다
-PUBLIC_REFINED_ENDPOINTS = {"public.quest_combo", "public.compare_search"}
-
-
 def _refined_on(db: psycopg.Connection, *tables: str) -> bool:
-    return (not public_mode() or request.endpoint in PUBLIC_REFINED_ENDPOINTS) and all(
-        _refined_table_exists(db, t) for t in tables)
+    return all(_refined_table_exists(db, t) for t in tables)
 
 
 def _item_names(db: psycopg.Connection, refs) -> dict[tuple[str, int], str]:
@@ -3842,7 +3837,7 @@ def item_detail(category, item_id):
         abort(404)
 
     rows = load_item_rows(db, category, item_id)
-    refined = None if public_mode() else refined_detail(db, category, item_id, rows)
+    refined = refined_detail(db, category, item_id, rows)
     if category == "recipe" and not (refined and refined["display"]):
         build_recipe_plan(rows)  # 정제 데이터가 없으면 원본 표로 계획(정제가 있으면 refined_detail이 정제 레시피로 붙임)
 
