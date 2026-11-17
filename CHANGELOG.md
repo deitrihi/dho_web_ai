@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 퀘스트 통합 공략을 저장·공유 종류에 추가(SAVE_KINDS), 기본 저장 이름 "퀘스트 통합 공략: 퀘스트 이름"
+- `static/quest_cart.js` — 저장·공유 화면 스냅샷에서는 담기 목록을 건드리지 않음
+- `static/quest_report.js` — 공유 화면에서는 보고 옵션을 다시 켜지 않음
+- `static/share_view.js` — 공유 화면에서 퀘스트 검색·빼기·비우기 숨김
+- `test_public.py`, `test_saved.py` — 퀘스트 통합 공략 공유·저장 테스트
+- `plan/checklist/context-notes-quest-save.md` — 저장·공유 플랜 문서
+
 ## 2026-11-18 | 8f66074
 
 - `dho_webapp.py` — 퀘스트 통합 공략 보고 옵션(`return=1` 의뢰 장소로 돌아가 보고, `report=도시` 보고 도시), 보고 정류지를 붙여 동선 계산(`with_report_stop`)

@@ -144,6 +144,21 @@ class SavedTest(unittest.TestCase):
         self.assertEqual(other.put(f"/saved/{sid}/route-done", json=[], base_url=BASE).status_code, 404)
         self.assertNotIn(f"/saved/{sid}", other.get("/saved", base_url=BASE).get_data(as_text=True))
 
+    def test_quest_combo_save(self):
+        """퀘스트 통합 공략 저장 — 기본 이름은 퀘스트 이름, 저장 화면 스냅샷에 보고 단계, 보고 옵션 폼은 원래 페이지로."""
+        c = self.client(self.a)
+        if "상급 모험가과정" not in c.get("/quest/route?items=1806296,1824010", base_url=BASE).get_data(as_text=True):
+            self.skipTest("두 퀘스트가 없음")
+        sid = self.create(c, "/quest/route", "items=1806296,1824010&return=1")
+        kind, title = q("SELECT kind, title FROM saved_results WHERE id = %s", (sid,))[0]
+        self.assertEqual(kind, "quest_combo")
+        self.assertTrue(title.startswith("퀘스트 통합 공략: 상급 모험가과정"), title)
+        html = c.get(f"/saved/{sid}", base_url=BASE).get_data(as_text=True)
+        self.assertIn("data-saved-snapshot", html)
+        self.assertIn("퀘스트 보고", html)
+        self.assertIn("data-quest-report-form", html)
+        self.assertIn('data-live-path="/quest/route"', html)
+
     def test_rename_delete_route_done(self):
         c = self.client(self.a)
         sid = self.create(c, "/compare", f"items={self.compare_key}")

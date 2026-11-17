@@ -3,7 +3,8 @@
   var snap = document.querySelector('[data-share-snapshot]');
   if (!snap) return;
   var HIDE = '[data-recalc], [type="submit"], [data-compare-clear], [data-compare-remove], [data-produce-clear], ' +
-             '[data-produce-remove], [data-route-reset], [data-input-hint], #compare-search, #produce-cart-search';
+             '[data-produce-remove], [data-route-reset], [data-input-hint], #compare-search, #produce-cart-search, ' +
+             '[data-quest-clear], [data-quest-remove], #quest-cart-search';
   // 지도 모달과 그 여는 버튼은 보기 전용이라 그대로 쓴다
   var KEEP = '[data-bs-target="#route-map-modal"], #route-map-modal button';
   snap.querySelectorAll(HIDE).forEach(function (el) { el.hidden = true; el.classList.add('d-none'); });

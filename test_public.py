@@ -262,6 +262,24 @@ class ShareTest(unittest.TestCase):
             html = dho_webapp.app.test_client().get(r.json["url"].removeprefix(BASE), base_url=BASE).get_data(as_text=True)
             self.assertIn("data-route", html)
 
+    def test_share_quest_combo(self):
+        """퀘스트 통합 공략 공유 — 공개 경로로 저장, 보고 옵션 유지, 공개 화면에 저장 막대(공유 버튼)."""
+        page = dho_webapp.app.test_client().get("/public/quest/route?items=1806296,1824010", base_url=BASE)
+        html = page.get_data(as_text=True)
+        if "상급 모험가과정" not in html:
+            self.skipTest("두 퀘스트가 없음")
+        self.assertIn("data-share-button", html)
+        r = self.share("/quest/route", "items=1806296,1824010&return=1")
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        row = q("SELECT kind, path, query, title FROM shared_results WHERE token = %s", (self.tokens[-1],))[0]
+        self.assertEqual(row[:3], ("quest_combo", "/public/quest/route", "items=1806296%2C1824010&return=1"))
+        self.assertTrue(row[3].startswith("퀘스트 통합 공략: 상급 모험가과정"), row[3])
+        view = dho_webapp.app.test_client().get(r.json["url"].removeprefix(BASE), base_url=BASE).get_data(as_text=True)
+        self.assertIn("퀘스트 보고", view)
+        self.assertNotIn("data-share-button", view)
+        leaks = {h for h in LINK_RE.findall(view) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+        self.assertEqual(leaks, set())
+
     def test_bad_requests(self):
         for path in ["/settings", "//evil.com/compare", "/public/recipe", "https://evil.com"]:
             self.assertIn(self.share(path, "").status_code, (400, 404), path)

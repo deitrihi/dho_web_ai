@@ -4909,7 +4909,8 @@ def item_edit(category, item_id):
 # ---------------------------------------------------------------------------
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
-SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교"}
+SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
+              "quest_combo": "퀘스트 통합 공략"}
 
 
 def save_kind(endpoint: str | None) -> str | None:
@@ -4955,6 +4956,12 @@ def _default_saved_title(endpoint: str, page_title: str) -> str:
             "WHERE category = 'recipe' AND item_id = ANY(%s)", (ids,)
         ).fetchall()
         by_id = {r["item_id"]: r["name"] for r in rows}
+        names = [by_id[i] for i in ids if i in by_id]
+    elif endpoint == "quest_combo":
+        ids = [int(x) for x in request.args.get("items", "").split(",") if x.strip().isdigit()][:QUEST_COMBO_MAX]
+        by_id = {r["item_id"]: r["name"] for r in db.execute(
+            "SELECT item_id, COALESCE(name, title) AS name FROM items_core WHERE category = 'quest' AND item_id = ANY(%s)",
+            (ids,))}
         names = [by_id[i] for i in ids if i in by_id]
     elif endpoint == "compare_page":
         names = []
