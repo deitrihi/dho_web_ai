@@ -185,6 +185,20 @@ def update_state(conn: sqlite3.Connection, scanned: dict[str, dict[int, str]]) -
     conn.commit()
 
 
+def mark_failed(state_path: str, failed: list[tuple[str, int]]) -> None:
+    """반영에 실패한 항목의 updated_at을 비워서 다음 스캔에서 다시 diff로 잡히게 한다.
+    (scan()은 반영 결과와 무관하게 state를 최신값으로 갱신하므로, 이걸 안 하면 실패 항목이 묻힌다.
+    행을 지우면 webapp에 이미 있는 '변경' 항목은 diff에서 빠지므로 지우지 않고 값만 비운다.)"""
+    if not failed:
+        return
+    conn = sqlite3.connect(state_path)
+    conn.executemany(
+        "UPDATE item_state SET updated_at = '' WHERE category = ? AND item_id = ?", failed
+    )
+    conn.commit()
+    conn.close()
+
+
 def scan(
     state_path: str, delay: float, out_path: str | None, target: str, admin_token: str
 ) -> list[tuple[str, int, str]]:

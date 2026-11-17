@@ -59,9 +59,12 @@ def run_once() -> None:
         str(STATE_PATH), sync_check.DEFAULT_DELAY, str(DIFF_PATH), WEBAPP_URL, ADMIN_TOKEN
     )
     if diffs:
-        sync_apply.run(
+        failed = sync_apply.run(
             str(DIFF_PATH), WEBAPP_URL, ADMIN_TOKEN, str(PROGRESS_PATH), sync_apply.DEFAULT_DELAY, None
         )
+        sync_check.mark_failed(str(STATE_PATH), failed)
+        if failed:
+            print(f"[스케쥴러] 반영 실패 {len(failed)}건 — 다음 실행에서 다시 diff로 잡히도록 표시")
     else:
         print("[스케쥴러] diff 없음, 반영 단계 건너뜀")
     print(f"[스케쥴러] 동기화 완료 {datetime.now(timezone.utc).isoformat()}")

@@ -96,7 +96,7 @@ def run(
     print(f"[대상] diff 목록: {len(targets)}건")
     if not targets:
         print("[완료] 반영할 항목 없음")
-        return
+        return []
 
     conn = sqlite3.connect(progress_path)
     ensure_progress_table(conn)
@@ -112,7 +112,7 @@ def run(
     if not targets:
         print("[완료] 처리할 항목 없음 (이미 전부 반영됨)")
         conn.close()
-        return
+        return []
 
     # 임계값은 diff.json 전체 건수가 아니라 이번에 실제로 처리할 건수 기준 — 이전 실행에서
     # 대부분 처리해서 몇 건만 남았다면 굳이 light_pipeline을 쓸 필요가 없음.
@@ -123,7 +123,11 @@ def run(
     )
 
     session = requests.Session()
+    # webapp은 허용 계정 또는 ADMIN_TOKEN 요청만 통과시킨다(gate_full_site) — 없으면 /import가 403.
+    if admin_token:
+        session.headers["Authorization"] = f"Bearer {admin_token}"
     n_ok = n_error = 0
+    failed: list[tuple[str, int]] = []
     t_start = time.monotonic()
     for idx, (category, item_id, url) in enumerate(targets, 1):
         item_start = time.monotonic()
@@ -157,6 +161,7 @@ def run(
             n_ok += 1
         else:
             n_error += 1
+            failed.append((category, item_id))
             print(f"  [{idx}/{len(targets)}] ERROR {category}/{item_id} ({elapsed:.1f}s): {error}")
 
         if idx % 20 == 0 or idx == len(targets):
@@ -174,6 +179,7 @@ def run(
 
     if light_pipeline:
         trigger_full_pipeline(target, admin_token)
+    return failed
 
 
 def main() -> None:

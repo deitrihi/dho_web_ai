@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `sync_apply.py` — `/import` 요청에 ADMIN_TOKEN 헤더 추가(11-10 게이트 도입 후 403으로 전부 실패하던 문제), 실패 항목 목록 반환
+- `sync_check.py` `mark_failed` — 반영 실패 항목의 updated_at을 비워 다음 스캔에서 다시 diff로 잡히게 함
+- `sync_scheduler.py` — 반영 후 실패 항목을 `mark_failed`로 표시
+- `test_sync.py` (신규) — 토큰 헤더·실패 항목 재diff 테스트
+
 ## 2026-11-16 | 79480f1
 
 - `dho_webapp.py` `refined_category_list` — 퀘스트 목록에서 보상금·선금·보고 경험치·보고 명성 열을 빼고 필요 스킬·선행 발견/퀘스트 열 표시
