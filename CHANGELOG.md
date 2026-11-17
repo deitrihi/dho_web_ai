@@ -2,6 +2,13 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 공개 페이지에 퀘스트 통합 공략(`/public/quest/route`) 등록, 공개 퀘스트 공략·검색에서만 정제 데이터 읽기(`PUBLIC_REFINED_ENDPOINTS`)
+- `templates/base.html` — 공개 상단 메뉴에 "퀘스트" 버튼, 공개 화면에도 quest_cart.js
+- `templates/public_index.html` — 공개 홈에 퀘스트 공략 카드
+- `templates/quest_combo.html` — 공개 화면 안내 문구에서 퀘스트 페이지 담기 버튼 언급 제외
+- `test_public.py` — 공개 퀘스트 통합 공략·검색 테스트
+- `plan-public-quest.md`, `checklist-public-quest.md`, `context-notes-public-quest.md` (신규) — 공개 퀘스트 공략 플랜
+
 ## 2026-11-17 | c29e858
 
 - `sync_apply.py` — `/import` 요청에 ADMIN_TOKEN 헤더 추가(11-10 게이트 도입 후 403으로 전부 실패하던 문제), 실패 항목 목록 반환

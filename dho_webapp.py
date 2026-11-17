@@ -226,7 +226,7 @@ DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 # 외부 공개 페이지(/public, plan-public-page.md)에서 같은 기능의 /public 주소로 바꿔 줄 엔드포인트.
 # item_detail·category_list는 레시피만 공개한다.
 PUBLIC_MIRRORED = {
-    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail",
+    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
 }
@@ -1832,8 +1832,13 @@ def get_produce_stop_penalty(db: psycopg.Connection) -> float:
 # ---------------------------------------------------------------------------
 
 
+# 퀘스트 공략은 정제 데이터로만 만들 수 있어서 공개 화면 중 퀘스트 통합 공략과 그 검색(수주 위치 표시)만 정제를 읽는다
+PUBLIC_REFINED_ENDPOINTS = {"public.quest_combo", "public.compare_search"}
+
+
 def _refined_on(db: psycopg.Connection, *tables: str) -> bool:
-    return not public_mode() and all(_refined_table_exists(db, t) for t in tables)
+    return (not public_mode() or request.endpoint in PUBLIC_REFINED_ENDPOINTS) and all(
+        _refined_table_exists(db, t) for t in tables)
 
 
 def _item_names(db: psycopg.Connection, refs) -> dict[tuple[str, int], str]:
@@ -5265,6 +5270,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/compare", "compare_page", compare_page, None, None),
     ("/compare/search", "compare_search", compare_search, None, None),
     ("/produce", "produce_cart", produce_cart, None, None),
+    ("/quest/route", "quest_combo", quest_combo, None, None),
     ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),

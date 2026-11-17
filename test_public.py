@@ -85,6 +85,24 @@ class PublicPageTest(unittest.TestCase):
             self.assertNotIn(hidden, html)
         self.assertIn("전체 기능", self.client(self.editor).get("/public/", base_url=BASE).get_data(as_text=True))
 
+    def test_public_quest_combo(self):
+        if not q("SELECT 1 FROM information_schema.tables WHERE table_schema = 'refined' AND table_name = 'quest_route'"):
+            self.skipTest("정제 퀘스트 공략 없음")
+        quests = [r[0] for r in q("SELECT item_id FROM refined.quest_route ORDER BY item_id LIMIT 2")]
+        c = self.client()
+        for path in ["/public/quest/route", f"/public/quest/route?items={quests[0]}",
+                     f"/public/quest/route?items={','.join(map(str, quests))}"]:
+            r = c.get(path, base_url=BASE)
+            self.assertEqual(r.status_code, 200, path)
+            html = r.get_data(as_text=True)
+            leaks = {h for h in LINK_RE.findall(html) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+            self.assertEqual(leaks, set(), path)
+        self.assertIn(f'data-entries=\'["{quests[0]}"]\'', c.get(f"/public/quest/route?items={quests[0]}", base_url=BASE).get_data(as_text=True))
+        self.assertIn('href="/public/quest/route"', c.get("/public/", base_url=BASE).get_data(as_text=True))
+        name = q("SELECT name FROM refined.quest WHERE item_id = %s", (quests[0],))[0][0]
+        found = c.get("/public/compare/search?" + urlencode({"category": "quest", "q": name}), base_url=BASE).json["results"]
+        self.assertIn(f"quest:{quests[0]}", [x["key"] for x in found])
+
     def test_other_categories_not_public(self):
         self.assertEqual(self.client().get(f"/public/ship/{self.ship}", base_url=BASE).status_code, 404)
 
