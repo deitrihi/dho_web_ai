@@ -105,7 +105,29 @@ class ParseRouteTest(unittest.TestCase):
         self.assertEqual(stops[1]["place"], plymouth)
         self.assertEqual([st["no"] for st in stops[1]["steps"]], [2, 3])
         self.assertIsNone(parse_route("1. 출항 후 연습선과 해전", [plymouth])[0]["place"])  # 앞 도시 없음
-        self.assertIsNone(parse_route("1. 플리머스 , 대화\n2. 출항 후 인식 × 1, 2", [plymouth])[1]["place"])  # 좌표 우선
+        stop = parse_route("1. 플리머스 , 대화\n2. 출항 후 인식 × 1, 2", [plymouth])[1]  # 좌표가 있으면 바다 지점
+        self.assertEqual((stop["place"], stop["label"], stop["xy"]), (None, "플리머스 출항 후", {"x": 1, "y": 2}))
+
+    def test_coordinates_written_in_text(self):
+        """괄호·'좌표'·'근처' 표기 좌표도 바다 지점 좌표로 읽고, 글자는 그대로 둔다."""
+        cases = {"1. 출항 후 남쪽에서 조우, 승리한다. (14459, 6070 근처)": (14459, 6070),
+                 "1. 콴탄 해적과 해전발생(4435,4645 근처)": (4435, 4645),
+                 "1. 북쪽으로 이동해 인식 (6410 5680 근처)": (6410, 5680),
+                 "1. 사이(좌표 725, 3365 주변)에서 토벌": (725, 3365),
+                 "1. 초계선 클릭 (좌표: 13600,4000)": (13600, 4000),
+                 "1. 대서양 , 지정 좌표=15788,2792": (15788, 2792),
+                 "1. 이오니아 해 , 좌표 (767, 3153) 인식": (767, 3153),
+                 "1. 내려가면 515, 2164 근처에서 포착": (515, 2164),
+                 "1. 포착 후 전투 (좌표 3193, 4111 부근, 갤리온 4척)": (3193, 4111),
+                 "1. 함대와 전투를한다. (201, 3173)": (201, 3173)}
+        for text, (x, y) in cases.items():
+            self.assertEqual(parse_route(text, [CANARY])[0]["xy"], {"x": x, "y": y}, text)
+        self.assertEqual(parse_route("1. 함대와 전투 (14459, 6070 근처)", [])[0]["steps"][0]["text"],
+                         "함대와 전투 (14459, 6070 근처)")
+        for text in ["1. 관리와 다시 대화 (200,000 두캇 필요)", "1. 프랑 4성, 92000, 6장", "1. 보상 (1,500)",
+                     "1. 시대한정(18세기 : 1, 2, 3)", "1. 발전도 75,000 이상"]:
+            self.assertIsNone(parse_route(text, [])[0]["xy"], text)
+        self.assertIsNone(parse_route("1. 히혼 , 광장 (100, 200 근처)", [HIHON])[0]["xy"])  # 도시 단계는 좌표 안 씀
 
     def test_duplicate_name_is_not_resolved(self):
         places = [link("field", 875711, "포세이돈 신전"), link("dungeon", 875732, "포세이돈 신전")]

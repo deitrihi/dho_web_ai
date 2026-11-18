@@ -6,11 +6,13 @@
 
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
          "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
-- xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)만 남긴다.
+- xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)와
+  글 속 좌표('(12950, 6055 근처)', '좌표 3123,3878 부근' 등 — _coord)만 남긴다.
   단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다.
 - 번호 없는 줄은 바로 위 단계의 notes — 수정 화면에서 붙여넣은 이미지 Markdown 줄도 여기 들어가 화면에서 이미지로 보인다.
 - '의뢰도시'는 의뢰 장소가 하나면 그 도시, 여럿이면 place 없이 label에 후보를 적는다.
-- 장소 없이 '출항 후 …'라고 쓴 단계는 바로 앞 도시를 place로 한 별도 정류지('<도시> 출항 후', depart: True)가 된다.
+- 장소 없이 '출항 후 …'라고 쓴 단계는 별도 정류지('<도시> 출항 후', depart: True) — 좌표가 있으면 그 바다 지점,
+  없으면 바로 앞 도시를 place로 한다.
 """
 import re
 
@@ -26,6 +28,29 @@ _NOISE = [
     re.compile(r"\+\s*-\s*지도 출처\s*:.*$"),
     re.compile(r"지도 출처\s*:.*$"),
 ]
+# 글 속 좌표(글자는 그대로 둔다): '(12950, 6055 근처)', '(6410 5680 근처)', '(좌표: 13600,4000)', '지정 좌표=15788,2792',
+# '좌표 (767, 3153)', '515, 2164 근처'. '(200,000 두캇)'·'92000, 6장'처럼 뒤가 맞지 않는 숫자 쌍은 받지 않는다.
+_TEXT_COORD = re.compile(
+    r"좌표\s*[:=]?\s*\(?\s*(\d{1,5})\s*,\s*(\d{1,5})(?!\d)"
+    r"|\(\s*(\d{1,5})\s*(?:,\s*|\s+)(\d{1,5})\s*(?:근처|부근|주변|인근)?\s*[).,]"
+    r"|(?<![\d,])(\d{1,5})\s*,\s*(\d{1,5})\s*(?:근처|부근|주변|인근)")
+MAP_W, MAP_H = 16384, 8192
+
+
+def _coord(text: str) -> dict | None:
+    """줄 속 첫 좌표 {x, y}. '× x, y'·'x:…, y:…' 표기가 먼저, 없으면 글 속 좌표.
+    글 속 좌표는 '1,500'처럼 천 단위 쉼표로 보이는 쌍(쉼표 뒤 공백 없이 세 자리)과 지도 밖 값을 버린다."""
+    m = _COORD.search(text)
+    if m:
+        return {"x": int(m.group(1) or m.group(3)), "y": int(m.group(2) or m.group(4))}
+    for m in _TEXT_COORD.finditer(text):
+        i = next(k for k in (1, 3, 5) if m.group(k))
+        if text[m.end(i):m.start(i + 1)] == "," and len(m.group(i + 1)) == 3:
+            continue
+        x, y = int(m.group(i)), int(m.group(i + 1))
+        if x < MAP_W and 0 < y < MAP_H:
+            return {"x": x, "y": y}
+    return None
 
 
 def _clean(text: str) -> str:
@@ -86,16 +111,16 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
         m = _STEP.match(line)
         if not m:
             if last_step is not None:
-                cm = _COORD.search(line)
+                cxy = _coord(line)
                 stop = stops[-1]
-                # 단계 줄에 좌표가 없고 다음 줄에 '× x, y'가 있으면 그 좌표를 바다 지점 정류지 좌표로 쓴다
-                if cm and stop["xy"] is None and (stop["place"] is None or stop["place"]["category"] == "sea"):
-                    stop["xy"] = {"x": int(cm.group(1) or cm.group(3)), "y": int(cm.group(2) or cm.group(4))}
+                # 단계 줄에 좌표가 없고 다음 줄에 좌표가 있으면 그 좌표를 바다 지점 정류지 좌표로 쓴다
+                if cxy and stop["xy"] is None and (stop["place"] is None or stop["place"]["category"] == "sea"):
+                    stop["xy"] = cxy
                 if _clean(line):
                     last_step["notes"].append(_clean(line))
             continue
         body = m.group(2)
-        cm = _COORD.search(body)
+        cxy = _coord(body)
         place, label, action = _place_of(_clean(body), by_name)
         if label in REQUEST_WORDS:
             cities = request or []
@@ -103,14 +128,16 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
                 place = cities[0]
             label = "의뢰 도시" + (f" ({' / '.join(c['name'] for c in cities)})" if len(cities) > 1 else "")
         at_sea = place is None or place["category"] == "sea"
-        xy = {"x": int(cm.group(1) or cm.group(3)), "y": int(cm.group(2) or cm.group(4))} if cm and at_sea else None
+        xy = cxy if at_sea else None
         step = {"no": int(m.group(1)), "text": action, "notes": []}
         prev = stops[-1] if stops else None
-        # '출항 후 …', '항구 출항하자마자 …'처럼 장소 없이 출항을 말하면 바로 앞 도시에서 나온 직후 지점(좌표가 있으면 좌표가 우선)
-        depart = (place is None and not label and xy is None and "출항" in action
+        # '출항 후 …', '항구 출항하자마자 …'처럼 장소 없이 출항을 말하면 바로 앞 도시에서 나온 직후 지점.
+        # 좌표가 있으면 그 바다 지점(place 없음), 없으면 그 도시 위치.
+        depart = (place is None and not label and "출항" in action
                   and prev is not None and prev["place"] is not None and prev["place"]["category"] == "city")
         if depart:
-            place, label = prev["place"], f"{prev['place']['name']} 출항 후"
+            label = f"{prev['place']['name']} 출항 후"
+            place = None if xy else prev["place"]
         same = (prev is not None and place is not None and prev["place"] is not None
                 and (prev["place"]["category"], prev["place"]["item_id"]) == (place["category"], place["item_id"])
                 and prev.get("depart", False) == depart
