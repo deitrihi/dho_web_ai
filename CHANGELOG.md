@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-18 | 94313fe
+
 - `dho_webapp.py` — 설정 > 사이트 관리 > 공유 링크(`/settings/shares`): 공유 페이지 전체·24시간·7일·종류별 건수, 최근 100건 목록
 - `templates/settings.html` — 공유 링크 메뉴·현황 섹션
 - `test_user_settings.py` — 공유 링크 화면 테스트
