@@ -25,6 +25,11 @@ def make_user(sub):
         ).fetchone()[0]
 
 
+def q_count():
+    with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+        return conn.execute("SELECT COUNT(*) FROM shared_results").fetchone()[0]
+
+
 def global_state():
     with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
         return (
@@ -120,6 +125,28 @@ class UserSettingsTest(unittest.TestCase):
             group = dho_webapp.get_search_group_order(dho_webapp.get_db())[0]
         r = c.post("/settings/move-group", data={"group_title": group, "direction": "up"}, base_url=BASE)
         self.assertEqual(r.headers["Location"], "/settings/search")
+
+    def test_settings_shares_lists_share_pages(self):
+        # 사이트 관리 > 공유 링크: 공유 페이지 건수·목록(plan-share-stats.md)
+        tokens = ["test-share-stats-a", "test-share-stats-b"]
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            for t, user in zip(tokens, [self.a, None]):
+                conn.execute(
+                    "INSERT INTO shared_results (token, kind, path, query, title, snapshot_html, html_hash, created_by) "
+                    "VALUES (%s, 'compare_page', '/public/compare', '', %s, '', %s, %s)", (t, t + "-title", t, user))
+        try:
+            total = q_count()
+            html = self.client(self.a).get("/settings/shares", base_url=BASE).get_data(as_text=True)
+            self.assertIn(f"전체 {total}", html)
+            self.assertIn("test-share-stats-a-title", html)
+            self.assertIn("/public/s/test-share-stats-b", html)
+            self.assertIn("test-sub-settings-a@example.com", html)
+            self.assertIn("비로그인", html)
+            self.assertIn('href="/settings/shares"', html)
+            self.assertEqual(self.client().get("/settings/shares", base_url=BASE).status_code, 302)
+        finally:
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DELETE FROM shared_results WHERE token = ANY(%s)", (tokens,))
 
     def test_anonymous_cannot_save_settings(self):
         # 설정 화면은 허용 계정 전용 — 비로그인 POST는 403, GET은 공개 페이지로

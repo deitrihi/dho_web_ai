@@ -2,6 +2,11 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 설정 > 사이트 관리 > 공유 링크(`/settings/shares`): 공유 페이지 전체·24시간·7일·종류별 건수, 최근 100건 목록
+- `templates/settings.html` — 공유 링크 메뉴·현황 섹션
+- `test_user_settings.py` — 공유 링크 화면 테스트
+- `plan/checklist/context-notes-share-stats.md` — 플랜 문서
+
 ## 2026-11-18 | 6fcb8a8
 
 - `dho_webapp.py` — 외부 개발자용 JSON API `/api/v1`(카테고리·목록·상세·검색·비교·레시피 생산·생산 담기·퀘스트 동선·통합 공략), API 키 인증(401 JSON)

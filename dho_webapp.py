@@ -1461,6 +1461,28 @@ def settings_users():
     return render_template("settings.html", section="users", users=users)
 
 
+SHARES_LIST_LIMIT = 100
+
+
+@app.route("/settings/shares")
+def settings_shares():
+    """공유하기로 만든 공유 페이지 현황(plan-share-stats.md). 같은 결과는 재사용되므로 건수 = 서로 다른 공유 페이지 수."""
+    db = get_db()
+    summary = db.execute(
+        "SELECT COUNT(*) AS total, "
+        "COUNT(*) FILTER (WHERE created_at > now() - interval '24 hours') AS day, "
+        "COUNT(*) FILTER (WHERE created_at > now() - interval '7 days') AS week FROM shared_results"
+    ).fetchone()
+    by_kind = {r["kind"]: r["n"] for r in db.execute("SELECT kind, COUNT(*) AS n FROM shared_results GROUP BY kind")}
+    shares = db.execute(
+        "SELECT s.token, s.kind, s.title, s.created_at, u.email AS created_by_email "
+        "FROM shared_results s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT %s",
+        (SHARES_LIST_LIMIT,),
+    ).fetchall()
+    return render_template("settings.html", section="shares", share_summary=summary, share_by_kind=by_kind,
+                           shares=shares, save_kinds=SAVE_KINDS, shares_limit=SHARES_LIST_LIMIT)
+
+
 API_KEY_PREFIX = "dho_"
 
 
