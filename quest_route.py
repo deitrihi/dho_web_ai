@@ -10,6 +10,7 @@
   단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다.
 - 번호 없는 줄은 바로 위 단계의 notes — 수정 화면에서 붙여넣은 이미지 Markdown 줄도 여기 들어가 화면에서 이미지로 보인다.
 - '의뢰도시'는 의뢰 장소가 하나면 그 도시, 여럿이면 place 없이 label에 후보를 적는다.
+- 장소 없이 '출항 후 …'라고 쓴 단계는 바로 앞 도시를 place로 한 별도 정류지('<도시> 출항 후', depart: True)가 된다.
 """
 import re
 
@@ -55,10 +56,10 @@ def _by_name(places: list[dict]) -> dict[str, dict | None]:
 
 
 def _place_of(body: str, by_name: dict[str, dict | None]) -> tuple[dict | None, str, str]:
-    """단계 본문 → (장소, 장소 글자, 행동). ' , ' 앞 글자가 장소 이름이면 그 장소, 아니면 본문 맨 앞에 붙은
-    장소 이름 중 가장 긴 것('브루나이에 입항하여 …'). 못 정하면 (None, '', 본문)."""
-    if "," in body:
-        head, rest = (s.strip() for s in body.split(",", 1))
+    """단계 본문 → (장소, 장소 글자, 행동). ' , '나 ' . ' 앞 글자가 장소 이름이면 그 장소('플리머스. 항구관리와 대화'),
+    아니면 본문 맨 앞에 붙은 장소 이름 중 가장 긴 것('브루나이에 입항하여 …'). 못 정하면 (None, '', 본문)."""
+    for i in sorted(i for i in (body.find(","), body.find(".")) if i > 0):
+        head, rest = body[:i].strip(), body[i + 1:].strip()
         place = by_name.get(_norm(head))
         if place or head in REQUEST_WORDS:
             return place, head, rest
@@ -105,13 +106,20 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
         xy = {"x": int(cm.group(1) or cm.group(3)), "y": int(cm.group(2) or cm.group(4))} if cm and at_sea else None
         step = {"no": int(m.group(1)), "text": action, "notes": []}
         prev = stops[-1] if stops else None
+        # '출항 후 …', '항구 출항하자마자 …'처럼 장소 없이 출항을 말하면 바로 앞 도시에서 나온 직후 지점(좌표가 있으면 좌표가 우선)
+        depart = (place is None and not label and xy is None and "출항" in action
+                  and prev is not None and prev["place"] is not None and prev["place"]["category"] == "city")
+        if depart:
+            place, label = prev["place"], f"{prev['place']['name']} 출항 후"
         same = (prev is not None and place is not None and prev["place"] is not None
                 and (prev["place"]["category"], prev["place"]["item_id"]) == (place["category"], place["item_id"])
+                and prev.get("depart", False) == depart
                 and (xy is None or prev["xy"] in (None, xy)))
         if same:
             prev["steps"].append(step)
             prev["xy"] = prev["xy"] or xy
         else:
-            stops.append({"place": place, "label": label or (place or {}).get("name") or "", "xy": xy, "steps": [step]})
+            stops.append({"place": place, "label": label or (place or {}).get("name") or "", "xy": xy, "steps": [step],
+                          **({"depart": True} if depart else {})})
         last_step = step
     return stops or None

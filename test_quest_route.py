@@ -87,6 +87,26 @@ class ParseRouteTest(unittest.TestCase):
         stop = parse_route("1. 마르세이유 교회(서쪽)에서 사제와 대화", [marseille, church])[0]
         self.assertEqual((stop["place"], stop["label"]), (church, "마르세이유 교회(서쪽)"))
 
+    def test_period_separates_place_and_action(self):
+        """'플리머스. 플리머스 항구관리와 대화'(1943161), '포항 저택 (서쪽) . 왼쪽 창문 앞에서 탐색'(18318)."""
+        plymouth, house = link("city", 11612, "플리머스"), link("field", 12179, "포항 저택 (서쪽)")
+        stop = parse_route("1. 플리머스. 플리머스 항구관리와 대화", [plymouth])[0]
+        self.assertEqual((stop["place"], stop["steps"][0]["text"]), (plymouth, "플리머스 항구관리와 대화"))
+        stop = parse_route("1. 포항 저택 (서쪽) . 왼쪽 창문 앞에서 탐색", [house])[0]
+        self.assertEqual((stop["place"], stop["steps"][0]["text"]), (house, "왼쪽 창문 앞에서 탐색"))
+
+    def test_departure_step_follows_previous_city(self):
+        """'항구 출항하자마자 인식'(1943161)은 앞 도시 플리머스를 나온 직후 — 별도 정류지, 다음 도시 단계와 합치지 않는다."""
+        plymouth = link("city", 11612, "플리머스")
+        text = "1. 플리머스. 항구관리와 대화\n2. 항구 출항하자마자 인식\n3. 출항 후 조사\n4. 플리머스 , 보고"
+        stops = parse_route(text, [plymouth])
+        self.assertEqual([(s["label"], s.get("depart", False)) for s in stops],
+                         [("플리머스", False), ("플리머스 출항 후", True), ("플리머스", False)])
+        self.assertEqual(stops[1]["place"], plymouth)
+        self.assertEqual([st["no"] for st in stops[1]["steps"]], [2, 3])
+        self.assertIsNone(parse_route("1. 출항 후 연습선과 해전", [plymouth])[0]["place"])  # 앞 도시 없음
+        self.assertIsNone(parse_route("1. 플리머스 , 대화\n2. 출항 후 인식 × 1, 2", [plymouth])[1]["place"])  # 좌표 우선
+
     def test_duplicate_name_is_not_resolved(self):
         places = [link("field", 875711, "포세이돈 신전"), link("dungeon", 875732, "포세이돈 신전")]
         self.assertIsNone(parse_route("1. 포세이돈 신전 , 조사", places)[0]["place"])

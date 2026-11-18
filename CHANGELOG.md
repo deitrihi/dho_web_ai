@@ -2,6 +2,9 @@
 
 ## [미커밋]
 
+- `quest_route.py` — '장소. 행동'처럼 마침표도 장소 구분자로 처리, 장소 없는 '출항 후 …' 단계는 앞 도시의 '<도시> 출항 후' 정류지(depart)로
+- `test_quest_route.py` — 마침표 구분·출항 정류지 테스트
+
 ## 2026-11-18 | fe1a02b
 
 - `quest_route.py` — 공략 장소를 크롤링 원본 링크 대신 정제 장소 테이블(city/field/sea/dungeon/privateFarm) 이름으로 판별, 공백 무시, 같은 이름이 둘 이상이면 판별 안 함(`place_index`)
