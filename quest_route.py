@@ -1,7 +1,8 @@
-# 퀘스트 공략 원문(번호 단계 + 장소 링크)을 정류지 순서 목록으로 바꾸는 파서
+# 퀘스트 공략 원문(번호 단계 + 장소 이름)을 정류지 순서 목록으로 바꾸는 파서
 """
-공략은 대부분 '1. 히혼 , 무뚝뚝한 소년과 대화' 꼴이다. ' , ' 앞이 장소이고, 원본 공략 속성에 그 장소의 링크
-(city/field/sea …)가 달려 있어 링크 글자로 장소를 정한다. 연속으로 같은 장소에서 하는 단계는 정류지 하나로 묶는다.
+공략은 대부분 '1. 히혼 , 무뚝뚝한 소년과 대화' 꼴이다. ' , ' 앞이 장소이고, 그 글자를 정제 장소 테이블
+(city/field/sea/dungeon/privateFarm) 이름과 공백을 무시하고 맞춰 장소를 정한다(plan-quest-route-refined.md).
+연속으로 같은 장소에서 하는 단계는 정류지 하나로 묶는다.
 
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
          "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
@@ -12,7 +13,9 @@
 """
 import re
 
-PLACE_CATEGORIES = {"city", "field", "sea", "dungeon", "privateFarm"}
+from psycopg.rows import tuple_row
+
+PLACE_TABLES = ("city", "field", "sea", "dungeon", "privateFarm")
 REQUEST_WORDS = {"의뢰도시", "의뢰 도시", "각 의뢰도시", "각 의뢰 도시"}
 
 _STEP = re.compile(r"^\s*(\d+)\s*[.)]\s*(.*)$")
@@ -30,26 +33,52 @@ def _clean(text: str) -> str:
     return text.strip()
 
 
-def _place_of(body: str, links: list[dict]) -> tuple[dict | None, str, str]:
-    """단계 본문 → (장소 링크, 장소 글자, 행동). ' , ' 앞 글자와 똑같은 링크가 있으면 그 장소,
-    쉼표가 없으면 본문 맨 앞에 붙은 장소 링크('브루나이에 입항하여 …'). 못 정하면 (None, '', 본문)."""
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def place_index(db) -> list[dict]:
+    """정제 장소 테이블 전체 → [{category, item_id, name}] (parse_route의 places)."""
+    cur = db.cursor(row_factory=tuple_row)
+    return [{"category": t, "item_id": iid, "name": name}
+            for t in PLACE_TABLES
+            for iid, name in cur.execute(f'SELECT item_id, name FROM refined."{t}" WHERE name IS NOT NULL')]
+
+
+def _by_name(places: list[dict]) -> dict[str, dict | None]:
+    """공백 뺀 이름 → 장소. 같은 이름이 둘 이상이면 None(판별하지 않음)."""
+    out: dict[str, dict | None] = {}
+    for p in places:
+        key = _norm(p["name"])
+        out[key] = None if key in out else p
+    return out
+
+
+def _place_of(body: str, by_name: dict[str, dict | None]) -> tuple[dict | None, str, str]:
+    """단계 본문 → (장소, 장소 글자, 행동). ' , ' 앞 글자가 장소 이름이면 그 장소, 아니면 본문 맨 앞에 붙은
+    장소 이름 중 가장 긴 것('브루나이에 입항하여 …'). 못 정하면 (None, '', 본문)."""
     if "," in body:
         head, rest = (s.strip() for s in body.split(",", 1))
-        link = next((l for l in links if l.get("text") == head), None)
-        if link or head in REQUEST_WORDS:
-            return link, head, rest
-    link = next((l for l in links if l.get("text") and body.startswith(l["text"])), None)
-    if link:
-        return link, link["text"], body
+        place = by_name.get(_norm(head))
+        if place or head in REQUEST_WORDS:
+            return place, head, rest
+    flat = _norm(body)
+    key = next((flat[:k] for k in range(len(flat), 0, -1) if by_name.get(flat[:k])), None)
+    if key:
+        n, i = 0, 0  # 원문에서 이름이 끝나는 곳(공백 포함)
+        while n < len(key):
+            n += not body[i].isspace()
+            i += 1
+        return by_name[key], body[:i], body
     return None, "", body
 
 
-def parse_route(text: str | None, links: list[dict], request: list[dict] | None = None) -> list[dict] | None:
+def parse_route(text: str | None, places: list[dict], request: list[dict] | None = None) -> list[dict] | None:
     """공략 원문 → 정류지 목록. 번호 단계가 하나도 없으면(자유 서술) None.
-    links = 공략 속성의 원본 링크, request = 의뢰 장소 참조 [{category, item_id, name}]."""
+    places = 정제 장소 [{category, item_id, name}](place_index), request = 의뢰 장소 참조 [{category, item_id, name}]."""
     if not text:
         return None
-    links = [l for l in links if l.get("category") in PLACE_CATEGORIES]
+    by_name = _by_name(places)
     stops: list[dict] = []
     last_step = None
     for line in text.splitlines():
@@ -66,8 +95,7 @@ def parse_route(text: str | None, links: list[dict], request: list[dict] | None 
             continue
         body = m.group(2)
         cm = _COORD.search(body)
-        link, label, action = _place_of(_clean(body), links)
-        place = {"category": link["category"], "item_id": link["item_id"], "name": link["text"]} if link else None
+        place, label, action = _place_of(_clean(body), by_name)
         if label in REQUEST_WORDS:
             cities = request or []
             if len(cities) == 1:

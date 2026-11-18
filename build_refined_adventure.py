@@ -12,21 +12,22 @@
 from psycopg.types.json import Jsonb
 
 from build_refined_item import ACQ_FIELD, write_acquisitions
-from draft_adventure_schema import GROUP, SCHEMA, prepare, refs_of
+from draft_adventure_schema import GROUP, SCHEMA, prepare
 from pg_conn import connect
-from quest_route import parse_route
+from quest_route import parse_route, place_index
 from refined_db import write_group
 from schema_draft import group_categories, load_items
 
 
-def write_quest_routes(db, quests) -> None:
+def write_quest_routes(db) -> None:
     """퀘스트 공략 → 정류지 목록. 번호 단계가 없는 자유 서술 공략은 행을 넣지 않는다.
-    공략 글은 웹앱 수정본이 반영된 refined.quest 값(plan-quest-route-images.md), 장소 링크는 크롤링 원본."""
-    texts = {r[0]: r[1] for r in db.execute('SELECT item_id, "공략" FROM refined.quest')}
+    공략 글·의뢰 장소는 웹앱 수정본이 반영된 refined.quest 값, 장소는 정제 장소 테이블 이름(plan-quest-route-refined.md)."""
+    quest_rows = db.execute('SELECT item_id, "공략", "의뢰 장소" FROM refined.quest').fetchall()
+    places = place_index(db)
     db.execute("DROP TABLE IF EXISTS refined.quest_route")
     db.execute("CREATE TABLE refined.quest_route (item_id INTEGER PRIMARY KEY, stops JSONB NOT NULL)")
-    rows = [(it.item_id, Jsonb(stops)) for it in quests.values()
-            if (stops := parse_route(texts.get(it.item_id), it.links("공략"), refs_of(it, "의뢰 장소", {"city"})))]
+    rows = [(iid, Jsonb(stops)) for iid, text, req in quest_rows
+            if (stops := parse_route(text, places, [c for c in (req or []) if c.get("category") == "city"]))]
     with db.cursor() as cur:
         cur.executemany("INSERT INTO refined.quest_route VALUES (%s, %s)", rows)
     print(f"퀘스트 공략 동선 {len(rows):,}건")
@@ -41,7 +42,7 @@ def main() -> None:
     print(f"{GROUP} 그룹 정제 테이블 적재 (refined 스키마)")
     write_group(db, GROUP, schema, items)
     write_acquisitions(db, items, acq_categories)
-    write_quest_routes(db, items["quest"])
+    write_quest_routes(db)
     db.commit()
     print("완료")
 

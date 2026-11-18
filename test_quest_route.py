@@ -5,8 +5,8 @@ import unittest
 from quest_route import parse_route
 
 
-def link(category, item_id, text):
-    return {"category": category, "item_id": item_id, "text": text}
+def link(category, item_id, name):
+    return {"category": category, "item_id": item_id, "name": name}
 
 
 HIHON, NANTES = link("city", 11617, "히혼"), link("city", 11615, "낭트")
@@ -68,11 +68,28 @@ class ParseRouteTest(unittest.TestCase):
         self.assertIsNone(stops[0]["place"])
         self.assertEqual(stops[0]["label"], "")
 
-    def test_free_text_and_non_place_links(self):
+    def test_free_text_and_unknown_place(self):
         self.assertIsNone(parse_route("동 지중해에서 해적 토벌", [CANARY]))
         self.assertIsNone(parse_route(None, []))
-        quest = link("quest", 9, "히혼")
-        self.assertIsNone(parse_route("1. 히혼 , 대화", [quest])[0]["place"])
+        self.assertIsNone(parse_route("1. 히혼 , 대화", [NANTES])[0]["place"])
+
+    def test_place_by_refined_name_ignoring_spaces(self):
+        """원본 링크 없이 정제 장소 이름으로 정하고, 공백 차이는 무시한다(퀘스트 17497)."""
+        marseille, church = link("city", 11632, "마르세이유"), link("field", 12020, "마르세이유 교회 (서쪽)")
+        stops = parse_route("1. 마르세이유, 마르세이유 교회(서쪽), 사제와 대화\n2. 마르세이유 교회(서쪽), 기도",
+                            [marseille, church])
+        self.assertEqual(stops[0]["place"], marseille)
+        self.assertEqual(stops[0]["steps"][0]["text"], "마르세이유 교회(서쪽), 사제와 대화")
+        self.assertEqual((stops[1]["place"], stops[1]["label"]), (church, "마르세이유 교회(서쪽)"))
+
+    def test_prefix_picks_longest_name(self):
+        marseille, church = link("city", 11632, "마르세이유"), link("field", 12020, "마르세이유 교회 (서쪽)")
+        stop = parse_route("1. 마르세이유 교회(서쪽)에서 사제와 대화", [marseille, church])[0]
+        self.assertEqual((stop["place"], stop["label"]), (church, "마르세이유 교회(서쪽)"))
+
+    def test_duplicate_name_is_not_resolved(self):
+        places = [link("field", 875711, "포세이돈 신전"), link("dungeon", 875732, "포세이돈 신전")]
+        self.assertIsNone(parse_route("1. 포세이돈 신전 , 조사", places)[0]["place"])
 
     def test_edited_coordinate_and_pasted_image_line(self):
         """웹앱 수정본 표기 'x:5680, y:4285'와 붙여넣은 이미지 줄(plan-quest-route-images.md)."""
@@ -245,12 +262,11 @@ class QuestMapTest(unittest.TestCase):
         """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""
         import psycopg
         with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-            row = conn.execute("SELECT q.item_id, a.links_json FROM refined.quest q JOIN raw_attrs a "
-                               "ON a.category = 'quest' AND a.item_id = q.item_id AND a.label = '공략' "
-                               "WHERE a.links_json LIKE '%\"sea\"%' ORDER BY q.item_id LIMIT 1").fetchone()
-            if row is None:
-                self.skipTest("바다 링크가 있는 퀘스트 공략 없음")
-            sea = next(l for l in __import__("json").loads(row[1]) if l["category"] == "sea")
+            row = conn.execute("SELECT item_id FROM refined.quest ORDER BY item_id LIMIT 1").fetchone()
+            sea = conn.execute("SELECT item_id, name FROM refined.sea ORDER BY item_id LIMIT 1").fetchone()
+            if row is None or sea is None:
+                self.skipTest("정제 퀘스트·해역 없음")
+            sea = {"item_id": sea[0], "text": sea[1]}
             img = f"![p.png]({self.w.WIKIJS_PUBLIC_URL}/p.png)"
             conn.execute('UPDATE refined.quest SET "공략" = %s WHERE item_id = %s',
                          (f"1. {sea['text']} , 조사 x:10, y:20\n{img}", row[0]))
