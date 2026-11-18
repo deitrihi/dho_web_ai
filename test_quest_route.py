@@ -36,13 +36,21 @@ class ParseRouteTest(unittest.TestCase):
         self.assertEqual(stop["xy"], {"x": 15594, "y": 4152})
         self.assertEqual(stop["steps"][0]["notes"], ["- 15594, 4152 근처"])
 
-    def test_city_note_coordinate_ignored(self):
-        stop = parse_route("1. 히혼 , 광장에서 탐색\n× 100, 200", [HIHON])[0]
+    def test_city_note_coordinate_only_for_single_step_stop(self):
+        """도시 단계 아래 줄 좌표는 단계가 하나인 정류지에만 — 여러 단계를 묶은 도시 정류지는 옮기지 않는다."""
+        stop = parse_route("1. 스톡홀름을 나와서 북쪽에서 조우\n- 스톡홀름의 북쪽 880,1944부근",
+                           [link("city", 11600, "스톡홀름")])[0]
+        self.assertEqual(stop["xy"], {"x": 880, "y": 1944})
+        stop = parse_route("1. 히혼 , 대화\n2. 히혼 , 광장에서 탐색\n× 100, 200", [HIHON])[0]
         self.assertIsNone(stop["xy"])
 
-    def test_city_step_does_not_keep_coordinate(self):
-        stop = parse_route("1. 히혼 , 광장에서 탐색 × 100, 200", [HIHON])[0]
-        self.assertIsNone(stop["xy"])
+    def test_city_step_keeps_coordinate_as_point_from_city(self):
+        """'고어에서 정서쪽 … (좌표 3193, 4111 부근)' — 도시 이름과 좌표를 같이 남기고, 도시 안 단계와는 합치지 않는다."""
+        goa = link("city", 11682, "고어")
+        text = "1. 고어 , 총독과 대화\n2. 고어에서 정서쪽 방향에서 포착 후 전투 (좌표 3193, 4111 부근)\n3. 고어 , 보고"
+        stops = parse_route(text, [goa])
+        self.assertEqual([(s["place"], s["xy"]) for s in stops],
+                         [(goa, None), (goa, {"x": 3193, "y": 4111}), (goa, None)])
 
     def test_continuation_line_becomes_note(self):
         stops = parse_route("1. 히혼 , 대화\n※ 이벤트 대화 발생\n2. 낭트 , 대화", [HIHON, NANTES])
@@ -127,7 +135,6 @@ class ParseRouteTest(unittest.TestCase):
         for text in ["1. 관리와 다시 대화 (200,000 두캇 필요)", "1. 프랑 4성, 92000, 6장", "1. 보상 (1,500)",
                      "1. 시대한정(18세기 : 1, 2, 3)", "1. 발전도 75,000 이상"]:
             self.assertIsNone(parse_route(text, [])[0]["xy"], text)
-        self.assertIsNone(parse_route("1. 히혼 , 광장 (100, 200 근처)", [HIHON])[0]["xy"])  # 도시 단계는 좌표 안 씀
 
     def test_duplicate_name_is_not_resolved(self):
         places = [link("field", 875711, "포세이돈 신전"), link("dungeon", 875732, "포세이돈 신전")]

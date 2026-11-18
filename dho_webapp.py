@@ -2697,8 +2697,8 @@ def accept_quest_head(db: psycopg.Connection, starts: list[dict], route_stops: l
     if not starts or not route_stops:
         return None
     first = route_stops[0]
-    if _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
-        return None
+    if not first.get("xy") and _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
+        return None  # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 수주 단계를 붙인다
     step = {"no": 1, "text": "퀘스트 수주", "notes": [], "refs": []}
     cands = resolve_quest_stops(db, [{"place": c, "label": c["name"], "xy": None, "steps": [step]} for c in starts])
     if first["map_xy"] and any(c["map_xy"] == first["map_xy"] for c in cands):

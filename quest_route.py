@@ -6,9 +6,9 @@
 
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
          "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
-- xy는 바다 지점(해역 단계나 장소를 못 정한 단계)의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)와
+- xy는 바다 지점(해역·도시 단계나 장소를 못 정한 단계 — 도시는 '도시에서 본 어느 지점')의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)와
   글 속 좌표('(12950, 6055 근처)', '좌표 3123,3878 부근' 등 — _coord)만 남긴다.
-  단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다.
+  단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다(도시는 단계가 하나인 정류지만).
 - 번호 없는 줄은 바로 위 단계의 notes — 수정 화면에서 붙여넣은 이미지 Markdown 줄도 여기 들어가 화면에서 이미지로 보인다.
 - '의뢰도시'는 의뢰 장소가 하나면 그 도시, 여럿이면 place 없이 label에 후보를 적는다.
 - 장소 없이 '출항 후 …'라고 쓴 단계는 별도 정류지('<도시> 출항 후', depart: True) — 좌표가 있으면 그 바다 지점,
@@ -113,8 +113,10 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
             if last_step is not None:
                 cxy = _coord(line)
                 stop = stops[-1]
-                # 단계 줄에 좌표가 없고 다음 줄에 좌표가 있으면 그 좌표를 바다 지점 정류지 좌표로 쓴다
-                if cxy and stop["xy"] is None and (stop["place"] is None or stop["place"]["category"] == "sea"):
+                # 단계 줄에 좌표가 없고 다음 줄에 좌표가 있으면 그 좌표를 바다 지점 정류지 좌표로 쓴다.
+                # 도시는 단계가 하나인 정류지만('스톡홀름을 나와서 … 조우' + '- 스톡홀름의 북쪽 880,1944부근') — 도시 안 단계는 옮기지 않는다
+                kind = stop["place"] and stop["place"]["category"]
+                if cxy and stop["xy"] is None and (kind in (None, "sea") or (kind == "city" and len(stop["steps"]) == 1)):
                     stop["xy"] = cxy
                 if _clean(line):
                     last_step["notes"].append(_clean(line))
@@ -127,8 +129,8 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
             if len(cities) == 1:
                 place = cities[0]
             label = "의뢰 도시" + (f" ({' / '.join(c['name'] for c in cities)})" if len(cities) > 1 else "")
-        at_sea = place is None or place["category"] == "sea"
-        xy = cxy if at_sea else None
+        # 좌표는 바다 지점에만 — 장소 미상·해역, 그리고 도시('고어에서 정서쪽 … (좌표 3193, 4111)' = 도시에서 본 바다 지점)
+        xy = cxy if place is None or place["category"] in ("sea", "city") else None
         step = {"no": int(m.group(1)), "text": action, "notes": []}
         prev = stops[-1] if stops else None
         # '출항 후 …', '항구 출항하자마자 …'처럼 장소 없이 출항을 말하면 바로 앞 도시에서 나온 직후 지점.
@@ -141,7 +143,8 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
         same = (prev is not None and place is not None and prev["place"] is not None
                 and (prev["place"]["category"], prev["place"]["item_id"]) == (place["category"], place["item_id"])
                 and prev.get("depart", False) == depart
-                and (xy is None or prev["xy"] in (None, xy)))
+                # 도시는 좌표 유무·값이 같을 때만(도시 안 단계와 도시 앞바다 지점은 다른 정류지)
+                and (prev["xy"] == xy if place["category"] == "city" else (xy is None or prev["xy"] in (None, xy))))
         if same:
             prev["steps"].append(step)
             prev["xy"] = prev["xy"] or xy
