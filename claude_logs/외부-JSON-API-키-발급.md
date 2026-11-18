@@ -16,3 +16,14 @@
 ## 미해결
 - NAS 배포 안 함(사용자 확인 후 `./deploy.sh webapp`)
 - rate limit·CORS·저장 목록 API는 범위 밖
+
+# NAS 배포 — 2026-11-18
+
+## 행동
+- webapp 컨테이너에 파이프라인 프로세스 없음(gunicorn만) 확인 후 `./deploy.sh webapp`
+- curl: `/api/docs` 200, 키 없이 `/api/v1/categories` 401 JSON, `/` 302(게이트 유지), `/public/recipe` 200
+- 임시 키(deploy-check)를 운영 DB에 넣고 9개 엔드포인트 전부 200, last_used_at 기록 확인 후 키 삭제(남은 키 0). 웹앱 로그 오류 없음
+- 첫 확인 스크립트는 따옴표 문제로 psql이 실행되지 않음(DB 변경 없음), 스크립트 방식으로 재실행
+
+## 미해결
+- rate limit·CORS(필요 시)
