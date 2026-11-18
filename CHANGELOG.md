@@ -2,6 +2,8 @@
 
 ## [미커밋]
 
+## 2026-11-18 | fe1a02b
+
 - `quest_route.py` — 공략 장소를 크롤링 원본 링크 대신 정제 장소 테이블(city/field/sea/dungeon/privateFarm) 이름으로 판별, 공백 무시, 같은 이름이 둘 이상이면 판별 안 함(`place_index`)
 - `build_refined_adventure.py` — 퀘스트 동선 적재가 정제 장소·정제 의뢰 장소를 사용
 - `dho_webapp.py` — 공략 수정 시 동선 재생성(`refresh_quest_route`)도 정제 장소 사용

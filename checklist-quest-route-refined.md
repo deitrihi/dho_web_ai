@@ -6,5 +6,5 @@
 - [x] `dho_webapp.refresh_quest_route` 같은 규칙으로
 - [x] 테스트 수정·추가(`test_quest_route.py`) 후 통과
 - [x] 로컬 DB 전체 재생성 → 전후 비교, 17497 확인
-- [ ] 커밋
+- [x] 커밋
 - [ ] NAS 배포 + 동선 재생성
