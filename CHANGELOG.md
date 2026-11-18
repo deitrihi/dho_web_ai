@@ -2,6 +2,16 @@
 
 ## [미커밋]
 
+## 2026-11-18 | 6fcb8a8
+
+- `dho_webapp.py` — 외부 개발자용 JSON API `/api/v1`(카테고리·목록·상세·검색·비교·레시피 생산·생산 담기·퀘스트 동선·통합 공략), API 키 인증(401 JSON)
+- `dho_webapp.py` — `api_keys` 테이블, 설정 > 사이트 관리 > API 키 발급·폐기(`/settings/api-keys`)
+- `dho_webapp.py` — 비교·생산·퀘스트 계산을 `*_data()` 함수로 분리해 화면과 API가 같이 사용
+- `templates/api_docs.html` — API 문서 페이지(`/api/docs`, 인증 없음)
+- `templates/settings.html` — API 키 메뉴·목록·발급 폼
+- `test_api.py` — API 인증·조회·계산·키 발급/폐기 테스트
+- `plan/checklist/context-notes-public-api.md` — API 플랜 문서
+
 ## 2026-11-18 | 2cbbfe8
 
 - `dho_webapp.py` — 퀘스트 통합 공략을 저장·공유 종류에 추가(SAVE_KINDS), 기본 저장 이름 "퀘스트 통합 공략: 퀘스트 이름"
