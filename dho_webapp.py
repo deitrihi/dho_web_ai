@@ -25,6 +25,7 @@ import threading
 import time
 from array import array
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from functools import lru_cache, wraps
 from itertools import combinations, permutations
 from pathlib import Path
@@ -39,6 +40,7 @@ from authlib.integrations.flask_client import OAuth
 from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
 from markupsafe import Markup, escape
 from playwright.sync_api import sync_playwright
+from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
@@ -190,6 +192,13 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (city_id, goods_id))"
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS trade_sell_prices_culture_idx ON trade_sell_prices (culture_id, goods_id)")
+    # 외부 개발자용 JSON API 키(plan-public-api.md). 원문 키는 발급 때 한 번만 보여주고 sha256 해시만 둔다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS api_keys ("
+        "id SERIAL PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL, "
+        "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+        "last_used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)"
+    )
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -702,13 +711,14 @@ GATE_EXEMPT = {
     "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
     "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
     "sell_prices_meta", "sell_prices_api",  # sell_price_app 전용 — 라우트 안에서 ADMIN_TOKEN 확인(틀리면 리다이렉트 대신 403)
+    "api_docs",  # 외부 개발자용 API 문서 — /api/v1(Blueprint api)은 Blueprint 안에서 API 키를 확인한다
 }
 
 
 @app.before_request
 def gate_full_site():
     """기존 webapp은 허용 계정(또는 ADMIN_TOKEN) 전용. 그 외에는 GET이면 공개 페이지로 보내고 나머지는 403."""
-    if request.endpoint is None or request.blueprint == "public" or request.endpoint in GATE_EXEMPT:
+    if request.endpoint is None or request.blueprint in ("public", "api") or request.endpoint in GATE_EXEMPT:
         return None  # 없는 경로는 그대로 404
     if _has_admin_token() or is_allowed(current_user()):
         return None
@@ -1155,6 +1165,11 @@ def compare_page():
     """여러 항목(카테고리 무관)을 나란히 비교한다. 비교 목록은 브라우저 localStorage에 있고
     (static/compare.js), 이 페이지는 URL의 items=category:id,... 만 보고 그린다 — items가
     없으면 compare.js가 localStorage 목록으로 다시 이동시킨다."""
+    return render_template("compare.html", **compare_data())
+
+
+def compare_data() -> dict:
+    """비교 계산 — 화면(compare_page)과 API(/api/v1/compare)가 같이 쓴다. 입력은 request.args."""
     db = get_db()
     items = [it for c, i in parse_compare_keys(request.args.get("items")) if (it := load_compare_item(db, c, i))]
     # 선박은 materials=<선박id>:<재질id> 로 기본 재질을 바꿔 내구도/돛을 환산해서 비교한다
@@ -1169,8 +1184,7 @@ def compare_page():
                 selected = choices.get(it["item_id"], original)
                 items[n] = {**apply_material(it, materials, selected),
                             "material": {"original": original, "selected": selected}}
-    return render_template("compare.html", items=items, sections=build_compare_sections(items),
-                           material_groups=material_groups)
+    return {"items": items, "sections": build_compare_sections(items), "material_groups": material_groups}
 
 
 def load_ship_materials(db: psycopg.Connection) -> dict[int, dict]:
@@ -1445,6 +1459,46 @@ def settings_users():
     for u in users:
         u["allowed"] = is_allowed(u)
     return render_template("settings.html", section="users", users=users)
+
+
+API_KEY_PREFIX = "dho_"
+
+
+def hash_api_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+@app.route("/settings/api-keys")
+def settings_api_keys():
+    """외부 개발자용 API 키 목록(plan-public-api.md). 방금 발급한 키 원문은 세션에서 한 번만 꺼내 보여준다."""
+    keys = get_db().execute(
+        "SELECT k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at, u.email AS created_by_email "
+        "FROM api_keys k LEFT JOIN users u ON u.id = k.created_by ORDER BY k.revoked_at IS NOT NULL, k.created_at DESC"
+    ).fetchall()
+    return render_template("settings.html", section="api_keys", api_keys=keys, new_api_key=session.pop("new_api_key", None))
+
+
+@app.route("/settings/api-keys", methods=["POST"])
+def settings_api_key_create():
+    name = request.form.get("name", "").strip()[:100]
+    if not name:
+        abort(400)
+    key = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    user = current_user()
+    db = get_db()
+    db.execute("INSERT INTO api_keys (name, key_hash, key_prefix, created_by) VALUES (%s, %s, %s, %s)",
+               (name, hash_api_key(key), key[:len(API_KEY_PREFIX) + 6], user["id"] if user else None))
+    db.commit()
+    session["new_api_key"] = {"name": name, "key": key}
+    return redirect(url_for("settings_api_keys"))
+
+
+@app.route("/settings/api-keys/<int:key_id>/revoke", methods=["POST"])
+def settings_api_key_revoke(key_id):
+    db = get_db()
+    db.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (key_id,))
+    db.commit()
+    return redirect(url_for("settings_api_keys"))
 
 
 @app.route("/settings/produce")
@@ -4037,10 +4091,26 @@ def recipe_produce(item_id):
     입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>/제외할 재료 skip/보유량 have_<category>_<id>/
     창고 슬롯 slot1~4)은 전부 쿼리 파라미터."""
     db = get_db()
+    ends = produce_ends()
+    data = recipe_produce_data(item_id, ends)
+    if data is None:
+        abort(404)
+    response = make_response(render_template(
+        "produce.html", **data,
+        group_title=get_group_title(db, "recipe"),
+        category_label=get_category_label(db, "recipe"),
+    ))
+    save_produce_ends(response, ends)
+    return response
+
+
+def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
+    """레시피 생산 계산 — 화면(recipe_produce)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends. 없는 레시피면 None."""
+    db = get_db()
     cache: dict = {}
     recipe = load_produce_recipe(db, item_id, cache)
     if recipe is None:
-        abort(404)
+        return None
     count = max(1, request.args.get("count", 1, type=int))
     choices, skip, given, slot_caps = parse_produce_args()
 
@@ -4058,14 +4128,12 @@ def recipe_produce(item_id):
     tree, have, purchases = build(count)
     storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
-    ends = produce_ends()
     productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
     stop_penalty = get_produce_stop_penalty(db)
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
     books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
-    response = make_response(render_template(
-        "produce.html",
+    return dict(
         recipe=recipe,
         count=count,
         tree=tree,
@@ -4081,36 +4149,43 @@ def recipe_produce(item_id):
         slot_caps=slot_caps,
         has_storage_goods=bool(caps) or bool(storage_goods(purchases)),
         storage=storage,
-        group_title=get_group_title(db, "recipe"),
-        category_label=get_category_label(db, "recipe"),
-    ))
-    save_produce_ends(response, ends)
-    return response
+    )
 
 
 @app.route("/quest/<int:item_id>/route")
 def quest_route(item_id):
     """퀘스트 공략 동선 — 공략을 정류지(장소) 순서로 묶은 목록과 지도(정제 적재 때 만든 refined.quest_route).
     번호 단계가 없는 자유 서술 공략은 원문만 보여준다."""
+    data = quest_route_data(item_id)
+    if data is None:
+        abort(404)
     db = get_db()
-    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
-        abort(404)
-    guide = quest_guide(db, item_id)
-    if guide is None:
-        abort(404)
-    stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
     return render_template(
         # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
         "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
+        **data,
+        colors=QUEST_MARK_COLORS,
+        group_title=get_group_title(db, "quest"),
+        category_label=get_category_label(db, "quest"),
+    )
+
+
+def quest_route_data(item_id: int) -> dict | None:
+    """퀘스트 하나의 공략 동선 계산 — 화면(quest_route)과 API가 같이 쓴다. 정제 데이터가 없거나 없는 퀘스트면 None."""
+    db = get_db()
+    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
+        return None
+    guide = quest_guide(db, item_id)
+    if guide is None:
+        return None
+    stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
+    return dict(
         quest=guide["quest"],
         stops=stops,
         guide_mode=guide["mode"],
         purchases=guide["purchases"],
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),
-        colors=QUEST_MARK_COLORS,
-        group_title=get_group_title(db, "quest"),
-        category_label=get_category_label(db, "quest"),
     )
 
 
@@ -4118,9 +4193,17 @@ def quest_route(item_id):
 def quest_combo():
     """퀘스트 통합 공략(plan-quest-combo.md) — 담은 퀘스트(items=id 쉼표, 최대 QUEST_COMBO_MAX개)의 공략 정류지를
     각 퀘스트 단계 순서는 지키면서 항로가 가장 짧게 끼워 넣은 동선과 지도. 담기 목록은 static/quest_cart.js."""
+    data = quest_combo_data()
+    if data is None:
+        abort(404)
+    return render_template("quest_combo.html", **data, colors=QUEST_MARK_COLORS)
+
+
+def quest_combo_data() -> dict | None:
+    """퀘스트 통합 공략 계산 — 화면(quest_combo)과 API가 같이 쓴다. 입력은 request.args. 정제 데이터가 없으면 None."""
     db = get_db()
     if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
-        abort(404)
+        return None
     guides, seen = [], set()
     for part in request.args.get("items", "").split(","):
         qid = int(part) if part.strip().isdigit() else None
@@ -4143,8 +4226,7 @@ def quest_combo():
                                                "label": report, "xy": None, "steps": []}])[0]
         seqs = [with_report_stop(g, target) for g in guides]
     stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops(seqs, sea_distance, QUEST_STOP_PENALTY)))
-    return render_template(
-        "quest_combo.html",
+    return dict(
         guides=guides,
         back=back,
         report=report,
@@ -4153,7 +4235,6 @@ def quest_combo():
         stops=stops,
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),
-        colors=QUEST_MARK_COLORS,
     )
 
 
@@ -4162,6 +4243,14 @@ def produce_cart():
     """생산 담기 — 담은 레시피 여러 개를 레시피별 제작 횟수만큼 같이 생산하는 계획. items=레시피 id(쉼표, 담은 순서),
     count_<id>=제작 횟수. 나머지 입력은 단일 생산 페이지와 같고 조달·제외·보유량은 레시피끼리 공유한다(보유량은
     담은 순서대로 한 번만 차감). 구매 목록·생산(같은 중간재는 합산)을 합쳐 동선을 한 번 짠다. 창고 슬롯은 적재 확인만."""
+    ends = produce_ends()
+    response = make_response(render_template("produce_cart.html", **produce_cart_data(ends)))
+    save_produce_ends(response, ends)
+    return response
+
+
+def produce_cart_data(ends: dict) -> dict:
+    """생산 담기 계산 — 화면(produce_cart)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends."""
     db = get_db()
     cache: dict = {}
     entries, seen = [], set()
@@ -4188,7 +4277,6 @@ def produce_cart():
         collect_recipe_books(e["tree"], books)
     productions = route_productions(productions)
     cities = get_place_coords(db)
-    ends = produce_ends()
     stop_penalty = get_produce_stop_penalty(db)
     goods = storage_goods(purchases)
     caps = [cap for cap in slot_caps if cap is not None]
@@ -4198,8 +4286,7 @@ def produce_cart():
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins(), cargo)
     storage = {"goods": goods, "total": sum(p["total"] for p in goods), "cap_sum": sum(caps),
                "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
-    response = make_response(render_template(
-        "produce_cart.html",
+    return dict(
         entries=entries,
         cart=[f"{e['recipe']['item_id']}:{e['count']}" for e in entries],
         purchases=list(purchases.values()),
@@ -4213,9 +4300,7 @@ def produce_cart():
         slot_caps=slot_caps,
         has_storage_goods=bool(caps) or bool(goods),
         storage=storage,
-    ))
-    save_produce_ends(response, ends)
-    return response
+    )
 
 
 def parse_produce_args() -> tuple[dict, set, dict, list]:
@@ -5322,6 +5407,170 @@ for _rule, _endpoint, _view, _methods, _defaults in [
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)
+
+
+# ---- 외부 개발자용 JSON API(plan-public-api.md) ----
+# 계산 API는 웹앱 화면과 같은 쿼리 파라미터를 받는다. 화면 URL의 경로만 /api/v1/... 로 바꾸면 같은 결과를 JSON으로 준다.
+api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
+API_PER_PAGE_MAX = 100
+API_KEY_TOUCH_SECONDS = 60  # last_used_at은 이 간격으로만 갱신(요청마다 쓰지 않게)
+
+
+def _api_value(value):
+    """계산 결과(dict·list·set·Markup·날짜·Decimal 섞임) → JSON으로 바꿀 수 있는 값."""
+    if isinstance(value, dict):  # (카테고리, id) 튜플 키는 비교 API의 items와 같은 "카테고리:id"로
+        return {":".join(map(str, k)) if isinstance(k, tuple) else str(k): _api_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_api_value(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted((_api_value(v) for v in value), key=str)
+    if isinstance(value, Markup):
+        return str(value)
+    if isinstance(value, Decimal):
+        return float(value)
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
+def api_json(payload, status: int = 200):
+    body = json.dumps(_api_value(payload), ensure_ascii=False, default=str)
+    return app.response_class(body, status=status, mimetype="application/json")
+
+
+def api_error(message: str, status: int):
+    return api_json({"error": message}, status)
+
+
+@api_bp.errorhandler(HTTPException)
+def api_http_error(e):
+    return api_error(e.description or e.name, e.code or 500)
+
+
+@api_bp.before_request
+def require_api_key():
+    auth = request.headers.get("Authorization", "")
+    key = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    db = get_db()
+    row = db.execute(
+        "SELECT id, last_used_at FROM api_keys WHERE key_hash = %s AND revoked_at IS NULL", (hash_api_key(key),)
+    ).fetchone() if key else None
+    if row is None:
+        return api_error("유효한 API 키가 필요합니다 (Authorization: Bearer <키>)", 401)
+    if row["last_used_at"] is None or row["last_used_at"] < datetime.now(timezone.utc) - timedelta(seconds=API_KEY_TOUCH_SECONDS):
+        db.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (row["id"],))
+        db.commit()
+    return None
+
+
+def _api_ends() -> dict:
+    """생산 API의 출발/도착 도시 — 쿼리로만 받는다(화면처럼 사용자 설정·쿠키를 읽거나 저장하지 않는다)."""
+    return {p: (request.args.get(p) or None) for p in ("start", "end")}
+
+
+def _api_pick(data: dict, drop: tuple) -> dict:
+    """화면 전용 값을 뺀 계산 결과."""
+    return {k: v for k, v in data.items() if k not in drop}
+
+
+@api_bp.route("/categories")
+def api_categories():
+    rows = get_db().execute(
+        "SELECT ic.category, cl.label_ko AS label, cl.group_title_ko AS \"group\", COUNT(*) AS count "
+        "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+        "GROUP BY ic.category, cl.label_ko, cl.group_title_ko ORDER BY ic.category"
+    ).fetchall()
+    return api_json({"categories": rows})
+
+
+@api_bp.route("/categories/<category>/items")
+def api_category_items(category):
+    db = get_db()
+    if db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone() is None:
+        return api_error(f"없는 카테고리: {category}", 404)
+    q = request.args.get("q", "").strip()[:100]
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = min(API_PER_PAGE_MAX, max(1, request.args.get("per_page", 50, type=int)))
+    where, params = "category = %s", [category]
+    if q:
+        where += " AND COALESCE(name, title) ILIKE %s"
+        params.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    total = db.execute(f"SELECT COUNT(*) AS n FROM items_core WHERE {where}", params).fetchone()["n"]
+    items = db.execute(
+        f"SELECT item_id, COALESCE(name, title) AS name FROM items_core WHERE {where} ORDER BY item_id LIMIT %s OFFSET %s",
+        [*params, per_page, (page - 1) * per_page],
+    ).fetchall()
+    return api_json({"category": category, "total": total, "page": page, "per_page": per_page, "items": items})
+
+
+@api_bp.route("/items/<category>/<int:item_id>")
+def api_item(category, item_id):
+    """항목 상세 — fields(정제 레코드, 없으면 null) + attrs/tables(비교 화면과 같은 글자+링크 형식, 정제 우선)."""
+    db = get_db()
+    item = load_compare_item(db, category, item_id)
+    if item is None:
+        return api_error(f"없는 항목: {category}/{item_id}", 404)
+    description = db.execute("SELECT description FROM items_core WHERE category = %s AND item_id = %s",
+                             (category, item_id)).fetchone()["description"]
+    fields = db.execute(
+        pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
+    ).fetchone() if refined_category(db, category) else None
+    return api_json({
+        "category": category, "item_id": item_id, "name": item["name"], "category_label": item["category_label"],
+        "description": description, "refined": bool(item.get("refined")), "fields": fields,
+        "attrs": item["attrs"], "tables": item["tables"], "backlinks": get_backlinks(db, category, item_id),
+    })
+
+
+@api_bp.route("/search")
+def api_search():
+    q = request.args.get("q", "").strip()
+    if not q:
+        return api_error("q(검색어)가 필요합니다", 400)
+    return api_json({"q": q, **get_search_results(get_db(), q)})
+
+
+@api_bp.route("/compare")
+def api_compare():
+    return api_json(compare_data())
+
+
+@api_bp.route("/recipes/<int:item_id>/produce")
+def api_recipe_produce(item_id):
+    data = recipe_produce_data(item_id, _api_ends())
+    if data is None:
+        return api_error(f"없는 레시피: {item_id}", 404)
+    return api_json(_api_pick(data, ("hidden_have", "has_storage_goods")))
+
+
+@api_bp.route("/produce")
+def api_produce_cart():
+    return api_json(_api_pick(produce_cart_data(_api_ends()), ("hidden_have", "has_storage_goods", "cart")))
+
+
+@api_bp.route("/quests/<int:item_id>/route")
+def api_quest_route(item_id):
+    data = quest_route_data(item_id)
+    if data is None:
+        return api_error(f"공략 동선이 없는 퀘스트: {item_id}", 404)
+    return api_json(data)
+
+
+@api_bp.route("/quests/route")
+def api_quest_combo():
+    data = quest_combo_data()
+    if data is None:
+        return api_error("퀘스트 공략 데이터가 아직 적재되지 않았습니다", 404)
+    return api_json(data)
+
+
+app.register_blueprint(api_bp)
+
+
+@app.route("/api/docs")
+def api_docs():
+    """외부 개발자용 API 문서(인증 없음)."""
+    return render_template("api_docs.html", base_url=request.host_url.rstrip("/") + api_bp.url_prefix)
 
 
 if __name__ == "__main__":

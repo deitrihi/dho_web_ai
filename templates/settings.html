@@ -2,13 +2,14 @@
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
-  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'produce': '생산 동선', 'search': '검색 결과 정렬 순서'}[section] }}</li>
+  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'produce': '생산 동선', 'search': '검색 결과 정렬 순서'}[section] }}</li>
 {% endblock %}
 {% block sidebar_nav %}
   {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
   {% set settings_nav = [
     {"title": "계정 관리", "items": [{"label": "계정 관리", "section": "account", "endpoint": "settings_account"}]},
-    {"title": "사이트 관리", "items": [{"label": "사용자", "section": "users", "endpoint": "settings_users"}]},
+    {"title": "사이트 관리", "items": [{"label": "사용자", "section": "users", "endpoint": "settings_users"},
+                                      {"label": "API 키", "section": "api_keys", "endpoint": "settings_api_keys"}]},
     {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
     {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
   ] %}
@@ -184,6 +185,61 @@
               </tr>
             {% else %}
               <tr><td colspan="5" class="text-body-secondary">아직 생성된 계정이 없습니다.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if section == 'api_keys' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">API 키 <span class="badge text-bg-secondary rounded-pill">{{ api_keys|length }}</span></h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        외부 개발자용 JSON API(<a href="{{ url_for('api_docs') }}">문서</a>) 키입니다.
+        요청 헤더 <code>Authorization: Bearer &lt;키&gt;</code>로 보냅니다. 키 원문은 발급 직후 한 번만 보여줍니다.
+      </p>
+      {% if new_api_key %}
+        <div class="alert alert-success">
+          <div class="mb-1">새 키 <strong>{{ new_api_key.name }}</strong> — 지금 복사해 두세요. 다시 볼 수 없습니다.</div>
+          <code class="user-select-all">{{ new_api_key.key }}</code>
+        </div>
+      {% endif %}
+      <form method="post" action="{{ url_for('settings_api_key_create') }}" class="d-flex gap-2 align-items-center mb-3">
+        <label for="api-key-name" class="form-label mb-0 text-nowrap">이름</label>
+        <input type="text" id="api-key-name" name="name" class="form-control" style="max-width: 20rem"
+               maxlength="100" placeholder="사용처(개발자·앱 이름)" required>
+        <button type="submit" class="btn btn-primary text-nowrap">발급</button>
+      </form>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+          <thead>
+            <tr><th>이름</th><th>키</th><th>발급자</th><th>발급</th><th>마지막 사용</th><th>상태</th></tr>
+          </thead>
+          <tbody>
+            {% for k in api_keys %}
+              <tr>
+                <td>{{ k['name'] }}</td>
+                <td><code>{{ k['key_prefix'] }}…</code></td>
+                <td>{{ k['created_by_email'] or '' }}</td>
+                <td class="text-nowrap">{{ k['created_at']|kst }}</td>
+                <td class="text-nowrap">{{ k['last_used_at']|kst if k['last_used_at'] else '' }}</td>
+                <td>
+                  {% if k['revoked_at'] %}
+                    <span class="badge text-bg-secondary">폐기 {{ k['revoked_at']|kst }}</span>
+                  {% else %}
+                    <form method="post" action="{{ url_for('settings_api_key_revoke', key_id=k['id']) }}" class="d-inline"
+                          onsubmit="return confirm('이 키를 폐기할까요? 이 키로 보내는 요청은 바로 거부됩니다.')">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">폐기</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="text-body-secondary">발급한 키가 없습니다.</td></tr>
             {% endfor %}
           </tbody>
         </table>
