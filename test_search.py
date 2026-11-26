@@ -42,6 +42,20 @@ class SearchResultsTest(unittest.TestCase):
         for g in big:
             self.assertEqual(len(g["entries"]), dho_webapp.SEARCH_PER_CATEGORY)
 
+    def test_category_prefix_narrows(self):
+        # '직업 조선공' → 직업 카테고리만, 그 안의 결과는 '조선공' 검색과 같다
+        _, everything = self.search("조선공")
+        _, jobs = self.search("직업 조선공")
+        self.assertEqual([g["category"] for g in jobs["groups"]], ["job"])
+        self.assertEqual(jobs["groups"][0], next(g for g in everything["groups"] if g["category"] == "job"))
+        _, goods = self.search("교역품 철광석")
+        self.assertEqual([g["category"] for g in goods["groups"]], ["tradeGoods"])
+
+    def test_category_name_alone_searches_everything(self):
+        # 카테고리 이름만 넣으면 예전처럼 그 글자로 전체 검색
+        _, results = self.search("직업")
+        self.assertGreater(len(results["groups"]), 1)
+
     def test_no_match(self):
         _, results = self.search("없는검색어zzz")
         self.assertEqual(results, {"groups": [], "total": 0})

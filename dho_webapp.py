@@ -987,7 +987,14 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
     소분류 순서를 커스터마이징한 적 있으면 그 순서를, 아니면 매칭 건수 내림차순을
     쓴다. 건수·카테고리당 상위 SEARCH_PER_CATEGORY건·라벨을 쿼리 한 번으로 가져온다
     (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다).
-    정제 검색 글자(refined.search, refined_index.py)가 있으면 그걸 찾는다 — 정제 데이터가 웹앱의 원본."""
+    정제 검색 글자(refined.search, refined_index.py)가 있으면 그걸 찾는다 — 정제 데이터가 웹앱의 원본.
+    첫 단어가 카테고리 이름이면('직업 조선공', '교역품 철광석') 그 카테고리 안에서만 나머지 글자를 찾는다."""
+    only_category = None
+    head, _, rest = q.partition(" ")
+    if rest.strip():
+        found = db.execute("SELECT slug FROM category_localization WHERE label_ko = %s", (head,)).fetchone()
+        if found:
+            only_category, q = found["slug"], rest.strip()
     pattern = f"%{q}%"
     source = pgsql.SQL("refined.search" if _refined_on(db, "search") else "items_search")
     rows = db.execute(pgsql.SQL(
@@ -995,10 +1002,10 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
         "  SELECT category, item_id, name, title,"
         "         COUNT(*) OVER (PARTITION BY category) AS cnt,"
         "         ROW_NUMBER() OVER (PARTITION BY category ORDER BY item_id) AS rn"
-        "  FROM {} WHERE search_text ILIKE %s"
+        "  FROM {} WHERE search_text ILIKE %s AND (%s::text IS NULL OR category = %s)"
         ") s LEFT JOIN category_localization cl ON cl.slug = s.category "
         "WHERE s.rn <= %s ORDER BY s.category, s.rn").format(source),
-        (pattern, SEARCH_PER_CATEGORY),
+        (pattern, only_category, only_category, SEARCH_PER_CATEGORY),
     ).fetchall()
     if not rows:
         return {"groups": [], "total": 0}
