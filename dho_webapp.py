@@ -988,13 +988,16 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
     쓴다. 건수·카테고리당 상위 SEARCH_PER_CATEGORY건·라벨을 쿼리 한 번으로 가져온다
     (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다).
     정제 검색 글자(refined.search, refined_index.py)가 있으면 그걸 찾는다 — 정제 데이터가 웹앱의 원본.
-    첫 단어가 카테고리 이름이면('직업 조선공', '교역품 철광석') 그 카테고리 안에서만 나머지 글자를 찾는다."""
+    첫 단어나 끝 단어가 카테고리 이름이면('직업 조선공', '조선공 직업') 그 카테고리 안에서만 나머지 글자를 찾는다.
+    둘 다 카테고리 이름이면 첫 단어를 쓴다."""
     only_category = None
-    head, _, rest = q.partition(" ")
-    if rest.strip():
-        found = db.execute("SELECT slug FROM category_localization WHERE label_ko = %s", (head,)).fetchone()
-        if found:
-            only_category, q = found["slug"], rest.strip()
+    words = q.split()
+    if len(words) > 1:
+        for label, rest in ((words[0], words[1:]), (words[-1], words[:-1])):
+            found = db.execute("SELECT slug FROM category_localization WHERE label_ko = %s", (label,)).fetchone()
+            if found:
+                only_category, q = found["slug"], " ".join(rest)
+                break
     pattern = f"%{q}%"
     source = pgsql.SQL("refined.search" if _refined_on(db, "search") else "items_search")
     rows = db.execute(pgsql.SQL(

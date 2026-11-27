@@ -51,6 +51,15 @@ class SearchResultsTest(unittest.TestCase):
         _, goods = self.search("교역품 철광석")
         self.assertEqual([g["category"] for g in goods["groups"]], ["tradeGoods"])
 
+    def test_category_suffix_narrows(self):
+        # 뒤에 붙여도 같다: '조선공 연구' == '연구 조선공'
+        _, before = self.search("연구 조선공")
+        _, after = self.search("조선공 연구")
+        self.assertEqual([g["category"] for g in after["groups"]], ["research"])
+        self.assertEqual(after, before)
+        _, goods = self.search("철광석 교역품")
+        self.assertEqual([g["category"] for g in goods["groups"]], ["tradeGoods"])
+
     def test_category_name_alone_searches_everything(self):
         # 카테고리 이름만 넣으면 예전처럼 그 글자로 전체 검색
         _, results = self.search("직업")
