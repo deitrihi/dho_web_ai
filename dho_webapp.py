@@ -1776,6 +1776,16 @@ def prereq_refs(conds: list | None) -> list[dict]:
 # 선행 원문의 퀘스트 한 줄 시작 '모험 | ' — 머리가 '[퀘스트] 모험 | …'이면 두 번째 시작부터 연계 퀘스트
 PREREQ_QUEST_START = re.compile(r"[^\s|<>\[\]]+ \| ")
 PREREQ_LINE = re.compile(r"[^\n]+")
+# '( 4 생태 조사 3, 생물학 5' · '< 낚시 3 -'의 '스킬 레벨' — '(' ',' '<' 뒤, 괄호 바로 뒤 숫자는 난이도
+PREREQ_SKILL = re.compile(r"[(,<]\s*(?:\d+\s+)?([^,()<>|\[\]\n]+?)(?:\s+\d+|\s*(?=[,)]))")  # 레벨 없는 '프랑스어 )'도
+
+
+def _skill_ids() -> dict[str, int]:
+    """스킬 이름 → item_id(이름은 모두 고유) — 선행 원문의 스킬 이름에 링크를 붙일 때. 요청마다 한 번 읽는다."""
+    if "skill_ids" not in g:
+        g.skill_ids = {r["name"]: r["item_id"] for r in
+                       get_db().execute("SELECT name, item_id FROM items_core WHERE category = 'skill'")}
+    return g.skill_ids
 
 
 def _prereq_head_end(text: str, s: int, e: int) -> int:
@@ -1834,7 +1844,8 @@ def _prereq_plain(t: str) -> Markup:
 
 
 def prereq_html(text: str, targets: list[dict] | None) -> Markup:
-    """선행 발견/퀘스트를 원본 구조대로 — 항목 머리 줄 + 연계 퀘스트 번호 목록. 링크는 대상(문서 순서)을 원문에서 차례로 찾아 붙인다."""
+    """선행 발견/퀘스트를 원본 구조대로 — 항목 머리 줄 + 연계 퀘스트 번호 목록. 링크는 대상(문서 순서)을 원문에서 차례로 찾아 붙이고,
+    정제 대상에 없는 스킬은 '스킬 레벨'을 스킬 이름으로 찾아 붙인다(대상에 넣으면 역링크가 잘못 생겨서 화면에서만)."""
     links, pos = [], 0
     for t in targets or []:
         name = t.get("name") or ""
@@ -1842,6 +1853,12 @@ def prereq_html(text: str, targets: list[dict] | None) -> Markup:
         if i >= 0:
             links.append((i, i + len(name), t))
             pos = i + len(name)
+    skills = _skill_ids()
+    for m in PREREQ_SKILL.finditer(text):
+        a, b = m.span(1)
+        if m[1] in skills and not any(x < b and a < y for x, y, _ in links):
+            links.append((a, b, {"category": "skill", "item_id": skills[m[1]], "name": m[1]}))
+    links.sort(key=lambda x: x[0])
 
     def piece(s: int, e: int) -> Markup:
         out, cur = [], s

@@ -64,9 +64,10 @@ class QuestListTest(unittest.TestCase):
                    {"name": "리우", "item_id": 3, "category": "city"}]
         with dho_webapp.app.test_request_context(base_url=BASE):
             html = str(dho_webapp.prereq_html(text, targets))
-        self.assertEqual(html.count("<a "), 5)
+        self.assertEqual(html.count("<a "), 6)  # 대상 5 + 스킬 '생태 조사'
+        self.assertIn('/skill/', html)
         self.assertIn("[해양생물] ★2 ", html)
-        self.assertIn("(★4 생태 조사 3)", html)
+        self.assertIn('(★4 <a href="/skill/2283">생태 조사</a> 3)', html)
         self.assertIn("<ol", html)
         self.assertEqual(html.count("<li>"), 1)
 
