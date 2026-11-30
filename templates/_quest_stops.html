@@ -17,6 +17,9 @@
         {% for st in s.steps %}
           <li>
             {% if st.quest is defined %}<span class="badge {{ QUEST_TAG_CLASSES[st.quest] }} me-1">{{ 'ABC'[st.quest] }}</span>{% endif %}
+            {# 목표 공략 한눈에 보기 — 어느 공략 단계인지(번호, '준비' = 처음 재료 구입) #}
+            {% if st.badge %}<span class="badge {{ 'text-bg-warning' if st.badge == '준비' else 'text-bg-primary' }} me-1"
+                                   {% if st.quest_name %}title="{{ st.quest_name }}"{% endif %}>{{ st.badge }}</span>{% endif %}
             <span class="text-body-secondary">{{ st.no }}.</span>
             {% if st.auto %}<span class="badge text-bg-secondary me-1">자동</span>{% endif %}
             {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}

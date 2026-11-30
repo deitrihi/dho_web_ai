@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 목표 공략 한눈에 보기(`/<category>/<id>/guide/route`): 레시피 재료를 합쳐 처음에 한 번에 사는 구입 동선 + 공략 순서대로 퀘스트(보고 포함)·투자 답례 등 장소·생산·획득을 이은 동선과 지도, 중간 재료 레시피 책 안내
+- `templates/goal_route.html` — 한눈에 보기 페이지(출발 도시, 필요 재료 표, 생산 담기 링크, 동선·지도)
+- `templates/goal_guide.html` — '한눈에 보기' 버튼(선택 유지)
+- `templates/_quest_stops.html` — 단계 배지(공략 단계 번호·준비)
+- `test_goal_route.py` — 파티쉐 한눈에 보기 순서·버튼·404 테스트
+- `plan-goal-route.md`, `checklist-goal-route.md`, `context-notes-goal-route.md` — 계획·체크리스트·결정 노트
+
 ## 2026-11-30 | d6a99e3
 
 - `goal_guide.py` — 목표 공략: 직업 → 추천장(면허장) → 획득 퀘스트, 필요 레벨·전직 비용은 기타 조건, 면허장 단계 이름 '추천장'

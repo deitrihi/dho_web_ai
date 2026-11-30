@@ -1,0 +1,99 @@
+{# 목표 공략 한눈에 보기(plan-goal-route.md) — 처음에 레시피 재료를 한 번에 사는 구입 동선 + 공략 순서대로 이은 정류지·지도 #}
+{% extends "base.html" %}
+{% from "_produce_macros.html" import route_map_modal, city_picker_button, city_picker_modal %}
+{% block title %}{{ item.name }} 한눈에 보기 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
+  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=category) }}">{{ category_label }}</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ item.name }}</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('goal_guide_page', category=category, item_id=item.item_id, pick=pick_args) }}">목표 공략</a></li>
+  <li class="breadcrumb-item active" aria-current="page">한눈에 보기</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h5 mb-0 flex-grow-1">{{ item.name }} 한눈에 보기</h1>
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('goal_guide_page', category=category, item_id=item.item_id, pick=pick_args) }}">목표 공략</a>
+      {% if route_map %}
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#route-map-modal">지도 보기</button>
+      {% endif %}
+    </div>
+    <div class="card-body small">
+      <p class="mb-2">
+        공략 {{ plan.steps | length }}단계를 정류지 {{ stops | length }}곳 · 행동 {{ step_count }}개로 이었습니다.
+        <span class="badge text-bg-warning">준비</span>는 처음에 한 번에 사는 재료, 숫자 배지는 목표 공략의 단계 번호입니다.
+      </p>
+      <form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-0">
+        {% for p in pick_args %}<input type="hidden" name="pick" value="{{ p }}">{% endfor %}
+        <label for="goal-start" class="small">출발 도시</label>
+        {{ city_picker_button('start', start, '자동 (재료를 가장 많이 파는 도시)', '출발 도시', '', 'goal-start') }}
+        <button type="submit" class="btn btn-sm btn-primary py-0">재계산</button>
+        <span class="text-body-secondary">출발 도시는 생산 계획과 같이 저장됩니다.</span>
+      </form>
+      {{ city_picker_modal(start_options) }}
+      {% if no_route_quests %}
+        <p class="text-warning-emphasis mt-2 mb-0">
+          동선 정보가 없는 퀘스트 — {% for s in no_route_quests %}{{ item_anchor('quest', s.item_id, s.name) }}{% if not loop.last %}, {% endif %}{% endfor %}.
+          직전 정류지에 적어 두었으니 퀘스트 공략을 확인하세요.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if purchases %}
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+        <h2 class="h6 mb-0 flex-grow-1">필요 재료 — 처음에 한 번에 구입</h2>
+        {% if produce_cart_url %}<a class="btn btn-sm btn-outline-primary py-0" href="{{ produce_cart_url }}">생산 담기에서 자세히</a>{% endif %}
+      </div>
+      <div class="card-body small">
+        <p class="text-body-secondary mb-2">
+          레시피 단계 {% for e in plan.steps if e.makes %}{{ e.name }} {{ e.makes.amount or 1 }}회{% if not loop.last %}, {% endif %}{% endfor %}의
+          재료를 합쳤습니다(대성공분은 여유). 조달 방법·보유량·창고 용량은 '생산 담기에서 자세히'에서 바꿀 수 있습니다.
+        </p>
+        <table class="table table-sm mb-0">
+          <thead><tr><th>재료</th><th class="text-end">수량</th><th>구입 도시</th></tr></thead>
+          <tbody>
+            {% for st in supply.stops %}
+              {% for b in st.buys %}
+                <tr>
+                  <td>{% if b.purchase.link %}{{ item_anchor(b.purchase.link.category, b.purchase.link.item_id, b.purchase.name) }}{% else %}{{ b.purchase.name }}{% endif %}</td>
+                  <td class="text-end">{{ '{:,}'.format(b.purchase.total) if b.purchase.total is not none else '?' }}</td>
+                  <td>{{ st.name }}</td>
+                </tr>
+              {% endfor %}
+            {% endfor %}
+            {% for p in supply.no_seller %}
+              <tr>
+                <td>{{ p.name }}</td>
+                <td class="text-end">{{ '{:,}'.format(p.total) if p.total is not none else '?' }}</td>
+                <td class="text-warning-emphasis">구입처 없음 — 직접 모으기</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% if extra_books %}
+          <p class="text-warning-emphasis mt-2 mb-0">
+            중간 재료를 만드는 데 레시피 책이 더 필요합니다 —
+            {% for b in extra_books %}{{ item_anchor('recipeBook', b.item_id, b.text) }}{% if not loop.last %}, {% endif %}{% endfor %}.
+            없으면 '생산 담기에서 자세히'에서 그 재료를 구입으로 바꾸세요.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+  {% endif %}
+
+  {% if stops %}
+    <h2 class="h6 mt-3 d-flex align-items-center gap-2">
+      동선
+      <span class="small fw-normal text-body-secondary">위에서부터 순서대로</span>
+    </h2>
+    {% if route_map %}
+      {% call route_map_modal(route_map) %}
+        <span style="color: {{ colors.start }};">●</span> 출발 · <span style="color: {{ colors.land }};">●</span> 도시·필드 ·
+        <span style="color: {{ colors.sea }};">●</span> 바다 지점 — 번호는 정류지 순서, 실선은 바다 항로, 점선은 항구 ↔ 바다 지점 직선.
+      {% endcall %}
+    {% endif %}
+    {% include "_quest_stops.html" %}
+  {% endif %}
+{% endblock %}

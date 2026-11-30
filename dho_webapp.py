@@ -4428,7 +4428,162 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
     steps_json = [{k: s[k] for k in ("key", "no", "name", "kind", "deps", "conds")}
                   | {"skills": [{k: sk[k] for k in ("skill", "name", "level", "url")} for sk in s["skills"]]}
                   for s in plan["steps"]]
-    return dict(item=item, plan=plan, picks=picks, goal_steps_json=steps_json)
+    return dict(item=item, plan=plan, picks=picks, goal_steps_json=steps_json,
+                pick_args=[f"{k}>{v}" for k, v in picks.items()])  # 한눈에 보기 ↔ 목표 공략 주소에 선택 유지
+
+
+def _goal_stop(place: dict | None, label: str | None, steps: list[dict]) -> dict:
+    """한눈에 보기 정류지(퀘스트 공략 정류지와 같은 모양, resolve_quest_stops 전)."""
+    return {"place": place, "label": label, "xy": None, "steps": steps}
+
+
+def _goal_step(text: str, badge: str | None = None, refs: list | None = None) -> dict:
+    return {"no": 0, "text": text, "notes": [], "refs": refs or [], "tags": [], "auto": False, "badge": badge}
+
+
+def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict | None:
+    """목표 공략 한눈에 보기(plan-goal-route.md) — 처음에 레시피 재료를 한 번에 사는 구입 동선, 그 뒤 공략 단계 순서대로
+    퀘스트 정류지(+보고)·획득처 장소·생산·획득을 이어 붙인 하나의 동선과 지도."""
+    data = goal_guide_data(category, item_id, picks)
+    if data is None:
+        return None
+    db = get_db()
+    steps = data["plan"]["steps"]
+    cities = get_place_coords(db)
+    cache: dict = {}
+
+    # 1) 준비 — 레시피 단계(만들 수량만큼) 재료를 합쳐 구입 동선. 맨 위 레시피 생산은 레시피 책을 얻은 뒤라 단계 자리에서
+    recipes = []
+    for s in steps:
+        r = load_produce_recipe(db, s["item_id"], cache) if s["category"] == "recipe" and s["makes"] else None
+        if r:
+            recipes.append({"step": s, "recipe": r, "count": s["makes"]["amount"] or 1})
+    have = {"given": {}, "left": {}, "shown": set()}
+    purchases, productions, books = {}, {}, {}
+    for e in recipes:
+        tree = build_produce_tree(db, e["recipe"]["item_id"], e["count"], {}, set(), have, cache)
+        collect_purchases(tree, purchases)
+        collect_productions(tree, productions)
+        collect_recipe_books(tree, books)  # 중간 재료를 레시피 책으로 만들 때 필요한 책
+    start = produce_ends()["start"]
+    supply = (plan_route(purchases, cities, start, route_productions(productions), None, get_produce_stop_penalty(db))
+              if purchases or productions else None)
+
+    raw: list[dict] = []
+    for st in supply["stops"] if supply else []:
+        c = st["city"] or {}
+        place = {"category": c["category"], "item_id": c["item_id"], "name": st["name"]} if c.get("item_id") else None
+        items = [_goal_step(f"구입 — {b['purchase']['name']} {b['purchase']['total']:,}"
+                            if b["purchase"]["total"] is not None else f"구입 — {b['purchase']['name']}", "준비",
+                            [b["purchase"]["link"]] if b["purchase"]["link"] else None) for b in st["buys"]]
+        items += [_goal_step(f"생산 — {p['recipe']['name']} {p['crafts']:,}회 · 생산 NPC", "준비") for p in st["produces"]]
+        raw.append(_goal_stop(place, st["name"], items or [_goal_step("출발", "준비")]))
+    # 중간 재료 중 레시피 책으로 만드는 것 — 정류지가 없어 구입을 마친 자리에서(하위 재료부터)
+    for p in sorted((p for p in productions.values() if not p["recipe"]["npcs"]), key=lambda p: -p["depth"]):
+        book = p["recipe"]["book"]
+        if not raw:
+            raw.append(_goal_stop(None, "어디서나", []))
+        raw[-1]["steps"].append(_goal_step(
+            f"제작 — {p['recipe']['name']} {p['crafts']:,}회 · 레시피 책{' ' + book['text'] if book and book.get('text') else ''}",
+            "준비"))
+
+    def here(step: dict):
+        """직전 정류지에 단계를 붙인다(이동 없음). 아직 정류지가 없으면 장소 미상 정류지를 만든다."""
+        if not raw:
+            raw.append(_goal_stop(None, "어디서나", []))
+        raw[-1]["steps"].append(step)
+
+    names = {(p["category"], p["item_id"]): n for n, p in cities.items()}
+
+    def place_of(ref: dict) -> dict | None:
+        """참조가 지도에 있는 장소(도시·개인 농장)면 정류지 장소로."""
+        name = names.get((ref.get("category"), ref.get("item_id")))
+        return {"category": ref["category"], "item_id": ref["item_id"], "name": name} if name else None
+
+    # 2) 공략 단계 순서대로
+    guides = []
+    for s in steps:
+        badge = f"{s['no']}"
+        if s["category"] == "quest" and not s["missing"]:
+            g = quest_guide(db, s["item_id"])
+            if g and g["stops"]:
+                guides.append(g)
+                for qs in with_report_stop(g, None):
+                    raw.append({**qs, "steps": [{**x, "badge": badge, "quest_name": s["name"]} for x in qs["steps"]]})
+                continue
+            here(_goal_step(f"퀘스트 {s['name']} — 동선 정보가 없어 공략 페이지 참고", badge,
+                            [{"category": "quest", "item_id": s["item_id"], "name": s["name"]}]))
+        elif s["category"] is None:  # 획득처 끝 단계(투자 답례·판매NPC …) — 출처가 장소면 그곳으로
+            spot = next((p for p in map(place_of, s.get("links") or []) if p), None)
+            if spot:
+                raw.append(_goal_stop(spot, spot["name"], [_goal_step(s["name"], badge)]))
+            else:
+                here(_goal_step(s["name"], badge, s.get("links")))
+        elif s["category"] == "recipe" and s["makes"]:
+            r = load_produce_recipe(db, s["item_id"], cache)
+            text = f"제작 — {s['name']} {s['makes']['amount'] or 1:,}회 ({s['makes']['name']} {s['makes']['amount'] or ''}개)"
+            npc_places = [{"category": cities[n["place"]]["category"], "item_id": cities[n["place"]]["item_id"], "name": n["place"]}
+                          for n in (r or {}).get("npcs") or [] if n["place"] in cities]
+            if npc_places:
+                # 직전 정류지(좌표 아는 곳)에서 가장 가까운 생산 NPC 도시
+                last_xy = next((cities[x["place"]["name"]]["xy"] for x in reversed(raw)
+                                if x["place"] and (cities.get(x["place"]["name"]) or {}).get("xy")), None)
+                spot = min(npc_places, key=lambda p: sea_distance(last_xy, cities[p["name"]]["xy"])
+                           if last_xy and cities[p["name"]]["xy"] else 10**9)
+                raw.append(_goal_stop(spot, spot["name"], [_goal_step(text + " · 생산 NPC", badge)]))
+            else:
+                here(_goal_step(text + " · 레시피 책으로 어디서나", badge))
+        else:
+            ref = [{"category": s["category"], "item_id": s["item_id"], "name": s["name"]}] if s["category"] else None
+            here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s is steps[-1] else ''}", badge, ref))
+
+    # 같은 곳 연달아면 한 정류지로, 단계 번호는 처음부터
+    merged: list[dict] = []
+    for s in raw:
+        prev = merged[-1] if merged else None
+        if prev and _place_key(prev) and _place_key(prev) == _place_key(s) and prev.get("xy") == s.get("xy"):
+            prev["steps"] = prev["steps"] + s["steps"]
+        else:
+            merged.append(dict(s))
+    no = 0
+    for s in merged:
+        renumbered = []
+        for x in s["steps"]:
+            no += 1
+            renumbered.append({**x, "no": no})
+        s["steps"] = renumbered
+    stops = attach_point_maps(db, attach_place_maps(db, resolve_quest_stops(db, merged)))
+    return dict(
+        data,
+        stops=stops,
+        step_count=no,
+        route_map=build_quest_map(stops),
+        purchases=list(purchases.values()),
+        supply=supply,
+        # 중간 재료용 레시피 책 중 목표 공략 단계에 없는 것(따로 구해야 함)
+        extra_books=[b for b in books.values() if goal_guide.key_of("recipeBook", b["item_id"]) not in {s["key"] for s in steps}],
+        start=start,
+        start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
+        produce_cart_url=url_for("produce_cart", items=",".join(str(e["recipe"]["item_id"]) for e in recipes),
+                                 **{f"count_{e['recipe']['item_id']}": e["count"] for e in recipes}) if recipes else None,
+        no_route_quests=[s for s in steps if s["category"] == "quest" and not s["missing"]
+                         and s["item_id"] not in {g["quest"]["item_id"] for g in guides}],
+    )
+
+
+@app.route("/<category>/<int:item_id>/guide/route")
+def goal_route_page(category, item_id):
+    """목표 공략 한눈에 보기 — 재료 한 번에 구입 + 공략 순서대로 이은 동선·지도(plan-goal-route.md)."""
+    picks = parse_goal_picks()
+    data = goal_route_data(category, item_id, picks)
+    if data is None:
+        abort(404)
+    db = get_db()
+    response = make_response(render_template(
+        "goal_route.html", **data, category=category, colors=QUEST_MARK_COLORS,
+        category_label=get_category_label(db, category), group_title=get_group_title(db, category)))
+    save_produce_ends(response, produce_ends())  # 출발 도시를 바꿨으면 생산 계획과 같이 저장
+    return response
 
 
 @app.route("/<category>/<int:item_id>/guide")
