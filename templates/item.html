@@ -13,6 +13,10 @@
       <a class="btn btn-sm btn-secondary" href="{{ wiki_url }}" target="_blank" rel="noopener">위키</a>
       <button type="button" class="btn btn-sm btn-secondary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}"
               data-name="{{ item['name'] or item['title'] }}" data-category-label="{{ category_label }}">비교에 담기</button>
+      {% if has_goal_guide and not public %}
+      {# 시작부터 이 항목까지 해야 할 발견물·퀘스트 체크 목록(plan-goal-guide.md) #}
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('goal_guide_page', category=item['category'], item_id=item['item_id']) }}">목표 공략</a>
+      {% endif %}
       {% if user_allowed and not public %}
       <a class="btn btn-sm btn-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
       {% endif %}

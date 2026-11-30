@@ -1,0 +1,272 @@
+# 목표 공략(plan-goal-guide.md) — 목표 항목(애완동물·아이템·퀘스트·발견물)까지 해야 할 퀘스트·발견물을 정제 데이터로 거슬러 올라가 순서대로 늘어놓는다
+"""
+DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 None)만 받는다(compare.py와 같은 이유로 dho_webapp.py에서 분리).
+
+따라가는 연결
+- 애완동물: 권리서(색상별, 하나만 있으면 됨) → 권리서 아이템
+- 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로
+- 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트
+- 발견물: 발견 방법 출처(퀘스트·보물지도, 하나만 하면 됨)
+
+여러 방법 중 하나만 하면 되는 곳(권리서 색상·획득처·발견 방법)은 picks(사용자 선택) > 선행 조건 원문의 힌트 > 단계가 가장 적은 방법 순으로 고른다.
+선행 조건 한 줄 '[발견물] < 모험 | 퀘스트 …'의 퀘스트는 그 발견물을 찾는 퀘스트라 퀘스트의 직접 선행이 아니라 발견물의 발견 방법 힌트로 쓴다.
+
+결과 단계 순서는 선행이 먼저 오는 순서(깊이 우선 후위)라 위에서부터 하면 된다.
+"""
+from typing import Callable
+
+PREREQ_KIND = "선행 발견/퀘스트"
+# 출처를 더 따라가는 획득처 종류 → 출처로 인정할 카테고리
+FOLLOW_ACQ = {"퀘스트": {"quest"}, "보물지도": {"treasureMap"}, "아이템 사용": None}
+MAX_NODES = 400  # 데이터가 꼬여 끝없이 커지는 경우 대비
+
+Fetch = Callable[[str, int], dict | None]
+
+
+def key_of(category: str, item_id: int) -> str:
+    return f"{category}:{item_id}"
+
+
+def parse_key(key: str) -> tuple[str, int] | None:
+    cat, _, num = key.partition(":")
+    return (cat, int(num)) if cat and num.isdigit() else None
+
+
+def _refs(v) -> list[dict]:
+    """정제 참조 칸(참조 하나·참조 목록) → 참조 목록."""
+    if isinstance(v, dict) and "item_id" in v:
+        return [v]
+    if isinstance(v, list):
+        return [x for x in v if isinstance(x, dict) and "item_id" in x and x.get("category")]
+    return []
+
+
+def _skills(rec: dict) -> list[dict]:
+    out = []
+    for s in rec.get("필요 스킬") or []:
+        sk = s.get("스킬") if isinstance(s, dict) else None
+        if isinstance(sk, dict) and sk.get("item_id") is not None:
+            out.append({"skill": key_of("skill", sk["item_id"]), "item_id": sk["item_id"],
+                        "name": sk.get("name") or str(sk["item_id"]), "level": s.get("레벨")})
+    return out
+
+
+def _acq_label(row: dict) -> str:
+    """획득처 행 하나 → '판매NPC · 리스본 · 판매 NPC 도구점 주인'."""
+    parts = [row.get("종류") or "획득"]
+    names = [s.get("name") for s in row.get("출처") or [] if s.get("name")]
+    if names:
+        parts.append(" / ".join(names))
+    parts += [f"{k} {v}" for k, v in (row.get("상세") or {}).items() if v]
+    return " · ".join(parts)
+
+
+class Planner:
+    def __init__(self, fetch: Fetch, picks: dict[str, str] | None = None):
+        self._fetch = fetch
+        self._recs: dict[tuple[str, int], dict | None] = {}
+        self.picks = picks or {}
+        self.hints: dict[str, str] = {}  # 발견물 키 → 선행 조건 원문에 같이 적힌 발견 퀘스트 키
+        self._nodes: dict[str, dict] = {}
+        self._closure: dict[str, frozenset] = {}
+
+    def rec(self, category: str, item_id: int) -> dict | None:
+        k = (category, item_id)
+        if k not in self._recs:
+            self._recs[k] = self._fetch(category, item_id)
+        return self._recs[k]
+
+    # ── 노드 하나: 이름·종류·직접 선행(all) 또는 하나만 고르는 선택지(options)·스킬·기타 조건 ──
+    def node(self, key: str) -> dict:
+        if key in self._nodes:
+            return self._nodes[key]
+        n = {"key": key, "category": None, "item_id": None, "name": key, "kind": "기타",
+             "all": [], "options": [], "skills": [], "conds": [], "note": None, "missing": False}
+        self._nodes[key] = n
+        parsed = parse_key(key)
+        if parsed is None:
+            return n  # 획득처 끝 단계(가상 노드)는 만들 때 채운다(_acq_options)
+        cat, iid = parsed
+        n.update(category=cat, item_id=iid)
+        rec = self.rec(cat, iid)
+        if rec is None:
+            n.update(missing=True, kind=_KIND_LABEL.get(cat, "항목"))
+            return n
+        n["name"] = rec.get("name") or key
+        if cat == "pet":
+            n["kind"] = "애완동물"
+            n["note"] = "권리서를 사용해 얻습니다"
+            n["options"] = [key_of(r["category"], r["item_id"]) for r in _refs(rec.get("권리서"))]
+        elif cat in ("quest", "treasureMap"):
+            n["kind"] = "퀘스트" if cat == "quest" else "보물지도"
+            n["skills"] = _skills(rec)
+            n["all"], n["conds"] = self._prereqs(rec)
+            if cat == "quest":
+                n["places"] = [r.get("name") for r in _refs(rec.get("의뢰 장소")) if r.get("name")]
+                n["prepare"] = [f"{(a.get('아이템') or {}).get('name')} {a.get('수량') or ''}".strip()
+                                for a in rec.get("준비 아이템") or [] if isinstance(a, dict) and a.get("아이템")]
+        elif cat == "discovery":
+            n["kind"] = "발견물"
+            n["note"] = rec.get("발견 방법 원문")
+            n["options"] = [key_of(r["category"], r["item_id"]) for r in _refs(rec.get("발견 방법 출처"))
+                            if r["category"] in ("quest", "treasureMap")]
+        elif "획득처" in rec:
+            n["kind"] = "아이템"
+            n["options"] = self._acq_options(key, rec.get("획득처") or [])
+        else:
+            n["kind"] = _KIND_LABEL.get(cat, "항목")
+        return n
+
+    def _prereqs(self, rec: dict) -> tuple[list[str], list[dict]]:
+        deps, conds = [], []
+        for c in rec.get("필요 조건") or []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("종류") != PREREQ_KIND:
+                conds.append({"kind": c.get("종류") or "조건", "text": c.get("내용") or ""})
+                continue
+            targets = [t for t in _refs(c.get("대상")) if t["category"] in ("discovery", "quest", "treasureMap")]
+            discs = [key_of("discovery", t["item_id"]) for t in targets if t["category"] == "discovery"]
+            # 같은 줄의 발견물을 찾는 퀘스트면 힌트로만(발견물이 그 퀘스트를 선행으로 갖는다)
+            found_by = {}
+            for d in discs:
+                for o in self.node(d)["options"]:
+                    found_by.setdefault(o, d)
+            for t in targets:
+                k = key_of(t["category"], t["item_id"])
+                if t["category"] != "discovery" and k in found_by:
+                    self.hints.setdefault(found_by[k], k)
+                elif k not in deps:
+                    deps.append(k)
+        return deps, conds
+
+    def _acq_options(self, key: str, rows: list) -> list[str]:
+        opts = []
+        for i, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            kind = row.get("종류")
+            if kind in FOLLOW_ACQ:
+                allowed = FOLLOW_ACQ[kind]
+                for s in _refs(row.get("출처")):
+                    if allowed is None or s["category"] in allowed:
+                        k = key_of(s["category"], s["item_id"])
+                        if k != key and k not in opts:
+                            opts.append(k)
+                continue
+            leaf = f"{key}#{i}"
+            self._nodes[leaf] = {"key": leaf, "category": None, "item_id": None, "name": _acq_label(row),
+                                 "kind": kind or "획득", "all": [], "options": [], "skills": [], "conds": [],
+                                 "note": None, "missing": False,
+                                 "links": [s for s in _refs(row.get("출처"))]}
+            opts.append(leaf)
+        return opts
+
+    # ── 고르기 ──
+    def closure(self, key: str, stack: frozenset = frozenset()) -> frozenset | None:
+        """이 노드까지 필요한 노드 집합(자동 선택 기준). 순환이면 None."""
+        if key in self._closure:
+            return self._closure[key]
+        if key in stack or len(stack) > 60:
+            return None
+        stack = stack | {key}
+        n = self.node(key)
+        out = {key}
+        for d in n["all"]:
+            c = self.closure(d, stack)
+            if c:
+                out |= c
+        pick = self.choose(key, stack)
+        if pick is not None:
+            out |= self.closure(pick, stack) or {pick}
+        res = frozenset(out)
+        self._closure[key] = res
+        return res
+
+    def choose(self, key: str, stack: frozenset = frozenset()) -> str | None:
+        opts = self.node(key)["options"]
+        if not opts:
+            return None
+        for want in (self.picks.get(key), self.hints.get(key)):
+            if want in opts:
+                return want
+        best, best_size = opts[0], None
+        for o in opts:
+            c = self.closure(o, stack | {key})
+            size = len(c) if c is not None else 10**6
+            if best_size is None or size < best_size:
+                best, best_size = o, size
+        return best
+
+    # ── 전체 계획 ──
+    def plan(self, goal: str) -> dict:
+        order: list[str] = []
+        deps: dict[str, list[str]] = {}
+        chosen: dict[str, str] = {}
+        visiting: set[str] = set()
+
+        def visit(k: str):
+            if k in deps or k in visiting or len(deps) >= MAX_NODES:
+                return
+            visiting.add(k)
+            n = self.node(k)
+            ds = list(n["all"])
+            pick = self.choose(k)
+            if pick is not None:
+                chosen[k] = pick
+                ds.append(pick)
+            ds = [d for d in ds if d not in visiting]  # 순환은 끊는다
+            for d in ds:
+                visit(d)
+            visiting.discard(k)
+            deps[k] = [d for d in ds if d in deps]
+            order.append(k)
+
+        visit(goal)
+        steps = []
+        for k in order:
+            n = dict(self.node(k))
+            n["deps"] = deps[k]
+            n["chosen"] = chosen.get(k)
+            n["option_nodes"] = [{"key": o, "name": self.node(o)["name"], "kind": self.node(o)["kind"]}
+                                 for o in n["options"]] if len(n["options"]) > 1 else []
+            steps.append(n)
+        return {"goal": goal, "steps": steps, "truncated": len(deps) >= MAX_NODES}
+
+
+_KIND_LABEL = {"quest": "퀘스트", "discovery": "발견물", "treasureMap": "보물지도", "pet": "애완동물"}
+
+
+def summarize(steps: list[dict], done: set[str] = frozenset()) -> dict:
+    """남은 단계 기준 요약 — 스킬별 최고 레벨(그 레벨이 필요한 단계), 기타 조건(중복 제거), 종류별 개수, 지금 할 수 있는 단계."""
+    left = [s for s in steps if s["key"] not in done]
+    skills: dict[str, dict] = {}
+    for s in left:
+        for sk in s["skills"]:
+            cur = skills.get(sk["skill"])
+            lv = sk["level"] or 0
+            if cur is None or lv > (cur["level"] or 0):
+                skills[sk["skill"]] = {**sk, "step": s["name"], "step_key": s["key"]}
+    conds: dict[tuple, dict] = {}
+    for s in left:
+        for c in s["conds"]:
+            conds.setdefault((c["kind"], c["text"]), {**c, "steps": []})["steps"].append(s["name"])
+    counts: dict[str, int] = {}
+    for s in left:
+        counts[s["kind"]] = counts.get(s["kind"], 0) + 1
+    ready = [s for s in left if all(d in done for d in s["deps"])]
+    return {
+        "skills": sorted(skills.values(), key=lambda x: (-(x["level"] or 0), x["name"])),
+        "conds": list(conds.values()),
+        "counts": counts,
+        "left": len(left),
+        "total": len(steps),
+        "ready": ready,
+    }
+
+
+def build(fetch: Fetch, goal: str, picks: dict[str, str] | None = None) -> dict:
+    planner = Planner(fetch, picks)
+    out = planner.plan(goal)
+    out["summary"] = summarize(out["steps"])
+    return out

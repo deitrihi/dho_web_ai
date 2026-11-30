@@ -1,0 +1,104 @@
+# 목표 공략(goal_guide.py) 단위 테스트 — DB 없이 정제 레코드 모양의 가짜 데이터로 (plan-goal-guide.md)
+import unittest
+
+import goal_guide
+
+
+def r(cat, iid, name):
+    return {"category": cat, "item_id": iid, "name": name}
+
+
+def cond_prereq(*targets, text=""):
+    return {"종류": "선행 발견/퀘스트", "내용": text, "대상": list(targets)}
+
+
+SK_RECOG, SK_BIO = r("skill", 1, "인식"), r("skill", 2, "생물학")
+
+# 마카로니펭귄(애완동물) ← 권리서(소비품) ← 퀘스트 Q1 ← [발견물 D1 < 퀘스트 Q2] + 퀘스트 Q3 ← 발견물 D2(Q4 또는 지도 M1)
+DATA = {
+    ("pet", 1537812): {"name": "마카로니펭귄", "권리서": [r("consumable", 3334099, "마카로니펭귄 권리서")]},
+    ("consumable", 3334099): {"name": "마카로니펭귄 권리서", "획득처": [
+        {"종류": "퀘스트", "출처": [r("quest", 17677, "Q1")], "상세": {"목적지": "남극"}}]},
+    ("quest", 17677): {"name": "Q1", "필요 스킬": [{"스킬": SK_RECOG, "레벨": 5}, {"스킬": SK_BIO, "레벨": 8}],
+                       "필요 조건": [cond_prereq(r("discovery", 10, "D1"), r("quest", 20, "Q2"), r("city", 99, "리스본")),
+                                    cond_prereq(r("quest", 30, "Q3")),
+                                    {"종류": "명성", "내용": "모험 : 5,000", "대상": []}],
+                       "의뢰 장소": [r("city", 99, "리스본")]},
+    ("discovery", 10): {"name": "D1", "발견 방법 원문": "[퀘스트] Q2", "발견 방법 출처": [r("quest", 21, "Q2b"), r("quest", 20, "Q2")]},
+    ("quest", 20): {"name": "Q2", "필요 스킬": [{"스킬": SK_RECOG, "레벨": 3}]},
+    ("quest", 21): {"name": "Q2b"},
+    ("quest", 30): {"name": "Q3", "필요 스킬": [{"스킬": SK_BIO, "레벨": 10}],
+                    "필요 조건": [cond_prereq(r("discovery", 40, "D2"))]},
+    ("discovery", 40): {"name": "D2", "발견 방법 출처": [r("quest", 50, "Q4"), r("treasureMap", 60, "M1")]},
+    ("quest", 50): {"name": "Q4", "필요 조건": [cond_prereq(r("quest", 51, "Q5"))]},
+    ("quest", 51): {"name": "Q5"},
+    ("treasureMap", 60): {"name": "M1", "필요 스킬": [{"스킬": SK_RECOG, "레벨": 2}]},
+}
+
+
+def fetch(cat, iid):
+    return DATA.get((cat, iid))
+
+
+class GoalGuideTest(unittest.TestCase):
+    def keys(self, plan):
+        return [s["key"] for s in plan["steps"]]
+
+    def test_chain_order_prereqs_first(self):
+        plan = goal_guide.build(fetch, "pet:1537812")
+        keys = self.keys(plan)
+        self.assertEqual(keys[-1], "pet:1537812")
+        pos = {k: i for i, k in enumerate(keys)}
+        for s in plan["steps"]:
+            for d in s["deps"]:
+                self.assertLess(pos[d], pos[s["key"]], f"{d}가 {s['key']}보다 먼저")
+        self.assertLess(pos["quest:17677"], pos["consumable:3334099"])
+
+    def test_found_by_quest_in_same_row_is_discovery_hint(self):
+        plan = goal_guide.build(fetch, "pet:1537812")
+        steps = {s["key"]: s for s in plan["steps"]}
+        # Q2는 D1을 찾는 퀘스트 — Q1의 직접 선행이 아니라 D1의 선행, D1은 원문 힌트대로 Q2(단계 수가 같은 Q2b보다 우선)
+        self.assertNotIn("quest:20", steps["quest:17677"]["deps"])
+        self.assertEqual(steps["discovery:10"]["chosen"], "quest:20")
+        self.assertNotIn("quest:21", steps)
+        self.assertNotIn("city:99", steps)
+
+    def test_auto_pick_fewest_steps_and_user_pick(self):
+        plan = goal_guide.build(fetch, "pet:1537812")
+        steps = {s["key"]: s for s in plan["steps"]}
+        self.assertEqual(steps["discovery:40"]["chosen"], "treasureMap:60")  # Q4는 Q5까지 2단계, 지도는 1단계
+        self.assertEqual([o["key"] for o in steps["discovery:40"]["option_nodes"]], ["quest:50", "treasureMap:60"])
+        plan = goal_guide.build(fetch, "pet:1537812", {"discovery:40": "quest:50"})
+        keys = self.keys(plan)
+        self.assertIn("quest:51", keys)
+        self.assertNotIn("treasureMap:60", keys)
+
+    def test_summary_max_skill_conds_and_ready(self):
+        plan = goal_guide.build(fetch, "pet:1537812")
+        sm = plan["summary"]
+        levels = {s["name"]: (s["level"], s["step"]) for s in sm["skills"]}
+        self.assertEqual(levels, {"생물학": (10, "Q3"), "인식": (5, "Q1")})
+        self.assertEqual([(c["kind"], c["text"], c["steps"]) for c in sm["conds"]], [("명성", "모험 : 5,000", ["Q1"])])
+        self.assertEqual({s["key"] for s in sm["ready"]}, {"quest:20", "treasureMap:60"})
+        # Q3까지 끝냈다면 남은 건 Q2 → D1 → Q1 → 권리서 → 펭귄, 생물학은 Q1의 8
+        done = {"treasureMap:60", "discovery:40", "quest:30"}
+        sm = goal_guide.summarize(plan["steps"], done)
+        self.assertEqual(sm["left"], sm["total"] - 3)
+        self.assertEqual({s["name"]: s["level"] for s in sm["skills"]}, {"생물학": 8, "인식": 5})
+
+    def test_acquisition_leaf_and_missing_and_cycle(self):
+        data = {
+            ("equipment", 1): {"name": "검", "획득처": [{"종류": "판매NPC", "출처": [r("city", 5, "리스본")], "상세": {"가격": "100"}}]},
+            ("quest", 1): {"name": "A", "필요 조건": [cond_prereq(r("quest", 2, "B"))]},
+            ("quest", 2): {"name": "B", "필요 조건": [cond_prereq(r("quest", 1, "A")), cond_prereq(r("discovery", 7, "없는 발견물"))]},
+        }
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "equipment:1")
+        self.assertEqual(self.keys(plan), ["equipment:1#0", "equipment:1"])
+        self.assertEqual(plan["steps"][0]["name"], "판매NPC · 리스본 · 가격 100")
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "quest:1")
+        self.assertEqual(self.keys(plan), ["discovery:7", "quest:2", "quest:1"])
+        self.assertTrue(plan["steps"][0]["missing"])
+
+
+if __name__ == "__main__":
+    unittest.main()

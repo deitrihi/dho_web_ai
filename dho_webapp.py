@@ -51,6 +51,7 @@ from quest_route import parse_route as parse_quest_route, place_index as quest_p
 import scrape_hidden_tabs
 import wiki_comments
 import wiki_refine
+import goal_guide
 from compare import (
     MATERIAL_STATS, apply_material, build_compare_sections, group_materials, parse_compare_keys,
     parse_material_choices, parse_number, ship_material_id,
@@ -767,7 +768,7 @@ def set_user_setting(key: str, value: str | None) -> None:
         wdb.close()
 
 
-CLIENT_STATE_KEYS = ("dho-compare", "dho-produce", "dho-quest")
+CLIENT_STATE_KEYS = ("dho-compare", "dho-produce", "dho-quest", "dho-goal-done")
 
 
 def get_client_state(user: dict) -> dict:
@@ -3972,6 +3973,7 @@ def item_detail(category, item_id):
         rows=rows,
         refined=refined,
         backlinks=get_backlinks(db, category, item_id),
+        has_goal_guide=goal_guide_available(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,
         wiki_comments_failed=wiki_list is None,
@@ -4218,6 +4220,96 @@ def quest_route_data(item_id: int) -> dict | None:
         purchases=guide["purchases"],
         step_count=sum(len(s["steps"]) for s in stops),
         route_map=build_quest_map(stops),
+    )
+
+
+# 목표 공략(plan-goal-guide.md) — 목표 항목까지 해야 할 발견물·퀘스트를 정제 데이터로 거슬러 올라가 순서대로
+GOAL_GUIDE_CATEGORIES = {"pet", "quest", "discovery", "treasureMap"}  # 그 외는 정제 '획득처'에 따라갈 출처가 있을 때만
+
+
+def goal_fetcher(db: psycopg.Connection):
+    """goal_guide가 쓰는 fetch(category, item_id) → 정제 레코드(dict) 또는 None. 이름은 items_core 이름으로 맞춘다."""
+    tables: dict[str, bool] = {}
+
+    def fetch(category: str, item_id: int) -> dict | None:
+        if category not in tables:
+            tables[category] = _refined_table_exists(db, category)
+        if not tables[category]:
+            return None
+        return db.execute(
+            pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
+        ).fetchone()
+    return fetch
+
+
+def goal_guide_available(db: psycopg.Connection, category: str, item_id: int) -> bool:
+    """항목 상세에 '목표 공략' 버튼을 띄울지 — 따라갈 선행·출처가 하나라도 있으면."""
+    if category in GOAL_GUIDE_CATEGORIES:
+        return _refined_table_exists(db, category)
+    rec = goal_fetcher(db)(category, item_id)
+    return bool(rec) and any(
+        isinstance(r, dict) and r.get("종류") in goal_guide.FOLLOW_ACQ and r.get("출처") for r in rec.get("획득처") or []
+    )
+
+
+def parse_goal_picks() -> dict[str, str]:
+    """?pick=노드>선택지 (여러 개) → {노드: 선택지}."""
+    out = {}
+    for v in request.args.getlist("pick"):
+        node, sep, opt = v.partition(">")
+        if sep and node and opt:
+            out[node] = opt
+    return out
+
+
+def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict | None:
+    db = get_db()
+    item = db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE category = %s AND item_id = %s",
+        (category, item_id),
+    ).fetchone()
+    if item is None:
+        return None
+    plan = goal_guide.build(goal_fetcher(db), goal_guide.key_of(category, item_id), picks)
+    names = _item_names(db, [(s["category"], s["item_id"]) for s in plan["steps"] if s["category"]])
+    for s in plan["steps"]:
+        if s["category"] and (s["category"], s["item_id"]) in names:
+            s["name"] = names[(s["category"], s["item_id"])] or s["name"]
+    labels = {s["key"]: s["name"] for s in plan["steps"]}
+    for n, s in enumerate(plan["steps"], 1):
+        s["no"] = n
+        s["url"] = url_for("item_detail", category=s["category"], item_id=s["item_id"]) if s["category"] else None
+        for sk in s["skills"]:
+            sk["url"] = url_for("item_detail", category="skill", item_id=sk["item_id"])
+        s["dep_names"] = [labels[d] for d in s["deps"]]
+    plan["summary"] = goal_guide.summarize(plan["steps"])  # 이름·주소를 붙인 뒤 다시(템플릿 첫 화면용)
+    for s in plan["steps"]:
+        for o in s["option_nodes"]:
+            o["name"] = labels.get(o["key"], o["name"])
+            # 이 선택지로 바꾸는 주소 — 다른 선택은 유지
+            o["url"] = url_for("goal_guide_page", category=category, item_id=item_id,
+                               pick=[f"{k}>{v}" for k, v in {**picks, s["key"]: o["key"]}.items()])
+    # 체크를 바꿀 때 요약을 다시 그리는 데 쓰는 단계 정보(static/goal_guide.js)
+    steps_json = [{k: s[k] for k in ("key", "no", "name", "kind", "deps", "conds")}
+                  | {"skills": [{k: sk[k] for k in ("skill", "name", "level", "url")} for sk in s["skills"]]}
+                  for s in plan["steps"]]
+    return dict(item=item, plan=plan, picks=picks, goal_steps_json=steps_json)
+
+
+@app.route("/<category>/<int:item_id>/guide")
+def goal_guide_page(category, item_id):
+    """목표 공략 — 위에 요약(남은 단계·필요 스킬 최고 레벨·기타 조건·지금 할 수 있는 단계), 아래에 시작부터 목표까지 체크 목록.
+    체크하면 그 단계의 선행도 모두 완료로 보고 요약을 남은 단계 기준으로 다시 그린다(static/goal_guide.js)."""
+    data = goal_guide_data(category, item_id, parse_goal_picks())
+    if data is None:
+        abort(404)
+    db = get_db()
+    return render_template(
+        "goal_guide.html",
+        **data,
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
     )
 
 

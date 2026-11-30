@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 이미지가 수백MB 커짐 — /import에서 숨은 탭이 있는 항목을 등록할 때만 실제로 씀).
 RUN playwright install --with-deps chromium
 
-COPY dho_webapp.py pg_conn.py build_structured_db.py scrape_hidden_tabs.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py compare.py produce_cargo.py sea_distances.json sea_paths.json ./
+COPY dho_webapp.py pg_conn.py build_structured_db.py scrape_hidden_tabs.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py compare.py goal_guide.py produce_cargo.py sea_distances.json sea_paths.json ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 

@@ -2,6 +2,12 @@
 
 ## [미커밋]
 
+- `goal_guide.py` — 목표 항목까지의 선행 발견물·퀘스트 그래프, 하나만 하면 되는 곳 자동 선택(사용자 선택 > 원문 힌트 > 최소 단계), 순서·요약
+- `dho_webapp.py` — `/<category>/<id>/guide` 목표 공략 페이지, 항목 상세 '목표 공략' 버튼, 완료 기록(`dho-goal-done`) 계정 동기화
+- `templates/goal_guide.html`, `static/goal_guide.js` — 요약(남은 단계·지금 할 일·필요 스킬 최고 레벨·기타 조건) + 체크 목록
+- `templates/item.html`, `static/user_state.js`, `static/style.css`, `Dockerfile` — 버튼·로그아웃 정리·스타일·이미지 포함
+- `test_goal_guide.py` — 목표 공략 단위 테스트
+
 ## 2026-11-30 | b20f180
 
 - `sell_price_app/digit_templates.json` — 실사용 저장으로 숫자 모양 11개 학습(0·1·2·5·6·7·8)

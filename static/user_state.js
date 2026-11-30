@@ -47,7 +47,7 @@ window.DHOState = (function () {
     // 로그아웃하면 이 브라우저의 작업 목록을 비운다(계정에 남아 있음) — 다음 사람이 이어받지 않게
     var form = document.querySelector('[data-logout-form]');
     if (form) form.addEventListener('submit', function () {
-      ['dho-compare', 'dho-produce', 'dho-quest'].forEach(function (k) {
+      ['dho-compare', 'dho-produce', 'dho-quest', 'dho-goal-done'].forEach(function (k) {
         try { localStorage.removeItem(k); localStorage.removeItem(k + '-ts'); } catch (e) {}
       });
     });

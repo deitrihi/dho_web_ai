@@ -1,0 +1,129 @@
+{# 목표 공략(plan-goal-guide.md) — 위 요약(남은 단계·필요 스킬·기타 조건·지금 할 일), 아래 시작부터 목표까지 체크 목록.
+   요약은 첫 화면을 서버가 그리고, 체크를 바꾸면 static/goal_guide.js가 남은 단계 기준으로 다시 그린다 #}
+{% extends "base.html" %}
+{% set s0 = plan.summary %}
+{% block title %}{{ item.name }} 목표 공략 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
+  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=category) }}">{{ category_label }}</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ item.name }}</a></li>
+  <li class="breadcrumb-item active" aria-current="page">목표 공략</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h5 mb-0 flex-grow-1">{{ item.name }} 목표 공략</h1>
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ category_label }}</a>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-goal-reset>진행 초기화</button>
+    </div>
+    <div class="card-body" data-goal-summary>
+      <p class="mb-2">
+        남은 단계 <strong data-goal-left>{{ s0.left }}</strong> / {{ s0.total }}
+        <span class="small text-body-secondary ms-1" data-goal-counts>
+          {% for k, v in s0.counts.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}
+        </span>
+      </p>
+      <div class="progress mb-3" role="progressbar" aria-label="진행률" style="height: .5rem;">
+        <div class="progress-bar" data-goal-bar style="width: 0%"></div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <h2 class="h6">지금 할 수 있는 단계</h2>
+          <ul class="small mb-0 ps-3" data-goal-ready>
+            {% for s in s0.ready %}
+              <li><a href="#goal-step-{{ s.no }}">{{ s.no }}. {{ s.name }}</a> <span class="text-body-secondary">{{ s.kind }}</span></li>
+            {% else %}
+              <li class="text-body-secondary">모두 끝났습니다</li>
+            {% endfor %}
+          </ul>
+          <h2 class="h6 mt-3">기타 조건</h2>
+          <ul class="small mb-0 ps-3" data-goal-conds>
+            {% for c in s0.conds %}
+              <li><span class="fw-semibold">{{ c.kind }}</span> {{ c.text }} <span class="text-body-secondary">({{ c.steps | join(', ') }})</span></li>
+            {% else %}
+              <li class="text-body-secondary">없음</li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="col-md-6">
+          <h2 class="h6">필요 스킬 <span class="small fw-normal text-body-secondary">남은 단계 중 가장 높은 레벨</span></h2>
+          <table class="table table-sm small mb-0">
+            <thead><tr><th>스킬</th><th class="text-end">레벨</th><th>필요한 단계</th></tr></thead>
+            <tbody data-goal-skills>
+              {% for sk in s0.skills %}
+                <tr><td><a href="{{ sk.url }}">{{ sk.name }}</a></td><td class="text-end">{{ sk.level or '–' }}</td><td>{{ sk.step }}</td></tr>
+              {% else %}
+                <tr><td colspan="3" class="text-body-secondary">없음</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% if plan.truncated %}
+        <p class="small text-warning-emphasis mt-3 mb-0">선행이 너무 많아 일부만 보여줍니다.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+      <h2 class="h6 mb-0 flex-grow-1">진행 순서 <span class="small fw-normal text-body-secondary">위에서부터 — 체크하면 그 단계의 선행도 모두 완료로 봅니다</span></h2>
+      <div class="form-check form-switch mb-0 small">
+        <input class="form-check-input" type="checkbox" id="goal-hide-done" data-goal-hide>
+        <label class="form-check-label" for="goal-hide-done">완료 숨기기</label>
+      </div>
+    </div>
+    <ol class="list-group list-group-flush goal-steps" data-goal-steps>
+      {% for s in plan.steps %}
+        <li class="list-group-item goal-step" id="goal-step-{{ s.no }}" data-goal-step="{{ s.key }}" data-deps="{{ s.deps | join(' ') }}">
+          <div class="d-flex gap-2 align-items-start">
+            <input class="form-check-input mt-1 flex-shrink-0" type="checkbox" id="goal-check-{{ s.no }}" data-goal-check
+                   aria-label="{{ s.name }} 완료">
+            <div class="flex-grow-1 min-w-0">
+              <label class="d-flex flex-wrap align-items-center gap-1" for="goal-check-{{ s.no }}">
+                <span class="text-body-secondary">{{ s.no }}.</span>
+                <span class="badge goal-kind goal-kind-{{ s.category or 'acq' }}">{{ s.kind }}</span>
+                {% if s.url %}<a class="fw-semibold" href="{{ s.url }}">{{ s.name }}</a>{% else %}<span class="fw-semibold">{{ s.name }}</span>{% endif %}
+                {% if loop.last %}<span class="badge text-bg-primary">목표</span>{% endif %}
+                <span class="badge text-bg-success d-none" data-goal-next>다음</span>
+                {% if s.category == 'quest' and not s.missing %}
+                  <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ url_for('quest_route', item_id=s.item_id) }}">공략</a>
+                {% endif %}
+              </label>
+              <div class="small text-body-secondary goal-detail">
+                {% if s.places %}<div>의뢰 장소 {{ s.places | join(', ') }}</div>{% endif %}
+                {% if s.skills %}
+                  <div>필요 스킬 {% for sk in s.skills %}<a href="{{ sk.url }}">{{ sk.name }}</a>{% if sk.level %} {{ sk.level }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                {% endif %}
+                {% for c in s.conds %}<div>{{ c.kind }} {{ c.text }}</div>{% endfor %}
+                {% if s.prepare %}<div>준비 아이템 {{ s.prepare | join(', ') }}</div>{% endif %}
+                {% if s.note %}<div>{{ s.note }}</div>{% endif %}
+                {% if s.links %}<div>{% for l in s.links %}{{ item_anchor(l.category, l.item_id, l.name) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                {% if s.missing %}<div class="text-warning-emphasis">정제 데이터가 없어 선행을 따라가지 못했습니다</div>{% endif %}
+                {% if s.dep_names %}<div>선행: {{ s.dep_names | join(', ') }}</div>{% endif %}
+                {% if s.option_nodes %}
+                  <details class="mt-1">
+                    <summary>다른 방법 {{ s.option_nodes | length - 1 }}개 — 하나만 하면 됩니다</summary>
+                    <ul class="mb-0 ps-3">
+                      {% for o in s.option_nodes %}
+                        <li>
+                          {% if o.key == s.chosen %}<strong>{{ o.name }}</strong> <span class="badge text-bg-secondary">선택됨</span>
+                          {% else %}<a href="{{ o.url }}">{{ o.name }}</a>{% endif %}
+                          <span class="text-body-secondary">{{ o.kind }}</span>
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </details>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <script type="application/json" id="goal-steps">{{ goal_steps_json | tojson }}</script>
+  <script src="{{ url_for('static', filename='goal_guide.js') }}" defer></script>
+{% endblock %}

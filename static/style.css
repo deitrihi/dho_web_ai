@@ -64,3 +64,13 @@
 [data-saved-snapshot] [data-produce-remove], [data-saved-snapshot] [data-produce-clear],
 [data-saved-snapshot] [data-compare-remove], [data-saved-snapshot] [data-compare-clear],
 [data-saved-snapshot] #produce-cart-search, [data-saved-snapshot] #compare-search { display: none !important; }
+
+/* 목표 공략 체크 목록(templates/goal_guide.html) — 완료는 흐리게, 지금 할 수 있는 단계는 왼쪽 띠 */
+.goal-step.goal-done { opacity: .5; }
+.goal-step.goal-ready { box-shadow: inset 3px 0 0 var(--bs-success); }
+.goal-step label { cursor: pointer; }
+.goal-kind { background-color: var(--bs-secondary-bg); color: var(--bs-body-color); font-weight: 500; }
+.goal-kind-quest { background-color: var(--bs-primary-bg-subtle); color: var(--bs-primary-text-emphasis); }
+.goal-kind-discovery { background-color: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); }
+.goal-kind-treasureMap { background-color: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
+.goal-detail > div { overflow-wrap: anywhere; }
