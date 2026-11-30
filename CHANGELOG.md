@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-01 | 322eaa7
 
 - `sea_survey/` — 해역조사 데이터(해역 125개 조사 경로, 점 419개) 추가(`항로_해역_데이터/`에서 이름 변경), 확인용 PNG는 .gitignore
 - `sea_survey/links.csv`, `regions.csv`, `data.json` — 게임 Y 좌표 `game_y_est`(=(px_y−17.75)×4)를 `game_y`(=px_y×4)로 이름·값 교체
