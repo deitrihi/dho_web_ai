@@ -71,12 +71,14 @@
   function fill(target, nodes, empty, emptyTag) {
     target.textContent = '';
     if (!nodes.length) {
-      var e = el(emptyTag || 'li', 'text-body-secondary', empty);
-      if (emptyTag === 'tr') {
-        e.className = '';
+      var e;
+      if (emptyTag === 'tr') {  // 표 안에서는 tr에 글자를 직접 넣지 않고 칸 하나로 합친다
+        e = el('tr');
         var td = el('td', 'text-body-secondary', empty);
         td.colSpan = 3;
         e.appendChild(td);
+      } else {
+        e = el('li', 'text-body-secondary', empty);
       }
       target.appendChild(e);
       return;

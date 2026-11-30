@@ -4,7 +4,8 @@ DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 No
 
 따라가는 연결
 - 애완동물: 권리서(색상별, 하나만 있으면 됨) → 권리서 아이템
-- 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로
+- 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로.
+  획득 방법 표에 없어도 퀘스트 '보상 아이템'에 있으면 그 퀘스트도 출처로(rewarders, 권리서처럼 퀘스트 보상으로만 적힌 아이템)
 - 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트
 - 발견물: 발견 방법 출처(퀘스트·보물지도, 하나만 하면 됨)
 
@@ -21,6 +22,7 @@ FOLLOW_ACQ = {"퀘스트": {"quest"}, "보물지도": {"treasureMap"}, "아이�
 MAX_NODES = 400  # 데이터가 꼬여 끝없이 커지는 경우 대비
 
 Fetch = Callable[[str, int], dict | None]
+Rewarders = Callable[[str, int], list[dict]]  # (category, item_id) → 그 아이템을 보상으로 주는 퀘스트 참조 목록
 
 
 def key_of(category: str, item_id: int) -> str:
@@ -62,8 +64,9 @@ def _acq_label(row: dict) -> str:
 
 
 class Planner:
-    def __init__(self, fetch: Fetch, picks: dict[str, str] | None = None):
+    def __init__(self, fetch: Fetch, picks: dict[str, str] | None = None, rewarders: Rewarders | None = None):
         self._fetch = fetch
+        self._rewarders = rewarders
         self._recs: dict[tuple[str, int], dict | None] = {}
         self.picks = picks or {}
         self.hints: dict[str, str] = {}  # 발견물 키 → 선행 조건 원문에 같이 적힌 발견 퀘스트 키
@@ -90,7 +93,7 @@ class Planner:
         n.update(category=cat, item_id=iid)
         rec = self.rec(cat, iid)
         if rec is None:
-            n.update(missing=True, kind=_KIND_LABEL.get(cat, "항목"))
+            n.update(missing=True, dead=True, kind=_KIND_LABEL.get(cat, "항목"))
             return n
         n["name"] = rec.get("name") or key
         if cat == "pet":
@@ -110,11 +113,17 @@ class Planner:
             n["note"] = rec.get("발견 방법 원문")
             n["options"] = [key_of(r["category"], r["item_id"]) for r in _refs(rec.get("발견 방법 출처"))
                             if r["category"] in ("quest", "treasureMap")]
-        elif "획득처" in rec:
-            n["kind"] = "아이템"
-            n["options"] = self._acq_options(key, rec.get("획득처") or [])
         else:
-            n["kind"] = _KIND_LABEL.get(cat, "항목")
+            n["kind"] = _KIND_LABEL.get(cat, "아이템")
+            opts = self._acq_options(key, rec.get("획득처") or [])
+            for q in (self._rewarders(cat, iid) if self._rewarders else []):
+                k = key_of(q["category"], q["item_id"])
+                if k != key and k not in opts:
+                    opts.append(k)
+            n["options"] = opts
+            if not opts:
+                n["note"] = "획득 방법 정보가 없습니다"
+                n["dead"] = True
         return n
 
     def _prereqs(self, rec: dict) -> tuple[list[str], list[dict]]:
@@ -193,7 +202,8 @@ class Planner:
         best, best_size = opts[0], None
         for o in opts:
             c = self.closure(o, stack | {key})
-            size = len(c) if c is not None else 10**6
+            # 방법을 모르는 곳(획득 정보·정제 데이터 없음)으로 가는 선택지는 단계가 적어도 뒤로
+            size = (len(c) + 1000 * sum(1 for x in c if self.node(x).get("dead"))) if c is not None else 10**6
             if best_size is None or size < best_size:
                 best, best_size = o, size
         return best
@@ -265,8 +275,8 @@ def summarize(steps: list[dict], done: set[str] = frozenset()) -> dict:
     }
 
 
-def build(fetch: Fetch, goal: str, picks: dict[str, str] | None = None) -> dict:
-    planner = Planner(fetch, picks)
+def build(fetch: Fetch, goal: str, picks: dict[str, str] | None = None, rewarders: Rewarders | None = None) -> dict:
+    planner = Planner(fetch, picks, rewarders)
     out = planner.plan(goal)
     out["summary"] = summarize(out["steps"])
     return out

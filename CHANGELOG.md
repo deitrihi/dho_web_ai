@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `goal_guide.py`, `dho_webapp.py` — 목표 공략: 획득 방법 표에 없어도 퀘스트 '보상 아이템'으로 주는 아이템이면 그 퀘스트를 출처로(권리서), 획득 정보가 없는 선택지(막힘)는 자동 선택에서 뒤로
+- `static/goal_guide.js` — 필요 스킬이 없을 때 '없음' 줄이 표 칸에서 어긋나던 표시 수정
+- `test_goal_guide.py` — 보상 퀘스트·막힌 선택지 테스트
+
 - `goal_guide.py` — 목표 항목까지의 선행 발견물·퀘스트 그래프, 하나만 하면 되는 곳 자동 선택(사용자 선택 > 원문 힌트 > 최소 단계), 순서·요약
 - `dho_webapp.py` — `/<category>/<id>/guide` 목표 공략 페이지, 항목 상세 '목표 공략' 버튼, 완료 기록(`dho-goal-done`) 계정 동기화
 - `templates/goal_guide.html`, `static/goal_guide.js` — 요약(남은 단계·지금 할 일·필요 스킬 최고 레벨·기타 조건) + 체크 목록

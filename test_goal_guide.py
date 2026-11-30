@@ -99,6 +99,24 @@ class GoalGuideTest(unittest.TestCase):
         self.assertEqual(self.keys(plan), ["discovery:7", "quest:2", "quest:1"])
         self.assertTrue(plan["steps"][0]["missing"])
 
+    def test_reward_quest_and_dead_end_option(self):
+        # 권리서 4색 중 노랑은 획득 정보 없음(막힘), 파랑은 획득 방법 표 없이 퀘스트 보상으로만 — 파랑을 골라야 한다
+        data = {
+            ("pet", 1): {"name": "펭귄", "권리서": [r("consumable", 11, "노랑"), r("consumable", 12, "파랑")]},
+            ("consumable", 11): {"name": "노랑", "획득처": None},
+            ("consumable", 12): {"name": "파랑", "획득처": None},
+            ("quest", 17677): {"name": "Q", "보상 아이템": [{"아이템": r("consumable", 12, "파랑"), "수량": 1}]},
+        }
+        rewards = {("consumable", 12): [r("quest", 17677, "Q")]}
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "pet:1", rewarders=lambda c, i: rewards.get((c, i), []))
+        self.assertEqual(self.keys(plan), ["quest:17677", "consumable:12", "pet:1"])
+        steps = {s["key"]: s for s in plan["steps"]}
+        self.assertEqual(steps["consumable:12"]["kind"], "아이템")
+        # 노랑을 직접 고르면 막힌 단계로 안내
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "pet:1", {"pet:1": "consumable:11"},
+                                lambda c, i: rewards.get((c, i), []))
+        self.assertEqual(plan["steps"][0]["note"], "획득 방법 정보가 없습니다")
+
 
 if __name__ == "__main__":
     unittest.main()

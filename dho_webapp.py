@@ -4242,14 +4242,30 @@ def goal_fetcher(db: psycopg.Connection):
     return fetch
 
 
+def goal_rewarders(db: psycopg.Connection):
+    """goal_guide가 쓰는 rewarders(category, item_id) → 그 아이템을 '보상 아이템'으로 주는 퀘스트 참조 목록.
+    권리서처럼 아이템 획득 방법 표에는 없고 퀘스트 보상으로만 적힌 경우를 잇는다."""
+    on = _refined_table_exists(db, "quest")
+
+    def rewarders(category: str, item_id: int) -> list[dict]:
+        if not on:
+            return []
+        want = json.dumps([{"아이템": {"category": category, "item_id": item_id}}], ensure_ascii=False)
+        return [{"category": "quest", "item_id": r["item_id"], "name": r["name"]} for r in db.execute(
+            'SELECT item_id, name FROM refined.quest WHERE "보상 아이템" @> %s::jsonb ORDER BY item_id', (want,))]
+    return rewarders
+
+
 def goal_guide_available(db: psycopg.Connection, category: str, item_id: int) -> bool:
-    """항목 상세에 '목표 공략' 버튼을 띄울지 — 따라갈 선행·출처가 하나라도 있으면."""
+    """항목 상세에 '목표 공략' 버튼을 띄울지 — 따라갈 선행·출처(획득처 또는 보상으로 주는 퀘스트)가 하나라도 있으면."""
     if category in GOAL_GUIDE_CATEGORIES:
         return _refined_table_exists(db, category)
     rec = goal_fetcher(db)(category, item_id)
-    return bool(rec) and any(
+    if not rec:
+        return False
+    return any(
         isinstance(r, dict) and r.get("종류") in goal_guide.FOLLOW_ACQ and r.get("출처") for r in rec.get("획득처") or []
-    )
+    ) or bool(goal_rewarders(db)(category, item_id))
 
 
 def parse_goal_picks() -> dict[str, str]:
@@ -4270,7 +4286,7 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
     ).fetchone()
     if item is None:
         return None
-    plan = goal_guide.build(goal_fetcher(db), goal_guide.key_of(category, item_id), picks)
+    plan = goal_guide.build(goal_fetcher(db), goal_guide.key_of(category, item_id), picks, goal_rewarders(db))
     names = _item_names(db, [(s["category"], s["item_id"]) for s in plan["steps"] if s["category"]])
     for s in plan["steps"]:
         if s["category"] and (s["category"], s["item_id"]) in names:
