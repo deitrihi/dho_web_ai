@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-01 | db1e686
 
 - `dho_webapp.py` — `sea_survey_overview()`: 해역 목록용 해역조사 전체 지도·그리기 데이터, 조사 점 배치·선 공용 함수로 분리
 - `templates/category.html` — 해역 목록 상단 '해역조사 전체 지도'·'내 지도에 그리기' 버튼과 팝업
