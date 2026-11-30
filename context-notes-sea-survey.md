@@ -18,3 +18,8 @@
 - deploy.sh가 폴더를 통째로 보내므로 `sea_survey/*.png`를 전송 제외 목록에 추가. 이미지(Dockerfile)에는 links.csv만.
 - 공개 화면(/public)도 같은 item.html이라 해역조사 경로가 같이 보인다.
 - 테스트 236개 통과, 로컬 docker build로 이미지 안 파일·CSV 읽기 확인.
+
+## 2026-12-01 — NAS 배포
+- 열린 트랜잭션 0(idle 1) 확인 후 `./deploy.sh webapp`, 첫 적재는 `docker exec dho-webapp python build_sea_survey.py`(dho_webapp import 없음) → 해역 125·점 419.
+- curl 확인: /sea/3131 선 2, /sea/61555 선 2(이음매, 배경 타일 4장), /sea/3152 선 0, 도시 페이지엔 해역조사 없음. 재시작 0, 오류 로그 0.
+- NAS psql은 따옴표가 겹쳐 깨지므로 SQL을 파일로 만들어 `docker exec -i dho-postgres sh -c "psql ..." < file`로 넘긴다.
