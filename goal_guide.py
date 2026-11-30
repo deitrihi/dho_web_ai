@@ -4,6 +4,7 @@ DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 No
 
 따라가는 연결
 - 애완동물: 권리서(색상별, 하나만 있으면 됨) → 권리서 아이템
+- 직업: 추천장(면허장) → 추천장 아이템, 필요 레벨·전직 비용은 기타 조건
 - 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로.
   획득 방법 표에 없어도 퀘스트 '보상 아이템'에 있으면 그 퀘스트도 출처로(rewarders, 권리서처럼 퀘스트 보상으로만 적힌 아이템)
 - 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트, 퀘스트 '준비 아이템'(수량은 amounts에)
@@ -126,6 +127,18 @@ class Planner:
             mats = [f"{(m.get('아이템') or {}).get('name')} {m.get('수량') or ''}".strip()
                     for m in rec.get("재료") or [] if isinstance(m, dict) and m.get("아이템")]
             n["note"] = f"재료(1회) {', '.join(mats)}" if mats else None
+        elif cat == "job":
+            # 전직 = 추천장(면허장) + 레벨 + 비용 — 추천장은 아이템이라 획득처(퀘스트 …)를 따라간다
+            n["kind"] = "직업"
+            letter = rec.get("추천장")
+            if isinstance(letter, int):
+                n["all"] = [key_of("certificate", letter)]
+            levels = rec.get("필요 레벨") or {}
+            if levels:
+                n["conds"].append({"kind": "레벨", "text": ", ".join(
+                    f"{k} {levels[k]}" for k in sorted(levels, key=lambda k: _LEVEL_ORDER.get(k, 9)))})
+            if isinstance(rec.get("전직 비용"), int):
+                n["conds"].append({"kind": "전직 비용", "text": f"{rec['전직 비용']:,} 두캇"})
         elif cat == "discovery":
             n["kind"] = "발견물"
             n["note"] = rec.get("발견 방법 원문")
@@ -270,7 +283,8 @@ class Planner:
 
 
 _KIND_LABEL = {"quest": "퀘스트", "discovery": "발견물", "treasureMap": "보물지도", "pet": "애완동물", "recipe": "레시피",
-               "recipeBook": "레시피 책"}
+               "recipeBook": "레시피 책", "job": "직업", "certificate": "추천장"}
+_LEVEL_ORDER = {"모험": 0, "교역": 1, "전투": 2, "합계": 3}  # jsonb가 키 순서를 바꿔 저장해서 게임 화면 순서로
 
 
 def summarize(steps: list[dict], done: set[str] = frozenset()) -> dict:

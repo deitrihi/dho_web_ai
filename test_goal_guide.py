@@ -140,6 +140,20 @@ class GoalGuideTest(unittest.TestCase):
         self.assertNotIn("tradeGoods:50", self.keys(plan))  # 재료는 단계로 펼치지 않는다(생산 계획 페이지 몫)
         self.assertEqual({s["name"]: s["level"] for s in plan["summary"]["skills"]}, {"조리": 12})
 
+    def test_job_letter_levels_and_cost(self):
+        data = {
+            ("job", 1): {"name": "파티쉐", "추천장": 2, "필요 레벨": {"합계": 116, "교역": 48}, "전직 비용": 240000},
+            ("certificate", 2): {"name": "면허장", "획득처": [{"종류": "퀘스트", "출처": [r("quest", 3, "Q")], "상세": {}}]},
+            ("quest", 3): {"name": "Q"},
+        }
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "job:1")
+        self.assertEqual(self.keys(plan), ["quest:3", "certificate:2", "job:1"])
+        steps = {s["key"]: s for s in plan["steps"]}
+        self.assertEqual(steps["job:1"]["kind"], "직업")
+        self.assertEqual(steps["certificate:2"]["kind"], "추천장")
+        self.assertEqual(steps["job:1"]["conds"], [{"kind": "레벨", "text": "교역 48, 합계 116"},
+                                                   {"kind": "전직 비용", "text": "240,000 두캇"}])
+
 
 if __name__ == "__main__":
     unittest.main()

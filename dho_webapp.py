@@ -4332,7 +4332,7 @@ def quest_route_data(item_id: int) -> dict | None:
 
 
 # 목표 공략(plan-goal-guide.md) — 목표 항목까지 해야 할 발견물·퀘스트를 정제 데이터로 거슬러 올라가 순서대로
-GOAL_GUIDE_CATEGORIES = {"pet", "quest", "discovery", "treasureMap"}  # 그 외는 정제 '획득처'에 따라갈 출처가 있을 때만
+GOAL_GUIDE_CATEGORIES = {"pet", "quest", "discovery", "treasureMap", "job"}  # 그 외는 정제 '획득처'에 따라갈 출처가 있을 때만
 
 
 def goal_fetcher(db: psycopg.Connection):

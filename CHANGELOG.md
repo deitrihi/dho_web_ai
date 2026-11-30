@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `goal_guide.py` — 목표 공략: 직업 → 추천장(면허장) → 획득 퀘스트, 필요 레벨·전직 비용은 기타 조건, 면허장 단계 이름 '추천장'
+- `dho_webapp.py` — 직업 상세에 '목표 공략' 버튼
+- `test_goal_guide.py` — 직업 테스트
+- `plan-goal-guide-craft.md`, `checklist-goal-guide-craft.md` — 직업 범위 추가
+
 ## 2026-11-30 | 7639922
 
 - `goal_guide.py` — 목표 공략: 퀘스트 '준비 아이템'(수량)도 선행으로, 획득처 '레시피 생산' → 레시피 → 레시피 책까지 따라감, 레시피 단계에 만들 아이템·재료
