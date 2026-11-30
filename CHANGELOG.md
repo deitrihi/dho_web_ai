@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `goal_guide.py` — 목표 공략: 퀘스트 '준비 아이템'(수량)도 선행으로, 획득처 '레시피 생산' → 레시피 → 레시피 책까지 따라감, 레시피 단계에 만들 아이템·재료
+- `dho_webapp.py` — 목표 공략이 아이템 획득처(refined.item_acquisitions)를 읽도록(그동안 비어 있었음), 레시피 단계 '생산 계획' 링크(횟수 = 준비 수량)
+- `templates/goal_guide.html` — 필요 수량(× N), 레시피 단계 '생산 계획' 버튼·안내
+- `test_goal_guide.py` — 준비 아이템·레시피·레시피 책 테스트
+- `plan-goal-guide-craft.md`, `checklist-goal-guide-craft.md`, `context-notes-goal-guide-craft.md` — 계획·체크리스트·결정 노트
+
 ## 2026-11-30 | 05fb475
 
 - `dho_webapp.py` — 정제 상세 '선행 발견/퀘스트'의 스킬 이름(괄호 안·'< 낚시 3', 레벨 없는 것 포함)에 스킬 링크(정제 데이터·역링크는 그대로)

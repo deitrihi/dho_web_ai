@@ -6,8 +6,9 @@ DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 No
 - 애완동물: 권리서(색상별, 하나만 있으면 됨) → 권리서 아이템
 - 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로.
   획득 방법 표에 없어도 퀘스트 '보상 아이템'에 있으면 그 퀘스트도 출처로(rewarders, 권리서처럼 퀘스트 보상으로만 적힌 아이템)
-- 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트
+- 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트, 퀘스트 '준비 아이템'(수량은 amounts에)
 - 발견물: 발견 방법 출처(퀘스트·보물지도, 하나만 하면 됨)
+- 아이템 획득처 '레시피 생산' → 레시피 → 레시피 책(아이템이라 다시 획득처를 따라감). 재료는 단계로 펼치지 않는다(생산 계획 페이지 몫)
 
 여러 방법 중 하나만 하면 되는 곳(권리서 색상·획득처·발견 방법)은 picks(사용자 선택) > 선행 조건 원문의 힌트 > 단계가 가장 적은 방법 순으로 고른다.
 선행 조건 한 줄 '[발견물] < 모험 | 퀘스트 …'의 퀘스트는 그 발견물을 찾는 퀘스트라 퀘스트의 직접 선행이 아니라 발견물의 발견 방법 힌트로 쓴다.
@@ -18,7 +19,7 @@ from typing import Callable
 
 PREREQ_KIND = "선행 발견/퀘스트"
 # 출처를 더 따라가는 획득처 종류 → 출처로 인정할 카테고리
-FOLLOW_ACQ = {"퀘스트": {"quest"}, "보물지도": {"treasureMap"}, "아이템 사용": None}
+FOLLOW_ACQ = {"퀘스트": {"quest"}, "보물지도": {"treasureMap"}, "아이템 사용": None, "레시피 생산": {"recipe"}}
 MAX_NODES = 400  # 데이터가 꼬여 끝없이 커지는 경우 대비
 
 Fetch = Callable[[str, int], dict | None]
@@ -70,6 +71,7 @@ class Planner:
         self._recs: dict[tuple[str, int], dict | None] = {}
         self.picks = picks or {}
         self.hints: dict[str, str] = {}  # 발견물 키 → 선행 조건 원문에 같이 적힌 발견 퀘스트 키
+        self.amounts: dict[str, int] = {}  # 아이템 키 → 퀘스트 준비 아이템으로 필요한 수량(여러 퀘스트면 가장 큰 값)
         self._nodes: dict[str, dict] = {}
         self._closure: dict[str, frozenset] = {}
 
@@ -108,6 +110,22 @@ class Planner:
                 n["places"] = [r.get("name") for r in _refs(rec.get("의뢰 장소")) if r.get("name")]
                 n["prepare"] = [f"{(a.get('아이템') or {}).get('name')} {a.get('수량') or ''}".strip()
                                 for a in rec.get("준비 아이템") or [] if isinstance(a, dict) and a.get("아이템")]
+                for a in rec.get("준비 아이템") or []:
+                    for t in _refs(a.get("아이템") if isinstance(a, dict) else None):
+                        k = key_of(t["category"], t["item_id"])
+                        if k != key and k not in n["all"]:
+                            n["all"].append(k)
+                        if isinstance(a.get("수량"), int):
+                            self.amounts[k] = max(self.amounts.get(k, 0), a["수량"])
+        elif cat == "recipe":
+            n["kind"] = "레시피"
+            n["skills"] = _skills(rec)
+            book = rec.get("레시피 책")
+            if isinstance(book, int):
+                n["all"] = [key_of("recipeBook", book)]
+            mats = [f"{(m.get('아이템') or {}).get('name')} {m.get('수량') or ''}".strip()
+                    for m in rec.get("재료") or [] if isinstance(m, dict) and m.get("아이템")]
+            n["note"] = f"재료(1회) {', '.join(mats)}" if mats else None
         elif cat == "discovery":
             n["kind"] = "발견물"
             n["note"] = rec.get("발견 방법 원문")
@@ -240,11 +258,19 @@ class Planner:
             n["chosen"] = chosen.get(k)
             n["option_nodes"] = [{"key": o, "name": self.node(o)["name"], "kind": self.node(o)["kind"]}
                                  for o in n["options"]] if len(n["options"]) > 1 else []
+            n["amount"] = self.amounts.get(k)
+            n["makes"] = None  # 레시피 단계: 이 레시피로 만들 아이템 {key, name, amount}(생산 계획 횟수)
             steps.append(n)
+        by_key = {s["key"]: s for s in steps}
+        for s in steps:
+            r = by_key.get(s["chosen"]) if s["chosen"] else None
+            if r is not None and r["category"] == "recipe" and r["makes"] is None:
+                r["makes"] = {"key": s["key"], "name": s["name"], "amount": s["amount"]}
         return {"goal": goal, "steps": steps, "truncated": len(deps) >= MAX_NODES}
 
 
-_KIND_LABEL = {"quest": "퀘스트", "discovery": "발견물", "treasureMap": "보물지도", "pet": "애완동물"}
+_KIND_LABEL = {"quest": "퀘스트", "discovery": "발견물", "treasureMap": "보물지도", "pet": "애완동물", "recipe": "레시피",
+               "recipeBook": "레시피 책"}
 
 
 def summarize(steps: list[dict], done: set[str] = frozenset()) -> dict:

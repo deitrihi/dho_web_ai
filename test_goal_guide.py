@@ -117,6 +117,29 @@ class GoalGuideTest(unittest.TestCase):
                                 lambda c, i: rewards.get((c, i), []))
         self.assertEqual(plan["steps"][0]["note"], "획득 방법 정보가 없습니다")
 
+    def test_prepare_item_recipe_and_book(self):
+        # 면허장 ← 퀘스트 Q(프프란 100 준비) ← 프프란 ← 레시피(조리 12) ← 레시피 책 ← 퀘스트 B(보상)
+        data = {
+            ("certificate", 1): {"name": "면허장", "획득처": [{"종류": "퀘스트", "출처": [r("quest", 10, "Q")], "상세": {}}]},
+            ("quest", 10): {"name": "Q", "준비 아이템": [{"아이템": r("consumable", 20, "프프란"), "수량": 100}]},
+            ("consumable", 20): {"name": "프프란", "획득처": [
+                {"종류": "레시피 생산", "출처": [r("recipe", 30, "프프란 레시피")], "상세": {"스킬": "조리 12"}}]},
+            ("recipe", 30): {"name": "프프란 레시피", "레시피 책": 40, "필요 스킬": [{"스킬": r("skill", 3, "조리"), "레벨": 12}],
+                             "재료": [{"아이템": r("tradeGoods", 50, "밀가루"), "수량": 2}]},
+            ("recipeBook", 40): {"name": "요리책", "획득처": [{"종류": "퀘스트", "출처": [r("quest", 60, "B")], "상세": {}}]},
+            ("quest", 60): {"name": "B"},
+        }
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "certificate:1")
+        self.assertEqual(self.keys(plan), ["quest:60", "recipeBook:40", "recipe:30", "consumable:20", "quest:10", "certificate:1"])
+        steps = {s["key"]: s for s in plan["steps"]}
+        self.assertEqual(steps["consumable:20"]["amount"], 100)
+        self.assertEqual(steps["recipe:30"]["kind"], "레시피")
+        self.assertEqual(steps["recipe:30"]["makes"], {"key": "consumable:20", "name": "프프란", "amount": 100})
+        self.assertEqual(steps["recipe:30"]["note"], "재료(1회) 밀가루 2")
+        self.assertEqual(steps["recipeBook:40"]["kind"], "레시피 책")
+        self.assertNotIn("tradeGoods:50", self.keys(plan))  # 재료는 단계로 펼치지 않는다(생산 계획 페이지 몫)
+        self.assertEqual({s["name"]: s["level"] for s in plan["summary"]["skills"]}, {"조리": 12})
+
 
 if __name__ == "__main__":
     unittest.main()

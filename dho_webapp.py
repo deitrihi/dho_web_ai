@@ -4336,17 +4336,24 @@ GOAL_GUIDE_CATEGORIES = {"pet", "quest", "discovery", "treasureMap"}  # 그 외�
 
 
 def goal_fetcher(db: psycopg.Connection):
-    """goal_guide가 쓰는 fetch(category, item_id) → 정제 레코드(dict) 또는 None. 이름은 items_core 이름으로 맞춘다."""
+    """goal_guide가 쓰는 fetch(category, item_id) → 정제 레코드(dict) 또는 None. 이름은 items_core 이름으로 맞춘다.
+    아이템의 '획득처'는 카테고리 표가 아니라 refined.item_acquisitions 행이라 순서대로 붙인다."""
     tables: dict[str, bool] = {}
+    has_acq = _refined_table_exists(db, "item_acquisitions")
 
     def fetch(category: str, item_id: int) -> dict | None:
         if category not in tables:
             tables[category] = _refined_table_exists(db, category)
         if not tables[category]:
             return None
-        return db.execute(
+        rec = db.execute(
             pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
         ).fetchone()
+        if rec is not None and has_acq:
+            rec["획득처"] = db.execute(
+                'SELECT "종류", "출처", "상세" FROM refined.item_acquisitions '
+                'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id)).fetchall()
+        return rec
     return fetch
 
 
@@ -4406,6 +4413,10 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
         for sk in s["skills"]:
             sk["url"] = url_for("item_detail", category="skill", item_id=sk["item_id"])
         s["dep_names"] = [labels[d] for d in s["deps"]]
+        if s["makes"]:
+            # 레시피 단계 → 기존 생산 계획(재료·구입 동선). 횟수 = 준비 수량(대성공이면 더 나와 최대치)
+            s["makes"]["name"] = labels.get(s["makes"]["key"], s["makes"]["name"])
+            s["produce_url"] = url_for("recipe_produce", item_id=s["item_id"], count=s["makes"]["amount"] or 1)
     plan["summary"] = goal_guide.summarize(plan["steps"])  # 이름·주소를 붙인 뒤 다시(템플릿 첫 화면용)
     for s in plan["steps"]:
         for o in s["option_nodes"]:

@@ -87,8 +87,12 @@
                 {% if s.url %}<a class="fw-semibold" href="{{ s.url }}">{{ s.name }}</a>{% else %}<span class="fw-semibold">{{ s.name }}</span>{% endif %}
                 {% if loop.last %}<span class="badge text-bg-primary">목표</span>{% endif %}
                 <span class="badge text-bg-success d-none" data-goal-next>다음</span>
+                {% if s.amount %}<span class="text-body-secondary">× {{ s.amount }}</span>{% endif %}
                 {% if s.category == 'quest' and not s.missing %}
                   <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ url_for('quest_route', item_id=s.item_id) }}">공략</a>
+                {% endif %}
+                {% if s.produce_url %}
+                  <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ s.produce_url }}">생산 계획</a>
                 {% endif %}
               </label>
               <div class="small text-body-secondary goal-detail">
@@ -98,6 +102,7 @@
                 {% endif %}
                 {% for c in s.conds %}<div>{{ c.kind }} {{ c.text }}</div>{% endfor %}
                 {% if s.prepare %}<div>준비 아이템 {{ s.prepare | join(', ') }}</div>{% endif %}
+                {% if s.makes %}<div>{{ s.makes.name }}{% if s.makes.amount %} {{ s.makes.amount }}개{% endif %} 만들기 — 재료 구입 동선은 '생산 계획'에서{% if s.makes.amount %} (대성공이면 더 나와서 횟수는 최대치){% endif %}</div>{% endif %}
                 {% if s.note %}<div>{{ s.note }}</div>{% endif %}
                 {% if s.links %}<div>{% for l in s.links %}{{ item_anchor(l.category, l.item_id, l.name) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
                 {% if s.missing %}<div class="text-warning-emphasis">정제 데이터가 없어 선행을 따라가지 못했습니다</div>{% endif %}
