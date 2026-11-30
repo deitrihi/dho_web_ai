@@ -1,0 +1,105 @@
+// 해역 목록 '내 지도에 그리기' 팝업 — 고른 지도 이미지 위에 해역조사 경로를 canvas로 그려 PNG로 저장(이미지는 서버로 안 보냄)
+// 경로 좌표는 지도 픽셀(map_w × map_h = 4096 × 2048, 게임 좌표 ÷ 4). 해역마다 [x, y, 앞 점 번호(-1 = 시작점)] 목록이고
+// 점 번호 = 목록 위치(순서 0부터). 기본 맞춤은 이미지 전체를 세계 지도로 보고 비율대로, 이동·배율로 미세 조정한다.
+(function () {
+  var modal = document.getElementById('sea-survey-draw-modal');
+  var dataEl = document.getElementById('ssd-data');
+  if (!modal || !dataEl) return;
+  document.body.appendChild(modal);  // 카드 안에 두면 쌓임 순서가 꼬일 수 있어 body로 옮긴다
+  var data = JSON.parse(dataEl.textContent);
+  var fileInput = document.getElementById('ssd-file');
+  var canvas = document.getElementById('ssd-canvas');
+  var empty = document.getElementById('ssd-empty');
+  var saveBtn = document.getElementById('ssd-save');
+  var adjust = { dx: 'ssd-dx', dy: 'ssd-dy', sx: 'ssd-sx', sy: 'ssd-sy' };
+  var img = null, baseName = 'map';
+
+  function val(key) {
+    var v = parseFloat(document.getElementById(adjust[key]).value);
+    return isNaN(v) ? (key === 'sx' || key === 'sy' ? 100 : 0) : v;
+  }
+
+  function draw() {
+    if (!img) return;
+    var W = img.naturalWidth, H = img.naturalHeight;
+    canvas.width = W;
+    canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    var kx = W / data.map_w * val('sx') / 100, ky = H / data.map_h * val('sy') / 100;
+    var dx = val('dx'), dy = val('dy');
+    var u = Math.max(W / data.map_w, 0.8);  // 4096px 지도 기준 크기를 이미지 크기에 맞춘다(작은 지도도 선이 보이게 하한)
+    // 이음매를 넘는 경로는 지도 한 장 폭만큼 옮겨 양쪽에 한 번 더 그린다(캔버스 밖은 잘림)
+    var shifts = [-data.map_w, 0, data.map_w];
+    function pt(p, s) { return [(p[0] + s) * kx + dx, p[1] * ky + dy]; }
+
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgb(255,220,0)';
+    ctx.lineWidth = 2 * u;
+    data.seas.forEach(function (pts) {
+      pts.forEach(function (p) {
+        if (p[2] < 0) return;
+        shifts.forEach(function (s) {
+          var a = pt(pts[p[2]], s), b = pt(p, s);
+          ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+        });
+      });
+    });
+    // 점: 경유점 → 시작점 순서(시작점이 위에 보이게)
+    [[false, 'rgb(240,240,240)', 3], [true, 'rgb(255,0,0)', 4]].forEach(function (kind) {
+      data.seas.forEach(function (pts) {
+        pts.forEach(function (p) {
+          if ((p[2] < 0) !== kind[0]) return;
+          shifts.forEach(function (s) {
+            var c = pt(p, s);
+            ctx.beginPath(); ctx.arc(c[0], c[1], kind[2] * u, 0, Math.PI * 2);
+            ctx.fillStyle = kind[1]; ctx.fill();
+            ctx.lineWidth = u; ctx.strokeStyle = 'rgb(20,20,20)'; ctx.stroke();
+          });
+        });
+      });
+    });
+  }
+
+  fileInput.addEventListener('change', function () {
+    var file = fileInput.files[0];
+    if (!file) return;
+    baseName = file.name.replace(/\.[^.]+$/, '') || 'map';
+    var url = URL.createObjectURL(file);
+    var next = new Image();
+    next.onload = function () {
+      URL.revokeObjectURL(url);
+      img = next;
+      empty.classList.add('d-none');
+      canvas.classList.remove('d-none');
+      saveBtn.disabled = false;
+      draw();
+    };
+    next.onerror = function () {
+      URL.revokeObjectURL(url);
+      alert('이미지를 읽지 못했습니다. PNG·JPG 같은 이미지 파일을 골라 주세요.');
+    };
+    next.src = url;
+  });
+
+  modal.querySelectorAll('[data-ssd-adjust]').forEach(function (el) { el.addEventListener('input', draw); });
+  document.getElementById('ssd-reset').addEventListener('click', function () {
+    document.getElementById('ssd-dx').value = 0;
+    document.getElementById('ssd-dy').value = 0;
+    document.getElementById('ssd-sx').value = 100;
+    document.getElementById('ssd-sy').value = 100;
+    draw();
+  });
+
+  saveBtn.addEventListener('click', function () {
+    if (!img) return;
+    canvas.toBlob(function (blob) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = baseName + '_해역조사.png';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }, 'image/png');
+  });
+})();

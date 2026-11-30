@@ -1929,6 +1929,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         q=q,
         has_refined=True,
         view="refined",
+        survey=sea_survey_overview(db) if category == "sea" else None,
     )
 
 
@@ -2924,16 +2925,48 @@ def sea_survey(db: psycopg.Connection, sea_id: int) -> dict | None:
     ).fetchall()
     if not points:
         return None
+    pos = _survey_positions(points)
+    marks = [{"x": pos[p["순서"]][0], "y": pos[p["순서"]][1], "label": str(p["순서"]), "start": p["종류"] == "시작"}
+             for p in points]
+    return {"points": points, "map": _map_frame(marks, _survey_lines(points, pos))}
+
+
+def _survey_positions(points: list[dict]) -> dict[int, tuple[float, float]]:
+    """해역 한 곳의 조사 점(순서 순) → 지도 픽셀. 시작점(첫 점)과 가까운 쪽 장에 놓아 이음매를 넘어도 이어진다."""
     sx = points[0]["X"] / MAP_SCALE
     pos = {}
     for p in points:
         x = p["X"] / MAP_SCALE
         pos[p["순서"]] = (round(x + MAP_W * round((sx - x) / MAP_W), 1), round(p["Y"] / MAP_SCALE, 1))
-    marks = [{"x": pos[p["순서"]][0], "y": pos[p["순서"]][1], "label": str(p["순서"]), "start": p["종류"] == "시작"}
-             for p in points]
-    lines = [f'{pos[p["앞 순서"]][0]},{pos[p["앞 순서"]][1]} {pos[p["순서"]][0]},{pos[p["순서"]][1]}'
-             for p in points if p["앞 순서"] is not None]
-    return {"points": points, "map": _map_frame(marks, lines)}
+    return pos
+
+
+def _survey_lines(points: list[dict], pos: dict) -> list[str]:
+    return [f'{pos[p["앞 순서"]][0]},{pos[p["앞 순서"]][1]} {pos[p["순서"]][0]},{pos[p["순서"]][1]}'
+            for p in points if p["앞 순서"] is not None]
+
+
+def sea_survey_overview(db: psycopg.Connection) -> dict | None:
+    """해역 목록의 해역조사 전체 지도 — 해역마다 경로 선과 시작점(해역 이름)을 모은 동선 보기 지도(route_map_modal)와,
+    '내 지도에 그리기'용 해역별 점 목록(지도 픽셀, 앞 점 번호)."""
+    if not _refined_table_exists(db, "sea_survey"):
+        return None
+    rows = db.execute(
+        'SELECT v."해역", s.name, v."순서", v."종류", v."앞 순서", v."X", v."Y" FROM refined.sea_survey v '
+        'JOIN refined.sea s ON s.item_id = v."해역" ORDER BY v."해역", v."순서"'
+    ).fetchall()
+    seas: dict[int, list[dict]] = {}
+    for r in rows:
+        seas.setdefault(r["해역"], []).append(r)
+    marks, lines, draw = [], [], []
+    for points in seas.values():
+        pos = _survey_positions(points)
+        x, y = pos[points[0]["순서"]]
+        marks.append({"x": x, "y": y, "label": "", "name": points[0]["name"], "color": "#e03131", "r": 4})
+        lines += _survey_lines(points, pos)
+        draw.append([[pos[p["순서"]][0], pos[p["순서"]][1], p["앞 순서"] if p["앞 순서"] is not None else -1]
+                     for p in points])
+    return {"map": _map_frame(marks, lines), "draw": draw, "count": len(seas)} if seas else None
 
 
 POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)

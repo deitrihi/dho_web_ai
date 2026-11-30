@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — `sea_survey_overview()`: 해역 목록용 해역조사 전체 지도·그리기 데이터, 조사 점 배치·선 공용 함수로 분리
+- `templates/category.html` — 해역 목록 상단 '해역조사 전체 지도'·'내 지도에 그리기' 버튼과 팝업
+- `static/sea_survey_draw.js` — 고른 지도 이미지에 조사 경로를 canvas로 그려 PNG 저장(이동·배율 조정, 이음매 처리, 서버 전송 없음)
+- `templates/_produce_macros.html`, `static/route_map.js` — 지도 팝업 제목·점 크기(data-r) 옵션(기본값은 그대로)
+- `test_sea_survey.py` — 전체 지도 데이터·목록 버튼 테스트
+- `plan-sea-survey.md`, `checklist-sea-survey.md`, `context-notes-sea-survey.md` — 추가 범위 기록
+
 ## 2026-12-01 | 322eaa7
 
 - `sea_survey/` — 해역조사 데이터(해역 125개 조사 경로, 점 419개) 추가(`항로_해역_데이터/`에서 이름 변경), 확인용 PNG는 .gitignore

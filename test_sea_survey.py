@@ -76,6 +76,34 @@ class SeaSurveyPageTest(unittest.TestCase):
         self.assertIn("worldmap_route.png", html)
         self.assertEqual(html.count("<polyline"), 2)  # 점 3개 → 선 2개
 
+    def test_overview_has_every_sea_and_valid_parents(self):
+        with dho_webapp.app.app_context():
+            o = dho_webapp.sea_survey_overview(dho_webapp.get_db())
+        self.assertEqual(o["count"], 125)
+        self.assertEqual(len(o["map"]["marks"]), 125)
+        self.assertEqual(len(o["map"]["lines"]), 419 - 125)  # 시작점 빼고 점마다 앞 점과 선 하나
+        for pts in o["draw"]:
+            self.assertEqual(pts[0][2], -1)  # 첫 점이 시작점
+            self.assertTrue(all(0 <= p[2] < i for i, p in enumerate(pts) if i))  # 앞 점은 목록 안의 앞쪽 점
+
+    def list_html(self, category):
+        c = dho_webapp.app.test_client()
+        with c.session_transaction(base_url=BASE) as sess:
+            sess["user_id"] = self.uid
+        return c.get(f"/{category}", base_url=BASE).get_data(as_text=True)
+
+    def test_sea_list_has_overview_and_draw_buttons(self):
+        html = self.list_html("sea")
+        self.assertIn("해역조사 전체 지도", html)
+        self.assertIn('id="sea-survey-draw-modal"', html)
+        self.assertIn("sea_survey_draw.js", html)
+        self.assertEqual(html.count("<polyline"), 419 - 125)
+
+    def test_other_list_has_no_survey_buttons(self):
+        html = self.list_html("city")
+        self.assertNotIn("해역조사 전체 지도", html)
+        self.assertNotIn("sea_survey_draw.js", html)
+
     def test_other_category_has_no_survey(self):
         with dho_webapp.app.test_request_context(base_url=BASE):  # 도시 판매 표가 url_for로 링크를 만든다
             db = dho_webapp.get_db()

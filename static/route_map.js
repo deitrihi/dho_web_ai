@@ -33,7 +33,7 @@
       var circle = g.querySelector('circle');
       var label = g.querySelector('[data-mark-label]');
       var name = g.querySelector('[data-mark-name]');
-      var r = 9 * k;
+      var r = (+g.dataset.r || 9) * k;  // data-r = 점 반지름(화면 px), 없으면 번호가 들어가는 9
       circle.setAttribute('r', r);
       label.setAttribute('font-size', (label.textContent.length <= 2 ? 11 : 8) * k);
       name.setAttribute('x', x + r * 1.3);

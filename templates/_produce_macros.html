@@ -178,14 +178,14 @@
   {% endif %}
 {% endmacro %}
 {# 동선 보기 팝업 — 생산 동선과 퀘스트 공략 동선이 같이 쓴다. 범례는 호출하는 쪽이 caller로 넣는다 #}
-{% macro route_map_modal(m) %}
+{% macro route_map_modal(m, title='동선 보기') %}
   {# 동선 보기 팝업 — 마스크로 만든 배경(가로 순환이라 여러 장) 위에 바다 경로 선과 정류지 번호 점.
      이동·확대·축소와 점·글자 크기는 route_map.js가 viewBox를 바꿔 처리한다 #}
   <div class="modal fade" id="route-map-modal" tabindex="-1" aria-labelledby="route-map-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-centered">
       <div class="modal-content">
         <div class="modal-header py-2">
-          <h2 class="modal-title h6" id="route-map-title">동선 보기</h2>
+          <h2 class="modal-title h6" id="route-map-title">{{ title }}</h2>
           <div class="btn-group btn-group-sm ms-3" role="group" aria-label="지도 확대·축소">
             <button type="button" class="btn btn-secondary" data-map-zoom="in" aria-label="확대">+</button>
             <button type="button" class="btn btn-secondary" data-map-zoom="out" aria-label="축소">−</button>
@@ -211,7 +211,7 @@
                 <polyline points="{{ l }}" fill="none" stroke="#c92a2a" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="0.85"/>
               {% endfor %}
               {% for k in m.marks %}
-                <g data-mark data-x="{{ k.x }}" data-y="{{ k.y }}">
+                <g data-mark data-x="{{ k.x }}" data-y="{{ k.y }}"{% if k.r %} data-r="{{ k.r }}"{% endif %}>
                   <circle cx="{{ k.x }}" cy="{{ k.y }}" r="0" fill="{{ k.color or ('#2f9e44' if k.start else ('#1c7ed6' if k.produce else '#c92a2a')) }}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
                   <text data-mark-label x="{{ k.x }}" y="{{ k.y }}" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="central">{{ k.label }}</text>
                   <text data-mark-name fill="#212529" stroke="#fff" paint-order="stroke">{{ k.name }}</text>
