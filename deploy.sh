@@ -64,6 +64,7 @@ EXCLUDE_PATTERNS=(
   "dho_cache.sqlite3.bak_*"
   dho_structured.sqlite3
   claude_logs
+  "sea_survey/*.png"
   chat/node_modules
   chat/.next
 )

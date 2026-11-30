@@ -1,0 +1,7542 @@
+{
+ "coordinate_note": {
+  "game_x": "px_x * 4 (mod 16384), 눈금으로 확인",
+  "game_y": "px_y * 4, 원점 검증된 worldmap_mask.png와 겹침(dx=0, dy=0)·DB 도시 좌표 7곳으로 확인",
+  "image_size_px": [
+   4096,
+   2048
+  ]
+ },
+ "regions": [
+  {
+   "region_id": 2,
+   "region_name": "프람 해협",
+   "center_px_x": 3863,
+   "center_px_y": 170,
+   "center_game_x": 15452,
+   "center_game_y": 680.0,
+   "link_count": 1,
+   "link_ids": "8",
+   "start_px": "(3743.5,192.5)",
+   "start_game": "(14974.0,770.0)"
+  },
+  {
+   "region_id": 37,
+   "region_name": "엘즈미어 앞바다",
+   "center_px_x": 3260,
+   "center_px_y": 178,
+   "center_game_x": 13040,
+   "center_game_y": 712.0,
+   "link_count": 1,
+   "link_ids": "11",
+   "start_px": "(3392.5,236.5)",
+   "start_game": "(13570.0,946.0)"
+  },
+  {
+   "region_id": 38,
+   "region_name": "북그린란드섬 앞바다",
+   "center_px_x": 3594,
+   "center_px_y": 134,
+   "center_game_x": 14376,
+   "center_game_y": 536.0,
+   "link_count": 1,
+   "link_ids": "9",
+   "start_px": "(3465.5,216.5)",
+   "start_game": "(13862.0,866.0)"
+  },
+  {
+   "region_id": 43,
+   "region_name": "동 카라해",
+   "center_px_x": 1072,
+   "center_px_y": 136,
+   "center_game_x": 4288,
+   "center_game_y": 544.0,
+   "link_count": 1,
+   "link_ids": "5",
+   "start_px": "(985.5,183.5)",
+   "start_game": "(3942.0,734.0)"
+  },
+  {
+   "region_id": 44,
+   "region_name": "보퍼트 해",
+   "center_px_x": 2640,
+   "center_px_y": 219,
+   "center_game_x": 10560,
+   "center_game_y": 876.0,
+   "link_count": 1,
+   "link_ids": "1",
+   "start_px": "(2621.5,101.5)",
+   "start_game": "(10486.0,406.0)"
+  },
+  {
+   "region_id": 47,
+   "region_name": "코텔니 섬 앞바다",
+   "center_px_x": 1568,
+   "center_px_y": 177,
+   "center_game_x": 6272,
+   "center_game_y": 708.0,
+   "link_count": 1,
+   "link_ids": "10",
+   "start_px": "(1496.5,234.5)",
+   "start_game": "(5986.0,938.0)"
+  },
+  {
+   "region_id": 48,
+   "region_name": "북극제도 앞바다",
+   "center_px_x": 2933,
+   "center_px_y": 200,
+   "center_game_x": 11732,
+   "center_game_y": 800.0,
+   "link_count": 1,
+   "link_ids": "2",
+   "start_px": "(2831.5,107.5)",
+   "start_game": "(11326.0,430.0)"
+  },
+  {
+   "region_id": 49,
+   "region_name": "서 카라해",
+   "center_px_x": 777,
+   "center_px_y": 200,
+   "center_game_x": 3108,
+   "center_game_y": 800.0,
+   "link_count": 1,
+   "link_ids": "16",
+   "start_px": "(672.5,311.5)",
+   "start_game": "(2690.0,1246.0)"
+  },
+  {
+   "region_id": 50,
+   "region_name": "라프테프 해",
+   "center_px_x": 1333,
+   "center_px_y": 166,
+   "center_game_x": 5332,
+   "center_game_y": 664.0,
+   "link_count": 1,
+   "link_ids": "3",
+   "start_px": "(1241.5,152.5)",
+   "start_game": "(4966.0,610.0)"
+  },
+  {
+   "region_id": 55,
+   "region_name": "서 바렌츠해",
+   "center_px_x": 246,
+   "center_px_y": 199,
+   "center_game_x": 984,
+   "center_game_y": 796.0,
+   "link_count": 1,
+   "link_ids": "4",
+   "start_px": "(96.5,169.5)",
+   "start_game": "(386.0,678.0)"
+  },
+  {
+   "region_id": 56,
+   "region_name": "로포텐 해저분지",
+   "center_px_x": 3990,
+   "center_px_y": 200,
+   "center_game_x": 15960,
+   "center_game_y": 800.0,
+   "link_count": 1,
+   "link_ids": "7",
+   "start_px": "(3939.5,190.5)",
+   "start_game": "(15758.0,762.0)"
+  },
+  {
+   "region_id": 57,
+   "region_name": "동 바렌츠해",
+   "center_px_x": 542,
+   "center_px_y": 212,
+   "center_game_x": 2168,
+   "center_game_y": 848.0,
+   "link_count": 1,
+   "link_ids": "6",
+   "start_px": "(446.5,185.5)",
+   "start_game": "(1786.0,742.0)"
+  },
+  {
+   "region_id": 58,
+   "region_name": "추크치 해",
+   "center_px_x": 2152,
+   "center_px_y": 250,
+   "center_game_x": 8608,
+   "center_game_y": 1000.0,
+   "link_count": 1,
+   "link_ids": "15",
+   "start_px": "(2094.5,276.5)",
+   "start_game": "(8378.0,1106.0)"
+  },
+  {
+   "region_id": 59,
+   "region_name": "배로우 곶 앞바다",
+   "center_px_x": 2478,
+   "center_px_y": 242,
+   "center_game_x": 9912,
+   "center_game_y": 968.0,
+   "link_count": 1,
+   "link_ids": "13",
+   "start_px": "(2332.5,260.5)",
+   "start_game": "(9330.0,1042.0)"
+  },
+  {
+   "region_id": 60,
+   "region_name": "동 시베리아해",
+   "center_px_x": 1907,
+   "center_px_y": 237,
+   "center_game_x": 7628,
+   "center_game_y": 948.0,
+   "link_count": 1,
+   "link_ids": "12",
+   "start_px": "(1752.5,260.5)",
+   "start_game": "(7010.0,1042.0)"
+  },
+  {
+   "region_id": 69,
+   "region_name": "북 노르웨이해",
+   "center_px_x": 133,
+   "center_px_y": 296,
+   "center_game_x": 532,
+   "center_game_y": 1184.0,
+   "link_count": 1,
+   "link_ids": "22",
+   "start_px": "(82.5,368.5)",
+   "start_game": "(330.0,1474.0)"
+  },
+  {
+   "region_id": 70,
+   "region_name": "백해",
+   "center_px_x": 447,
+   "center_px_y": 295,
+   "center_game_x": 1788,
+   "center_game_y": 1180.0,
+   "link_count": 1,
+   "link_ids": "14",
+   "start_px": "(335.5,272.5)",
+   "start_game": "(1342.0,1090.0)"
+  },
+  {
+   "region_id": 72,
+   "region_name": "배핀 앞바다",
+   "center_px_x": 3195,
+   "center_px_y": 313,
+   "center_game_x": 12780,
+   "center_game_y": 1252.0,
+   "link_count": 1,
+   "link_ids": "21",
+   "start_px": "(3245.5,366.5)",
+   "start_game": "(12982.0,1466.0)"
+  },
+  {
+   "region_id": 73,
+   "region_name": "배핀 만",
+   "center_px_x": 3391,
+   "center_px_y": 320,
+   "center_game_x": 13564,
+   "center_game_y": 1280.0,
+   "link_count": 1,
+   "link_ids": "18",
+   "start_px": "(3422.5,349.5)",
+   "start_game": "(13690.0,1398.0)"
+  },
+  {
+   "region_id": 75,
+   "region_name": "남그린란드섬 앞바다",
+   "center_px_x": 3540,
+   "center_px_y": 329,
+   "center_game_x": 14160,
+   "center_game_y": 1316.0,
+   "link_count": 1,
+   "link_ids": "17",
+   "start_px": "(3657.5,319.5)",
+   "start_game": "(14630.0,1278.0)"
+  },
+  {
+   "region_id": 76,
+   "region_name": "덴마크 해저분지",
+   "center_px_x": 3808,
+   "center_px_y": 320,
+   "center_game_x": 15232,
+   "center_game_y": 1280.0,
+   "link_count": 1,
+   "link_ids": "20",
+   "start_px": "(3884.0,365.5)",
+   "start_game": "(15536.0,1462.0)"
+  },
+  {
+   "region_id": 77,
+   "region_name": "노르웨이 해저분지",
+   "center_px_x": 3969,
+   "center_px_y": 319,
+   "center_game_x": 15876,
+   "center_game_y": 1276.0,
+   "link_count": 1,
+   "link_ids": "19",
+   "start_px": "(33.5,351.5)",
+   "start_game": "(134.0,1406.0)"
+  },
+  {
+   "region_id": 94,
+   "region_name": "노르웨이 해",
+   "center_px_x": 39,
+   "center_px_y": 429,
+   "center_game_x": 156,
+   "center_game_y": 1716.0,
+   "link_count": 1,
+   "link_ids": "27",
+   "start_px": "(35.5,489.5)",
+   "start_game": "(142.0,1958.0)"
+  },
+  {
+   "region_id": 95,
+   "region_name": "동 베링해",
+   "center_px_x": 2190,
+   "center_px_y": 537,
+   "center_game_x": 8760,
+   "center_game_y": 2148.0,
+   "link_count": 1,
+   "link_ids": "37",
+   "start_px": "(2147.5,601.5)",
+   "start_game": "(8590.0,2406.0)"
+  },
+  {
+   "region_id": 96,
+   "region_name": "허드슨 만",
+   "center_px_x": 3143,
+   "center_px_y": 475,
+   "center_game_x": 12572,
+   "center_game_y": 1900.0,
+   "link_count": 1,
+   "link_ids": "24",
+   "start_px": "(3183.5,446.5)",
+   "start_game": "(12734.0,1786.0)"
+  },
+  {
+   "region_id": 98,
+   "region_name": "허드슨 해협",
+   "center_px_x": 3281,
+   "center_px_y": 443,
+   "center_game_x": 13124,
+   "center_game_y": 1772.0,
+   "link_count": 1,
+   "link_ids": "23",
+   "start_px": "(3307.5,395.5)",
+   "start_game": "(13230.0,1582.0)"
+  },
+  {
+   "region_id": 99,
+   "region_name": "래브라도 해",
+   "center_px_x": 3459,
+   "center_px_y": 446,
+   "center_game_x": 13836,
+   "center_game_y": 1784.0,
+   "link_count": 1,
+   "link_ids": "26",
+   "start_px": "(3560.5,486.5)",
+   "start_game": "(14242.0,1946.0)"
+  },
+  {
+   "region_id": 100,
+   "region_name": "아이슬란드 해저분지",
+   "center_px_x": 3744,
+   "center_px_y": 447,
+   "center_game_x": 14976,
+   "center_game_y": 1788.0,
+   "link_count": 1,
+   "link_ids": "25",
+   "start_px": "(3844.5,456.5)",
+   "start_game": "(15378.0,1826.0)"
+  },
+  {
+   "region_id": 101,
+   "region_name": "브리튼 섬 북부",
+   "center_px_x": 4005,
+   "center_px_y": 455,
+   "center_game_x": 16020,
+   "center_game_y": 1820.0,
+   "link_count": 1,
+   "link_ids": "32",
+   "start_px": "(4020.5,554.5)",
+   "start_game": "(16082.0,2218.0)"
+  },
+  {
+   "region_id": 102,
+   "region_name": "서 베링해",
+   "center_px_x": 2026,
+   "center_px_y": 538,
+   "center_game_x": 8104,
+   "center_game_y": 2152.0,
+   "link_count": 1,
+   "link_ids": "36",
+   "start_px": "(1963.5,601.5)",
+   "start_game": "(7854.0,2406.0)"
+  },
+  {
+   "region_id": 103,
+   "region_name": "발트해",
+   "center_px_x": 227,
+   "center_px_y": 494,
+   "center_game_x": 908,
+   "center_game_y": 1976.0,
+   "link_count": 1,
+   "link_ids": "29",
+   "start_px": "(204.5,526.5)",
+   "start_game": "(818.0,2106.0)"
+  },
+  {
+   "region_id": 114,
+   "region_name": "캄차카 반도 앞바다",
+   "center_px_x": 1808,
+   "center_px_y": 556,
+   "center_game_x": 7232,
+   "center_game_y": 2224.0,
+   "link_count": 1,
+   "link_ids": "31",
+   "start_px": "(1897.5,550.5)",
+   "start_game": "(7590.0,2202.0)"
+  },
+  {
+   "region_id": 118,
+   "region_name": "알래스카 만",
+   "center_px_x": 2434,
+   "center_px_y": 569,
+   "center_game_x": 9736,
+   "center_game_y": 2276.0,
+   "link_count": 1,
+   "link_ids": "38",
+   "start_px": "(2529.5,610.5)",
+   "start_game": "(10118.0,2442.0)"
+  },
+  {
+   "region_id": 125,
+   "region_name": "유틀란드 반도 앞바다",
+   "center_px_x": 120,
+   "center_px_y": 557,
+   "center_game_x": 480,
+   "center_game_y": 2228.0,
+   "link_count": 1,
+   "link_ids": "33",
+   "start_px": "(78.5,577.5)",
+   "start_game": "(314.0,2310.0)"
+  },
+  {
+   "region_id": 128,
+   "region_name": "오호츠크 해",
+   "center_px_x": 1654,
+   "center_px_y": 558,
+   "center_game_x": 6616,
+   "center_game_y": 2232.0,
+   "link_count": 1,
+   "link_ids": "28",
+   "start_px": "(1695.5,509.0)",
+   "start_game": "(6782.0,2036.0)"
+  },
+  {
+   "region_id": 138,
+   "region_name": "테라 노바 앞바다",
+   "center_px_x": 3376,
+   "center_px_y": 581,
+   "center_game_x": 13504,
+   "center_game_y": 2324.0,
+   "link_count": 1,
+   "link_ids": "30",
+   "start_px": "(3315.5,541.5)",
+   "start_game": "(13262.0,2166.0)"
+  },
+  {
+   "region_id": 139,
+   "region_name": "북대서양",
+   "center_px_x": 3617,
+   "center_px_y": 767,
+   "center_game_x": 14468,
+   "center_game_y": 3068.0,
+   "link_count": 1,
+   "link_ids": "54",
+   "start_px": "(3680.5,865.5)",
+   "start_game": "(14722.0,3462.0)"
+  },
+  {
+   "region_id": 140,
+   "region_name": "북동대서양",
+   "center_px_x": 3871,
+   "center_px_y": 637,
+   "center_game_x": 15484,
+   "center_game_y": 2548.0,
+   "link_count": 1,
+   "link_ids": "41",
+   "start_px": "(3946.5,699.5)",
+   "start_game": "(15786.0,2798.0)"
+  },
+  {
+   "region_id": 145,
+   "region_name": "알렉산더 제도 앞바다",
+   "center_px_x": 2597,
+   "center_px_y": 679,
+   "center_game_x": 10388,
+   "center_game_y": 2716.0,
+   "link_count": 1,
+   "link_ids": "34",
+   "start_px": "(2566.5,579.5)",
+   "start_game": "(10266.0,2318.0)"
+  },
+  {
+   "region_id": 146,
+   "region_name": "북해",
+   "center_px_x": 29,
+   "center_px_y": 570,
+   "center_game_x": 116,
+   "center_game_y": 2280.0,
+   "link_count": 1,
+   "link_ids": "35",
+   "start_px": "(23.5,591.5)",
+   "start_game": "(94.0,2366.0)"
+  },
+  {
+   "region_id": 165,
+   "region_name": "브리튼 섬 남부",
+   "center_px_x": 4022,
+   "center_px_y": 625,
+   "center_game_x": 16088,
+   "center_game_y": 2500.0,
+   "link_count": 1,
+   "link_ids": "39",
+   "start_px": "(4003.5,618.5)",
+   "start_game": "(16014.0,2474.0)"
+  },
+  {
+   "region_id": 198,
+   "region_name": "동아시아 동부",
+   "center_px_x": 1593,
+   "center_px_y": 876,
+   "center_game_x": 6372,
+   "center_game_y": 3504.0,
+   "link_count": 1,
+   "link_ids": "58",
+   "start_px": "(1450.5,966.5)",
+   "start_game": "(5802.0,3866.0)"
+  },
+  {
+   "region_id": 199,
+   "region_name": "북서 태평양 해저분지",
+   "center_px_x": 1857,
+   "center_px_y": 832,
+   "center_game_x": 7428,
+   "center_game_y": 3328.0,
+   "link_count": 1,
+   "link_ids": "40",
+   "start_px": "(1776.5,691.5)",
+   "start_game": "(7106.0,2766.0)"
+  },
+  {
+   "region_id": 200,
+   "region_name": "하와이 앞바다",
+   "center_px_x": 2175,
+   "center_px_y": 831,
+   "center_game_x": 8700,
+   "center_game_y": 3324.0,
+   "link_count": 1,
+   "link_ids": "60",
+   "start_px": "(2284.5,977.5)",
+   "start_game": "(9138.0,3910.0)"
+  },
+  {
+   "region_id": 201,
+   "region_name": "북동태평양",
+   "center_px_x": 2464,
+   "center_px_y": 832,
+   "center_game_x": 9856,
+   "center_game_y": 3328.0,
+   "link_count": 1,
+   "link_ids": "63",
+   "start_px": "(2394.5,994.5)",
+   "start_game": "(9578.0,3978.0)"
+  },
+  {
+   "region_id": 202,
+   "region_name": "코드 곶 앞바다",
+   "center_px_x": 3370,
+   "center_px_y": 702,
+   "center_game_x": 13480,
+   "center_game_y": 2808.0,
+   "link_count": 1,
+   "link_ids": "46",
+   "start_px": "(3328.5,752.5)",
+   "start_game": "(13314.0,3010.0)"
+  },
+  {
+   "region_id": 203,
+   "region_name": "비스케이 만",
+   "center_px_x": 3997,
+   "center_px_y": 692,
+   "center_game_x": 15988,
+   "center_game_y": 2768.0,
+   "link_count": 1,
+   "link_ids": "44",
+   "start_px": "(3984.5,724.5)",
+   "start_game": "(15938.0,2898.0)"
+  },
+  {
+   "region_id": 221,
+   "region_name": "흑해",
+   "center_px_x": 383,
+   "center_px_y": 737,
+   "center_game_x": 1532,
+   "center_game_y": 2948.0,
+   "link_count": 1,
+   "link_ids": "43",
+   "start_px": "(357.5,720.5)",
+   "start_game": "(1430.0,2882.0)"
+  },
+  {
+   "region_id": 229,
+   "region_name": "아드리아 해",
+   "center_px_x": 168,
+   "center_px_y": 737,
+   "center_game_x": 672,
+   "center_game_y": 2948.0,
+   "link_count": 1,
+   "link_ids": "42",
+   "start_px": "(153.5,720.5)",
+   "start_game": "(614.0,2882.0)"
+  },
+  {
+   "region_id": 269,
+   "region_name": "리그리아 해",
+   "center_px_x": 61,
+   "center_px_y": 752,
+   "center_game_x": 244,
+   "center_game_y": 3008.0,
+   "link_count": 1,
+   "link_ids": "45",
+   "start_px": "(20.5,752.5)",
+   "start_game": "(82.0,3010.0)"
+  },
+  {
+   "region_id": 384,
+   "region_name": "이오니아 해",
+   "center_px_x": 194,
+   "center_px_y": 830,
+   "center_game_x": 776,
+   "center_game_y": 3320.0,
+   "link_count": 1,
+   "link_ids": "48",
+   "start_px": "(147.5,795.5)",
+   "start_game": "(590.0,3182.0)"
+  },
+  {
+   "region_id": 402,
+   "region_name": "샌프란시스코 앞바다",
+   "center_px_x": 2643,
+   "center_px_y": 912,
+   "center_game_x": 10572,
+   "center_game_y": 3648.0,
+   "link_count": 1,
+   "link_ids": "62",
+   "start_px": "(2709.5,980.5)",
+   "start_game": "(10838.0,3922.0)"
+  },
+  {
+   "region_id": 439,
+   "region_name": "버뮤다제도 앞바다",
+   "center_px_x": 3345,
+   "center_px_y": 838,
+   "center_game_x": 13380,
+   "center_game_y": 3352.0,
+   "link_count": 1,
+   "link_ids": "55",
+   "start_px": "(3231.5,880.5)",
+   "start_game": "(12926.0,3522.0)"
+  },
+  {
+   "region_id": 440,
+   "region_name": "발레아레스제도 앞바다",
+   "center_px_x": 4067,
+   "center_px_y": 808,
+   "center_game_x": 16268,
+   "center_game_y": 3232.0,
+   "link_count": 1,
+   "link_ids": "52",
+   "start_px": "(4066.5,813.5)",
+   "start_game": "(16266.0,3254.0)"
+  },
+  {
+   "region_id": 441,
+   "region_name": "티레니아 해",
+   "center_px_x": 67,
+   "center_px_y": 797,
+   "center_game_x": 268,
+   "center_game_y": 3188.0,
+   "link_count": 1,
+   "link_ids": "51",
+   "start_px": "(20.5,809.5)",
+   "start_game": "(82.0,3238.0)"
+  },
+  {
+   "region_id": 445,
+   "region_name": "마데이라 앞바다",
+   "center_px_x": 3840,
+   "center_px_y": 832,
+   "center_game_x": 15360,
+   "center_game_y": 3328.0,
+   "link_count": 1,
+   "link_ids": "50",
+   "start_px": "(3873.5,804.5)",
+   "start_game": "(15494.0,3218.0)"
+  },
+  {
+   "region_id": 447,
+   "region_name": "동 지중해",
+   "center_px_x": 323,
+   "center_px_y": 849,
+   "center_game_x": 1292,
+   "center_game_y": 3396.0,
+   "link_count": 1,
+   "link_ids": "49",
+   "start_px": "(291.5,796.5)",
+   "start_game": "(1166.0,3186.0)"
+  },
+  {
+   "region_id": 456,
+   "region_name": "동아시아 서부",
+   "center_px_x": 1353,
+   "center_px_y": 969,
+   "center_game_x": 5412,
+   "center_game_y": 3876.0,
+   "link_count": 1,
+   "link_ids": "66",
+   "start_px": "(1225.5,1002.5)",
+   "start_game": "(4902.0,4010.0)"
+  },
+  {
+   "region_id": 555,
+   "region_name": "지브롤터 해협",
+   "center_px_x": 4010,
+   "center_px_y": 831,
+   "center_game_x": 16040,
+   "center_game_y": 3324.0,
+   "link_count": 1,
+   "link_ids": "53",
+   "start_px": "(3986.5,830.5)",
+   "start_game": "(15946.0,3322.0)"
+  },
+  {
+   "region_id": 581,
+   "region_name": "페르시아만",
+   "center_px_x": 684,
+   "center_px_y": 965,
+   "center_game_x": 2736,
+   "center_game_y": 3860.0,
+   "link_count": 1,
+   "link_ids": "65",
+   "start_px": "(672.5,1002.5)",
+   "start_game": "(2690.0,4010.0)"
+  },
+  {
+   "region_id": 606,
+   "region_name": "리스본 앞바다",
+   "center_px_x": 3927,
+   "center_px_y": 833,
+   "center_game_x": 15708,
+   "center_game_y": 3332.0,
+   "link_count": 1,
+   "link_ids": "47",
+   "start_px": "(3913.5,779.5)",
+   "start_game": "(15654.0,3118.0)"
+  },
+  {
+   "region_id": 730,
+   "region_name": "캘리포니아 만",
+   "center_px_x": 2804,
+   "center_px_y": 980,
+   "center_game_x": 11216,
+   "center_game_y": 3920.0,
+   "link_count": 1,
+   "link_ids": "61",
+   "start_px": "(2869.5,979.5)",
+   "start_game": "(11478.0,3918.0)"
+  },
+  {
+   "region_id": 762,
+   "region_name": "멕시코만",
+   "center_px_x": 3062,
+   "center_px_y": 957,
+   "center_game_x": 12248,
+   "center_game_y": 3828.0,
+   "link_count": 1,
+   "link_ids": "57",
+   "start_px": "(3104.5,960.5)",
+   "start_game": "(12418.0,3842.0)"
+  },
+  {
+   "region_id": 764,
+   "region_name": "서 카리브 해",
+   "center_px_x": 3219,
+   "center_px_y": 981,
+   "center_game_x": 12876,
+   "center_game_y": 3924.0,
+   "link_count": 1,
+   "link_ids": "68",
+   "start_px": "(3231.5,1041.5)",
+   "start_game": "(12926.0,4166.0)"
+  },
+  {
+   "region_id": 765,
+   "region_name": "안틸 제도 앞바다",
+   "center_px_x": 3328,
+   "center_px_y": 949,
+   "center_game_x": 13312,
+   "center_game_y": 3796.0,
+   "link_count": 1,
+   "link_ids": "64",
+   "start_px": "(3300.5,1000.5)",
+   "start_game": "(13202.0,4002.0)"
+  },
+  {
+   "region_id": 767,
+   "region_name": "카나리아 앞바다",
+   "center_px_x": 3839,
+   "center_px_y": 957,
+   "center_game_x": 15356,
+   "center_game_y": 3828.0,
+   "link_count": 1,
+   "link_ids": "56",
+   "start_px": "(3840.5,915.5)",
+   "start_game": "(15362.0,3662.0)"
+  },
+  {
+   "region_id": 793,
+   "region_name": "홍해",
+   "center_px_x": 455,
+   "center_px_y": 1015,
+   "center_game_x": 1820,
+   "center_game_y": 4060.0,
+   "link_count": 1,
+   "link_ids": "71",
+   "start_px": "(478.5,1055.5)",
+   "start_game": "(1914.0,4222.0)"
+  },
+  {
+   "region_id": 821,
+   "region_name": "인도 서쪽 해안 앞바다",
+   "center_px_x": 803,
+   "center_px_y": 1043,
+   "center_game_x": 3212,
+   "center_game_y": 4172.0,
+   "link_count": 1,
+   "link_ids": "59",
+   "start_px": "(789.5,969.5)",
+   "start_game": "(3158.0,3878.0)"
+  },
+  {
+   "region_id": 828,
+   "region_name": "벵갈만",
+   "center_px_x": 1018,
+   "center_px_y": 1048,
+   "center_game_x": 4072,
+   "center_game_y": 4192.0,
+   "link_count": 1,
+   "link_ids": "73",
+   "start_px": "(927.5,1062.5)",
+   "start_game": "(3710.0,4250.0)"
+  },
+  {
+   "region_id": 836,
+   "region_name": "산후안 앞바다",
+   "center_px_x": 3425,
+   "center_px_y": 953,
+   "center_game_x": 13700,
+   "center_game_y": 3812.0,
+   "link_count": 1,
+   "link_ids": "67",
+   "start_px": "(3410.5,1009.5)",
+   "start_game": "(13642.0,4038.0)"
+  },
+  {
+   "region_id": 875,
+   "region_name": "아라비아 해",
+   "center_px_x": 666,
+   "center_px_y": 1087,
+   "center_game_x": 2664,
+   "center_game_y": 4348.0,
+   "link_count": 1,
+   "link_ids": "80",
+   "start_px": "(569.5,1138.5)",
+   "start_game": "(2278.0,4554.0)"
+  },
+  {
+   "region_id": 876,
+   "region_name": "시암만",
+   "center_px_x": 1231,
+   "center_px_y": 1110,
+   "center_game_x": 4924,
+   "center_game_y": 4440.0,
+   "link_count": 1,
+   "link_ids": "79",
+   "start_px": "(1263.5,1136.5)",
+   "start_game": "(5054.0,4546.0)"
+  },
+  {
+   "region_id": 877,
+   "region_name": "셀레베스 해",
+   "center_px_x": 1384,
+   "center_px_y": 1100,
+   "center_game_x": 5536,
+   "center_game_y": 4400.0,
+   "link_count": 1,
+   "link_ids": "85",
+   "start_px": "(1358.5,1178.5)",
+   "start_game": "(5434.0,4714.0)"
+  },
+  {
+   "region_id": 878,
+   "region_name": "서캐롤린 해저분지",
+   "center_px_x": 1537,
+   "center_px_y": 1113,
+   "center_game_x": 6148,
+   "center_game_y": 4452.0,
+   "link_count": 1,
+   "link_ids": "87",
+   "start_px": "(1488.5,1193.5)",
+   "start_game": "(5954.0,4774.0)"
+  },
+  {
+   "region_id": 879,
+   "region_name": "동 캐롤라인 해저분지",
+   "center_px_x": 1703,
+   "center_px_y": 1138,
+   "center_game_x": 6812,
+   "center_game_y": 4552.0,
+   "link_count": 1,
+   "link_ids": "74",
+   "start_px": "(1641.5,1065.5)",
+   "start_game": "(6566.0,4262.0)"
+  },
+  {
+   "region_id": 880,
+   "region_name": "멜라네시아 해저분지",
+   "center_px_x": 1889,
+   "center_px_y": 1151,
+   "center_game_x": 7556,
+   "center_game_y": 4604.0,
+   "link_count": 1,
+   "link_ids": "95",
+   "start_px": "(1833.5,1257.5)",
+   "start_game": "(7334.0,5030.0)"
+  },
+  {
+   "region_id": 881,
+   "region_name": "중앙 태평양 해저분지 서쪽",
+   "center_px_x": 2144,
+   "center_px_y": 1150,
+   "center_game_x": 8576,
+   "center_game_y": 4600.0,
+   "link_count": 1,
+   "link_ids": "89",
+   "start_px": "(2017.5,1216.5)",
+   "start_game": "(8070.0,4866.0)"
+  },
+  {
+   "region_id": 882,
+   "region_name": "중앙 태평양 해저분지",
+   "center_px_x": 2495,
+   "center_px_y": 1151,
+   "center_game_x": 9980,
+   "center_game_y": 4604.0,
+   "link_count": 1,
+   "link_ids": "92",
+   "start_px": "(2530.5,1240.5)",
+   "start_game": "(10122.0,4962.0)"
+  },
+  {
+   "region_id": 883,
+   "region_name": "중앙 태평양 해저분지 동쪽",
+   "center_px_x": 2813,
+   "center_px_y": 1154,
+   "center_game_x": 11252,
+   "center_game_y": 4616.0,
+   "link_count": 1,
+   "link_ids": "90",
+   "start_px": "(2742.5,1235.5)",
+   "start_game": "(10970.0,4942.0)"
+  },
+  {
+   "region_id": 884,
+   "region_name": "남 카리브 해",
+   "center_px_x": 3370,
+   "center_px_y": 1066,
+   "center_game_x": 13480,
+   "center_game_y": 4264.0,
+   "link_count": 1,
+   "link_ids": "72",
+   "start_px": "(3419.5,1060.5)",
+   "start_game": "(13678.0,4242.0)"
+  },
+  {
+   "region_id": 885,
+   "region_name": "중앙대서양",
+   "center_px_x": 3617,
+   "center_px_y": 1087,
+   "center_game_x": 14468,
+   "center_game_y": 4348.0,
+   "link_count": 1,
+   "link_ids": "70",
+   "start_px": "(3715.5,1047.5)",
+   "start_game": "(14862.0,4190.0)"
+  },
+  {
+   "region_id": 886,
+   "region_name": "곡물해안 앞바다",
+   "center_px_x": 3862,
+   "center_px_y": 1166,
+   "center_game_x": 15448,
+   "center_game_y": 4664.0,
+   "link_count": 1,
+   "link_ids": "69",
+   "start_px": "(3845.5,1044.5)",
+   "start_game": "(15382.0,4178.0)"
+  },
+  {
+   "region_id": 901,
+   "region_name": "테우안테펙 만",
+   "center_px_x": 3008,
+   "center_px_y": 1104,
+   "center_game_x": 12032,
+   "center_game_y": 4416.0,
+   "link_count": 1,
+   "link_ids": "77",
+   "start_px": "(3050.5,1134.5)",
+   "start_game": "(12202.0,4538.0)"
+  },
+  {
+   "region_id": 902,
+   "region_name": "파나마 만",
+   "center_px_x": 3126,
+   "center_px_y": 1103,
+   "center_game_x": 12504,
+   "center_game_y": 4412.0,
+   "link_count": 1,
+   "link_ids": "78",
+   "start_px": "(3145.0,1135.5)",
+   "start_game": "(12580.0,4542.0)"
+  },
+  {
+   "region_id": 911,
+   "region_name": "인도 남쪽 해안 앞바다",
+   "center_px_x": 858,
+   "center_px_y": 1156,
+   "center_game_x": 3432,
+   "center_game_y": 4624.0,
+   "link_count": 1,
+   "link_ids": "75",
+   "start_px": "(790.5,1104.5)",
+   "start_game": "(3162.0,4418.0)"
+  },
+  {
+   "region_id": 912,
+   "region_name": "안다만 해",
+   "center_px_x": 1040,
+   "center_px_y": 1145,
+   "center_game_x": 4160,
+   "center_game_y": 4580.0,
+   "link_count": 1,
+   "link_ids": "76",
+   "start_px": "(1113.5,1112.5)",
+   "start_game": "(4454.0,4450.0)"
+  },
+  {
+   "region_id": 927,
+   "region_name": "기니 만",
+   "center_px_x": 60,
+   "center_px_y": 1210,
+   "center_game_x": 240,
+   "center_game_y": 4840.0,
+   "link_count": 1,
+   "link_ids": "81",
+   "start_px": "(30.5,1151.5)",
+   "start_game": "(122.0,4606.0)"
+  },
+  {
+   "region_id": 932,
+   "region_name": "황금해안 앞바다",
+   "center_px_x": 4032,
+   "center_px_y": 1208,
+   "center_game_x": 16128,
+   "center_game_y": 4832.0,
+   "link_count": 1,
+   "link_ids": "83",
+   "start_px": "(3999.5,1169.5)",
+   "start_game": "(15998.0,4678.0)"
+  },
+  {
+   "region_id": 949,
+   "region_name": "잔지바르 앞바다",
+   "center_px_x": 624,
+   "center_px_y": 1218,
+   "center_game_x": 2496,
+   "center_game_y": 4872.0,
+   "link_count": 1,
+   "link_ids": "91",
+   "start_px": "(457.5,1236.5)",
+   "start_game": "(1830.0,4946.0)"
+  },
+  {
+   "region_id": 950,
+   "region_name": "자바 해",
+   "center_px_x": 1234,
+   "center_px_y": 1222,
+   "center_game_x": 4936,
+   "center_game_y": 4888.0,
+   "link_count": 1,
+   "link_ids": "88",
+   "start_px": "(1169.5,1195.5)",
+   "start_game": "(4678.0,4782.0)"
+  },
+  {
+   "region_id": 953,
+   "region_name": "갈라파고스 제도 앞바다",
+   "center_px_x": 3009,
+   "center_px_y": 1217,
+   "center_game_x": 12036,
+   "center_game_y": 4868.0,
+   "link_count": 1,
+   "link_ids": "84",
+   "start_px": "(3049.5,1171.5)",
+   "start_game": "(12198.0,4686.0)"
+  },
+  {
+   "region_id": 954,
+   "region_name": "과야킬 만",
+   "center_px_x": 3114,
+   "center_px_y": 1219,
+   "center_game_x": 12456,
+   "center_game_y": 4876.0,
+   "link_count": 1,
+   "link_ids": "96",
+   "start_px": "(3160.5,1263.5)",
+   "start_game": "(12642.0,5054.0)"
+  },
+  {
+   "region_id": 955,
+   "region_name": "아마존강 유역",
+   "center_px_x": 3531,
+   "center_px_y": 1193,
+   "center_game_x": 14124,
+   "center_game_y": 4772.0,
+   "link_count": 1,
+   "link_ids": "82",
+   "start_px": "(3489.5,1169.5)",
+   "start_game": "(13958.0,4678.0)"
+  },
+  {
+   "region_id": 956,
+   "region_name": "산로케곶 앞바다",
+   "center_px_x": 3698,
+   "center_px_y": 1203,
+   "center_game_x": 14792,
+   "center_game_y": 4812.0,
+   "link_count": 1,
+   "link_ids": "86",
+   "start_px": "(3736.5,1182.5)",
+   "start_game": "(14946.0,4730.0)"
+  },
+  {
+   "region_id": 982,
+   "region_name": "중부 인도양",
+   "center_px_x": 957,
+   "center_px_y": 1312,
+   "center_game_x": 3828,
+   "center_game_y": 5248.0,
+   "link_count": 1,
+   "link_ids": "94",
+   "start_px": "(1102.5,1257.5)",
+   "start_game": "(4410.0,5030.0)"
+  },
+  {
+   "region_id": 983,
+   "region_name": "반다 해",
+   "center_px_x": 1469,
+   "center_px_y": 1286,
+   "center_game_x": 5876,
+   "center_game_y": 5144.0,
+   "link_count": 1,
+   "link_ids": "93",
+   "start_px": "(1374.5,1253.5)",
+   "start_game": "(5498.0,5014.0)"
+  },
+  {
+   "region_id": 1010,
+   "region_name": "나미비아 앞바다",
+   "center_px_x": 72,
+   "center_px_y": 1343,
+   "center_game_x": 288,
+   "center_game_y": 5372.0,
+   "link_count": 1,
+   "link_ids": "99",
+   "start_px": "(20.5,1311.5)",
+   "start_game": "(82.0,5246.0)"
+  },
+  {
+   "region_id": 1011,
+   "region_name": "마다가스카르 앞바다",
+   "center_px_x": 622,
+   "center_px_y": 1344,
+   "center_game_x": 2488,
+   "center_game_y": 5376.0,
+   "link_count": 1,
+   "link_ids": "104",
+   "start_px": "(406.5,1389.5)",
+   "start_game": "(1626.0,5558.0)"
+  },
+  {
+   "region_id": 1014,
+   "region_name": "자바섬 남쪽 앞바다",
+   "center_px_x": 1230,
+   "center_px_y": 1328,
+   "center_game_x": 4920,
+   "center_game_y": 5312.0,
+   "link_count": 1,
+   "link_ids": "103",
+   "start_px": "(1167.5,1376.5)",
+   "start_game": "(4670.0,5506.0)"
+  },
+  {
+   "region_id": 1016,
+   "region_name": "아라푸라 해",
+   "center_px_x": 1667,
+   "center_px_y": 1381,
+   "center_game_x": 6668,
+   "center_game_y": 5524.0,
+   "link_count": 1,
+   "link_ids": "107",
+   "start_px": "(1490.5,1441.5)",
+   "start_game": "(5962.0,5766.0)"
+  },
+  {
+   "region_id": 1017,
+   "region_name": "산호해",
+   "center_px_x": 1920,
+   "center_px_y": 1409,
+   "center_game_x": 7680,
+   "center_game_y": 5636.0,
+   "link_count": 1,
+   "link_ids": "113",
+   "start_px": "(1806.5,1504.5)",
+   "start_game": "(7226.0,6018.0)"
+  },
+  {
+   "region_id": 1018,
+   "region_name": "사모아 해저분지",
+   "center_px_x": 2145,
+   "center_px_y": 1407,
+   "center_game_x": 8580,
+   "center_game_y": 5628.0,
+   "link_count": 1,
+   "link_ids": "97",
+   "start_px": "(2064.5,1297.5)",
+   "start_game": "(8258.0,5190.0)"
+  },
+  {
+   "region_id": 1019,
+   "region_name": "남태평양 해저분지 북쪽",
+   "center_px_x": 2465,
+   "center_px_y": 1407,
+   "center_game_x": 9860,
+   "center_game_y": 5628.0,
+   "link_count": 1,
+   "link_ids": "102",
+   "start_px": "(2336.5,1349.5)",
+   "start_game": "(9346.0,5398.0)"
+  },
+  {
+   "region_id": 1020,
+   "region_name": "남태평양 해저분지 동쪽",
+   "center_px_x": 2880,
+   "center_px_y": 1536,
+   "center_game_x": 11520,
+   "center_game_y": 6144.0,
+   "link_count": 1,
+   "link_ids": "100",
+   "start_px": "(2846.5,1343.5)",
+   "start_game": "(11386.0,5374.0)"
+  },
+  {
+   "region_id": 1021,
+   "region_name": "페루 해저분지",
+   "center_px_x": 3165,
+   "center_px_y": 1415,
+   "center_game_x": 12660,
+   "center_game_y": 5660.0,
+   "link_count": 1,
+   "link_ids": "112",
+   "start_px": "(3220.5,1494.5)",
+   "start_game": "(12882.0,5978.0)"
+  },
+  {
+   "region_id": 1022,
+   "region_name": "남서 대서양",
+   "center_px_x": 3731,
+   "center_px_y": 1462,
+   "center_game_x": 14924,
+   "center_game_y": 5848.0,
+   "link_count": 1,
+   "link_ids": "98",
+   "start_px": "(3803.5,1304.5)",
+   "start_game": "(15214.0,5218.0)"
+  },
+  {
+   "region_id": 1023,
+   "region_name": "남대서양",
+   "center_px_x": 3969,
+   "center_px_y": 1535,
+   "center_game_x": 15876,
+   "center_game_y": 6140.0,
+   "link_count": 1,
+   "link_ids": "101",
+   "start_px": "(4006.5,1344.5)",
+   "start_game": "(16026.0,5378.0)"
+  },
+  {
+   "region_id": 1030,
+   "region_name": "오스트레일리아 서부 해저분지",
+   "center_px_x": 1371,
+   "center_px_y": 1431,
+   "center_game_x": 5484,
+   "center_game_y": 5724.0,
+   "link_count": 1,
+   "link_ids": "105",
+   "start_px": "(1341.5,1403.5)",
+   "start_game": "(5366.0,5614.0)"
+  },
+  {
+   "region_id": 1037,
+   "region_name": "희망봉 앞바다",
+   "center_px_x": 114,
+   "center_px_y": 1515,
+   "center_game_x": 456,
+   "center_game_y": 6060.0,
+   "link_count": 1,
+   "link_ids": "108",
+   "start_px": "(151.5,1450.5)",
+   "start_game": "(606.0,5802.0)"
+  },
+  {
+   "region_id": 1038,
+   "region_name": "모잠비크해협",
+   "center_px_x": 448,
+   "center_px_y": 1506,
+   "center_game_x": 1792,
+   "center_game_y": 6024.0,
+   "link_count": 1,
+   "link_ids": "114",
+   "start_px": "(482.5,1523.5)",
+   "start_game": "(1930.0,6094.0)"
+  },
+  {
+   "region_id": 1039,
+   "region_name": "남서인도양",
+   "center_px_x": 641,
+   "center_px_y": 1600,
+   "center_game_x": 2564,
+   "center_game_y": 6400.0,
+   "link_count": 1,
+   "link_ids": "106",
+   "start_px": "(542.5,1440.5)",
+   "start_game": "(2170.0,5762.0)"
+  },
+  {
+   "region_id": 1040,
+   "region_name": "남인도양",
+   "center_px_x": 896,
+   "center_px_y": 1599,
+   "center_game_x": 3584,
+   "center_game_y": 6396.0,
+   "link_count": 1,
+   "link_ids": "111",
+   "start_px": "(832.5,1472.5)",
+   "start_game": "(3330.0,5890.0)"
+  },
+  {
+   "region_id": 1041,
+   "region_name": "남동인도양",
+   "center_px_x": 1152,
+   "center_px_y": 1599,
+   "center_game_x": 4608,
+   "center_game_y": 6396.0,
+   "link_count": 1,
+   "link_ids": "110",
+   "start_px": "(1216.5,1471.5)",
+   "start_game": "(4866.0,5886.0)"
+  },
+  {
+   "region_id": 1044,
+   "region_name": "부에노스아이레스 앞바다",
+   "center_px_x": 3519,
+   "center_px_y": 1553,
+   "center_game_x": 14076,
+   "center_game_y": 6212.0,
+   "link_count": 1,
+   "link_ids": "109",
+   "start_px": "(3557.5,1456.5)",
+   "start_game": "(14230.0,5826.0)"
+  },
+  {
+   "region_id": 1048,
+   "region_name": "아굴라스 곶",
+   "center_px_x": 329,
+   "center_px_y": 1554,
+   "center_game_x": 1316,
+   "center_game_y": 6216.0,
+   "link_count": 1,
+   "link_ids": "116",
+   "start_px": "(302.5,1569.5)",
+   "start_game": "(1210.0,6278.0)"
+  },
+  {
+   "region_id": 1065,
+   "region_name": "퍼스 해저분지",
+   "center_px_x": 1357,
+   "center_px_y": 1689,
+   "center_game_x": 5428,
+   "center_game_y": 6756.0,
+   "link_count": 1,
+   "link_ids": "115",
+   "start_px": "(1347.5,1553.5)",
+   "start_game": "(5390.0,6214.0)"
+  },
+  {
+   "region_id": 1066,
+   "region_name": "태즈먼 해",
+   "center_px_x": 1937,
+   "center_px_y": 1676,
+   "center_game_x": 7748,
+   "center_game_y": 6704.0,
+   "link_count": 1,
+   "link_ids": "124",
+   "start_px": "(1751.5,1697.5)",
+   "start_game": "(7006.0,6790.0)"
+  },
+  {
+   "region_id": 1067,
+   "region_name": "남태평양 해저분지 서쪽",
+   "center_px_x": 2240,
+   "center_px_y": 1663,
+   "center_game_x": 8960,
+   "center_game_y": 6652.0,
+   "link_count": 1,
+   "link_ids": "118",
+   "start_px": "(2132.5,1607.5)",
+   "start_game": "(8530.0,6430.0)"
+  },
+  {
+   "region_id": 1068,
+   "region_name": "남태평양 해저분지",
+   "center_px_x": 2528,
+   "center_px_y": 1663,
+   "center_game_x": 10112,
+   "center_game_y": 6652.0,
+   "link_count": 1,
+   "link_ids": "117",
+   "start_px": "(2624.5,1591.5)",
+   "start_game": "(10498.0,6366.0)"
+  },
+  {
+   "region_id": 1069,
+   "region_name": "칠레 해저분지",
+   "center_px_x": 3169,
+   "center_px_y": 1685,
+   "center_game_x": 12676,
+   "center_game_y": 6740.0,
+   "link_count": 1,
+   "link_ids": "125",
+   "start_px": "(3294.5,1733.5)",
+   "start_game": "(13178.0,6934.0)"
+  },
+  {
+   "region_id": 1075,
+   "region_name": "케이프 해저분지",
+   "center_px_x": 129,
+   "center_px_y": 1696,
+   "center_game_x": 516,
+   "center_game_y": 6784.0,
+   "link_count": 1,
+   "link_ids": "120",
+   "start_px": "(62.5,1625.5)",
+   "start_game": "(250.0,6502.0)"
+  },
+  {
+   "region_id": 1076,
+   "region_name": "아굴라스 해저분지",
+   "center_px_x": 385,
+   "center_px_y": 1697,
+   "center_game_x": 1540,
+   "center_game_y": 6788.0,
+   "link_count": 1,
+   "link_ids": "123",
+   "start_px": "(318.5,1664.5)",
+   "start_game": "(1274.0,6658.0)"
+  },
+  {
+   "region_id": 1077,
+   "region_name": "아르헨티나 해저분지",
+   "center_px_x": 3492,
+   "center_px_y": 1698,
+   "center_game_x": 13968,
+   "center_game_y": 6792.0,
+   "link_count": 1,
+   "link_ids": "119",
+   "start_px": "(3365.5,1616.5)",
+   "start_game": "(13462.0,6466.0)"
+  },
+  {
+   "region_id": 1078,
+   "region_name": "조지아 해저분지",
+   "center_px_x": 3745,
+   "center_px_y": 1696,
+   "center_game_x": 14980,
+   "center_game_y": 6784.0,
+   "link_count": 1,
+   "link_ids": "121",
+   "start_px": "(3789.5,1631.5)",
+   "start_game": "(15158.0,6526.0)"
+  },
+  {
+   "region_id": 1080,
+   "region_name": "오스트레일리아 남부 해저분지",
+   "center_px_x": 1586,
+   "center_px_y": 1717,
+   "center_game_x": 6344,
+   "center_game_y": 6868.0,
+   "link_count": 1,
+   "link_ids": "122",
+   "start_px": "(1504.5,1645.5)",
+   "start_game": "(6018.0,6582.0)"
+  }
+ ],
+ "links": [
+  {
+   "link_id": 1,
+   "region_id": 44,
+   "region_name": "보퍼트 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 1,
+     "region_id": 44,
+     "region_name": "보퍼트 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2621.5,
+     "px_y": 101.5,
+     "game_x": 10486.0,
+     "game_y": 406.0
+    },
+    {
+     "link_id": 1,
+     "region_id": 44,
+     "region_name": "보퍼트 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2585.5,
+     "px_y": 276.5,
+     "game_x": 10342.0,
+     "game_y": 1106.0
+    },
+    {
+     "link_id": 1,
+     "region_id": 44,
+     "region_name": "보퍼트 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2670.5,
+     "px_y": 212.5,
+     "game_x": 10682.0,
+     "game_y": 850.0
+    },
+    {
+     "link_id": 1,
+     "region_id": 44,
+     "region_name": "보퍼트 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2719.5,
+     "px_y": 183.5,
+     "game_x": 10878.0,
+     "game_y": 734.0
+    }
+   ]
+  },
+  {
+   "link_id": 2,
+   "region_id": 48,
+   "region_name": "북극제도 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 2,
+     "region_id": 48,
+     "region_name": "북극제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2831.5,
+     "px_y": 107.5,
+     "game_x": 11326.0,
+     "game_y": 430.0
+    },
+    {
+     "link_id": 2,
+     "region_id": 48,
+     "region_name": "북극제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2813.5,
+     "px_y": 320.5,
+     "game_x": 11254.0,
+     "game_y": 1282.0
+    },
+    {
+     "link_id": 2,
+     "region_id": 48,
+     "region_name": "북극제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3020.5,
+     "px_y": 344.5,
+     "game_x": 12082.0,
+     "game_y": 1378.0
+    },
+    {
+     "link_id": 2,
+     "region_id": 48,
+     "region_name": "북극제도 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2946.5,
+     "px_y": 251.5,
+     "game_x": 11786.0,
+     "game_y": 1006.0
+    }
+   ]
+  },
+  {
+   "link_id": 3,
+   "region_id": 50,
+   "region_name": "라프테프 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 3,
+     "region_id": 50,
+     "region_name": "라프테프 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1241.5,
+     "px_y": 152.5,
+     "game_x": 4966.0,
+     "game_y": 610.0
+    },
+    {
+     "link_id": 3,
+     "region_id": 50,
+     "region_name": "라프테프 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1306.5,
+     "px_y": 209.5,
+     "game_x": 5226.0,
+     "game_y": 838.0
+    },
+    {
+     "link_id": 3,
+     "region_id": 50,
+     "region_name": "라프테프 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1399.5,
+     "px_y": 221.5,
+     "game_x": 5598.0,
+     "game_y": 886.0
+    },
+    {
+     "link_id": 3,
+     "region_id": 50,
+     "region_name": "라프테프 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1446.5,
+     "px_y": 195.5,
+     "game_x": 5786.0,
+     "game_y": 782.0
+    }
+   ]
+  },
+  {
+   "link_id": 4,
+   "region_id": 55,
+   "region_name": "서 바렌츠해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 4,
+     "region_id": 55,
+     "region_name": "서 바렌츠해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 96.5,
+     "px_y": 169.5,
+     "game_x": 386.0,
+     "game_y": 678.0
+    },
+    {
+     "link_id": 4,
+     "region_id": 55,
+     "region_name": "서 바렌츠해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 194.5,
+     "px_y": 156.5,
+     "game_x": 778.0,
+     "game_y": 626.0
+    },
+    {
+     "link_id": 4,
+     "region_id": 55,
+     "region_name": "서 바렌츠해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 255.5,
+     "px_y": 191.5,
+     "game_x": 1022.0,
+     "game_y": 766.0
+    },
+    {
+     "link_id": 4,
+     "region_id": 55,
+     "region_name": "서 바렌츠해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 311.5,
+     "px_y": 123.5,
+     "game_x": 1246.0,
+     "game_y": 494.0
+    }
+   ]
+  },
+  {
+   "link_id": 5,
+   "region_id": 43,
+   "region_name": "동 카라해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 5,
+     "region_id": 43,
+     "region_name": "동 카라해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 985.5,
+     "px_y": 183.5,
+     "game_x": 3942.0,
+     "game_y": 734.0
+    },
+    {
+     "link_id": 5,
+     "region_id": 43,
+     "region_name": "동 카라해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1050.5,
+     "px_y": 170.5,
+     "game_x": 4202.0,
+     "game_y": 682.0
+    },
+    {
+     "link_id": 5,
+     "region_id": 43,
+     "region_name": "동 카라해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1127.5,
+     "px_y": 160.5,
+     "game_x": 4510.0,
+     "game_y": 642.0
+    },
+    {
+     "link_id": 5,
+     "region_id": 43,
+     "region_name": "동 카라해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1190.5,
+     "px_y": 123.5,
+     "game_x": 4762.0,
+     "game_y": 494.0
+    }
+   ]
+  },
+  {
+   "link_id": 6,
+   "region_id": 57,
+   "region_name": "동 바렌츠해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 6,
+     "region_id": 57,
+     "region_name": "동 바렌츠해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 446.5,
+     "px_y": 185.5,
+     "game_x": 1786.0,
+     "game_y": 742.0
+    },
+    {
+     "link_id": 6,
+     "region_id": 57,
+     "region_name": "동 바렌츠해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 542.5,
+     "px_y": 134.5,
+     "game_x": 2170.0,
+     "game_y": 538.0
+    },
+    {
+     "link_id": 6,
+     "region_id": 57,
+     "region_name": "동 바렌츠해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 603.5,
+     "px_y": 206.5,
+     "game_x": 2414.0,
+     "game_y": 826.0
+    },
+    {
+     "link_id": 6,
+     "region_id": 57,
+     "region_name": "동 바렌츠해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 603.5,
+     "px_y": 283.5,
+     "game_x": 2414.0,
+     "game_y": 1134.0
+    }
+   ]
+  },
+  {
+   "link_id": 7,
+   "region_id": 56,
+   "region_name": "로포텐 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 7,
+     "region_id": 56,
+     "region_name": "로포텐 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3939.5,
+     "px_y": 190.5,
+     "game_x": 15758.0,
+     "game_y": 762.0
+    },
+    {
+     "link_id": 7,
+     "region_id": 56,
+     "region_name": "로포텐 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3994.5,
+     "px_y": 127.5,
+     "game_x": 15978.0,
+     "game_y": 510.0
+    },
+    {
+     "link_id": 7,
+     "region_id": 56,
+     "region_name": "로포텐 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 4095.5,
+     "px_y": 150.5,
+     "game_x": 16382.0,
+     "game_y": 602.0
+    }
+   ]
+  },
+  {
+   "link_id": 8,
+   "region_id": 2,
+   "region_name": "프람 해협",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 8,
+     "region_id": 2,
+     "region_name": "프람 해협",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3743.5,
+     "px_y": 192.5,
+     "game_x": 14974.0,
+     "game_y": 770.0
+    },
+    {
+     "link_id": 8,
+     "region_id": 2,
+     "region_name": "프람 해협",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3814.5,
+     "px_y": 224.5,
+     "game_x": 15258.0,
+     "game_y": 898.0
+    },
+    {
+     "link_id": 8,
+     "region_id": 2,
+     "region_name": "프람 해협",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3889.5,
+     "px_y": 138.5,
+     "game_x": 15558.0,
+     "game_y": 554.0
+    }
+   ]
+  },
+  {
+   "link_id": 9,
+   "region_id": 38,
+   "region_name": "북그린란드섬 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 9,
+     "region_id": 38,
+     "region_name": "북그린란드섬 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3465.5,
+     "px_y": 216.5,
+     "game_x": 13862.0,
+     "game_y": 866.0
+    },
+    {
+     "link_id": 9,
+     "region_id": 38,
+     "region_name": "북그린란드섬 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3506.5,
+     "px_y": 138.5,
+     "game_x": 14026.0,
+     "game_y": 554.0
+    },
+    {
+     "link_id": 9,
+     "region_id": 38,
+     "region_name": "북그린란드섬 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3708.5,
+     "px_y": 116.5,
+     "game_x": 14834.0,
+     "game_y": 466.0
+    },
+    {
+     "link_id": 9,
+     "region_id": 38,
+     "region_name": "북그린란드섬 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3671.5,
+     "px_y": 232.5,
+     "game_x": 14686.0,
+     "game_y": 930.0
+    }
+   ]
+  },
+  {
+   "link_id": 10,
+   "region_id": 47,
+   "region_name": "코텔니 섬 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 10,
+     "region_id": 47,
+     "region_name": "코텔니 섬 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1496.5,
+     "px_y": 234.5,
+     "game_x": 5986.0,
+     "game_y": 938.0
+    },
+    {
+     "link_id": 10,
+     "region_id": 47,
+     "region_name": "코텔니 섬 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1582.5,
+     "px_y": 250.5,
+     "game_x": 6330.0,
+     "game_y": 1002.0
+    },
+    {
+     "link_id": 10,
+     "region_id": 47,
+     "region_name": "코텔니 섬 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1636.5,
+     "px_y": 233.5,
+     "game_x": 6546.0,
+     "game_y": 934.0
+    },
+    {
+     "link_id": 10,
+     "region_id": 47,
+     "region_name": "코텔니 섬 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1703.5,
+     "px_y": 206.5,
+     "game_x": 6814.0,
+     "game_y": 826.0
+    }
+   ]
+  },
+  {
+   "link_id": 11,
+   "region_id": 37,
+   "region_name": "엘즈미어 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 11,
+     "region_id": 37,
+     "region_name": "엘즈미어 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3392.5,
+     "px_y": 236.5,
+     "game_x": 13570.0,
+     "game_y": 946.0
+    },
+    {
+     "link_id": 11,
+     "region_id": 37,
+     "region_name": "엘즈미어 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3416.5,
+     "px_y": 101.5,
+     "game_x": 13666.0,
+     "game_y": 406.0
+    },
+    {
+     "link_id": 11,
+     "region_id": 37,
+     "region_name": "엘즈미어 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3258.5,
+     "px_y": 157.5,
+     "game_x": 13034.0,
+     "game_y": 630.0
+    },
+    {
+     "link_id": 11,
+     "region_id": 37,
+     "region_name": "엘즈미어 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3134.5,
+     "px_y": 120.5,
+     "game_x": 12538.0,
+     "game_y": 482.0
+    }
+   ]
+  },
+  {
+   "link_id": 12,
+   "region_id": 60,
+   "region_name": "동 시베리아해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 12,
+     "region_id": 60,
+     "region_name": "동 시베리아해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1752.5,
+     "px_y": 260.5,
+     "game_x": 7010.0,
+     "game_y": 1042.0
+    },
+    {
+     "link_id": 12,
+     "region_id": 60,
+     "region_name": "동 시베리아해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1838.5,
+     "px_y": 286.5,
+     "game_x": 7354.0,
+     "game_y": 1146.0
+    },
+    {
+     "link_id": 12,
+     "region_id": 60,
+     "region_name": "동 시베리아해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1943.5,
+     "px_y": 302.5,
+     "game_x": 7774.0,
+     "game_y": 1210.0
+    },
+    {
+     "link_id": 12,
+     "region_id": 60,
+     "region_name": "동 시베리아해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2018.5,
+     "px_y": 285.5,
+     "game_x": 8074.0,
+     "game_y": 1142.0
+    }
+   ]
+  },
+  {
+   "link_id": 13,
+   "region_id": 59,
+   "region_name": "배로우 곶 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 13,
+     "region_id": 59,
+     "region_name": "배로우 곶 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2332.5,
+     "px_y": 260.5,
+     "game_x": 9330.0,
+     "game_y": 1042.0
+    },
+    {
+     "link_id": 13,
+     "region_id": 59,
+     "region_name": "배로우 곶 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2385.5,
+     "px_y": 212.5,
+     "game_x": 9542.0,
+     "game_y": 850.0
+    },
+    {
+     "link_id": 13,
+     "region_id": 59,
+     "region_name": "배로우 곶 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2526.5,
+     "px_y": 276.5,
+     "game_x": 10106.0,
+     "game_y": 1106.0
+    },
+    {
+     "link_id": 13,
+     "region_id": 59,
+     "region_name": "배로우 곶 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2503.5,
+     "px_y": 172.5,
+     "game_x": 10014.0,
+     "game_y": 690.0
+    }
+   ]
+  },
+  {
+   "link_id": 14,
+   "region_id": 70,
+   "region_name": "백해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 14,
+     "region_id": 70,
+     "region_name": "백해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 335.5,
+     "px_y": 272.5,
+     "game_x": 1342.0,
+     "game_y": 1090.0
+    },
+    {
+     "link_id": 14,
+     "region_id": 70,
+     "region_name": "백해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 416.5,
+     "px_y": 310.5,
+     "game_x": 1666.0,
+     "game_y": 1242.0
+    },
+    {
+     "link_id": 14,
+     "region_id": 70,
+     "region_name": "백해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 475.5,
+     "px_y": 362.5,
+     "game_x": 1902.0,
+     "game_y": 1450.0
+    },
+    {
+     "link_id": 14,
+     "region_id": 70,
+     "region_name": "백해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 496.5,
+     "px_y": 312.5,
+     "game_x": 1986.0,
+     "game_y": 1250.0
+    }
+   ]
+  },
+  {
+   "link_id": 15,
+   "region_id": 58,
+   "region_name": "추크치 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 15,
+     "region_id": 58,
+     "region_name": "추크치 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2094.5,
+     "px_y": 276.5,
+     "game_x": 8378.0,
+     "game_y": 1106.0
+    },
+    {
+     "link_id": 15,
+     "region_id": 58,
+     "region_name": "추크치 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2112.5,
+     "px_y": 340.5,
+     "game_x": 8450.0,
+     "game_y": 1362.0
+    },
+    {
+     "link_id": 15,
+     "region_id": 58,
+     "region_name": "추크치 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2218.5,
+     "px_y": 348.5,
+     "game_x": 8874.0,
+     "game_y": 1394.0
+    },
+    {
+     "link_id": 15,
+     "region_id": 58,
+     "region_name": "추크치 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2246.5,
+     "px_y": 290.5,
+     "game_x": 8986.0,
+     "game_y": 1162.0
+    }
+   ]
+  },
+  {
+   "link_id": 16,
+   "region_id": 49,
+   "region_name": "서 카라해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 16,
+     "region_id": 49,
+     "region_name": "서 카라해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 672.5,
+     "px_y": 311.5,
+     "game_x": 2690.0,
+     "game_y": 1246.0
+    },
+    {
+     "link_id": 16,
+     "region_id": 49,
+     "region_name": "서 카라해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 748.5,
+     "px_y": 300.5,
+     "game_x": 2994.0,
+     "game_y": 1202.0
+    },
+    {
+     "link_id": 16,
+     "region_id": 49,
+     "region_name": "서 카라해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 840.5,
+     "px_y": 245.5,
+     "game_x": 3362.0,
+     "game_y": 982.0
+    },
+    {
+     "link_id": 16,
+     "region_id": 49,
+     "region_name": "서 카라해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 935.5,
+     "px_y": 200.5,
+     "game_x": 3742.0,
+     "game_y": 802.0
+    }
+   ]
+  },
+  {
+   "link_id": 17,
+   "region_id": 75,
+   "region_name": "남그린란드섬 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 17,
+     "region_id": 75,
+     "region_name": "남그린란드섬 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3657.5,
+     "px_y": 319.5,
+     "game_x": 14630.0,
+     "game_y": 1278.0
+    },
+    {
+     "link_id": 17,
+     "region_id": 75,
+     "region_name": "남그린란드섬 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3705.5,
+     "px_y": 260.5,
+     "game_x": 14822.0,
+     "game_y": 1042.0
+    },
+    {
+     "link_id": 17,
+     "region_id": 75,
+     "region_name": "남그린란드섬 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3461.5,
+     "px_y": 370.5,
+     "game_x": 13846.0,
+     "game_y": 1482.0
+    },
+    {
+     "link_id": 17,
+     "region_id": 75,
+     "region_name": "남그린란드섬 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3513.5,
+     "px_y": 267.5,
+     "game_x": 14054.0,
+     "game_y": 1070.0
+    }
+   ]
+  },
+  {
+   "link_id": 18,
+   "region_id": 73,
+   "region_name": "배핀 만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 18,
+     "region_id": 73,
+     "region_name": "배핀 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3422.5,
+     "px_y": 349.5,
+     "game_x": 13690.0,
+     "game_y": 1398.0
+    },
+    {
+     "link_id": 18,
+     "region_id": 73,
+     "region_name": "배핀 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3342.5,
+     "px_y": 367.5,
+     "game_x": 13370.0,
+     "game_y": 1470.0
+    },
+    {
+     "link_id": 18,
+     "region_id": 73,
+     "region_name": "배핀 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3390.5,
+     "px_y": 317.5,
+     "game_x": 13562.0,
+     "game_y": 1270.0
+    },
+    {
+     "link_id": 18,
+     "region_id": 73,
+     "region_name": "배핀 만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3447.5,
+     "px_y": 367.5,
+     "game_x": 13790.0,
+     "game_y": 1470.0
+    }
+   ]
+  },
+  {
+   "link_id": 19,
+   "region_id": 77,
+   "region_name": "노르웨이 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 19,
+     "region_id": 77,
+     "region_name": "노르웨이 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 33.5,
+     "px_y": 351.5,
+     "game_x": 134.0,
+     "game_y": 1406.0
+    },
+    {
+     "link_id": 19,
+     "region_id": 77,
+     "region_name": "노르웨이 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4061.5,
+     "px_y": 273.5,
+     "game_x": 16246.0,
+     "game_y": 1094.0
+    },
+    {
+     "link_id": 19,
+     "region_id": 77,
+     "region_name": "노르웨이 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3991.5,
+     "px_y": 364.5,
+     "game_x": 15966.0,
+     "game_y": 1458.0
+    }
+   ]
+  },
+  {
+   "link_id": 20,
+   "region_id": 76,
+   "region_name": "덴마크 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 20,
+     "region_id": 76,
+     "region_name": "덴마크 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3884.0,
+     "px_y": 365.5,
+     "game_x": 15536.0,
+     "game_y": 1462.0
+    },
+    {
+     "link_id": 20,
+     "region_id": 76,
+     "region_name": "덴마크 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3827.5,
+     "px_y": 276.5,
+     "game_x": 15310.0,
+     "game_y": 1106.0
+    },
+    {
+     "link_id": 20,
+     "region_id": 76,
+     "region_name": "덴마크 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3778.5,
+     "px_y": 302.5,
+     "game_x": 15114.0,
+     "game_y": 1210.0
+    }
+   ]
+  },
+  {
+   "link_id": 21,
+   "region_id": 72,
+   "region_name": "배핀 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 21,
+     "region_id": 72,
+     "region_name": "배핀 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3245.5,
+     "px_y": 366.5,
+     "game_x": 12982.0,
+     "game_y": 1466.0
+    },
+    {
+     "link_id": 21,
+     "region_id": 72,
+     "region_name": "배핀 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3197.5,
+     "px_y": 270.5,
+     "game_x": 12790.0,
+     "game_y": 1082.0
+    },
+    {
+     "link_id": 21,
+     "region_id": 72,
+     "region_name": "배핀 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3092.5,
+     "px_y": 281.5,
+     "game_x": 12370.0,
+     "game_y": 1126.0
+    },
+    {
+     "link_id": 21,
+     "region_id": 72,
+     "region_name": "배핀 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3118.5,
+     "px_y": 355.5,
+     "game_x": 12474.0,
+     "game_y": 1422.0
+    }
+   ]
+  },
+  {
+   "link_id": 22,
+   "region_id": 69,
+   "region_name": "북 노르웨이해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 22,
+     "region_id": 69,
+     "region_name": "북 노르웨이해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 82.5,
+     "px_y": 368.5,
+     "game_x": 330.0,
+     "game_y": 1474.0
+    },
+    {
+     "link_id": 22,
+     "region_id": 69,
+     "region_name": "북 노르웨이해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 140.5,
+     "px_y": 330.5,
+     "game_x": 562.0,
+     "game_y": 1322.0
+    },
+    {
+     "link_id": 22,
+     "region_id": 69,
+     "region_name": "북 노르웨이해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 181.5,
+     "px_y": 291.5,
+     "game_x": 726.0,
+     "game_y": 1166.0
+    },
+    {
+     "link_id": 22,
+     "region_id": 69,
+     "region_name": "북 노르웨이해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 239.5,
+     "px_y": 281.5,
+     "game_x": 958.0,
+     "game_y": 1126.0
+    }
+   ]
+  },
+  {
+   "link_id": 23,
+   "region_id": 98,
+   "region_name": "허드슨 해협",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 23,
+     "region_id": 98,
+     "region_name": "허드슨 해협",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3307.5,
+     "px_y": 395.5,
+     "game_x": 13230.0,
+     "game_y": 1582.0
+    },
+    {
+     "link_id": 23,
+     "region_id": 98,
+     "region_name": "허드슨 해협",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3213.5,
+     "px_y": 431.5,
+     "game_x": 12854.0,
+     "game_y": 1726.0
+    },
+    {
+     "link_id": 23,
+     "region_id": 98,
+     "region_name": "허드슨 해협",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3232.5,
+     "px_y": 489.5,
+     "game_x": 12930.0,
+     "game_y": 1958.0
+    }
+   ]
+  },
+  {
+   "link_id": 24,
+   "region_id": 96,
+   "region_name": "허드슨 만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 24,
+     "region_id": 96,
+     "region_name": "허드슨 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3183.5,
+     "px_y": 446.5,
+     "game_x": 12734.0,
+     "game_y": 1786.0
+    },
+    {
+     "link_id": 24,
+     "region_id": 96,
+     "region_name": "허드슨 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3105.5,
+     "px_y": 511.5,
+     "game_x": 12422.0,
+     "game_y": 2046.0
+    },
+    {
+     "link_id": 24,
+     "region_id": 96,
+     "region_name": "허드슨 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3141.5,
+     "px_y": 593.5,
+     "game_x": 12566.0,
+     "game_y": 2374.0
+    }
+   ]
+  },
+  {
+   "link_id": 25,
+   "region_id": 100,
+   "region_name": "아이슬란드 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 25,
+     "region_id": 100,
+     "region_name": "아이슬란드 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3844.5,
+     "px_y": 456.5,
+     "game_x": 15378.0,
+     "game_y": 1826.0
+    },
+    {
+     "link_id": 25,
+     "region_id": 100,
+     "region_name": "아이슬란드 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3631.5,
+     "px_y": 406.5,
+     "game_x": 14526.0,
+     "game_y": 1626.0
+    },
+    {
+     "link_id": 25,
+     "region_id": 100,
+     "region_name": "아이슬란드 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3669.5,
+     "px_y": 480.5,
+     "game_x": 14678.0,
+     "game_y": 1922.0
+    }
+   ]
+  },
+  {
+   "link_id": 26,
+   "region_id": 99,
+   "region_name": "래브라도 해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 26,
+     "region_id": 99,
+     "region_name": "래브라도 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3560.5,
+     "px_y": 486.5,
+     "game_x": 14242.0,
+     "game_y": 1946.0
+    },
+    {
+     "link_id": 26,
+     "region_id": 99,
+     "region_name": "래브라도 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3501.5,
+     "px_y": 405.5,
+     "game_x": 14006.0,
+     "game_y": 1622.0
+    },
+    {
+     "link_id": 26,
+     "region_id": 99,
+     "region_name": "래브라도 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3422.5,
+     "px_y": 435.5,
+     "game_x": 13690.0,
+     "game_y": 1742.0
+    }
+   ]
+  },
+  {
+   "link_id": 27,
+   "region_id": 94,
+   "region_name": "노르웨이 해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 27,
+     "region_id": 94,
+     "region_name": "노르웨이 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 35.5,
+     "px_y": 489.5,
+     "game_x": 142.0,
+     "game_y": 1958.0
+    },
+    {
+     "link_id": 27,
+     "region_id": 94,
+     "region_name": "노르웨이 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 63.5,
+     "px_y": 433.5,
+     "game_x": 254.0,
+     "game_y": 1734.0
+    },
+    {
+     "link_id": 27,
+     "region_id": 94,
+     "region_name": "노르웨이 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 105.5,
+     "px_y": 405.5,
+     "game_x": 422.0,
+     "game_y": 1622.0
+    }
+   ]
+  },
+  {
+   "link_id": 28,
+   "region_id": 128,
+   "region_name": "오호츠크 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 28,
+     "region_id": 128,
+     "region_name": "오호츠크 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1695.5,
+     "px_y": 509.0,
+     "game_x": 6782.0,
+     "game_y": 2036.0
+    },
+    {
+     "link_id": 28,
+     "region_id": 128,
+     "region_name": "오호츠크 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1681.5,
+     "px_y": 595.5,
+     "game_x": 6726.0,
+     "game_y": 2382.0
+    },
+    {
+     "link_id": 28,
+     "region_id": 128,
+     "region_name": "오호츠크 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1606.5,
+     "px_y": 530.5,
+     "game_x": 6426.0,
+     "game_y": 2122.0
+    },
+    {
+     "link_id": 28,
+     "region_id": 128,
+     "region_name": "오호츠크 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1631.5,
+     "px_y": 596.5,
+     "game_x": 6526.0,
+     "game_y": 2386.0
+    }
+   ]
+  },
+  {
+   "link_id": 29,
+   "region_id": 103,
+   "region_name": "발트해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 29,
+     "region_id": 103,
+     "region_name": "발트해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 204.5,
+     "px_y": 526.5,
+     "game_x": 818.0,
+     "game_y": 2106.0
+    },
+    {
+     "link_id": 29,
+     "region_id": 103,
+     "region_name": "발트해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 259.5,
+     "px_y": 515.5,
+     "game_x": 1038.0,
+     "game_y": 2062.0
+    },
+    {
+     "link_id": 29,
+     "region_id": 103,
+     "region_name": "발트해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 230.5,
+     "px_y": 433.5,
+     "game_x": 922.0,
+     "game_y": 1734.0
+    }
+   ]
+  },
+  {
+   "link_id": 30,
+   "region_id": 138,
+   "region_name": "테라 노바 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 30,
+     "region_id": 138,
+     "region_name": "테라 노바 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3315.5,
+     "px_y": 541.5,
+     "game_x": 13262.0,
+     "game_y": 2166.0
+    },
+    {
+     "link_id": 30,
+     "region_id": 138,
+     "region_name": "테라 노바 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3263.5,
+     "px_y": 602.5,
+     "game_x": 13054.0,
+     "game_y": 2410.0
+    },
+    {
+     "link_id": 30,
+     "region_id": 138,
+     "region_name": "테라 노바 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3305.5,
+     "px_y": 612.5,
+     "game_x": 13222.0,
+     "game_y": 2450.0
+    }
+   ]
+  },
+  {
+   "link_id": 31,
+   "region_id": 114,
+   "region_name": "캄차카 반도 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 31,
+     "region_id": 114,
+     "region_name": "캄차카 반도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1897.5,
+     "px_y": 550.5,
+     "game_x": 7590.0,
+     "game_y": 2202.0
+    },
+    {
+     "link_id": 31,
+     "region_id": 114,
+     "region_name": "캄차카 반도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1861.5,
+     "px_y": 599.5,
+     "game_x": 7446.0,
+     "game_y": 2398.0
+    },
+    {
+     "link_id": 31,
+     "region_id": 114,
+     "region_name": "캄차카 반도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1781.5,
+     "px_y": 575.5,
+     "game_x": 7126.0,
+     "game_y": 2302.0
+    },
+    {
+     "link_id": 31,
+     "region_id": 114,
+     "region_name": "캄차카 반도 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1749.5,
+     "px_y": 510.5,
+     "game_x": 6998.0,
+     "game_y": 2042.0
+    }
+   ]
+  },
+  {
+   "link_id": 32,
+   "region_id": 101,
+   "region_name": "브리튼 섬 북부",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 32,
+     "region_id": 101,
+     "region_name": "브리튼 섬 북부",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 4020.5,
+     "px_y": 554.5,
+     "game_x": 16082.0,
+     "game_y": 2218.0
+    },
+    {
+     "link_id": 32,
+     "region_id": 101,
+     "region_name": "브리튼 섬 북부",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3990.5,
+     "px_y": 502.5,
+     "game_x": 15962.0,
+     "game_y": 2010.0
+    },
+    {
+     "link_id": 32,
+     "region_id": 101,
+     "region_name": "브리튼 섬 북부",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 4065.5,
+     "px_y": 465.5,
+     "game_x": 16262.0,
+     "game_y": 1862.0
+    }
+   ]
+  },
+  {
+   "link_id": 33,
+   "region_id": 125,
+   "region_name": "유틀란드 반도 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 33,
+     "region_id": 125,
+     "region_name": "유틀란드 반도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 78.5,
+     "px_y": 577.5,
+     "game_x": 314.0,
+     "game_y": 2310.0
+    },
+    {
+     "link_id": 33,
+     "region_id": 125,
+     "region_name": "유틀란드 반도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 116.5,
+     "px_y": 502.5,
+     "game_x": 466.0,
+     "game_y": 2010.0
+    },
+    {
+     "link_id": 33,
+     "region_id": 125,
+     "region_name": "유틀란드 반도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 120.5,
+     "px_y": 571.5,
+     "game_x": 482.0,
+     "game_y": 2286.0
+    }
+   ]
+  },
+  {
+   "link_id": 34,
+   "region_id": 145,
+   "region_name": "알렉산더 제도 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 34,
+     "region_id": 145,
+     "region_name": "알렉산더 제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2566.5,
+     "px_y": 579.5,
+     "game_x": 10266.0,
+     "game_y": 2318.0
+    },
+    {
+     "link_id": 34,
+     "region_id": 145,
+     "region_name": "알렉산더 제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2626.5,
+     "px_y": 624.5,
+     "game_x": 10506.0,
+     "game_y": 2498.0
+    },
+    {
+     "link_id": 34,
+     "region_id": 145,
+     "region_name": "알렉산더 제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2651.5,
+     "px_y": 685.5,
+     "game_x": 10606.0,
+     "game_y": 2742.0
+    },
+    {
+     "link_id": 34,
+     "region_id": 145,
+     "region_name": "알렉산더 제도 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2634.5,
+     "px_y": 749.5,
+     "game_x": 10538.0,
+     "game_y": 2998.0
+    }
+   ]
+  },
+  {
+   "link_id": 35,
+   "region_id": 146,
+   "region_name": "북해",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 35,
+     "region_id": 146,
+     "region_name": "북해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 23.5,
+     "px_y": 591.5,
+     "game_x": 94.0,
+     "game_y": 2366.0
+    },
+    {
+     "link_id": 35,
+     "region_id": 146,
+     "region_name": "북해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 46.5,
+     "px_y": 593.5,
+     "game_x": 186.0,
+     "game_y": 2374.0
+    }
+   ]
+  },
+  {
+   "link_id": 36,
+   "region_id": 102,
+   "region_name": "서 베링해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 36,
+     "region_id": 102,
+     "region_name": "서 베링해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1963.5,
+     "px_y": 601.5,
+     "game_x": 7854.0,
+     "game_y": 2406.0
+    },
+    {
+     "link_id": 36,
+     "region_id": 102,
+     "region_name": "서 베링해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1957.5,
+     "px_y": 482.5,
+     "game_x": 7830.0,
+     "game_y": 1930.0
+    },
+    {
+     "link_id": 36,
+     "region_id": 102,
+     "region_name": "서 베링해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2030.5,
+     "px_y": 455.5,
+     "game_x": 8122.0,
+     "game_y": 1822.0
+    },
+    {
+     "link_id": 36,
+     "region_id": 102,
+     "region_name": "서 베링해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2060.5,
+     "px_y": 406.5,
+     "game_x": 8242.0,
+     "game_y": 1626.0
+    }
+   ]
+  },
+  {
+   "link_id": 37,
+   "region_id": 95,
+   "region_name": "동 베링해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 37,
+     "region_id": 95,
+     "region_name": "동 베링해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2147.5,
+     "px_y": 601.5,
+     "game_x": 8590.0,
+     "game_y": 2406.0
+    },
+    {
+     "link_id": 37,
+     "region_id": 95,
+     "region_name": "동 베링해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2272.5,
+     "px_y": 527.5,
+     "game_x": 9090.0,
+     "game_y": 2110.0
+    },
+    {
+     "link_id": 37,
+     "region_id": 95,
+     "region_name": "동 베링해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2147.5,
+     "px_y": 429.5,
+     "game_x": 8590.0,
+     "game_y": 1718.0
+    }
+   ]
+  },
+  {
+   "link_id": 38,
+   "region_id": 118,
+   "region_name": "알래스카 만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 38,
+     "region_id": 118,
+     "region_name": "알래스카 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2529.5,
+     "px_y": 610.5,
+     "game_x": 10118.0,
+     "game_y": 2442.0
+    },
+    {
+     "link_id": 38,
+     "region_id": 118,
+     "region_name": "알래스카 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2328.5,
+     "px_y": 620.5,
+     "game_x": 9314.0,
+     "game_y": 2482.0
+    },
+    {
+     "link_id": 38,
+     "region_id": 118,
+     "region_name": "알래스카 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2371.5,
+     "px_y": 481.5,
+     "game_x": 9486.0,
+     "game_y": 1926.0
+    },
+    {
+     "link_id": 38,
+     "region_id": 118,
+     "region_name": "알래스카 만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2420.5,
+     "px_y": 471.5,
+     "game_x": 9682.0,
+     "game_y": 1886.0
+    }
+   ]
+  },
+  {
+   "link_id": 39,
+   "region_id": 165,
+   "region_name": "브리튼 섬 남부",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 39,
+     "region_id": 165,
+     "region_name": "브리튼 섬 남부",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 4003.5,
+     "px_y": 618.5,
+     "game_x": 16014.0,
+     "game_y": 2474.0
+    },
+    {
+     "link_id": 39,
+     "region_id": 165,
+     "region_name": "브리튼 섬 남부",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4085.5,
+     "px_y": 626.5,
+     "game_x": 16342.0,
+     "game_y": 2506.0
+    }
+   ]
+  },
+  {
+   "link_id": 40,
+   "region_id": 199,
+   "region_name": "북서 태평양 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 40,
+     "region_id": 199,
+     "region_name": "북서 태평양 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1776.5,
+     "px_y": 691.5,
+     "game_x": 7106.0,
+     "game_y": 2766.0
+    },
+    {
+     "link_id": 40,
+     "region_id": 199,
+     "region_name": "북서 태평양 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1791.5,
+     "px_y": 766.5,
+     "game_x": 7166.0,
+     "game_y": 3066.0
+    },
+    {
+     "link_id": 40,
+     "region_id": 199,
+     "region_name": "북서 태평양 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1858.5,
+     "px_y": 843.5,
+     "game_x": 7434.0,
+     "game_y": 3374.0
+    }
+   ]
+  },
+  {
+   "link_id": 41,
+   "region_id": 140,
+   "region_name": "북동대서양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 41,
+     "region_id": 140,
+     "region_name": "북동대서양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3946.5,
+     "px_y": 699.5,
+     "game_x": 15786.0,
+     "game_y": 2798.0
+    },
+    {
+     "link_id": 41,
+     "region_id": 140,
+     "region_name": "북동대서양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3911.5,
+     "px_y": 663.5,
+     "game_x": 15646.0,
+     "game_y": 2654.0
+    },
+    {
+     "link_id": 41,
+     "region_id": 140,
+     "region_name": "북동대서양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3864.5,
+     "px_y": 722.5,
+     "game_x": 15458.0,
+     "game_y": 2890.0
+    }
+   ]
+  },
+  {
+   "link_id": 42,
+   "region_id": 229,
+   "region_name": "아드리아 해",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 42,
+     "region_id": 229,
+     "region_name": "아드리아 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 153.5,
+     "px_y": 720.5,
+     "game_x": 614.0,
+     "game_y": 2882.0
+    },
+    {
+     "link_id": 42,
+     "region_id": 229,
+     "region_name": "아드리아 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 192.5,
+     "px_y": 754.5,
+     "game_x": 770.0,
+     "game_y": 3018.0
+    }
+   ]
+  },
+  {
+   "link_id": 43,
+   "region_id": 221,
+   "region_name": "흑해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 43,
+     "region_id": 221,
+     "region_name": "흑해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 357.5,
+     "px_y": 720.5,
+     "game_x": 1430.0,
+     "game_y": 2882.0
+    },
+    {
+     "link_id": 43,
+     "region_id": 221,
+     "region_name": "흑해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 383.5,
+     "px_y": 745.5,
+     "game_x": 1534.0,
+     "game_y": 2982.0
+    },
+    {
+     "link_id": 43,
+     "region_id": 221,
+     "region_name": "흑해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 464.5,
+     "px_y": 753.5,
+     "game_x": 1858.0,
+     "game_y": 3014.0
+    }
+   ]
+  },
+  {
+   "link_id": 44,
+   "region_id": 203,
+   "region_name": "비스케이 만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 44,
+     "region_id": 203,
+     "region_name": "비스케이 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3984.5,
+     "px_y": 724.5,
+     "game_x": 15938.0,
+     "game_y": 2898.0
+    },
+    {
+     "link_id": 44,
+     "region_id": 203,
+     "region_name": "비스케이 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4003.5,
+     "px_y": 696.5,
+     "game_x": 16014.0,
+     "game_y": 2786.0
+    },
+    {
+     "link_id": 44,
+     "region_id": 203,
+     "region_name": "비스케이 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3977.5,
+     "px_y": 659.5,
+     "game_x": 15910.0,
+     "game_y": 2638.0
+    }
+   ]
+  },
+  {
+   "link_id": 45,
+   "region_id": 269,
+   "region_name": "리그리아 해",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 45,
+     "region_id": 269,
+     "region_name": "리그리아 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 20.5,
+     "px_y": 752.5,
+     "game_x": 82.0,
+     "game_y": 3010.0
+    },
+    {
+     "link_id": 45,
+     "region_id": 269,
+     "region_name": "리그리아 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 76.5,
+     "px_y": 738.5,
+     "game_x": 306.0,
+     "game_y": 2954.0
+    }
+   ]
+  },
+  {
+   "link_id": 46,
+   "region_id": 202,
+   "region_name": "코드 곶 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 46,
+     "region_id": 202,
+     "region_name": "코드 곶 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3328.5,
+     "px_y": 752.5,
+     "game_x": 13314.0,
+     "game_y": 3010.0
+    },
+    {
+     "link_id": 46,
+     "region_id": 202,
+     "region_name": "코드 곶 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3275.5,
+     "px_y": 679.5,
+     "game_x": 13102.0,
+     "game_y": 2718.0
+    },
+    {
+     "link_id": 46,
+     "region_id": 202,
+     "region_name": "코드 곶 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3316.5,
+     "px_y": 651.5,
+     "game_x": 13266.0,
+     "game_y": 2606.0
+    }
+   ]
+  },
+  {
+   "link_id": 47,
+   "region_id": 606,
+   "region_name": "리스본 앞바다",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 47,
+     "region_id": 606,
+     "region_name": "리스본 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3913.5,
+     "px_y": 779.5,
+     "game_x": 15654.0,
+     "game_y": 3118.0
+    },
+    {
+     "link_id": 47,
+     "region_id": 606,
+     "region_name": "리스본 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3958.5,
+     "px_y": 834.5,
+     "game_x": 15834.0,
+     "game_y": 3338.0
+    }
+   ]
+  },
+  {
+   "link_id": 48,
+   "region_id": 384,
+   "region_name": "이오니아 해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 48,
+     "region_id": 384,
+     "region_name": "이오니아 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 147.5,
+     "px_y": 795.5,
+     "game_x": 590.0,
+     "game_y": 3182.0
+    },
+    {
+     "link_id": 48,
+     "region_id": 384,
+     "region_name": "이오니아 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 223.5,
+     "px_y": 853.5,
+     "game_x": 894.0,
+     "game_y": 3414.0
+    },
+    {
+     "link_id": 48,
+     "region_id": 384,
+     "region_name": "이오니아 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 221.5,
+     "px_y": 816.5,
+     "game_x": 886.0,
+     "game_y": 3266.0
+    }
+   ]
+  },
+  {
+   "link_id": 49,
+   "region_id": 447,
+   "region_name": "동 지중해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 49,
+     "region_id": 447,
+     "region_name": "동 지중해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 291.5,
+     "px_y": 796.5,
+     "game_x": 1166.0,
+     "game_y": 3186.0
+    },
+    {
+     "link_id": 49,
+     "region_id": 447,
+     "region_name": "동 지중해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 395.5,
+     "px_y": 837.5,
+     "game_x": 1582.0,
+     "game_y": 3350.0
+    },
+    {
+     "link_id": 49,
+     "region_id": 447,
+     "region_name": "동 지중해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 350.5,
+     "px_y": 896.5,
+     "game_x": 1402.0,
+     "game_y": 3586.0
+    }
+   ]
+  },
+  {
+   "link_id": 50,
+   "region_id": 445,
+   "region_name": "마데이라 앞바다",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 50,
+     "region_id": 445,
+     "region_name": "마데이라 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3873.5,
+     "px_y": 804.5,
+     "game_x": 15494.0,
+     "game_y": 3218.0
+    },
+    {
+     "link_id": 50,
+     "region_id": 445,
+     "region_name": "마데이라 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3799.5,
+     "px_y": 856.5,
+     "game_x": 15198.0,
+     "game_y": 3426.0
+    }
+   ]
+  },
+  {
+   "link_id": 51,
+   "region_id": 441,
+   "region_name": "티레니아 해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 51,
+     "region_id": 441,
+     "region_name": "티레니아 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 20.5,
+     "px_y": 809.5,
+     "game_x": 82.0,
+     "game_y": 3238.0
+    },
+    {
+     "link_id": 51,
+     "region_id": 441,
+     "region_name": "티레니아 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 95.5,
+     "px_y": 789.5,
+     "game_x": 382.0,
+     "game_y": 3158.0
+    },
+    {
+     "link_id": 51,
+     "region_id": 441,
+     "region_name": "티레니아 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 113.5,
+     "px_y": 845.5,
+     "game_x": 454.0,
+     "game_y": 3382.0
+    }
+   ]
+  },
+  {
+   "link_id": 52,
+   "region_id": 440,
+   "region_name": "발레아레스제도 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 52,
+     "region_id": 440,
+     "region_name": "발레아레스제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 4066.5,
+     "px_y": 813.5,
+     "game_x": 16266.0,
+     "game_y": 3254.0
+    },
+    {
+     "link_id": 52,
+     "region_id": 440,
+     "region_name": "발레아레스제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4056.5,
+     "px_y": 786.5,
+     "game_x": 16226.0,
+     "game_y": 3146.0
+    },
+    {
+     "link_id": 52,
+     "region_id": 440,
+     "region_name": "발레아레스제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 4084.5,
+     "px_y": 782.5,
+     "game_x": 16338.0,
+     "game_y": 3130.0
+    }
+   ]
+  },
+  {
+   "link_id": 53,
+   "region_id": 555,
+   "region_name": "지브롤터 해협",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 53,
+     "region_id": 555,
+     "region_name": "지브롤터 해협",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3986.5,
+     "px_y": 830.5,
+     "game_x": 15946.0,
+     "game_y": 3322.0
+    },
+    {
+     "link_id": 53,
+     "region_id": 555,
+     "region_name": "지브롤터 해협",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4021.5,
+     "px_y": 835.5,
+     "game_x": 16086.0,
+     "game_y": 3342.0
+    }
+   ]
+  },
+  {
+   "link_id": 54,
+   "region_id": 139,
+   "region_name": "북대서양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 54,
+     "region_id": 139,
+     "region_name": "북대서양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3680.5,
+     "px_y": 865.5,
+     "game_x": 14722.0,
+     "game_y": 3462.0
+    },
+    {
+     "link_id": 54,
+     "region_id": 139,
+     "region_name": "북대서양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3737.5,
+     "px_y": 549.5,
+     "game_x": 14950.0,
+     "game_y": 2198.0
+    },
+    {
+     "link_id": 54,
+     "region_id": 139,
+     "region_name": "북대서양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3550.5,
+     "px_y": 608.5,
+     "game_x": 14202.0,
+     "game_y": 2434.0
+    }
+   ]
+  },
+  {
+   "link_id": 55,
+   "region_id": 439,
+   "region_name": "버뮤다제도 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 55,
+     "region_id": 439,
+     "region_name": "버뮤다제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3231.5,
+     "px_y": 880.5,
+     "game_x": 12926.0,
+     "game_y": 3522.0
+    },
+    {
+     "link_id": 55,
+     "region_id": 439,
+     "region_name": "버뮤다제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3326.5,
+     "px_y": 832.5,
+     "game_x": 13306.0,
+     "game_y": 3330.0
+    },
+    {
+     "link_id": 55,
+     "region_id": 439,
+     "region_name": "버뮤다제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3265.5,
+     "px_y": 801.5,
+     "game_x": 13062.0,
+     "game_y": 3206.0
+    }
+   ]
+  },
+  {
+   "link_id": 56,
+   "region_id": 767,
+   "region_name": "카나리아 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 56,
+     "region_id": 767,
+     "region_name": "카나리아 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3840.5,
+     "px_y": 915.5,
+     "game_x": 15362.0,
+     "game_y": 3662.0
+    },
+    {
+     "link_id": 56,
+     "region_id": 767,
+     "region_name": "카나리아 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3881.5,
+     "px_y": 980.5,
+     "game_x": 15526.0,
+     "game_y": 3922.0
+    },
+    {
+     "link_id": 56,
+     "region_id": 767,
+     "region_name": "카나리아 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3807.5,
+     "px_y": 993.5,
+     "game_x": 15230.0,
+     "game_y": 3974.0
+    }
+   ]
+  },
+  {
+   "link_id": 57,
+   "region_id": 762,
+   "region_name": "멕시코만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 57,
+     "region_id": 762,
+     "region_name": "멕시코만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3104.5,
+     "px_y": 960.5,
+     "game_x": 12418.0,
+     "game_y": 3842.0
+    },
+    {
+     "link_id": 57,
+     "region_id": 762,
+     "region_name": "멕시코만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3006.5,
+     "px_y": 981.5,
+     "game_x": 12026.0,
+     "game_y": 3926.0
+    },
+    {
+     "link_id": 57,
+     "region_id": 762,
+     "region_name": "멕시코만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3072.5,
+     "px_y": 931.5,
+     "game_x": 12290.0,
+     "game_y": 3726.0
+    }
+   ]
+  },
+  {
+   "link_id": 58,
+   "region_id": 198,
+   "region_name": "동아시아 동부",
+   "node_count": 5,
+   "points": [
+    {
+     "link_id": 58,
+     "region_id": 198,
+     "region_name": "동아시아 동부",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1450.5,
+     "px_y": 966.5,
+     "game_x": 5802.0,
+     "game_y": 3866.0
+    },
+    {
+     "link_id": 58,
+     "region_id": 198,
+     "region_name": "동아시아 동부",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1461.5,
+     "px_y": 863.5,
+     "game_x": 5846.0,
+     "game_y": 3454.0
+    },
+    {
+     "link_id": 58,
+     "region_id": 198,
+     "region_name": "동아시아 동부",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1546.5,
+     "px_y": 855.5,
+     "game_x": 6186.0,
+     "game_y": 3422.0
+    },
+    {
+     "link_id": 58,
+     "region_id": 198,
+     "region_name": "동아시아 동부",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1641.5,
+     "px_y": 852.5,
+     "game_x": 6566.0,
+     "game_y": 3410.0
+    },
+    {
+     "link_id": 58,
+     "region_id": 198,
+     "region_name": "동아시아 동부",
+     "seq": 4,
+     "type": "waypoint",
+     "parent_seq": 3,
+     "px_x": 1679.5,
+     "px_y": 766.5,
+     "game_x": 6718.0,
+     "game_y": 3066.0
+    }
+   ]
+  },
+  {
+   "link_id": 59,
+   "region_id": 821,
+   "region_name": "인도 서쪽 해안 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 59,
+     "region_id": 821,
+     "region_name": "인도 서쪽 해안 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 789.5,
+     "px_y": 969.5,
+     "game_x": 3158.0,
+     "game_y": 3878.0
+    },
+    {
+     "link_id": 59,
+     "region_id": 821,
+     "region_name": "인도 서쪽 해안 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 821.5,
+     "px_y": 983.5,
+     "game_x": 3286.0,
+     "game_y": 3934.0
+    },
+    {
+     "link_id": 59,
+     "region_id": 821,
+     "region_name": "인도 서쪽 해안 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 783.5,
+     "px_y": 1024.5,
+     "game_x": 3134.0,
+     "game_y": 4098.0
+    },
+    {
+     "link_id": 59,
+     "region_id": 821,
+     "region_name": "인도 서쪽 해안 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 843.5,
+     "px_y": 1072.5,
+     "game_x": 3374.0,
+     "game_y": 4290.0
+    }
+   ]
+  },
+  {
+   "link_id": 60,
+   "region_id": 200,
+   "region_name": "하와이 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 60,
+     "region_id": 200,
+     "region_name": "하와이 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2284.5,
+     "px_y": 977.5,
+     "game_x": 9138.0,
+     "game_y": 3910.0
+    },
+    {
+     "link_id": 60,
+     "region_id": 200,
+     "region_name": "하와이 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2185.5,
+     "px_y": 925.5,
+     "game_x": 8742.0,
+     "game_y": 3702.0
+    },
+    {
+     "link_id": 60,
+     "region_id": 200,
+     "region_name": "하와이 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2047.5,
+     "px_y": 833.5,
+     "game_x": 8190.0,
+     "game_y": 3334.0
+    }
+   ]
+  },
+  {
+   "link_id": 61,
+   "region_id": 730,
+   "region_name": "캘리포니아 만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 61,
+     "region_id": 730,
+     "region_name": "캘리포니아 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2869.5,
+     "px_y": 979.5,
+     "game_x": 11478.0,
+     "game_y": 3918.0
+    },
+    {
+     "link_id": 61,
+     "region_id": 730,
+     "region_name": "캘리포니아 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2807.5,
+     "px_y": 915.5,
+     "game_x": 11230.0,
+     "game_y": 3662.0
+    },
+    {
+     "link_id": 61,
+     "region_id": 730,
+     "region_name": "캘리포니아 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2763.5,
+     "px_y": 907.5,
+     "game_x": 11054.0,
+     "game_y": 3630.0
+    }
+   ]
+  },
+  {
+   "link_id": 62,
+   "region_id": 402,
+   "region_name": "샌프란시스코 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 62,
+     "region_id": 402,
+     "region_name": "샌프란시스코 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2709.5,
+     "px_y": 980.5,
+     "game_x": 10838.0,
+     "game_y": 3922.0
+    },
+    {
+     "link_id": 62,
+     "region_id": 402,
+     "region_name": "샌프란시스코 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2579.5,
+     "px_y": 919.5,
+     "game_x": 10318.0,
+     "game_y": 3678.0
+    },
+    {
+     "link_id": 62,
+     "region_id": 402,
+     "region_name": "샌프란시스코 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2733.5,
+     "px_y": 867.5,
+     "game_x": 10934.0,
+     "game_y": 3470.0
+    },
+    {
+     "link_id": 62,
+     "region_id": 402,
+     "region_name": "샌프란시스코 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2640.5,
+     "px_y": 783.5,
+     "game_x": 10562.0,
+     "game_y": 3134.0
+    }
+   ]
+  },
+  {
+   "link_id": 63,
+   "region_id": 201,
+   "region_name": "북동태평양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 63,
+     "region_id": 201,
+     "region_name": "북동태평양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2394.5,
+     "px_y": 994.5,
+     "game_x": 9578.0,
+     "game_y": 3978.0
+    },
+    {
+     "link_id": 63,
+     "region_id": 201,
+     "region_name": "북동태평양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2406.5,
+     "px_y": 669.5,
+     "game_x": 9626.0,
+     "game_y": 2678.0
+    },
+    {
+     "link_id": 63,
+     "region_id": 201,
+     "region_name": "북동태평양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2521.5,
+     "px_y": 984.5,
+     "game_x": 10086.0,
+     "game_y": 3938.0
+    }
+   ]
+  },
+  {
+   "link_id": 64,
+   "region_id": 765,
+   "region_name": "안틸 제도 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 64,
+     "region_id": 765,
+     "region_name": "안틸 제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3300.5,
+     "px_y": 1000.5,
+     "game_x": 13202.0,
+     "game_y": 4002.0
+    },
+    {
+     "link_id": 64,
+     "region_id": 765,
+     "region_name": "안틸 제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3368.5,
+     "px_y": 960.5,
+     "game_x": 13474.0,
+     "game_y": 3842.0
+    },
+    {
+     "link_id": 64,
+     "region_id": 765,
+     "region_name": "안틸 제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3286.5,
+     "px_y": 932.5,
+     "game_x": 13146.0,
+     "game_y": 3730.0
+    }
+   ]
+  },
+  {
+   "link_id": 65,
+   "region_id": 581,
+   "region_name": "페르시아만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 65,
+     "region_id": 581,
+     "region_name": "페르시아만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 672.5,
+     "px_y": 1002.5,
+     "game_x": 2690.0,
+     "game_y": 4010.0
+    },
+    {
+     "link_id": 65,
+     "region_id": 581,
+     "region_name": "페르시아만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 685.5,
+     "px_y": 955.5,
+     "game_x": 2742.0,
+     "game_y": 3822.0
+    },
+    {
+     "link_id": 65,
+     "region_id": 581,
+     "region_name": "페르시아만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 640.5,
+     "px_y": 945.5,
+     "game_x": 2562.0,
+     "game_y": 3782.0
+    },
+    {
+     "link_id": 65,
+     "region_id": 581,
+     "region_name": "페르시아만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 560.0,
+     "px_y": 945.0,
+     "game_x": 2240.0,
+     "game_y": 3780.0
+    }
+   ]
+  },
+  {
+   "link_id": 66,
+   "region_id": 456,
+   "region_name": "동아시아 서부",
+   "node_count": 5,
+   "points": [
+    {
+     "link_id": 66,
+     "region_id": 456,
+     "region_name": "동아시아 서부",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1225.5,
+     "px_y": 1002.5,
+     "game_x": 4902.0,
+     "game_y": 4010.0
+    },
+    {
+     "link_id": 66,
+     "region_id": 456,
+     "region_name": "동아시아 서부",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1343.5,
+     "px_y": 994.5,
+     "game_x": 5374.0,
+     "game_y": 3978.0
+    },
+    {
+     "link_id": 66,
+     "region_id": 456,
+     "region_name": "동아시아 서부",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1394.5,
+     "px_y": 890.5,
+     "game_x": 5578.0,
+     "game_y": 3562.0
+    },
+    {
+     "link_id": 66,
+     "region_id": 456,
+     "region_name": "동아시아 서부",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1384.5,
+     "px_y": 836.5,
+     "game_x": 5538.0,
+     "game_y": 3346.0
+    },
+    {
+     "link_id": 66,
+     "region_id": 456,
+     "region_name": "동아시아 서부",
+     "seq": 4,
+     "type": "waypoint",
+     "parent_seq": 3,
+     "px_x": 1362.5,
+     "px_y": 807.0,
+     "game_x": 5450.0,
+     "game_y": 3228.0
+    }
+   ]
+  },
+  {
+   "link_id": 67,
+   "region_id": 836,
+   "region_name": "산후안 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 67,
+     "region_id": 836,
+     "region_name": "산후안 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3410.5,
+     "px_y": 1009.5,
+     "game_x": 13642.0,
+     "game_y": 4038.0
+    },
+    {
+     "link_id": 67,
+     "region_id": 836,
+     "region_name": "산후안 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3404.5,
+     "px_y": 949.5,
+     "game_x": 13618.0,
+     "game_y": 3798.0
+    },
+    {
+     "link_id": 67,
+     "region_id": 836,
+     "region_name": "산후안 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3445.5,
+     "px_y": 911.5,
+     "game_x": 13782.0,
+     "game_y": 3646.0
+    },
+    {
+     "link_id": 67,
+     "region_id": 836,
+     "region_name": "산후안 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3434.5,
+     "px_y": 987.5,
+     "game_x": 13738.0,
+     "game_y": 3950.0
+    }
+   ]
+  },
+  {
+   "link_id": 68,
+   "region_id": 764,
+   "region_name": "서 카리브 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 68,
+     "region_id": 764,
+     "region_name": "서 카리브 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3231.5,
+     "px_y": 1041.5,
+     "game_x": 12926.0,
+     "game_y": 4166.0
+    },
+    {
+     "link_id": 68,
+     "region_id": 764,
+     "region_name": "서 카리브 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3244.5,
+     "px_y": 987.5,
+     "game_x": 12978.0,
+     "game_y": 3950.0
+    },
+    {
+     "link_id": 68,
+     "region_id": 764,
+     "region_name": "서 카리브 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3168.5,
+     "px_y": 944.5,
+     "game_x": 12674.0,
+     "game_y": 3778.0
+    },
+    {
+     "link_id": 68,
+     "region_id": 764,
+     "region_name": "서 카리브 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3238.5,
+     "px_y": 928.5,
+     "game_x": 12954.0,
+     "game_y": 3714.0
+    }
+   ]
+  },
+  {
+   "link_id": 69,
+   "region_id": 886,
+   "region_name": "곡물해안 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 69,
+     "region_id": 886,
+     "region_name": "곡물해안 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3845.5,
+     "px_y": 1044.5,
+     "game_x": 15382.0,
+     "game_y": 4178.0
+    },
+    {
+     "link_id": 69,
+     "region_id": 886,
+     "region_name": "곡물해안 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3903.5,
+     "px_y": 1093.5,
+     "game_x": 15614.0,
+     "game_y": 4374.0
+    },
+    {
+     "link_id": 69,
+     "region_id": 886,
+     "region_name": "곡물해안 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3947.5,
+     "px_y": 1152.5,
+     "game_x": 15790.0,
+     "game_y": 4610.0
+    },
+    {
+     "link_id": 69,
+     "region_id": 886,
+     "region_name": "곡물해안 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3912.5,
+     "px_y": 1210.5,
+     "game_x": 15650.0,
+     "game_y": 4842.0
+    }
+   ]
+  },
+  {
+   "link_id": 70,
+   "region_id": 885,
+   "region_name": "중앙대서양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 70,
+     "region_id": 885,
+     "region_name": "중앙대서양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3715.5,
+     "px_y": 1047.5,
+     "game_x": 14862.0,
+     "game_y": 4190.0
+    },
+    {
+     "link_id": 70,
+     "region_id": 885,
+     "region_name": "중앙대서양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3649.5,
+     "px_y": 1116.5,
+     "game_x": 14598.0,
+     "game_y": 4466.0
+    },
+    {
+     "link_id": 70,
+     "region_id": 885,
+     "region_name": "중앙대서양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3566.5,
+     "px_y": 1056.5,
+     "game_x": 14266.0,
+     "game_y": 4226.0
+    }
+   ]
+  },
+  {
+   "link_id": 71,
+   "region_id": 793,
+   "region_name": "홍해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 71,
+     "region_id": 793,
+     "region_name": "홍해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 478.5,
+     "px_y": 1055.5,
+     "game_x": 1914.0,
+     "game_y": 4222.0
+    },
+    {
+     "link_id": 71,
+     "region_id": 793,
+     "region_name": "홍해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 438.5,
+     "px_y": 998.5,
+     "game_x": 1754.0,
+     "game_y": 3994.0
+    },
+    {
+     "link_id": 71,
+     "region_id": 793,
+     "region_name": "홍해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 402.5,
+     "px_y": 933.5,
+     "game_x": 1610.0,
+     "game_y": 3734.0
+    }
+   ]
+  },
+  {
+   "link_id": 72,
+   "region_id": 884,
+   "region_name": "남 카리브 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 72,
+     "region_id": 884,
+     "region_name": "남 카리브 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3419.5,
+     "px_y": 1060.5,
+     "game_x": 13678.0,
+     "game_y": 4242.0
+    },
+    {
+     "link_id": 72,
+     "region_id": 884,
+     "region_name": "남 카리브 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3368.5,
+     "px_y": 1098.5,
+     "game_x": 13474.0,
+     "game_y": 4394.0
+    },
+    {
+     "link_id": 72,
+     "region_id": 884,
+     "region_name": "남 카리브 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3299.5,
+     "px_y": 1050.5,
+     "game_x": 13198.0,
+     "game_y": 4202.0
+    },
+    {
+     "link_id": 72,
+     "region_id": 884,
+     "region_name": "남 카리브 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3287.5,
+     "px_y": 1111.5,
+     "game_x": 13150.0,
+     "game_y": 4446.0
+    }
+   ]
+  },
+  {
+   "link_id": 73,
+   "region_id": 828,
+   "region_name": "벵갈만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 73,
+     "region_id": 828,
+     "region_name": "벵갈만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 927.5,
+     "px_y": 1062.5,
+     "game_x": 3710.0,
+     "game_y": 4250.0
+    },
+    {
+     "link_id": 73,
+     "region_id": 828,
+     "region_name": "벵갈만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 991.5,
+     "px_y": 1010.5,
+     "game_x": 3966.0,
+     "game_y": 4042.0
+    },
+    {
+     "link_id": 73,
+     "region_id": 828,
+     "region_name": "벵갈만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1062.5,
+     "px_y": 1027.5,
+     "game_x": 4250.0,
+     "game_y": 4110.0
+    },
+    {
+     "link_id": 73,
+     "region_id": 828,
+     "region_name": "벵갈만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1124.5,
+     "px_y": 1069.5,
+     "game_x": 4498.0,
+     "game_y": 4278.0
+    }
+   ]
+  },
+  {
+   "link_id": 74,
+   "region_id": 879,
+   "region_name": "동 캐롤라인 해저분지",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 74,
+     "region_id": 879,
+     "region_name": "동 캐롤라인 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1641.5,
+     "px_y": 1065.5,
+     "game_x": 6566.0,
+     "game_y": 4262.0
+    },
+    {
+     "link_id": 74,
+     "region_id": 879,
+     "region_name": "동 캐롤라인 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1621.5,
+     "px_y": 1123.5,
+     "game_x": 6486.0,
+     "game_y": 4494.0
+    },
+    {
+     "link_id": 74,
+     "region_id": 879,
+     "region_name": "동 캐롤라인 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1735.5,
+     "px_y": 1123.5,
+     "game_x": 6942.0,
+     "game_y": 4494.0
+    },
+    {
+     "link_id": 74,
+     "region_id": 879,
+     "region_name": "동 캐롤라인 해저분지",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1725.5,
+     "px_y": 1223.5,
+     "game_x": 6902.0,
+     "game_y": 4894.0
+    }
+   ]
+  },
+  {
+   "link_id": 75,
+   "region_id": 911,
+   "region_name": "인도 남쪽 해안 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 75,
+     "region_id": 911,
+     "region_name": "인도 남쪽 해안 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 790.5,
+     "px_y": 1104.5,
+     "game_x": 3162.0,
+     "game_y": 4418.0
+    },
+    {
+     "link_id": 75,
+     "region_id": 911,
+     "region_name": "인도 남쪽 해안 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 816.5,
+     "px_y": 1133.5,
+     "game_x": 3266.0,
+     "game_y": 4534.0
+    },
+    {
+     "link_id": 75,
+     "region_id": 911,
+     "region_name": "인도 남쪽 해안 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 905.5,
+     "px_y": 1112.5,
+     "game_x": 3622.0,
+     "game_y": 4450.0
+    },
+    {
+     "link_id": 75,
+     "region_id": 911,
+     "region_name": "인도 남쪽 해안 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 943.5,
+     "px_y": 1153.5,
+     "game_x": 3774.0,
+     "game_y": 4614.0
+    }
+   ]
+  },
+  {
+   "link_id": 76,
+   "region_id": 912,
+   "region_name": "안다만 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 76,
+     "region_id": 912,
+     "region_name": "안다만 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1113.5,
+     "px_y": 1112.5,
+     "game_x": 4454.0,
+     "game_y": 4450.0
+    },
+    {
+     "link_id": 76,
+     "region_id": 912,
+     "region_name": "안다만 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1129.5,
+     "px_y": 1169.5,
+     "game_x": 4518.0,
+     "game_y": 4678.0
+    },
+    {
+     "link_id": 76,
+     "region_id": 912,
+     "region_name": "안다만 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1026.5,
+     "px_y": 1104.5,
+     "game_x": 4106.0,
+     "game_y": 4418.0
+    },
+    {
+     "link_id": 76,
+     "region_id": 912,
+     "region_name": "안다만 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1090.5,
+     "px_y": 1199.5,
+     "game_x": 4362.0,
+     "game_y": 4798.0
+    }
+   ]
+  },
+  {
+   "link_id": 77,
+   "region_id": 901,
+   "region_name": "테우안테펙 만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 77,
+     "region_id": 901,
+     "region_name": "테우안테펙 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3050.5,
+     "px_y": 1134.5,
+     "game_x": 12202.0,
+     "game_y": 4538.0
+    },
+    {
+     "link_id": 77,
+     "region_id": 901,
+     "region_name": "테우안테펙 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3030.5,
+     "px_y": 1077.5,
+     "game_x": 12122.0,
+     "game_y": 4310.0
+    },
+    {
+     "link_id": 77,
+     "region_id": 901,
+     "region_name": "테우안테펙 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2972.5,
+     "px_y": 1087.5,
+     "game_x": 11890.0,
+     "game_y": 4350.0
+    }
+   ]
+  },
+  {
+   "link_id": 78,
+   "region_id": 902,
+   "region_name": "파나마 만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 78,
+     "region_id": 902,
+     "region_name": "파나마 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3145.0,
+     "px_y": 1135.5,
+     "game_x": 12580.0,
+     "game_y": 4542.0
+    },
+    {
+     "link_id": 78,
+     "region_id": 902,
+     "region_name": "파나마 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3172.5,
+     "px_y": 1092.5,
+     "game_x": 12690.0,
+     "game_y": 4370.0
+    },
+    {
+     "link_id": 78,
+     "region_id": 902,
+     "region_name": "파나마 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3108.5,
+     "px_y": 1076.5,
+     "game_x": 12434.0,
+     "game_y": 4306.0
+    },
+    {
+     "link_id": 78,
+     "region_id": 902,
+     "region_name": "파나마 만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3082.5,
+     "px_y": 1135.5,
+     "game_x": 12330.0,
+     "game_y": 4542.0
+    }
+   ]
+  },
+  {
+   "link_id": 79,
+   "region_id": 876,
+   "region_name": "시암만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 79,
+     "region_id": 876,
+     "region_name": "시암만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1263.5,
+     "px_y": 1136.5,
+     "game_x": 5054.0,
+     "game_y": 4546.0
+    },
+    {
+     "link_id": 79,
+     "region_id": 876,
+     "region_name": "시암만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1266.5,
+     "px_y": 1091.5,
+     "game_x": 5066.0,
+     "game_y": 4366.0
+    },
+    {
+     "link_id": 79,
+     "region_id": 876,
+     "region_name": "시암만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1202.5,
+     "px_y": 1127.5,
+     "game_x": 4810.0,
+     "game_y": 4510.0
+    },
+    {
+     "link_id": 79,
+     "region_id": 876,
+     "region_name": "시암만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1168.5,
+     "px_y": 1077.5,
+     "game_x": 4674.0,
+     "game_y": 4310.0
+    }
+   ]
+  },
+  {
+   "link_id": 80,
+   "region_id": 875,
+   "region_name": "아라비아 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 80,
+     "region_id": 875,
+     "region_name": "아라비아 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 569.5,
+     "px_y": 1138.5,
+     "game_x": 2278.0,
+     "game_y": 4554.0
+    },
+    {
+     "link_id": 80,
+     "region_id": 875,
+     "region_name": "아라비아 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 607.5,
+     "px_y": 1088.5,
+     "game_x": 2430.0,
+     "game_y": 4354.0
+    },
+    {
+     "link_id": 80,
+     "region_id": 875,
+     "region_name": "아라비아 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 523.0,
+     "px_y": 1074.0,
+     "game_x": 2092.0,
+     "game_y": 4296.0
+    },
+    {
+     "link_id": 80,
+     "region_id": 875,
+     "region_name": "아라비아 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 636.5,
+     "px_y": 1037.5,
+     "game_x": 2546.0,
+     "game_y": 4150.0
+    }
+   ]
+  },
+  {
+   "link_id": 81,
+   "region_id": 927,
+   "region_name": "기니 만",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 81,
+     "region_id": 927,
+     "region_name": "기니 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 30.5,
+     "px_y": 1151.5,
+     "game_x": 122.0,
+     "game_y": 4606.0
+    },
+    {
+     "link_id": 81,
+     "region_id": 927,
+     "region_name": "기니 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 95.5,
+     "px_y": 1160.5,
+     "game_x": 382.0,
+     "game_y": 4642.0
+    },
+    {
+     "link_id": 81,
+     "region_id": 927,
+     "region_name": "기니 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 29.5,
+     "px_y": 1217.5,
+     "game_x": 118.0,
+     "game_y": 4870.0
+    },
+    {
+     "link_id": 81,
+     "region_id": 927,
+     "region_name": "기니 만",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 111.5,
+     "px_y": 1255.5,
+     "game_x": 446.0,
+     "game_y": 5022.0
+    }
+   ]
+  },
+  {
+   "link_id": 82,
+   "region_id": 955,
+   "region_name": "아마존강 유역",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 82,
+     "region_id": 955,
+     "region_name": "아마존강 유역",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3489.5,
+     "px_y": 1169.5,
+     "game_x": 13958.0,
+     "game_y": 4678.0
+    },
+    {
+     "link_id": 82,
+     "region_id": 955,
+     "region_name": "아마존강 유역",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3562.5,
+     "px_y": 1189.5,
+     "game_x": 14250.0,
+     "game_y": 4758.0
+    },
+    {
+     "link_id": 82,
+     "region_id": 955,
+     "region_name": "아마존강 유역",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3510.5,
+     "px_y": 1218.5,
+     "game_x": 14042.0,
+     "game_y": 4874.0
+    },
+    {
+     "link_id": 82,
+     "region_id": 955,
+     "region_name": "아마존강 유역",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3423.5,
+     "px_y": 1233.5,
+     "game_x": 13694.0,
+     "game_y": 4934.0
+    }
+   ]
+  },
+  {
+   "link_id": 83,
+   "region_id": 932,
+   "region_name": "황금해안 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 83,
+     "region_id": 932,
+     "region_name": "황금해안 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3999.5,
+     "px_y": 1169.5,
+     "game_x": 15998.0,
+     "game_y": 4678.0
+    },
+    {
+     "link_id": 83,
+     "region_id": 932,
+     "region_name": "황금해안 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 4078.5,
+     "px_y": 1187.5,
+     "game_x": 16314.0,
+     "game_y": 4750.0
+    },
+    {
+     "link_id": 83,
+     "region_id": 932,
+     "region_name": "황금해안 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 4041.5,
+     "px_y": 1236.5,
+     "game_x": 16166.0,
+     "game_y": 4946.0
+    }
+   ]
+  },
+  {
+   "link_id": 84,
+   "region_id": 953,
+   "region_name": "갈라파고스 제도 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 84,
+     "region_id": 953,
+     "region_name": "갈라파고스 제도 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3049.5,
+     "px_y": 1171.5,
+     "game_x": 12198.0,
+     "game_y": 4686.0
+    },
+    {
+     "link_id": 84,
+     "region_id": 953,
+     "region_name": "갈라파고스 제도 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3021.5,
+     "px_y": 1221.5,
+     "game_x": 12086.0,
+     "game_y": 4886.0
+    },
+    {
+     "link_id": 84,
+     "region_id": 953,
+     "region_name": "갈라파고스 제도 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3025.5,
+     "px_y": 1264.5,
+     "game_x": 12102.0,
+     "game_y": 5058.0
+    }
+   ]
+  },
+  {
+   "link_id": 85,
+   "region_id": 877,
+   "region_name": "셀레베스 해",
+   "node_count": 5,
+   "points": [
+    {
+     "link_id": 85,
+     "region_id": 877,
+     "region_name": "셀레베스 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1358.5,
+     "px_y": 1178.5,
+     "game_x": 5434.0,
+     "game_y": 4714.0
+    },
+    {
+     "link_id": 85,
+     "region_id": 877,
+     "region_name": "셀레베스 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1344.5,
+     "px_y": 1089.5,
+     "game_x": 5378.0,
+     "game_y": 4358.0
+    },
+    {
+     "link_id": 85,
+     "region_id": 877,
+     "region_name": "셀레베스 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1426.5,
+     "px_y": 1066.5,
+     "game_x": 5706.0,
+     "game_y": 4266.0
+    },
+    {
+     "link_id": 85,
+     "region_id": 877,
+     "region_name": "셀레베스 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1455.5,
+     "px_y": 1152.5,
+     "game_x": 5822.0,
+     "game_y": 4610.0
+    },
+    {
+     "link_id": 85,
+     "region_id": 877,
+     "region_name": "셀레베스 해",
+     "seq": 4,
+     "type": "waypoint",
+     "parent_seq": 3,
+     "px_x": 1381.5,
+     "px_y": 1188.5,
+     "game_x": 5526.0,
+     "game_y": 4754.0
+    }
+   ]
+  },
+  {
+   "link_id": 86,
+   "region_id": 956,
+   "region_name": "산로케곶 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 86,
+     "region_id": 956,
+     "region_name": "산로케곶 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3736.5,
+     "px_y": 1182.5,
+     "game_x": 14946.0,
+     "game_y": 4730.0
+    },
+    {
+     "link_id": 86,
+     "region_id": 956,
+     "region_name": "산로케곶 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3719.5,
+     "px_y": 1262.5,
+     "game_x": 14878.0,
+     "game_y": 5050.0
+    },
+    {
+     "link_id": 86,
+     "region_id": 956,
+     "region_name": "산로케곶 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3662.5,
+     "px_y": 1235.5,
+     "game_x": 14650.0,
+     "game_y": 4942.0
+    },
+    {
+     "link_id": 86,
+     "region_id": 956,
+     "region_name": "산로케곶 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3601.5,
+     "px_y": 1226.5,
+     "game_x": 14406.0,
+     "game_y": 4906.0
+    }
+   ]
+  },
+  {
+   "link_id": 87,
+   "region_id": 878,
+   "region_name": "서캐롤린 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 87,
+     "region_id": 878,
+     "region_name": "서캐롤린 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1488.5,
+     "px_y": 1193.5,
+     "game_x": 5954.0,
+     "game_y": 4774.0
+    },
+    {
+     "link_id": 87,
+     "region_id": 878,
+     "region_name": "서캐롤린 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1510.5,
+     "px_y": 1106.5,
+     "game_x": 6042.0,
+     "game_y": 4426.0
+    },
+    {
+     "link_id": 87,
+     "region_id": 878,
+     "region_name": "서캐롤린 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1544.5,
+     "px_y": 1195.5,
+     "game_x": 6178.0,
+     "game_y": 4782.0
+    }
+   ]
+  },
+  {
+   "link_id": 88,
+   "region_id": 950,
+   "region_name": "자바 해",
+   "node_count": 5,
+   "points": [
+    {
+     "link_id": 88,
+     "region_id": 950,
+     "region_name": "자바 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1169.5,
+     "px_y": 1195.5,
+     "game_x": 4678.0,
+     "game_y": 4782.0
+    },
+    {
+     "link_id": 88,
+     "region_id": 950,
+     "region_name": "자바 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1187.5,
+     "px_y": 1260.5,
+     "game_x": 4750.0,
+     "game_y": 5042.0
+    },
+    {
+     "link_id": 88,
+     "region_id": 950,
+     "region_name": "자바 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1318.5,
+     "px_y": 1250.5,
+     "game_x": 5274.0,
+     "game_y": 5002.0
+    },
+    {
+     "link_id": 88,
+     "region_id": 950,
+     "region_name": "자바 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1247.5,
+     "px_y": 1225.5,
+     "game_x": 4990.0,
+     "game_y": 4902.0
+    },
+    {
+     "link_id": 88,
+     "region_id": 950,
+     "region_name": "자바 해",
+     "seq": 4,
+     "type": "waypoint",
+     "parent_seq": 3,
+     "px_x": 1255.5,
+     "px_y": 1163.5,
+     "game_x": 5022.0,
+     "game_y": 4654.0
+    }
+   ]
+  },
+  {
+   "link_id": 89,
+   "region_id": 881,
+   "region_name": "중앙 태평양 해저분지 서쪽",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 89,
+     "region_id": 881,
+     "region_name": "중앙 태평양 해저분지 서쪽",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2017.5,
+     "px_y": 1216.5,
+     "game_x": 8070.0,
+     "game_y": 4866.0
+    },
+    {
+     "link_id": 89,
+     "region_id": 881,
+     "region_name": "중앙 태평양 해저분지 서쪽",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2126.5,
+     "px_y": 1191.5,
+     "game_x": 8506.0,
+     "game_y": 4766.0
+    },
+    {
+     "link_id": 89,
+     "region_id": 881,
+     "region_name": "중앙 태평양 해저분지 서쪽",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2273.5,
+     "px_y": 1154.5,
+     "game_x": 9094.0,
+     "game_y": 4618.0
+    }
+   ]
+  },
+  {
+   "link_id": 90,
+   "region_id": 883,
+   "region_name": "중앙 태평양 해저분지 동쪽",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 90,
+     "region_id": 883,
+     "region_name": "중앙 태평양 해저분지 동쪽",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2742.5,
+     "px_y": 1235.5,
+     "game_x": 10970.0,
+     "game_y": 4942.0
+    },
+    {
+     "link_id": 90,
+     "region_id": 883,
+     "region_name": "중앙 태평양 해저분지 동쪽",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2874.5,
+     "px_y": 1191.5,
+     "game_x": 11498.0,
+     "game_y": 4766.0
+    },
+    {
+     "link_id": 90,
+     "region_id": 883,
+     "region_name": "중앙 태평양 해저분지 동쪽",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2888.5,
+     "px_y": 1050.5,
+     "game_x": 11554.0,
+     "game_y": 4202.0
+    }
+   ]
+  },
+  {
+   "link_id": 91,
+   "region_id": 949,
+   "region_name": "잔지바르 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 91,
+     "region_id": 949,
+     "region_name": "잔지바르 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 457.5,
+     "px_y": 1236.5,
+     "game_x": 1830.0,
+     "game_y": 4946.0
+    },
+    {
+     "link_id": 91,
+     "region_id": 949,
+     "region_name": "잔지바르 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 512.5,
+     "px_y": 1188.5,
+     "game_x": 2050.0,
+     "game_y": 4754.0
+    },
+    {
+     "link_id": 91,
+     "region_id": 949,
+     "region_name": "잔지바르 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 600.5,
+     "px_y": 1216.5,
+     "game_x": 2402.0,
+     "game_y": 4866.0
+    },
+    {
+     "link_id": 91,
+     "region_id": 949,
+     "region_name": "잔지바르 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 703.5,
+     "px_y": 1243.5,
+     "game_x": 2814.0,
+     "game_y": 4974.0
+    }
+   ]
+  },
+  {
+   "link_id": 92,
+   "region_id": 882,
+   "region_name": "중앙 태평양 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 92,
+     "region_id": 882,
+     "region_name": "중앙 태평양 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2530.5,
+     "px_y": 1240.5,
+     "game_x": 10122.0,
+     "game_y": 4962.0
+    },
+    {
+     "link_id": 92,
+     "region_id": 882,
+     "region_name": "중앙 태평양 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2623.5,
+     "px_y": 1152.5,
+     "game_x": 10494.0,
+     "game_y": 4610.0
+    },
+    {
+     "link_id": 92,
+     "region_id": 882,
+     "region_name": "중앙 태평양 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2432.5,
+     "px_y": 1089.5,
+     "game_x": 9730.0,
+     "game_y": 4358.0
+    }
+   ]
+  },
+  {
+   "link_id": 93,
+   "region_id": 983,
+   "region_name": "반다 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 93,
+     "region_id": 983,
+     "region_name": "반다 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1374.5,
+     "px_y": 1253.5,
+     "game_x": 5498.0,
+     "game_y": 5014.0
+    },
+    {
+     "link_id": 93,
+     "region_id": 983,
+     "region_name": "반다 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1408.5,
+     "px_y": 1278.5,
+     "game_x": 5634.0,
+     "game_y": 5114.0
+    },
+    {
+     "link_id": 93,
+     "region_id": 983,
+     "region_name": "반다 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1503.5,
+     "px_y": 1237.5,
+     "game_x": 6014.0,
+     "game_y": 4950.0
+    },
+    {
+     "link_id": 93,
+     "region_id": 983,
+     "region_name": "반다 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1567.5,
+     "px_y": 1280.5,
+     "game_x": 6270.0,
+     "game_y": 5122.0
+    }
+   ]
+  },
+  {
+   "link_id": 94,
+   "region_id": 982,
+   "region_name": "중부 인도양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 94,
+     "region_id": 982,
+     "region_name": "중부 인도양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1102.5,
+     "px_y": 1257.5,
+     "game_x": 4410.0,
+     "game_y": 5030.0
+    },
+    {
+     "link_id": 94,
+     "region_id": 982,
+     "region_name": "중부 인도양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1025.5,
+     "px_y": 1343.5,
+     "game_x": 4102.0,
+     "game_y": 5374.0
+    },
+    {
+     "link_id": 94,
+     "region_id": 982,
+     "region_name": "중부 인도양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 823.5,
+     "px_y": 1235.5,
+     "game_x": 3294.0,
+     "game_y": 4942.0
+    }
+   ]
+  },
+  {
+   "link_id": 95,
+   "region_id": 880,
+   "region_name": "멜라네시아 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 95,
+     "region_id": 880,
+     "region_name": "멜라네시아 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1833.5,
+     "px_y": 1257.5,
+     "game_x": 7334.0,
+     "game_y": 5030.0
+    },
+    {
+     "link_id": 95,
+     "region_id": 880,
+     "region_name": "멜라네시아 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1820.5,
+     "px_y": 1120.5,
+     "game_x": 7282.0,
+     "game_y": 4482.0
+    },
+    {
+     "link_id": 95,
+     "region_id": 880,
+     "region_name": "멜라네시아 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1942.5,
+     "px_y": 1122.5,
+     "game_x": 7770.0,
+     "game_y": 4490.0
+    }
+   ]
+  },
+  {
+   "link_id": 96,
+   "region_id": 954,
+   "region_name": "과야킬 만",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 96,
+     "region_id": 954,
+     "region_name": "과야킬 만",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3160.5,
+     "px_y": 1263.5,
+     "game_x": 12642.0,
+     "game_y": 5054.0
+    },
+    {
+     "link_id": 96,
+     "region_id": 954,
+     "region_name": "과야킬 만",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3134.5,
+     "px_y": 1245.5,
+     "game_x": 12538.0,
+     "game_y": 4982.0
+    },
+    {
+     "link_id": 96,
+     "region_id": 954,
+     "region_name": "과야킬 만",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3142.5,
+     "px_y": 1161.5,
+     "game_x": 12570.0,
+     "game_y": 4646.0
+    }
+   ]
+  },
+  {
+   "link_id": 97,
+   "region_id": 1018,
+   "region_name": "사모아 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 97,
+     "region_id": 1018,
+     "region_name": "사모아 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2064.5,
+     "px_y": 1297.5,
+     "game_x": 8258.0,
+     "game_y": 5190.0
+    },
+    {
+     "link_id": 97,
+     "region_id": 1018,
+     "region_name": "사모아 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2138.5,
+     "px_y": 1311.5,
+     "game_x": 8554.0,
+     "game_y": 5246.0
+    },
+    {
+     "link_id": 97,
+     "region_id": 1018,
+     "region_name": "사모아 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2114.5,
+     "px_y": 1384.5,
+     "game_x": 8458.0,
+     "game_y": 5538.0
+    }
+   ]
+  },
+  {
+   "link_id": 98,
+   "region_id": 1022,
+   "region_name": "남서 대서양",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 98,
+     "region_id": 1022,
+     "region_name": "남서 대서양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3803.5,
+     "px_y": 1304.5,
+     "game_x": 15214.0,
+     "game_y": 5218.0
+    },
+    {
+     "link_id": 98,
+     "region_id": 1022,
+     "region_name": "남서 대서양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3680.5,
+     "px_y": 1344.5,
+     "game_x": 14722.0,
+     "game_y": 5378.0
+    },
+    {
+     "link_id": 98,
+     "region_id": 1022,
+     "region_name": "남서 대서양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3775.5,
+     "px_y": 1430.5,
+     "game_x": 15102.0,
+     "game_y": 5722.0
+    },
+    {
+     "link_id": 98,
+     "region_id": 1022,
+     "region_name": "남서 대서양",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3619.5,
+     "px_y": 1457.5,
+     "game_x": 14478.0,
+     "game_y": 5830.0
+    }
+   ]
+  },
+  {
+   "link_id": 99,
+   "region_id": 1010,
+   "region_name": "나미비아 앞바다",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 99,
+     "region_id": 1010,
+     "region_name": "나미비아 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 20.5,
+     "px_y": 1311.5,
+     "game_x": 82.0,
+     "game_y": 5246.0
+    },
+    {
+     "link_id": 99,
+     "region_id": 1010,
+     "region_name": "나미비아 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 119.5,
+     "px_y": 1323.5,
+     "game_x": 478.0,
+     "game_y": 5294.0
+    },
+    {
+     "link_id": 99,
+     "region_id": 1010,
+     "region_name": "나미비아 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 130.5,
+     "px_y": 1391.5,
+     "game_x": 522.0,
+     "game_y": 5566.0
+    }
+   ]
+  },
+  {
+   "link_id": 100,
+   "region_id": 1020,
+   "region_name": "남태평양 해저분지 동쪽",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 100,
+     "region_id": 1020,
+     "region_name": "남태평양 해저분지 동쪽",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2846.5,
+     "px_y": 1343.5,
+     "game_x": 11386.0,
+     "game_y": 5374.0
+    },
+    {
+     "link_id": 100,
+     "region_id": 1020,
+     "region_name": "남태평양 해저분지 동쪽",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2783.5,
+     "px_y": 1453.5,
+     "game_x": 11134.0,
+     "game_y": 5814.0
+    },
+    {
+     "link_id": 100,
+     "region_id": 1020,
+     "region_name": "남태평양 해저분지 동쪽",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2912.5,
+     "px_y": 1459.5,
+     "game_x": 11650.0,
+     "game_y": 5838.0
+    }
+   ]
+  },
+  {
+   "link_id": 101,
+   "region_id": 1023,
+   "region_name": "남대서양",
+   "node_count": 1,
+   "points": [
+    {
+     "link_id": 101,
+     "region_id": 1023,
+     "region_name": "남대서양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 4006.5,
+     "px_y": 1344.5,
+     "game_x": 16026.0,
+     "game_y": 5378.0
+    }
+   ]
+  },
+  {
+   "link_id": 102,
+   "region_id": 1019,
+   "region_name": "남태평양 해저분지 북쪽",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 102,
+     "region_id": 1019,
+     "region_name": "남태평양 해저분지 북쪽",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2336.5,
+     "px_y": 1349.5,
+     "game_x": 9346.0,
+     "game_y": 5398.0
+    },
+    {
+     "link_id": 102,
+     "region_id": 1019,
+     "region_name": "남태평양 해저분지 북쪽",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2400.5,
+     "px_y": 1470.5,
+     "game_x": 9602.0,
+     "game_y": 5882.0
+    },
+    {
+     "link_id": 102,
+     "region_id": 1019,
+     "region_name": "남태평양 해저분지 북쪽",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2565.5,
+     "px_y": 1409.5,
+     "game_x": 10262.0,
+     "game_y": 5638.0
+    }
+   ]
+  },
+  {
+   "link_id": 103,
+   "region_id": 1014,
+   "region_name": "자바섬 남쪽 앞바다",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 103,
+     "region_id": 1014,
+     "region_name": "자바섬 남쪽 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1167.5,
+     "px_y": 1376.5,
+     "game_x": 4670.0,
+     "game_y": 5506.0
+    },
+    {
+     "link_id": 103,
+     "region_id": 1014,
+     "region_name": "자바섬 남쪽 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1248.5,
+     "px_y": 1292.5,
+     "game_x": 4994.0,
+     "game_y": 5170.0
+    }
+   ]
+  },
+  {
+   "link_id": 104,
+   "region_id": 1011,
+   "region_name": "마다가스카르 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 104,
+     "region_id": 1011,
+     "region_name": "마다가스카르 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 406.5,
+     "px_y": 1389.5,
+     "game_x": 1626.0,
+     "game_y": 5558.0
+    },
+    {
+     "link_id": 104,
+     "region_id": 1011,
+     "region_name": "마다가스카르 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 483.5,
+     "px_y": 1376.5,
+     "game_x": 1934.0,
+     "game_y": 5506.0
+    },
+    {
+     "link_id": 104,
+     "region_id": 1011,
+     "region_name": "마다가스카르 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 465.5,
+     "px_y": 1324.5,
+     "game_x": 1862.0,
+     "game_y": 5298.0
+    },
+    {
+     "link_id": 104,
+     "region_id": 1011,
+     "region_name": "마다가스카르 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 510.5,
+     "px_y": 1312.5,
+     "game_x": 2042.0,
+     "game_y": 5250.0
+    }
+   ]
+  },
+  {
+   "link_id": 105,
+   "region_id": 1030,
+   "region_name": "오스트레일리아 서부 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 105,
+     "region_id": 1030,
+     "region_name": "오스트레일리아 서부 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1341.5,
+     "px_y": 1403.5,
+     "game_x": 5366.0,
+     "game_y": 5614.0
+    },
+    {
+     "link_id": 105,
+     "region_id": 1030,
+     "region_name": "오스트레일리아 서부 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1377.5,
+     "px_y": 1493.5,
+     "game_x": 5510.0,
+     "game_y": 5974.0
+    },
+    {
+     "link_id": 105,
+     "region_id": 1030,
+     "region_name": "오스트레일리아 서부 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1447.5,
+     "px_y": 1483.5,
+     "game_x": 5790.0,
+     "game_y": 5934.0
+    }
+   ]
+  },
+  {
+   "link_id": 106,
+   "region_id": 1039,
+   "region_name": "남서인도양",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 106,
+     "region_id": 1039,
+     "region_name": "남서인도양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 542.5,
+     "px_y": 1440.5,
+     "game_x": 2170.0,
+     "game_y": 5762.0
+    },
+    {
+     "link_id": 106,
+     "region_id": 1039,
+     "region_name": "남서인도양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 704.5,
+     "px_y": 1473.5,
+     "game_x": 2818.0,
+     "game_y": 5894.0
+    },
+    {
+     "link_id": 106,
+     "region_id": 1039,
+     "region_name": "남서인도양",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 672.5,
+     "px_y": 1599.5,
+     "game_x": 2690.0,
+     "game_y": 6398.0
+    }
+   ]
+  },
+  {
+   "link_id": 107,
+   "region_id": 1016,
+   "region_name": "아라푸라 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 107,
+     "region_id": 1016,
+     "region_name": "아라푸라 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1490.5,
+     "px_y": 1441.5,
+     "game_x": 5962.0,
+     "game_y": 5766.0
+    },
+    {
+     "link_id": 107,
+     "region_id": 1016,
+     "region_name": "아라푸라 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1577.5,
+     "px_y": 1419.5,
+     "game_x": 6310.0,
+     "game_y": 5678.0
+    },
+    {
+     "link_id": 107,
+     "region_id": 1016,
+     "region_name": "아라푸라 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1696.5,
+     "px_y": 1406.5,
+     "game_x": 6786.0,
+     "game_y": 5626.0
+    },
+    {
+     "link_id": 107,
+     "region_id": 1016,
+     "region_name": "아라푸라 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1702.5,
+     "px_y": 1297.5,
+     "game_x": 6810.0,
+     "game_y": 5190.0
+    }
+   ]
+  },
+  {
+   "link_id": 108,
+   "region_id": 1037,
+   "region_name": "희망봉 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 108,
+     "region_id": 1037,
+     "region_name": "희망봉 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 151.5,
+     "px_y": 1450.5,
+     "game_x": 606.0,
+     "game_y": 5802.0
+    },
+    {
+     "link_id": 108,
+     "region_id": 1037,
+     "region_name": "희망봉 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 225.5,
+     "px_y": 1505.5,
+     "game_x": 902.0,
+     "game_y": 6022.0
+    },
+    {
+     "link_id": 108,
+     "region_id": 1037,
+     "region_name": "희망봉 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 161.5,
+     "px_y": 1569.5,
+     "game_x": 646.0,
+     "game_y": 6278.0
+    },
+    {
+     "link_id": 108,
+     "region_id": 1037,
+     "region_name": "희망봉 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 57.5,
+     "px_y": 1582.5,
+     "game_x": 230.0,
+     "game_y": 6330.0
+    }
+   ]
+  },
+  {
+   "link_id": 109,
+   "region_id": 1044,
+   "region_name": "부에노스아이레스 앞바다",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 109,
+     "region_id": 1044,
+     "region_name": "부에노스아이레스 앞바다",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3557.5,
+     "px_y": 1456.5,
+     "game_x": 14230.0,
+     "game_y": 5826.0
+    },
+    {
+     "link_id": 109,
+     "region_id": 1044,
+     "region_name": "부에노스아이레스 앞바다",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3526.5,
+     "px_y": 1524.5,
+     "game_x": 14106.0,
+     "game_y": 6098.0
+    },
+    {
+     "link_id": 109,
+     "region_id": 1044,
+     "region_name": "부에노스아이레스 앞바다",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3448.5,
+     "px_y": 1544.5,
+     "game_x": 13794.0,
+     "game_y": 6178.0
+    },
+    {
+     "link_id": 109,
+     "region_id": 1044,
+     "region_name": "부에노스아이레스 앞바다",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 3391.5,
+     "px_y": 1590.5,
+     "game_x": 13566.0,
+     "game_y": 6362.0
+    }
+   ]
+  },
+  {
+   "link_id": 110,
+   "region_id": 1041,
+   "region_name": "남동인도양",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 110,
+     "region_id": 1041,
+     "region_name": "남동인도양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1216.5,
+     "px_y": 1471.5,
+     "game_x": 4866.0,
+     "game_y": 5886.0
+    },
+    {
+     "link_id": 110,
+     "region_id": 1041,
+     "region_name": "남동인도양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1082.5,
+     "px_y": 1545.5,
+     "game_x": 4330.0,
+     "game_y": 6182.0
+    }
+   ]
+  },
+  {
+   "link_id": 111,
+   "region_id": 1040,
+   "region_name": "남인도양",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 111,
+     "region_id": 1040,
+     "region_name": "남인도양",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 832.5,
+     "px_y": 1472.5,
+     "game_x": 3330.0,
+     "game_y": 5890.0
+    },
+    {
+     "link_id": 111,
+     "region_id": 1040,
+     "region_name": "남인도양",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 961.5,
+     "px_y": 1536.5,
+     "game_x": 3846.0,
+     "game_y": 6146.0
+    }
+   ]
+  },
+  {
+   "link_id": 112,
+   "region_id": 1021,
+   "region_name": "페루 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 112,
+     "region_id": 1021,
+     "region_name": "페루 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3220.5,
+     "px_y": 1494.5,
+     "game_x": 12882.0,
+     "game_y": 5978.0
+    },
+    {
+     "link_id": 112,
+     "region_id": 1021,
+     "region_name": "페루 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3276.5,
+     "px_y": 1408.5,
+     "game_x": 13106.0,
+     "game_y": 5634.0
+    },
+    {
+     "link_id": 112,
+     "region_id": 1021,
+     "region_name": "페루 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3200.5,
+     "px_y": 1344.5,
+     "game_x": 12802.0,
+     "game_y": 5378.0
+    }
+   ]
+  },
+  {
+   "link_id": 113,
+   "region_id": 1017,
+   "region_name": "산호해",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 113,
+     "region_id": 1017,
+     "region_name": "산호해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1806.5,
+     "px_y": 1504.5,
+     "game_x": 7226.0,
+     "game_y": 6018.0
+    },
+    {
+     "link_id": 113,
+     "region_id": 1017,
+     "region_name": "산호해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1889.5,
+     "px_y": 1403.5,
+     "game_x": 7558.0,
+     "game_y": 5614.0
+    },
+    {
+     "link_id": 113,
+     "region_id": 1017,
+     "region_name": "산호해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1922.5,
+     "px_y": 1313.5,
+     "game_x": 7690.0,
+     "game_y": 5254.0
+    }
+   ]
+  },
+  {
+   "link_id": 114,
+   "region_id": 1038,
+   "region_name": "모잠비크해협",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 114,
+     "region_id": 1038,
+     "region_name": "모잠비크해협",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 482.5,
+     "px_y": 1523.5,
+     "game_x": 1930.0,
+     "game_y": 6094.0
+    },
+    {
+     "link_id": 114,
+     "region_id": 1038,
+     "region_name": "모잠비크해협",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 471.5,
+     "px_y": 1429.5,
+     "game_x": 1886.0,
+     "game_y": 5718.0
+    },
+    {
+     "link_id": 114,
+     "region_id": 1038,
+     "region_name": "모잠비크해협",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 415.5,
+     "px_y": 1442.5,
+     "game_x": 1662.0,
+     "game_y": 5770.0
+    }
+   ]
+  },
+  {
+   "link_id": 115,
+   "region_id": 1065,
+   "region_name": "퍼스 해저분지",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 115,
+     "region_id": 1065,
+     "region_name": "퍼스 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1347.5,
+     "px_y": 1553.5,
+     "game_x": 5390.0,
+     "game_y": 6214.0
+    },
+    {
+     "link_id": 115,
+     "region_id": 1065,
+     "region_name": "퍼스 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1294.5,
+     "px_y": 1599.5,
+     "game_x": 5178.0,
+     "game_y": 6398.0
+    },
+    {
+     "link_id": 115,
+     "region_id": 1065,
+     "region_name": "퍼스 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1380.5,
+     "px_y": 1639.5,
+     "game_x": 5522.0,
+     "game_y": 6558.0
+    },
+    {
+     "link_id": 115,
+     "region_id": 1065,
+     "region_name": "퍼스 해저분지",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 1444.5,
+     "px_y": 1654.5,
+     "game_x": 5778.0,
+     "game_y": 6618.0
+    }
+   ]
+  },
+  {
+   "link_id": 116,
+   "region_id": 1048,
+   "region_name": "아굴라스 곶",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 116,
+     "region_id": 1048,
+     "region_name": "아굴라스 곶",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 302.5,
+     "px_y": 1569.5,
+     "game_x": 1210.0,
+     "game_y": 6278.0
+    },
+    {
+     "link_id": 116,
+     "region_id": 1048,
+     "region_name": "아굴라스 곶",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 350.0,
+     "px_y": 1579.5,
+     "game_x": 1400.0,
+     "game_y": 6318.0
+    },
+    {
+     "link_id": 116,
+     "region_id": 1048,
+     "region_name": "아굴라스 곶",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 368.5,
+     "px_y": 1492.5,
+     "game_x": 1474.0,
+     "game_y": 5970.0
+    }
+   ]
+  },
+  {
+   "link_id": 117,
+   "region_id": 1068,
+   "region_name": "남태평양 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 117,
+     "region_id": 1068,
+     "region_name": "남태평양 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2624.5,
+     "px_y": 1591.5,
+     "game_x": 10498.0,
+     "game_y": 6366.0
+    },
+    {
+     "link_id": 117,
+     "region_id": 1068,
+     "region_name": "남태평양 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2561.5,
+     "px_y": 1730.5,
+     "game_x": 10246.0,
+     "game_y": 6922.0
+    },
+    {
+     "link_id": 117,
+     "region_id": 1068,
+     "region_name": "남태평양 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2464.5,
+     "px_y": 1694.5,
+     "game_x": 9858.0,
+     "game_y": 6778.0
+    }
+   ]
+  },
+  {
+   "link_id": 118,
+   "region_id": 1067,
+   "region_name": "남태평양 해저분지 서쪽",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 118,
+     "region_id": 1067,
+     "region_name": "남태평양 해저분지 서쪽",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 2132.5,
+     "px_y": 1607.5,
+     "game_x": 8530.0,
+     "game_y": 6430.0
+    },
+    {
+     "link_id": 118,
+     "region_id": 1067,
+     "region_name": "남태평양 해저분지 서쪽",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 2189.5,
+     "px_y": 1771.5,
+     "game_x": 8758.0,
+     "game_y": 7086.0
+    },
+    {
+     "link_id": 118,
+     "region_id": 1067,
+     "region_name": "남태평양 해저분지 서쪽",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2291.5,
+     "px_y": 1697.5,
+     "game_x": 9166.0,
+     "game_y": 6790.0
+    }
+   ]
+  },
+  {
+   "link_id": 119,
+   "region_id": 1077,
+   "region_name": "아르헨티나 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 119,
+     "region_id": 1077,
+     "region_name": "아르헨티나 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3365.5,
+     "px_y": 1616.5,
+     "game_x": 13462.0,
+     "game_y": 6466.0
+    },
+    {
+     "link_id": 119,
+     "region_id": 1077,
+     "region_name": "아르헨티나 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3416.5,
+     "px_y": 1684.5,
+     "game_x": 13666.0,
+     "game_y": 6738.0
+    },
+    {
+     "link_id": 119,
+     "region_id": 1077,
+     "region_name": "아르헨티나 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3391.5,
+     "px_y": 1756.5,
+     "game_x": 13566.0,
+     "game_y": 7026.0
+    }
+   ]
+  },
+  {
+   "link_id": 120,
+   "region_id": 1075,
+   "region_name": "케이프 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 120,
+     "region_id": 1075,
+     "region_name": "케이프 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 62.5,
+     "px_y": 1625.5,
+     "game_x": 250.0,
+     "game_y": 6502.0
+    },
+    {
+     "link_id": 120,
+     "region_id": 1075,
+     "region_name": "케이프 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 198.5,
+     "px_y": 1661.5,
+     "game_x": 794.0,
+     "game_y": 6646.0
+    },
+    {
+     "link_id": 120,
+     "region_id": 1075,
+     "region_name": "케이프 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 170.5,
+     "px_y": 1736.5,
+     "game_x": 682.0,
+     "game_y": 6946.0
+    }
+   ]
+  },
+  {
+   "link_id": 121,
+   "region_id": 1078,
+   "region_name": "조지아 해저분지",
+   "node_count": 2,
+   "points": [
+    {
+     "link_id": 121,
+     "region_id": 1078,
+     "region_name": "조지아 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3789.5,
+     "px_y": 1631.5,
+     "game_x": 15158.0,
+     "game_y": 6526.0
+    },
+    {
+     "link_id": 121,
+     "region_id": 1078,
+     "region_name": "조지아 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3668.5,
+     "px_y": 1727.5,
+     "game_x": 14674.0,
+     "game_y": 6910.0
+    }
+   ]
+  },
+  {
+   "link_id": 122,
+   "region_id": 1080,
+   "region_name": "오스트레일리아 남부 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 122,
+     "region_id": 1080,
+     "region_name": "오스트레일리아 남부 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1504.5,
+     "px_y": 1645.5,
+     "game_x": 6018.0,
+     "game_y": 6582.0
+    },
+    {
+     "link_id": 122,
+     "region_id": 1080,
+     "region_name": "오스트레일리아 남부 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1625.5,
+     "px_y": 1657.5,
+     "game_x": 6502.0,
+     "game_y": 6630.0
+    },
+    {
+     "link_id": 122,
+     "region_id": 1080,
+     "region_name": "오스트레일리아 남부 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 1707.5,
+     "px_y": 1703.5,
+     "game_x": 6830.0,
+     "game_y": 6814.0
+    }
+   ]
+  },
+  {
+   "link_id": 123,
+   "region_id": 1076,
+   "region_name": "아굴라스 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 123,
+     "region_id": 1076,
+     "region_name": "아굴라스 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 318.5,
+     "px_y": 1664.5,
+     "game_x": 1274.0,
+     "game_y": 6658.0
+    },
+    {
+     "link_id": 123,
+     "region_id": 1076,
+     "region_name": "아굴라스 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 353.5,
+     "px_y": 1744.5,
+     "game_x": 1414.0,
+     "game_y": 6978.0
+    },
+    {
+     "link_id": 123,
+     "region_id": 1076,
+     "region_name": "아굴라스 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 440.5,
+     "px_y": 1729.5,
+     "game_x": 1762.0,
+     "game_y": 6918.0
+    }
+   ]
+  },
+  {
+   "link_id": 124,
+   "region_id": 1066,
+   "region_name": "태즈먼 해",
+   "node_count": 4,
+   "points": [
+    {
+     "link_id": 124,
+     "region_id": 1066,
+     "region_name": "태즈먼 해",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 1751.5,
+     "px_y": 1697.5,
+     "game_x": 7006.0,
+     "game_y": 6790.0
+    },
+    {
+     "link_id": 124,
+     "region_id": 1066,
+     "region_name": "태즈먼 해",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 1840.5,
+     "px_y": 1588.5,
+     "game_x": 7362.0,
+     "game_y": 6354.0
+    },
+    {
+     "link_id": 124,
+     "region_id": 1066,
+     "region_name": "태즈먼 해",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 2062.5,
+     "px_y": 1647.5,
+     "game_x": 8250.0,
+     "game_y": 6590.0
+    },
+    {
+     "link_id": 124,
+     "region_id": 1066,
+     "region_name": "태즈먼 해",
+     "seq": 3,
+     "type": "waypoint",
+     "parent_seq": 2,
+     "px_x": 2014.5,
+     "px_y": 1745.5,
+     "game_x": 8058.0,
+     "game_y": 6982.0
+    }
+   ]
+  },
+  {
+   "link_id": 125,
+   "region_id": 1069,
+   "region_name": "칠레 해저분지",
+   "node_count": 3,
+   "points": [
+    {
+     "link_id": 125,
+     "region_id": 1069,
+     "region_name": "칠레 해저분지",
+     "seq": 0,
+     "type": "start",
+     "parent_seq": "",
+     "px_x": 3294.5,
+     "px_y": 1733.5,
+     "game_x": 13178.0,
+     "game_y": 6934.0
+    },
+    {
+     "link_id": 125,
+     "region_id": 1069,
+     "region_name": "칠레 해저분지",
+     "seq": 1,
+     "type": "waypoint",
+     "parent_seq": 0,
+     "px_x": 3233.5,
+     "px_y": 1694.5,
+     "game_x": 12934.0,
+     "game_y": 6778.0
+    },
+    {
+     "link_id": 125,
+     "region_id": 1069,
+     "region_name": "칠레 해저분지",
+     "seq": 2,
+     "type": "waypoint",
+     "parent_seq": 1,
+     "px_x": 3203.5,
+     "px_y": 1600.5,
+     "game_x": 12814.0,
+     "game_y": 6402.0
+    }
+   ]
+  }
+ ]
+}

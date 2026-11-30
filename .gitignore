@@ -16,3 +16,6 @@ dho_structured.sqlite3
 # sell_price_app 개인 설정·캡처
 sell_price_app/settings.json
 sell_price_app/captures/
+
+# 해역조사 데이터 확인용 이미지(11MB, DHOMAP 계열 바탕이라 배포 안 함)
+sea_survey/*.png

@@ -15,6 +15,7 @@ import build_refined_npc
 import build_refined_person
 import build_refined_ship
 import build_refined_world
+import build_sea_survey
 import refined_index
 
 BUILDERS = [build_refined_world, build_refined_npc, build_refined_item, build_refined_ship, build_refined_person,
@@ -25,6 +26,7 @@ def main() -> None:
     for builder in BUILDERS:
         builder.main()
     refined_index.main()  # 검색 글자·역링크도 새 정제 값으로
+    build_sea_survey.main()  # 해역조사 경로(외부 CSV)를 새 refined.sea item_id에 다시 연결
 
 
 if __name__ == "__main__":

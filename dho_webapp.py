@@ -2916,6 +2916,26 @@ def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
     return out
 
 
+def sea_survey(db: psycopg.Connection, sea_id: int) -> dict | None:
+    """해역 상세의 해역조사 경로(refined.sea_survey, build_sea_survey.py) — 점 목록과 지도(_map_frame).
+    가로 순환은 시작점 기준으로 점마다 가까운 쪽 장(±MAP_W)에 놓아 이음매를 넘는 경로도 이어 그린다."""
+    points = db.execute(
+        'SELECT "순서", "종류", "앞 순서", "X", "Y" FROM refined.sea_survey WHERE "해역" = %s ORDER BY "순서"', (sea_id,)
+    ).fetchall()
+    if not points:
+        return None
+    sx = points[0]["X"] / MAP_SCALE
+    pos = {}
+    for p in points:
+        x = p["X"] / MAP_SCALE
+        pos[p["순서"]] = (round(x + MAP_W * round((sx - x) / MAP_W), 1), round(p["Y"] / MAP_SCALE, 1))
+    marks = [{"x": pos[p["순서"]][0], "y": pos[p["순서"]][1], "label": str(p["순서"]), "start": p["종류"] == "시작"}
+             for p in points]
+    lines = [f'{pos[p["앞 순서"]][0]},{pos[p["앞 순서"]][1]} {pos[p["순서"]][0]},{pos[p["순서"]][1]}'
+             for p in points if p["앞 순서"] is not None]
+    return {"points": points, "map": _map_frame(marks, lines)}
+
+
 POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)
 
 
@@ -3699,8 +3719,9 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
                           "html": refined_value(rec["재료"], "아이템×수량[]", names)}
                 display.append(target)
             target["recipe_plan"] = plan
+    survey = sea_survey(db, item_id) if category == "sea" and _refined_table_exists(db, "sea_survey") else None
     return {"meta": meta, "missing": rec is None, "stale": stale,
-            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display}
+            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display, "sea_survey": survey}
 
 
 _source_parts = refined_index.source_parts  # 배치 규칙을 역링크(refined_index.raw_kept)와 같이 쓴다

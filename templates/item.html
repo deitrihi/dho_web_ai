@@ -157,6 +157,33 @@
               {% endfor %}
             </dl>
           {% endif %}
+          {% if refined.sea_survey %}{% set sv = refined.sea_survey %}{% set m = sv.map %}{% set u = m.view[2] / 120 %}
+            {# 해역조사 경로(refined.sea_survey) — 동선 지도와 같은 배경에 시작점(빨강)·경유점(흰색)과 잇는 선 #}
+            <h3 class="h6 mt-3 border-top pt-2">해역조사 경로 <span class="text-body-secondary fw-normal small">(점 {{ sv.points | length }}개 · 0번이 시작점)</span></h3>
+            <div class="d-flex flex-wrap gap-3 align-items-start">
+              <svg class="d-block rounded border" style="width: 100%; max-width: 420px; background: #b7d3e9;"
+                   viewBox="{{ m.view | join(' ') }}" role="img" aria-label="{{ item['name'] }} 해역조사 경로 지도">
+                {% for x in m.tiles %}
+                  <image href="{{ url_for('static', filename='worldmap_route.png') }}" x="{{ x }}" y="0" width="{{ m.map_w + 1 }}" height="{{ m.map_h }}" preserveAspectRatio="none"/>
+                {% endfor %}
+                {% for l in m.lines %}
+                  <polyline points="{{ l }}" fill="none" stroke="#f08c00" stroke-width="{{ u * 0.8 }}" stroke-dasharray="{{ u * 2 }} {{ u }}"/>
+                {% endfor %}
+                {% for k in m.marks | sort(attribute='start') %}
+                  <circle cx="{{ k.x }}" cy="{{ k.y }}" r="{{ u * (2.2 if k.start else 1.6) }}" fill="{{ '#e03131' if k.start else '#fff' }}" stroke="#212529" stroke-width="{{ u * 0.5 }}"/>
+                  <text x="{{ k.x + u * 2.5 }}" y="{{ k.y }}" font-size="{{ u * 4.5 }}" fill="#212529" stroke="#fff" stroke-width="{{ u * 1.2 }}" paint-order="stroke" dominant-baseline="central">{{ k.label }}</text>
+                {% endfor %}
+              </svg>
+              <table class="table table-bordered table-sm mb-0 align-middle small w-auto">
+                <thead class="table-light"><tr><th class="text-end">순서</th><th>종류</th><th class="text-end">좌표</th></tr></thead>
+                <tbody>
+                  {% for p in sv.points %}
+                    <tr><td class="text-end">{{ p['순서'] }}</td><td>{{ p['종류'] }}</td><td class="text-end">{{ p['X'] }}, {{ p['Y'] }}</td></tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
         </section>
         {% if not hide_raw %}
         <details class="mt-3 border-top pt-2" id="raw-data">

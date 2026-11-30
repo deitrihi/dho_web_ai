@@ -29,6 +29,10 @@ COPY schema_draft.py refined_db.py refined_edit.py refined_index.py build_refine
      draft_world_schema.py draft_npc_schema.py draft_item_schema.py draft_ship_schema.py \
      draft_person_schema.py draft_adventure_schema.py quest_route.py ./
 
+# 해역조사 경로(외부 데이터) — build_refined_all 마지막 단계가 refined.sea_survey로 다시 적재한다
+COPY build_sea_survey.py ./
+COPY sea_survey/links.csv ./sea_survey/
+
 EXPOSE 5050
 # --timeout: /wiki/refine이 DeepSeek 응답을 기다리는 동안(긴 문서는 1분 이상) gunicorn 기본
 # 30초에 워커가 죽지 않게 늘림 — wiki_refine.call_deepseek의 timeout(180초)보다 길게.

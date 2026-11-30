@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `sea_survey/` — 해역조사 데이터(해역 125개 조사 경로, 점 419개) 추가(`항로_해역_데이터/`에서 이름 변경), 확인용 PNG는 .gitignore
+- `sea_survey/links.csv`, `regions.csv`, `data.json` — 게임 Y 좌표 `game_y_est`(=(px_y−17.75)×4)를 `game_y`(=px_y×4)로 이름·값 교체
+- `sea_survey/README.md`, `링크_그리기_방법.md` — 제목·Y 좌표 검증 근거·적재 안내 갱신
+- `build_sea_survey.py` — links.csv → `refined.sea_survey` 적재(해역 이름으로 refined.sea 연결, 모르는 이름이면 실패)
+- `build_refined_all.py` — 마지막 단계로 해역조사 재적재
+- `dho_webapp.py` — `sea_survey()`: 해역 상세에 조사 경로 지도(가로 순환 이음매 처리)·점 목록
+- `templates/item.html` — 해역 상세 '해역조사 경로' 지도 + 좌표 표
+- `test_sea_survey.py` — 적재 연결·이음매·점 하나 경로·상세 렌더링 테스트
+- `Dockerfile`, `deploy.sh` — 적재 스크립트·CSV 이미지에 포함, 확인용 PNG는 전송 제외
+- `plan-sea-survey.md`, `checklist-sea-survey.md`, `context-notes-sea-survey.md` — 계획·체크리스트·결정 노트
+
 ## 2026-11-30 | 76d167c
 
 - `dho_webapp.py` — 목표 공략 한눈에 보기(`/<category>/<id>/guide/route`): 레시피 재료를 합쳐 처음에 한 번에 사는 구입 동선 + 공략 순서대로 퀘스트(보고 포함)·투자 답례 등 장소·생산·획득을 이은 동선과 지도, 중간 재료 레시피 책 안내
