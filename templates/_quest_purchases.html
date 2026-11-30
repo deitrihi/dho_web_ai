@@ -1,0 +1,27 @@
+{# 퀘스트 준비 아이템 구입처 — quest·purchases를 받는다(단일 공략 본문과 통합 공략이 같이 쓴다) #}
+{% if purchases %}
+  <h2 class="h6 mt-3">준비 아이템 구입처</h2>
+  {% for p in purchases %}
+    <div class="small mb-2">
+      <div class="fw-semibold">{{ item_anchor(p.item.category, p.item.item_id, p.item.name) }} {{ p.qty }}개</div>
+      {% if p.options %}
+        <ul class="list-unstyled ms-3 mb-0">
+          {% for o in p.options %}
+            <li>
+              {% if loop.first %}<span class="badge text-bg-primary me-1">추천</span>{% endif %}
+              {{ item_anchor(o.place.category, o.place.item_id, o.place.name) }}{% if o.cond %} *{% endif %}
+              <span class="text-body-secondary">{{ o.seller }}</span>
+              {% if o.price %}· {{ '{:,}'.format(o.price) }}두캇{% endif %}
+              {% if not o.xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="ms-3 text-body-secondary">두캇 판매처가 없습니다. 아이템 페이지의 획득 방법을 확인하세요.</div>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <p class="small text-body-secondary">
+    의뢰 장소 → 구입처{% if quest['목적지'] %} → 목적지{% endif %} 항로가 짧은 순입니다. * = 발전도·투자·시대 등 구매 조건이 있는 곳.
+  </p>
+{% endif %}

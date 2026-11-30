@@ -5,25 +5,79 @@
   <li class="breadcrumb-item active" aria-current="page">{{ category_label }}</li>
 {% endblock %}
 {% block content %}
+  {% set qs = (('&q=' ~ (q | urlencode)) if q else '') ~ ('&view=raw' if view == 'raw' else '') %}{# 정렬·페이지 이동에도 검색어·원본 보기 유지 #}
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
       <span class="badge text-bg-secondary">{{ total }}건</span>
-      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
+      {% if has_refined and not public %}
+        {# 기본은 정제 데이터 목록, ?view=raw는 크롤링 원본 열 목록 #}
+        {% if view == 'raw' %}
+        <a class="btn btn-sm btn-success" href="{{ url_for('category_list', category=category) }}">정제 데이터로 보기</a>
+        {% else %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('category_list', category=category, view='raw') }}">원본으로 보기</a>
+        {% endif %}
+      {% endif %}
+      {% if user_allowed and not public %}
+      <a class="btn btn-sm btn-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
+      {% endif %}
     </div>
-    {% if columns %}
+    <form class="card-body border-bottom py-2 d-flex gap-2" method="get" role="search">
+      <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
+             placeholder="{{ category_label }} 이름 검색" aria-label="{{ category_label }} 이름 검색">
+      <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+      {% if view == 'raw' %}<input type="hidden" name="view" value="raw">{% endif %}
+      <button type="submit" class="btn btn-sm btn-primary text-nowrap">검색</button>
+      {% if q %}<a class="btn btn-sm btn-secondary text-nowrap" href="?">지우기</a>{% endif %}
+    </form>
+    {% if q and not items %}
+      <div class="card-body text-body-secondary small">"{{ q }}" 검색 결과가 없습니다.</div>
+    {% elif refined_columns %}
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0 align-middle small">
+          <thead class="table-light">
+            <tr>
+              <th>
+                <a class="text-decoration-none text-reset d-block" href="?sort=name&dir={{ 'desc' if sort == 'name' and dir == 'asc' else 'asc' }}{{ qs }}">
+                  이름{% if sort == 'name' %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}
+                </a>
+              </th>
+              {% for c in refined_columns %}
+                <th class="text-nowrap" title="{{ c.title }}">
+                  {% if c.sortable %}
+                  <a class="text-decoration-none text-reset d-block" href="?sort={{ c.label | urlencode }}&dir={{ 'desc' if sort == c.label and dir == 'asc' else 'asc' }}{{ qs }}">
+                    {{ c.label }}{% if sort == c.label %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}
+                  </a>
+                  {% else %}{{ c.label }}{% endif %}
+                </th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for it in items %}
+              <tr>
+                <td class="text-nowrap">
+                  <a href="{{ url_for('item_detail', category=category, item_id=it['item_id']) }}">{{ it['name'] or it['title'] or it['item_id'] }}</a>
+                </td>
+                {% for c in it.cells %}<td class="value-text">{{ c }}</td>{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif columns %}
       <div class="table-responsive">
         <table class="table table-hover table-sm mb-0 align-middle">
           <thead class="table-light">
             <tr>
               <th>
-                <a class="text-decoration-none text-reset d-block" href="?sort=name&dir={{ 'desc' if sort == 'name' and dir == 'asc' else 'asc' }}">
+                <a class="text-decoration-none text-reset d-block" href="?sort=name&dir={{ 'desc' if sort == 'name' and dir == 'asc' else 'asc' }}{{ qs }}">
                   이름{% if sort == 'name' %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}
                 </a>
               </th>
               {% for c in columns %}
                 <th>
-                  <a class="text-decoration-none text-reset d-block" href="?sort={{ c.label }}&dir={{ 'desc' if sort == c.label and dir == 'asc' else 'asc' }}">
+                  <a class="text-decoration-none text-reset d-block" href="?sort={{ c.label }}&dir={{ 'desc' if sort == c.label and dir == 'asc' else 'asc' }}{{ qs }}">
                     {{ c.label }}{% if sort == c.label %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}
                   </a>
                 </th>
@@ -57,11 +111,11 @@
     {% endif %}
     <div class="card-footer d-flex align-items-center gap-3 small">
       {% if page > 1 %}
-        <a href="?page={{ page - 1 }}&sort={{ sort }}&dir={{ dir }}">« 이전</a>
+        <a href="?page={{ page - 1 }}&sort={{ sort }}&dir={{ dir }}{{ qs }}">« 이전</a>
       {% endif %}
       <span>{{ page }} / {{ total_pages }}</span>
       {% if page < total_pages %}
-        <a href="?page={{ page + 1 }}&sort={{ sort }}&dir={{ dir }}">다음 »</a>
+        <a href="?page={{ page + 1 }}&sort={{ sort }}&dir={{ dir }}{{ qs }}">다음 »</a>
       {% endif %}
     </div>
   </div>

@@ -21,20 +21,22 @@
       <div class="card-body">
         <div class="d-flex flex-wrap gap-2">
           {% for g in results.groups %}
-            <span class="badge text-bg-light border">{{ g.category_label }} <span class="text-body-secondary">{{ g.count }}</span></span>
+            <input type="checkbox" class="btn-check" id="search-toggle-{{ loop.index }}" checked
+                   data-search-toggle data-target="search-group-{{ loop.index }}">
+            <label class="btn btn-sm btn-outline-primary" for="search-toggle-{{ loop.index }}">{{ g.category_label }} <span class="opacity-75">{{ g.count }}</span></label>
           {% endfor %}
         </div>
       </div>
     </div>
     {% for g in results.groups %}
-      <div class="card mb-3">
+      <div class="card mb-3" id="search-group-{{ loop.index }}">
         <div class="card-header d-flex align-items-center gap-2">
           <h2 class="h6 mb-0 flex-grow-1">{{ g.category_label }}</h2>
           <span class="badge text-bg-secondary">{{ g.count }}건</span>
         </div>
         <div class="list-group list-group-flush">
           {% for it in g.entries %}
-            <a class="list-group-item list-group-item-action" href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{{ it.name }}</a>
+            <a class="list-group-item list-group-item-action" href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{% if it.place %}<span class="small text-body-secondary me-1">{{ it.place }}</span>{% endif %}{{ it.name }}</a>
           {% endfor %}
           {% if g.more > 0 %}
             <div class="list-group-item small fst-italic text-body-secondary">외 {{ g.more }}건 더</div>
@@ -42,5 +44,18 @@
         </div>
       </div>
     {% endfor %}
+    <script>
+      (function () {
+        var toggles = document.querySelectorAll('[data-search-toggle]');
+        function apply() {
+          toggles.forEach(function (t) {
+            document.getElementById(t.dataset.target).hidden = !t.checked;
+          });
+        }
+        toggles.forEach(function (t) { t.addEventListener('change', apply); });
+        // 상세 페이지에서 뒤로 왔을 때 브라우저가 복원한 체크 상태를 결과 목록에 반영한다.
+        window.addEventListener('pageshow', apply);
+      })();
+    </script>
   {% endif %}
 {% endblock %}

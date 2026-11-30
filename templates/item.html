@@ -10,13 +10,157 @@
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ item['name'] or item['title'] }}</h1>
       <span class="badge text-bg-secondary">{{ category_label }}</span>
-      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
+      <a class="btn btn-sm btn-secondary" href="{{ wiki_url }}" target="_blank" rel="noopener">위키</a>
+      <button type="button" class="btn btn-sm btn-secondary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}"
+              data-name="{{ item['name'] or item['title'] }}" data-category-label="{{ category_label }}">비교에 담기</button>
+      {% if user_allowed and not public %}
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id']) }}">수정</a>
+      {% endif %}
+      {% if item['category'] == 'recipe' %}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('recipe_produce', item_id=item['item_id']) }}">생산</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-produce-toggle="{{ item['item_id'] }}" data-name="{{ item['name'] or item['title'] }}">생산 담기</button>
+      {% endif %}
+      {% if item['category'] == 'quest' and refined %}
+        {# 누르면 페이지 이동 대신 공략 팝업(quest_route_popup.js). 스크립트가 없으면 공략 페이지로 간다 #}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('quest_route', item_id=item['item_id']) }}"
+           data-quest-route="{{ url_for('quest_route', item_id=item['item_id'], partial=1) }}">공략</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-quest-toggle="{{ item['item_id'] }}">공략 담기</button>
+        <div class="modal fade" id="quest-route-modal" tabindex="-1" aria-labelledby="quest-route-title" aria-hidden="true">
+          <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h2 class="modal-title h6" id="quest-route-title">{{ item['name'] or item['title'] }} 공략</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+              </div>
+              <div class="modal-body" data-quest-route-body></div>
+            </div>
+          </div>
+        </div>
+        <script src="{{ url_for('static', filename='quest_route_popup.js') }}" defer></script>
+      {% endif %}
     </div>
     <div class="card-body">
       {% if item['description'] %}
-        <p class="text-body-secondary">{{ item['description'] }}</p>
+        <p class="text-body-secondary">{{ item['description'] | with_images }}</p>
       {% endif %}
-      {% if rows %}
+      {# 공개 화면은 정제 값이 제대로 보이면 원본 데이터 섹션을 뺀다(정제 없음·원본이 더 최신이면 그대로 보임) #}
+      {% set hide_raw = public and refined and refined.display and not refined.missing and not refined.stale %}
+      {% if refined %}
+        {# 정제 데이터가 기본 화면(plan-refined-default-view.md) — 원본은 아래 접힌 '원본 데이터' #}
+        <section aria-labelledby="refined-heading">
+          <h2 id="refined-heading" class="visually-hidden">정제 데이터</h2>
+          {% if refined.missing %}
+            <p class="small text-warning-emphasis mb-2">정제 데이터에 아직 없는 항목입니다 (정제 적재 이후에 추가됨). 아래 원본 데이터를 확인하세요.</p>
+          {% elif refined.stale %}
+            <p class="small text-warning-emphasis mb-2">원본이 정제 적재({{ refined.meta.built_at | kst }}) 이후에 수정됐습니다. 최신 값은 아래 원본 데이터를 확인하세요.</p>
+          {% endif %}
+          {# 원본 화면 배치(속성·표 순서와 모양) 그대로, 값만 정제 데이터 — refined_display() #}
+          {% if refined.display %}
+            <dl class="row mb-0">
+              {% for d in refined.display %}
+                {% set badge %}{% if d.overridden %} <span class="badge text-bg-warning fw-normal" title="웹앱에서 고친 값 — 크롤링이 바뀌어도 유지">수정됨</span>{% endif %}{% endset %}
+                {% if d.type == 'attr' %}
+                  <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.label }}{{ badge }}</dt>
+                  <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0"><div class="value-text">{{ d.html }}</div></dd>
+                {% elif d.type == 'table' %}
+                  <dt class="col-12 border-top py-2">{{ d.heading }}{{ badge }}</dt>
+                  <dd class="col-12 mb-0">{{ d.html }}</dd>
+                  {% if d.recipe_plan %}{% set plan = d.recipe_plan %}{% include "_recipe_plan.html" %}{% endif %}
+                {% elif d.type == 'raw' and d.row.type == 'attr' %}
+                  <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.row.label }}</dt>
+                  <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0">
+                    <p class="value-text mb-0">{{ d.row.text | with_links(d.row.links) }}</p>
+                    {% if d.row.images %}
+                      <div class="d-flex flex-wrap gap-3 mt-2">
+                        {% for img in d.row.images %}
+                          <figure class="mb-0">
+                            <img src="{{ img.src }}" alt="{{ img.alt }}" loading="lazy" class="img-fluid rounded" style="max-height: 240px;">
+                            {% if img.caption %}<figcaption class="small text-body-secondary mt-1">{{ img.caption }}</figcaption>{% endif %}
+                          </figure>
+                        {% endfor %}
+                      </div>
+                    {% endif %}
+                  </dd>
+                {% elif d.type == 'raw' %}
+                  <dt class="col-12 border-top py-2">{{ d.row.heading }}</dt>
+                  <dd class="col-12 mb-0">
+                    <div class="table-responsive">
+                      <table class="table table-bordered table-sm mb-0">
+                        <thead class="table-light"><tr>{% for h in d.row.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+                        <tbody>
+                          {% for row in d.row.rows %}
+                            <tr>{% for cell in row %}<td class="value-text">{{ cell.text | with_links(cell.links) }}</td>{% endfor %}</tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </dd>
+                {% elif d.type == 'section' and d.name == 'sales' %}
+                  <dt class="col-12 border-top py-2">판매 아이템</dt>
+                  <dd class="col-12 mb-0">
+          {% if refined.trade_sales %}
+            <h3 class="h6 mt-2">교역품 판매 <span class="text-body-secondary fw-normal small">({{ refined.trade_sales | length }}종 · 판매NPC 목록 + 도시 판매 표 합집합)</span></h3>
+            <div class="table-responsive">
+              <table class="table table-bordered table-sm mb-0 align-middle small">
+                <thead class="table-light">
+                  <tr><th>분류</th><th>교역품</th><th class="text-end">가격</th><th>구매 조건</th><th>시대</th><th>출처</th></tr>
+                </thead>
+                <tbody>
+                  {% for s in refined.trade_sales %}
+                    <tr>
+                      <td>{{ s['분류 표시'] }}</td>
+                      <td>{{ item_anchor('tradeGoods', s['교역품'], s['교역품 이름']) }}</td>
+                      <td class="text-end">{% if s['가격'] is not none %}{{ '{:,}'.format(s['가격']) }} 두캇{% else %}<span class="text-body-secondary">–</span>{% endif %}{% if s['가격 충돌'] %} <span class="badge text-bg-warning">출처 간 가격 다름</span>{% endif %}</td>
+                      <td>{% if s['구매 조건'] %}{{ refined_json(s['구매 조건'], true) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      <td>{% if s['시대'] %}{{ refined_json(s['시대']) }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      <td class="text-body-secondary">{{ s['출처'] | join(' + ') }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% endif %}
+          {% if refined.merchant_sales %}
+            <h3 class="h6 mt-3">{% if item['category'] == 'city' %}상인 판매 <span class="text-body-secondary fw-normal small">(교역품 외 · 판매NPC {{ refined.merchant_sales | length }}명 · 역할별)</span>{% else %}판매 품목{% endif %}</h3>
+            {% for s in refined.merchant_sales %}
+              <div class="small fw-semibold mt-2 mb-1">
+                {{ s.role }}{% if s.role != s.name %} <span class="text-body-secondary fw-normal">({{ item_anchor('sellerNpc', s.id, s.name) }})</span>{% elif item['category'] == 'city' %} <span class="fw-normal">{{ item_anchor('sellerNpc', s.id, '→') }}</span>{% endif %}
+                {% if s.currency != '두캇' %}<span class="badge text-bg-info">교환 대가: {{ s.currency }}</span>{% endif %}
+                <span class="text-body-secondary fw-normal">{{ s.rows | length }}종</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-bordered table-sm mb-1 align-middle small">
+                  <thead class="table-light">
+                    <tr><th>분류</th><th>품목</th><th class="text-end">{{ '가격' if s.currency == '두캇' else '교환 대가' }}</th><th class="text-end">수량</th><th>조건</th></tr>
+                  </thead>
+                  <tbody>
+                    {% for r in s.rows %}
+                      <tr>
+                        <td>{{ r['분류 표시'] or '–' }}</td>
+                        <td>{% if r['품목'] %}{{ item_anchor(r['품목 카테고리'], r['품목'], r['품목 이름']) }}{% else %}{{ r['품목 이름'] or '–' }}{% endif %}</td>
+                        <td class="text-end">{% if r.cost %}{{ r.cost }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                        <td class="text-end">{{ r['수량'] if r['수량'] is not none else '' }}</td>
+                        <td>{% if r.cond %}{{ r.cond }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            {% endfor %}
+          {% endif %}
+                  </dd>
+                {% endif %}
+              {% endfor %}
+            </dl>
+          {% endif %}
+        </section>
+        {% if not hide_raw %}
+        <details class="mt-3 border-top pt-2" id="raw-data">
+          <summary class="h6 text-body-secondary mb-2">원본 데이터 <span class="small fw-normal">(크롤링 원문 그대로)</span>
+            {% if user_allowed and not public %}<a class="small fw-normal ms-2" href="{{ url_for('item_edit', category=item['category'], item_id=item['item_id'], raw=1) }}">크롤링 원본 수정</a>{% endif %}</summary>
+        {% endif %}
+      {% endif %}
+      {% if rows and not hide_raw %}
         <dl class="row mb-0">
           {% for r in rows %}
             {% if r.type == 'attr' %}
@@ -54,9 +198,15 @@
                   </table>
                 </div>
               </dd>
+              {% if r.recipe_plan %}
+                {% set plan = r.recipe_plan %}{% include "_recipe_plan.html" %}
+              {% endif %}
             {% endif %}
           {% endfor %}
         </dl>
+      {% endif %}
+      {% if refined and not hide_raw %}
+        </details>
       {% endif %}
     </div>
   </div>
@@ -77,7 +227,7 @@
           {% for g in backlinks.groups %}
             {% for it in g.entries %}
               <div class="col small text-truncate">
-                <a href="{{ url_for('item_detail', category=g.category, item_id=it.item_id) }}">{{ it.name }}</a>
+                {{ item_anchor(g.category, it.item_id, it.name) }}
                 <span class="text-body-secondary">{{ g.category_label }} › {{ it.label }}</span>
               </div>
             {% endfor %}
@@ -88,5 +238,88 @@
         </div>
       </div>
     </div>
+  {% endif %}
+
+  {# 댓글 — webapp 댓글(item_comments, 위키엔 봇 사본)과 위키에서 직접 쓴 댓글을 합친 목록(plan-webapp-comments.md).
+     html은 Wiki.js가 DOMPurify로 정리한 render 값이고, 위키 반영 전 webapp 댓글은 원문(text)을 이스케이프해서 보여준다. #}
+  {% if not public %}{# 공개 페이지에서는 댓글을 숨긴다 #}
+  {% set image_url = url_for('item_comment_image', category=item['category'], item_id=item['item_id']) %}
+  <div class="card mt-3" id="wiki-comments">
+    <div class="card-header d-flex align-items-center gap-2">
+      <h2 class="h6 mb-0 flex-grow-1">댓글</h2>
+      {% if comments %}<span class="badge text-bg-secondary">{{ comments | length }}건</span>{% endif %}
+      <a class="small" href="{{ wiki_url }}" target="_blank" rel="noopener">위키에서 보기</a>
+    </div>
+    <div class="card-body">
+      {% for c in comments %}
+        <div class="border-bottom pb-2 mb-2" id="{{ 'comment-' if c.kind == 'webapp' else 'wiki-comment-' }}{{ c.id }}">
+          <div class="small d-flex align-items-center gap-2">
+            <strong>{{ c.author }}</strong>
+            <span class="text-body-secondary">{{ c.created }}</span>
+            {% if c.kind == 'wiki' %}<span class="badge text-bg-light border">위키</span>
+            {% elif not c.synced %}<span class="badge text-bg-warning" title="위키 문서에 아직 올라가지 않았습니다. 잠시 후 자동으로 다시 시도합니다.">위키 미반영</span>{% endif %}
+            {% if c.mine %}
+              <span class="ms-auto d-flex gap-2">
+                <a href="#" class="link-secondary" data-comment-edit="{{ c.id }}">수정</a>
+                <form method="post" class="d-inline" action="{{ url_for('item_comment_delete', category=item['category'], item_id=item['item_id'], comment_id=c.id) }}"
+                      onsubmit="return confirm('댓글을 삭제할까요? 위키 문서의 사본도 지워집니다.');">
+                  <button type="submit" class="btn btn-link btn-sm p-0 link-danger align-baseline">삭제</button>
+                </form>
+              </span>
+            {% endif %}
+          </div>
+          {% if c.html %}<div class="wiki-comment-body">{{ c.html | safe }}</div>
+          {% else %}<div class="wiki-comment-body value-text">{{ c.text }}</div>{% endif %}
+          {% if c.mine %}
+            <form method="post" class="mt-2" id="comment-edit-{{ c.id }}" hidden
+                  action="{{ url_for('item_comment_edit', category=item['category'], item_id=item['item_id'], comment_id=c.id) }}">
+              <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="{{ comment_max_chars }}" required
+                        data-image-url="{{ image_url }}">{{ c.text }}</textarea>
+              <button type="submit" class="btn btn-sm btn-primary">저장</button>
+              <button type="button" class="btn btn-sm btn-secondary" data-comment-edit="{{ c.id }}">취소</button>
+            </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <p class="text-body-secondary small">아직 댓글이 없습니다.</p>
+      {% endfor %}
+      {% if wiki_comments_failed %}
+        <p class="text-body-secondary small">위키에서 직접 쓴 댓글을 불러오지 못했습니다.</p>
+      {% endif %}
+
+      {% if comment_error %}
+        <div class="alert alert-warning py-2 small">
+          {% if comment_error == 'empty' %}댓글 내용을 입력하세요.
+          {% elif comment_error == 'too_short' %}댓글은 2자 이상 써야 합니다.
+          {% elif comment_error == 'too_long' %}댓글은 {{ '{:,}'.format(comment_max_chars) }}자까지 쓸 수 있습니다.
+          {% else %}댓글을 저장하지 못했습니다. 잠시 후 다시 시도하세요.{% endif %}
+        </div>
+      {% endif %}
+
+      {% if current_user %}
+        <form method="post" action="{{ url_for('item_comment_create', category=item['category'], item_id=item['item_id']) }}">
+          <textarea name="content" class="form-control form-control-sm mb-2" rows="3" maxlength="{{ comment_max_chars }}" required
+                    data-image-url="{{ image_url }}"
+                    placeholder="위키 문서에도 함께 남습니다 (Markdown 사용 가능, Ctrl+V로 이미지 붙여넣기)"></textarea>
+          <button type="submit" class="btn btn-sm btn-primary">댓글 쓰기</button>
+          <span class="small text-body-secondary ms-2">{{ current_user['name'] or current_user['email'] }} 이름으로 남습니다. 쓴 댓글은 직접 고치거나 지울 수 있습니다.</span>
+        </form>
+        <script src="{{ url_for('static', filename='comment_paste_image.js') }}"></script>
+        <script>
+          // 본인 댓글 수정 폼 열고 닫기
+          document.querySelectorAll('[data-comment-edit]').forEach(function (el) {
+            el.addEventListener('click', function (ev) {
+              ev.preventDefault();
+              var form = document.getElementById('comment-edit-' + el.dataset.commentEdit);
+              form.hidden = !form.hidden;
+              if (!form.hidden) form.querySelector('textarea').focus();
+            });
+          });
+        </script>
+      {% elif login_enabled %}
+        <p class="small mb-0"><a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 댓글을 쓸 수 있습니다.</p>
+      {% endif %}
+    </div>
+  </div>
   {% endif %}
 {% endblock %}

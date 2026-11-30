@@ -1,0 +1,124 @@
+{# 외부 개발자용 JSON API 문서(plan-public-api.md) — 인증 없이 열린다 #}
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API 문서 - DHO 아카이브 미러</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/spacelab/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { font-family: "Noto Sans KR", system-ui, sans-serif; }
+    pre { background: var(--bs-tertiary-bg); padding: .75rem; border-radius: .375rem; font-size: .85rem; }
+    h2 { margin-top: 2.5rem; }
+    h3 { margin-top: 1.75rem; font-size: 1.1rem; }
+    code { word-break: break-all; }
+  </style>
+</head>
+<body>
+<main class="container py-4" style="max-width: 960px">
+  <h1 class="h3">DHO 아카이브 JSON API <span class="badge text-bg-secondary align-middle">v1</span></h1>
+  <p class="text-body-secondary">항목 정보와 비교·생산·퀘스트 동선 계산 결과를 JSON으로 제공합니다. 모든 요청은 <code>GET</code>입니다.</p>
+
+  <h2 class="h4">시작하기</h2>
+  <ul>
+    <li>기본 주소: <code>{{ base_url }}</code></li>
+    <li>인증: 발급받은 API 키를 헤더로 보냅니다. <code>Authorization: Bearer &lt;API 키&gt;</code></li>
+    <li>응답: UTF-8 JSON. 오류는 <code>{"error": "메시지"}</code>와 HTTP 상태 코드(400 잘못된 입력, 401 키 없음·폐기됨, 404 없음).</li>
+    <li>데이터 기준: 웹사이트 화면과 같습니다. 정제 데이터가 있으면 정제 값, 없으면 원본 크롤링 값입니다.</li>
+  </ul>
+  <pre>curl -H "Authorization: Bearer $DHO_API_KEY" "{{ base_url }}/categories"</pre>
+
+  <h2 class="h4">조회</h2>
+
+  <h3><code>GET /categories</code></h3>
+  <p>카테고리 목록. <code>category</code>(영문 슬러그), <code>label</code>(한국어 이름), <code>group</code>(대분류), <code>count</code>(항목 수).</p>
+
+  <h3><code>GET /categories/&lt;category&gt;/items</code></h3>
+  <table class="table table-sm">
+    <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>q</code></td><td>이름에 포함된 글자로 거르기(선택)</td></tr>
+      <tr><td><code>page</code></td><td>페이지 번호, 기본 1</td></tr>
+      <tr><td><code>per_page</code></td><td>페이지당 개수, 기본 50, 최대 100</td></tr>
+    </tbody>
+  </table>
+  <pre>{"category": "ship", "total": 512, "page": 1, "per_page": 50, "items": [{"item_id": 1, "name": "..."}]}</pre>
+
+  <h3><code>GET /items/&lt;category&gt;/&lt;item_id&gt;</code></h3>
+  <p>항목 상세.</p>
+  <ul>
+    <li><code>fields</code> — 정제 레코드(열 이름 = 한국어 항목명). 다른 항목 참조는 <code>{"category", "item_id", "name"}</code>. 정제 데이터가 없는 카테고리는 <code>null</code>.</li>
+    <li><code>attrs</code> / <code>tables</code> — 화면에 보이는 배치 그대로의 속성·표. 값은 <code>text</code>와 <code>links</code>(참조 목록). <code>refined</code>가 true면 정제 값, false면 원본 값.</li>
+    <li><code>backlinks</code> — 이 항목을 참조하는 다른 항목.</li>
+    <li><code>description</code> — 원본 설명 글.</li>
+  </ul>
+
+  <h3><code>GET /search?q=&lt;검색어&gt;</code></h3>
+  <p>이름·속성값 전체 검색. 결과는 대분류(<code>groups</code>) → 카테고리별로 묶이고 카테고리마다 상위 일부만 옵니다. <code>total</code>은 전체 매칭 수.</p>
+
+  <h2 class="h4">계산</h2>
+  <p>웹사이트 화면과 같은 쿼리 파라미터를 받습니다. 화면 주소에서 경로만 아래처럼 바꾸면 같은 결과를 JSON으로 받습니다.</p>
+  <table class="table table-sm">
+    <thead><tr><th>화면</th><th>API</th></tr></thead>
+    <tbody>
+      <tr><td><code>/compare?...</code></td><td><code>/api/v1/compare?...</code></td></tr>
+      <tr><td><code>/recipe/&lt;id&gt;/produce?...</code></td><td><code>/api/v1/recipes/&lt;id&gt;/produce?...</code></td></tr>
+      <tr><td><code>/produce?...</code></td><td><code>/api/v1/produce?...</code></td></tr>
+      <tr><td><code>/quest/&lt;id&gt;/route</code></td><td><code>/api/v1/quests/&lt;id&gt;/route</code></td></tr>
+      <tr><td><code>/quest/route?...</code></td><td><code>/api/v1/quests/route?...</code></td></tr>
+    </tbody>
+  </table>
+
+  <h3><code>GET /compare</code> — 항목 비교</h3>
+  <table class="table table-sm">
+    <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>items</code></td><td><code>카테고리:id</code>를 쉼표로. 카테고리가 달라도 됩니다. 예: <code>ship:10,ship:25</code></td></tr>
+      <tr><td><code>materials</code></td><td>선박 기본 재질 바꾸기, <code>선박id:재질id</code> 쉼표로(선택)</td></tr>
+    </tbody>
+  </table>
+  <p>응답: <code>items</code>(항목별 속성·표), <code>sections</code>(행 단위로 맞춘 비교표 — <code>cells</code>는 항목 순서, <code>max</code>는 가장 큰 값의 항목 위치, <code>below</code>는 최댓값과의 차이), <code>material_groups</code>(선박 재질 선택지).</p>
+
+  <h3><code>GET /recipes/&lt;id&gt;/produce</code> — 레시피 생산 계획</h3>
+  <table class="table table-sm">
+    <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>count</code></td><td>제작 횟수, 기본 1</td></tr>
+      <tr><td><code>start</code> / <code>end</code></td><td>출발·도착 도시 이름(선택, 없으면 자동). 선택지는 응답의 <code>start_options</code></td></tr>
+      <tr><td><code>src_&lt;재료 키&gt;</code></td><td>재료 조달 방법: <code>buy</code>, 레시피 id(그 레시피로 제작), <code>&lt;레시피 id&gt;b</code>(레시피 책으로 제작). 재료 키는 트리 노드의 <code>key</code>(예: <code>tradeGoods_123</code>)</td></tr>
+      <tr><td><code>skip</code></td><td>이미 가진 재료(트리 노드의 <code>skip_key</code>), 여러 번 줄 수 있음</td></tr>
+      <tr><td><code>have_&lt;재료 키&gt;</code></td><td>재료 보유량</td></tr>
+      <tr><td><code>slot1</code>~<code>slot4</code></td><td>창고 슬롯 용량. <code>fill=1</code>이면 들어가는 최대 제작 횟수로 계산</td></tr>
+      <tr><td><code>buy_at_&lt;구매 키&gt;</code>, <code>make_at_&lt;레시피 id&gt;</code>, <code>join_at_&lt;구매 키&gt;</code></td><td>구입 도시·NPC 생산 도시·싣는 도시 직접 지정(선택)</td></tr>
+    </tbody>
+  </table>
+  <p>응답: <code>recipe</code>, <code>count</code>, <code>tree</code>(재료 트리, <code>children</code>로 하위 재료), <code>purchases</code>(구매 목록), <code>route</code>(도시 방문 순서), <code>books</code>(필요한 레시피 책), <code>storage</code>(창고 배치), <code>start</code>/<code>end</code>.</p>
+  <pre>curl -H "Authorization: Bearer $DHO_API_KEY" "{{ base_url }}/recipes/100/produce?count=5&amp;start=리스본"</pre>
+
+  <h3><code>GET /produce</code> — 여러 레시피 같이 생산</h3>
+  <table class="table table-sm">
+    <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>items</code></td><td>레시피 id 쉼표로(순서대로 보유량을 차감)</td></tr>
+      <tr><td><code>count_&lt;레시피 id&gt;</code></td><td>레시피별 제작 횟수, 기본 1</td></tr>
+      <tr><td>그 외</td><td>레시피 생산과 같음(조달·제외·보유량은 레시피끼리 공유)</td></tr>
+    </tbody>
+  </table>
+  <p>응답: <code>entries</code>(레시피별 <code>recipe</code>·<code>count</code>·<code>tree</code>), <code>purchases</code>, <code>route</code>, <code>books</code>, <code>storage</code>.</p>
+
+  <h3><code>GET /quests/&lt;id&gt;/route</code> — 퀘스트 공략 동선</h3>
+  <p>응답: <code>quest</code>, <code>stops</code>(정류지 순서, 정류지마다 <code>steps</code>), <code>guide_mode</code>(공략 종류), <code>purchases</code>(준비 아이템 구입처), <code>step_count</code>, <code>route_map</code>(지도 좌표). 공략 데이터가 없는 퀘스트는 404.</p>
+
+  <h3><code>GET /quests/route</code> — 퀘스트 통합 공략</h3>
+  <table class="table table-sm">
+    <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td><code>items</code></td><td>퀘스트 id 쉼표로(최대 <code>combo_max</code>개)</td></tr>
+      <tr><td><code>return</code></td><td><code>1</code>이면 퀘스트마다 의뢰 장소로 돌아가 보고</td></tr>
+      <tr><td><code>report</code></td><td>보고할 도시 이름(<code>return=1</code>이면 무시). 선택지는 응답의 <code>report_options</code></td></tr>
+    </tbody>
+  </table>
+  <p>응답: <code>guides</code>(퀘스트별 공략), <code>stops</code>(각 퀘스트 단계 순서를 지키며 항로가 가장 짧게 합친 정류지), <code>step_count</code>, <code>route_map</code>.</p>
+</main>
+</body>
+</html>

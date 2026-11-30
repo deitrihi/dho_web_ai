@@ -12,19 +12,55 @@ items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨�
 ------
     python dho_webapp.py                # http://localhost:5050 에서 실행 (DATABASE_URL 필요)
 """
+import hashlib
+import html as html_lib
 import json
 import os
+import queue
 import re
+import secrets
 import subprocess
 import sys
+import threading
+import time
+from array import array
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from functools import lru_cache, wraps
+from itertools import combinations, permutations
 from pathlib import Path
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import psycopg
+import requests
+from psycopg import sql as pgsql
+from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
-from flask import Flask, g, render_template, request, abort, url_for, redirect
+from authlib.integrations.flask_client import OAuth
+from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
 from markupsafe import Markup, escape
+from playwright.sync_api import sync_playwright
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+import build_structured_db
+import refined_db
+import refined_edit
+import refined_index
+from quest_route import parse_route as parse_quest_route, place_index as quest_place_index
+import scrape_hidden_tabs
+import wiki_comments
+import wiki_refine
+from compare import (
+    MATERIAL_STATS, apply_material, build_compare_sections, group_materials, parse_compare_keys,
+    parse_material_choices, parse_number, ship_material_id,
+)
+from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
+ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
+ORIGIN_DETAIL_URL_RE = re.compile(r"/db/([a-zA-Z]+)/(\d+)")
+ORIGIN_USER_AGENT = "Mozilla/5.0 (compatible; dho-local-archiver/0.1; personal research use)"
 
 
 def _q(identifier: str) -> str:
@@ -34,12 +70,22 @@ def _q(identifier: str) -> str:
 DATABASE_URL = os.environ["DATABASE_URL"]
 PER_PAGE = 100
 
+# /admin/run-full-pipeline 인증용 고정 토큰 (sync_apply.py가 배치 반영 후 임베딩/Wiki.js를
+# 일괄 트리거할 때 씀). 미설정 시 해당 엔드포인트는 항상 403 — 관리 기능이라 기본값을
+# 안 두고 배포 환경에서 명시적으로 넣어야만 켜지게 함.
+ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
+
 # search_group_order: 검색 결과 카테고리를 묶는 대분류(모험/아이템/선박/...) 표시 순서를
 # 사용자가 /settings에서 커스터마이징한 값만 담는 테이블. category_localization(원본 사이트
 # JS 번들에서 옮겨온 "사실 데이터" 레이어, migrate_to_postgres.py가 1회성으로 이관)과 분리해서
 # 사용자 설정이 크롤링 데이터 갱신에 영향받지 않게 한다. 크롤링 파이프라인
-# (DERIVED_PIPELINE_SCRIPTS)과 무관한 앱 설정값이라 재생성 스크립트에도 안 넣는다.
+# (run_pipeline_async)과 무관한 앱 설정값이라 재생성 스크립트에도 안 넣는다.
 with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
+    # gunicorn 워커 여러 개가 동시에 기동하면서 아래 DDL을 같이 돌리면, CREATE TABLE IF NOT
+    # EXISTS라도 SERIAL 시퀀스 생성이 겹쳐 UniqueViolation으로 워커가 죽는다(2026-11-08 NAS
+    # 배포 때 users 테이블에서 실제 발생). 세션 advisory lock으로 한 워커씩 돌게 한다 —
+    # 커넥션이 닫히면 자동으로 풀린다. 키는 PIPELINE_LOCK_KEY(0x44484F31)와 다른 임의 상수.
+    _init_conn.execute("SELECT pg_advisory_lock(%s)", (0x44484F30,))
     _init_conn.execute(
         "CREATE TABLE IF NOT EXISTS search_group_order "
         "(group_title TEXT PRIMARY KEY, sort_order INTEGER NOT NULL)"
@@ -49,6 +95,109 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     _init_conn.execute(
         "CREATE TABLE IF NOT EXISTS search_category_order "
         "(category TEXT PRIMARY KEY, sort_order INTEGER NOT NULL)"
+    )
+    # items_core는 migrate_to_postgres.py가 원본 크롤링 데이터로 관리하는 "원본성" 테이블이라
+    # 거기 DDL에는 안 넣고, webapp이 항목을 등록/수정할 때만 채우는 앱 전용 컬럼이라 여기서
+    # 기동 시점에 idempotent하게 추가한다(재크롤링으로 items_core가 통째로 재생성돼도 다음
+    # webapp 기동 때 다시 붙는다). 목록 기본 정렬(최근 등록/수정순)에 쓴다.
+    _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
+    # /settings에서 바꾸는 단일 값 설정(예: 생산 동선 정박 페널티). 위 정렬 테이블과 같은 이유로 앱 전용.
+    _init_conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    # Google 로그인 사용자. google_sub(Google 계정 고유 ID)로 식별하고, 이메일은 로그인할
+    # 때마다 갱신한다(허용 이메일 판정은 이 값으로).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS users ("
+        "id SERIAL PRIMARY KEY, google_sub TEXT UNIQUE NOT NULL, email TEXT NOT NULL, name TEXT, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_login_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    # 로그인 사용자별 설정. 위 전역 설정(search_*_order, app_settings)은 비로그인·설정 안 한
+    # 사용자의 기본값으로 남는다. 키: search_group_order(JSON 목록),
+    # search_category_order:<대분류>(JSON 목록), produce_stop_penalty, produce_start, produce_end.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_settings ("
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
+        "value TEXT NOT NULL, PRIMARY KEY (user_id, key))"
+    )
+    # 로그인 사용자의 작업 중 목록(브라우저 localStorage의 dho-compare/dho-produce)을 계정에도 둔다.
+    # client_ts는 브라우저가 목록을 바꾼 시각(ms) — 서버 값과 브라우저 값 중 최신 쪽을 고르는 기준.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_client_state ("
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, key TEXT NOT NULL, "
+        "value JSONB NOT NULL, client_ts BIGINT NOT NULL, PRIMARY KEY (user_id, key))"
+    )
+    # 저장 목록 — 생산 담기/레시피 생산/비교 계산 결과를 여러 건 저장한다. 다시 계산할 때마다
+    # saved_versions에 버전이 쌓이고, 각 버전은 입력(path+query)과 그때 그린 결과 블록 HTML을 가진다.
+    # route_done은 생산 동선 정류지 체크([{route, done}], static/route_check.js와 같은 구조).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS saved_results ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "kind TEXT NOT NULL, title TEXT NOT NULL, route_done JSONB NOT NULL DEFAULT '[]', "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS saved_versions ("
+        "id SERIAL PRIMARY KEY, saved_id INTEGER NOT NULL REFERENCES saved_results(id) ON DELETE CASCADE, "
+        "path TEXT NOT NULL, query TEXT NOT NULL, page_title TEXT NOT NULL, snapshot_html TEXT NOT NULL, "
+        "computed_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    # 결과 공유 링크(plan-share-link.md) — 공유한 순간의 비교·생산 결과 스냅샷. 계정에 묶이지 않고
+    # /public/s/<token>으로 누구나 본다. 같은 결과(html_hash)는 한 건만 둔다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS shared_results ("
+        "token TEXT PRIMARY KEY, kind TEXT NOT NULL, path TEXT NOT NULL, query TEXT NOT NULL, "
+        "title TEXT NOT NULL, snapshot_html TEXT NOT NULL, html_hash TEXT NOT NULL UNIQUE, "
+        "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS shared_results_created_at ON shared_results (created_at)")
+    # 저장 결과를 그대로 공유하면 그 버전을 계산한 시각. NULL이면 공유할 때 계산한 것(created_at).
+    _init_conn.execute("ALTER TABLE shared_results ADD COLUMN IF NOT EXISTS computed_at TIMESTAMPTZ")
+    # 항목 페이지 댓글 — 원본은 여기(작성자 = webapp 계정, 본인만 수정/삭제), 위키 문서엔 봇이 사본을
+    # 올린다(plan-webapp-comments.md, wiki_comments.sync_comment). wiki_synced=false면 사본이 아직 지금
+    # 내용과 다르고, deleted_at이 있으면 사용자는 지웠고 위키 사본 삭제를 기다리는 중이다.
+    # render_html은 위키 사본의 render(Wiki.js가 DOMPurify로 정리한 HTML).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS item_comments ("
+        "id SERIAL PRIMARY KEY, category TEXT NOT NULL, item_id INTEGER NOT NULL, "
+        "user_id INTEGER NOT NULL REFERENCES users(id), content TEXT NOT NULL, render_html TEXT, "
+        "wiki_comment_id INTEGER UNIQUE, wiki_synced BOOLEAN NOT NULL DEFAULT false, "
+        "deleted_at TIMESTAMPTZ, sync_attempted_at TIMESTAMPTZ, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS item_comments_item_idx ON item_comments (category, item_id, created_at)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_results_user_idx ON saved_results (user_id, updated_at DESC)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS saved_versions_saved_idx ON saved_versions (saved_id, id)")
+    # 설정 > 계정 관리(plan-game-accounts.md) — 로그인 사용자의 게임 계정과 그 계정의 캐릭터.
+    # 서버는 고정 3개라 GAME_SERVERS 상수로 두고, 국가는 items_core(재크롤링 때 다시 만들어짐)에
+    # FK를 걸지 않고 이름 텍스트로 저장한다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS game_accounts ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "name TEXT NOT NULL, email TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS game_characters ("
+        "id SERIAL PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES game_accounts(id) ON DELETE CASCADE, "
+        "server TEXT NOT NULL, name TEXT NOT NULL, nation TEXT NOT NULL, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS game_accounts_user_idx ON game_accounts (user_id, id)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS game_characters_account_idx ON game_characters (account_id, id)")
+    # 교역품 100% 시세 매각 단가(plan-sell-price.md) — sell_price_app이 매각 화면 OCR 결과를 API로 넣는다.
+    # 항구·교역품은 items_core item_id(재크롤링에도 유지), 문화권은 저장 시점 항구의 문화권. 같은 항구·품목은 최신 관측으로 덮어쓴다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS trade_sell_prices ("
+        "city_id INTEGER NOT NULL, culture_id INTEGER, goods_id INTEGER NOT NULL, base_price INTEGER NOT NULL, "
+        "observed_price INTEGER NOT NULL, observed_percent INTEGER NOT NULL, updated_by TEXT, "
+        "updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (city_id, goods_id))"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS trade_sell_prices_culture_idx ON trade_sell_prices (culture_id, goods_id)")
+    # 외부 개발자용 JSON API 키(plan-public-api.md). 원문 키는 발급 때 한 번만 보여주고 sha256 해시만 둔다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS api_keys ("
+        "id SERIAL PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL, "
+        "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+        "last_used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)"
     )
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
@@ -65,14 +214,96 @@ CHAT_URL = os.environ.get("DHO_CHAT_URL", "/chat")
 # Wiki.js 주소. wikijs는 chat과 달리 별도 포트(3001)로 떠 있어 상대경로로 못 묶으므로
 # CHAT_URL과 달리 절대 URL이 필수.
 WIKIJS_PUBLIC_URL = os.environ.get("WIKIJS_PUBLIC_URL", "http://localhost:3001")
+# /wiki/refine이 브라우저가 보낸 Wiki.js JWT를 확인할 때 쓰는 내부 주소(컨테이너 안에선
+# docker-compose가 http://wikijs:3000으로 오버라이드). CORS 허용 origin은 WIKIJS_PUBLIC_URL.
+WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
+# /wiki/refine(AI 다듬기)을 쓸 수 있는 Wiki.js 그룹 이름(쉼표 구분). Google 자가 가입자는 읽기 전용
+# 그룹에 들어가므로 여기 없는 한 못 쓴다.
+WIKI_EDITOR_GROUPS = {g.strip() for g in os.environ.get("WIKI_EDITOR_GROUPS", "Administrators,편집자").split(",") if g.strip()}
+# 항목 페이지 댓글 — webapp DB(item_comments)가 원본이고, 봇 계정이 위키 문서에 사본을 올린다
+# (plan-webapp-comments.md). 봇 계정은 setup_wiki_comment_bot.py로 만든다.
+WIKI_DATABASE_URL = os.environ.get("WIKI_DATABASE_URL")
+wiki_comment_bot = wiki_comments.BotClient(
+    WIKIJS_URL, os.environ.get("WIKI_COMMENT_BOT_EMAIL"), os.environ.get("WIKI_COMMENT_BOT_PASS")
+)
+wiki_comment_db = wiki_comments.WikiDb(WIKI_DATABASE_URL)
+COMMENT_RETRY_SECONDS = 30  # Wiki.js 댓글 minDelay(봇 계정 연속 작성 제한)와 같게
+DEEPSEEK_API_BASE_URL = os.environ.get("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY")
+DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 
-app = Flask(__name__)
+# 외부 공개 페이지(/public, plan-public-page.md)에서 같은 기능의 /public 주소로 바꿔 줄 엔드포인트.
+# item_detail·category_list는 레시피만 공개한다.
+PUBLIC_MIRRORED = {
+    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
+    "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
+    "saved_rename", "saved_delete", "saved_route_done",
+}
+
+
+def public_mode() -> bool:
+    """지금 요청이 외부 공개 페이지(Blueprint public)인지."""
+    return has_request_context() and request.blueprint == "public"
+
+
+class DhoFlask(Flask):
+    def url_for(self, endpoint, *args, **values):
+        """공개 화면 안에서는 링크가 /public 안에 머물도록 대응하는 public.* 주소를 만든다.
+        Jinja의 url_for와 flask.url_for가 모두 여기를 거친다."""
+        if public_mode() and endpoint in PUBLIC_MIRRORED and (
+            endpoint not in ("item_detail", "category_list") or values.get("category") == "recipe"
+        ):
+            endpoint = "public." + endpoint
+            if endpoint in ("public.item_detail", "public.category_list"):
+                values.pop("category")  # 공개 라우트는 category="recipe" 고정
+        return super().url_for(endpoint, *args, **values)
+
+
+app = DhoFlask(__name__)
 # {% %} 블록 태그 주변 개행/들여쓰기를 렌더링 결과에 안 남기게 함. 안 그러면 표 셀/속성값에
 # white-space:pre-wrap을 쓸 때(원본 텍스트의 의도된 줄바꿈을 보존하려고) 템플릿 자체의
 # 들여쓰기 공백까지 같이 렌더링되어 버린다(예: .links가 <td>의 pre-wrap을 물려받아 링크마다
 # 줄바꿈되던 문제, .row-value에 pre-wrap 추가 후 속성 행마다 빈 줄이 생기던 문제).
 app.jinja_env.trim_blocks = True
 app.jinja_env.lstrip_blocks = True
+
+# Google 로그인. nginx(https) 뒤에서 돌기 때문에 ProxyFix로 X-Forwarded-Proto/Host를 믿어야
+# url_for(_external=True)가 https 콜백 주소를 만든다(Google은 등록된 URI와 정확히 같아야 받음).
+# 세션 쿠키는 Secure라 http로는 localhost에서만 로그인된다(LAN IP 직접 접속은 열람만).
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+app.secret_key = os.environ.get("SECRET_KEY")
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+)
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+# 항목 편집·등록과 chat을 쓸 수 있는 이메일(쉼표 구분). 로그인 자체는 누구나 된다.
+ALLOWED_EMAILS = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+LOGIN_ENABLED = bool(GOOGLE_CLIENT_ID and app.secret_key)
+# Google Analytics 4 측정 ID. 외부 공개 페이지(/public)에만 붙인다 — 비우면 붙이지 않는다.
+GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip() or None
+oauth = OAuth(app)
+if LOGIN_ENABLED:
+    oauth.register(
+        "google",
+        client_id=GOOGLE_CLIENT_ID,
+        client_secret=os.environ.get("GOOGLE_CLIENT_SECRET"),
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_kwargs={"scope": "openid email profile"},
+    )
+
+
+def item_link(category: str, item_id: int, label) -> Markup:
+    """항목 상세 링크. 공개 화면에서는 레시피만 링크하고 나머지는 글자만 보인다."""
+    if public_mode() and category != "recipe":
+        return escape(label)
+    return Markup("<a href=\"{}\">{}</a>").format(url_for("item_detail", category=category, item_id=item_id), label)
+
+
+app.jinja_env.globals["item_anchor"] = item_link
+app.jinja_env.globals["public_mode"] = public_mode  # import한 매크로(_produce_macros.html)는 템플릿 컨텍스트를 못 본다
 
 
 def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
@@ -93,19 +324,58 @@ def render_text_with_links(text: str | None, links: list[dict]) -> Markup:
             continue
         if idx > pos:
             pieces.append(escape(text[pos:idx]))
-        href = url_for("item_detail", category=link["category"], item_id=link["item_id"])
-        pieces.append(Markup("<a href=\"{}\">{}</a>").format(href, label))
+        pieces.append(item_link(link["category"], link["item_id"], label))
         pos = idx + len(label)
     if pos < len(text):
         pieces.append(escape(text[pos:]))
     result = Markup("").join(pieces)
     for link in unmatched:  # 본문에서 못 찾은 링크(공백 차이 등, 드묾)는 잃지 않게 뒤에 붙임
-        href = url_for("item_detail", category=link["category"], item_id=link["item_id"])
-        result += Markup(" <a href=\"{}\">{}</a>").format(href, link.get("text") or "")
+        result += Markup(" ") + item_link(link["category"], link["item_id"], link.get("text") or "")
     return result
 
 
 app.jinja_env.filters["with_links"] = render_text_with_links
+
+IMAGE_MD_RE = re.compile(r"!\[([^\]\n]*)\]\((\S+?)\)")
+
+
+def render_text_with_images(text) -> Markup:
+    """글자를 이스케이프하되 수정 화면에서 붙여넣은 이미지 Markdown(위키 에셋 주소)만 <img>로
+    (plan-edit-paste-image.md). 다른 주소는 외부 이미지라 글자 그대로 둔다."""
+    text = "" if text is None else str(text)
+    prefix = WIKIJS_PUBLIC_URL.rstrip("/") + "/"
+    pieces, pos = [], 0
+    for m in IMAGE_MD_RE.finditer(text):
+        if not m.group(2).startswith(prefix):
+            continue
+        pieces.append(escape(text[pos:m.start()]))
+        pieces.append(Markup('<img src="{}" alt="{}" loading="lazy" class="img-fluid rounded d-block my-1">').format(
+            m.group(2), m.group(1)))
+        pos = m.end()
+    pieces.append(escape(text[pos:]))
+    return Markup("").join(pieces)
+
+
+app.jinja_env.filters["with_images"] = render_text_with_images
+
+
+@app.url_defaults
+def static_version(endpoint: str, values: dict) -> None:
+    """정적 파일 주소에 ?v=<수정 시각>을 붙인다. 정적 파일은 4시간 캐시되므로(Cloudflare 경유)
+    배포 직후에도 브라우저가 옛 JS/CSS를 쓰지 않게 하려고."""
+    if endpoint == "static" and "filename" in values and "v" not in values:
+        path = os.path.join(app.static_folder, values["filename"])
+        if os.path.isfile(path):
+            values["v"] = int(os.path.getmtime(path))
+
+_KST = timezone(timedelta(hours=9))  # 한국은 서머타임이 없어 고정 오프셋으로 충분(zoneinfo는 Windows에 tzdata가 없음)
+
+
+def format_kst(dt: datetime) -> str:
+    return dt.astimezone(_KST).strftime("%Y-%m-%d %H:%M")
+
+
+app.jinja_env.filters["kst"] = format_kst
 
 
 def get_db() -> psycopg.Connection:
@@ -130,47 +400,135 @@ def get_write_db() -> psycopg.Connection:
 # item_backlinks/item_acquisition_*/item_transmutation_*/item_detail_list/카테고리 전용
 # 테이블(cannon 등 211개)은 전부 raw_attrs/raw_tables에서 파생되는 데이터라, webapp이 그
 # 두 테이블에 쓸 때(_save_item)마다 다시 만들어주지 않으면 chat이 webapp에서 추가/수정한
-# 항목을 못 본다. 순서: backlinks/acquisition(공유 관계 테이블) -> 카테고리 전용 테이블.
-DERIVED_PIPELINE_SCRIPTS = [
-    "build_backlinks.py",
-    "build_acquisition.py",
-    "materialize_generic.py",
-    "materialize_cannon.py",
-    "materialize_recipe.py",
-    "materialize_consumable.py",
-    "materialize_tarotcard.py",
-    "build_search_index.py",
-]
+# 항목을 못 본다. 순서: backlinks/acquisition(공유 관계 테이블) -> 카테고리 전용 테이블
+# -> 검색 인덱스 -> 임베딩(증분) -> Wiki.js 문서/청크.
 PROJECT_ROOT = Path(__file__).parent
 
+# 백그라운드 파이프라인 전체를 직렬화하는 Postgres advisory lock 키(임의 상수). gunicorn이
+# 워커 여러 개(프로세스)로 뜨므로 in-process 락(threading.Lock)만으론 워커 간 레이스를
+# 못 막는다 — 저장 요청이 겹치면 items_search/item_embeddings 등 공유 파생 테이블을 두
+# 파이프라인이 동시에 건드릴 수 있어, 한 번에 하나씩만 돌게 강제한다.
+PIPELINE_LOCK_KEY = 0x44484F31
 
-def rebuild_derived_tables() -> list[str]:
-    """전체 33,496+건 기준 로컬 측정 약 12초(스크립트 7개 합계) — 증분 갱신보다 훨씬
-    단순하고, 항목 저장이 빈번한 작업이 아니라 저장 요청마다 동기로 기다려도 감당 가능하다고
-    판단해서 전체 재생성 방식을 선택했다. 실패해도 항목 저장 자체는 이미 끝난 뒤라 롤백하지
-    않고, 실패한 스크립트 이름과 stderr만 모아서 반환한다(호출부에서 로그로 남김)."""
-    errors = []
+# 저장 요청마다 스레드를 새로 만들어 즉시 advisory lock을 기다리게 했더니(이전 구현),
+# 저장이 짧은 시간에 몰릴 때(예: 백필 배치) 대기 중인 스레드마다 Postgres 커넥션을
+# 하나씩 붙든 채 쌓여서 max_connections를 넘겨 사이트 전체가 500 에러를 내는 사고가
+# 실제로 났다(2026-08-20, /import 배치 백필 중 확인). 이제는 카테고리만 큐에 넣고
+# (커넥션 소비 없음) 프로세스당 전용 워커 스레드 하나만 실제로 커넥션을 열어 순서대로
+# 처리한다 — 동시에 대기하는 커넥션이 최대 gunicorn 워커 수(현재 2)로 묶인다.
+_pipeline_queue: "queue.Queue[tuple[str, bool]]" = queue.Queue()
+_pipeline_worker_lock = threading.Lock()
+_pipeline_worker_started = False
+
+# run_finalize_pipeline_async()가 큐에 넣는 카테고리 자리의 sentinel — 카테고리 스코프
+# 8단계는 건너뛰고 임베딩/Wiki.js 3단계만 한 번 실행한다(sync_apply.py가 light_pipeline
+# 배치 끝에 /admin/run-full-pipeline로 트리거하는 용도, backfill_hidden_tabs.py가
+# 안내만 출력하고 사람이 수동 실행하던 걸 대체함).
+FINALIZE_SENTINEL = "__finalize__"
+
+
+def _pipeline_worker() -> None:
+    while True:
+        category, full = _pipeline_queue.get()
+        lock_conn = None
+        try:
+            lock_conn = psycopg.connect(DATABASE_URL, autocommit=True)
+            lock_conn.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
+            if category == FINALIZE_SENTINEL:
+                # 임베딩/build_wikijs_pages(--all)/build_wiki_chunks는 전부 자체적으로
+                # 증분(해시/텍스트 비교로 변경분만 처리)이라 --all로 돌려도 안전하다.
+                steps: list[tuple[str, list[str] | None, int]] = [
+                    ("build_embeddings.py", None, 600),
+                    ("build_wikijs_pages.py", ["--all"], 1800),
+                    ("build_wiki_chunks.py", None, 1800),
+                ]
+            else:
+                steps = [
+                    ("build_backlinks.py", None, 120),
+                    ("build_acquisition.py", None, 120),
+                    ("materialize_generic.py", None, 120),
+                    ("materialize_cannon.py", None, 120),
+                    ("materialize_recipe.py", None, 120),
+                    ("materialize_consumable.py", None, 120),
+                    ("materialize_tarotcard.py", None, 120),
+                    ("build_search_index.py", None, 120),
+                ]
+                # 정제 데이터(웹앱 화면의 원본) = 크롤링 원본에서 만든 값 + 사용자 수정 덮어쓰기 — 원본이 바뀌면 다시 만든다
+                # (plan-refined-source.md). 정제 스크립트가 없는 배포본(NAS 이미지)에서는 건너뛴다.
+                if (PROJECT_ROOT / "build_refined_all.py").exists():
+                    steps.append(("build_refined_all.py", None, 600))
+                if full:
+                    # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
+                    # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
+                    # 항목을 연달아 저장할 때(예: /import 백필) 매번 돌리면 큐가 며칠치로
+                    # 밀릴 수 있어, 그런 경우엔 light_pipeline로 이 3개를 건너뛰고 배치가
+                    # 끝난 뒤 한 번만 수동으로 돌리는 걸 권장한다.
+                    steps += [
+                        ("build_embeddings.py", None, 600),
+                        ("build_wikijs_pages.py", ["--categories", category], 600),
+                        ("build_wiki_chunks.py", None, 600),
+                    ]
+            for script, args, timeout in steps:
+                err = _run_pipeline_step(script, args, timeout)
+                if err:
+                    app.logger.error("백그라운드 파이프라인 실패: %s", err)
+        except Exception:
+            app.logger.exception("백그라운드 파이프라인 워커 오류")
+        finally:
+            if lock_conn is not None:
+                try:
+                    lock_conn.execute("SELECT pg_advisory_unlock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
+                except Exception:
+                    pass
+                lock_conn.close()
+            _pipeline_queue.task_done()
+
+
+def _run_pipeline_step(script: str, args: list[str] | None = None, timeout: int = 120) -> str | None:
     # PYTHONUTF8=1: 자식 스크립트의 한글 print() 출력이 콘솔 코드페이지(Windows에서는 cp949 등)
     # 대신 항상 UTF-8로 나가게 강제 — 안 하면 부모가 UTF-8로 디코드할 때 깨진 바이트로
     # UnicodeDecodeError가 남(플랫폼별 로케일에 따라 달라지는 문제라 명시적으로 고정해야 함).
     # DATABASE_URL은 이미 os.environ에 있으므로 별도로 주입할 필요 없다.
     env = {**os.environ, "PYTHONUTF8": "1"}
-    for script in DERIVED_PIPELINE_SCRIPTS:
-        try:
-            result = subprocess.run(
-                [sys.executable, str(PROJECT_ROOT / script)],
-                cwd=PROJECT_ROOT,
-                env=env,
-                capture_output=True,
-                encoding="utf-8",
-                timeout=120,
-            )
-        except subprocess.TimeoutExpired:
-            errors.append(f"{script}: 120초 초과로 중단됨")
-            continue
-        if result.returncode != 0:
-            errors.append(f"{script}: {result.stderr.strip()[-500:]}")
-    return errors
+    try:
+        result = subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / script), *(args or [])],
+            cwd=PROJECT_ROOT,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return f"{script}: {timeout}초 초과로 중단됨"
+    if result.returncode != 0:
+        return f"{script}: {result.stderr.strip()[-500:]}"
+    return None
+
+
+def run_pipeline_async(category: str, full: bool = True) -> None:
+    """items_core/raw_attrs/raw_tables 저장은 이미 끝난 뒤 호출된다 — 카테고리를 큐에
+    넣고 바로 리턴하므로 HTTP 응답을 막지 않는다(커넥션도 안 연다). 실제 파이프라인
+    실행(파생 테이블 8종 + full=True면 임베딩(증분)/Wiki.js 문서/청크까지)은 위
+    `_pipeline_worker` 전용 스레드가 순서대로 처리한다. 실패해도 원본 저장은 이미
+    끝났으니 롤백하지 않고 app.logger.error로만 남긴다(HTTP 응답에 실어 보낼 수 없어서)."""
+    global _pipeline_worker_started
+    with _pipeline_worker_lock:
+        if not _pipeline_worker_started:
+            threading.Thread(target=_pipeline_worker, daemon=True).start()
+            _pipeline_worker_started = True
+    _pipeline_queue.put((category, full))
+
+
+def run_finalize_pipeline_async() -> None:
+    """카테고리 스코프 8단계 없이 임베딩/Wiki.js 3단계만 큐에 넣는다. `full` 값은
+    FINALIZE_SENTINEL 분기에서 안 쓰이므로 의미 없음(True로 고정)."""
+    global _pipeline_worker_started
+    with _pipeline_worker_lock:
+        if not _pipeline_worker_started:
+            threading.Thread(target=_pipeline_worker, daemon=True).start()
+            _pipeline_worker_started = True
+    _pipeline_queue.put((FINALIZE_SENTINEL, True))
 
 
 NEW_ITEM_ID_BASE = 900_000_000  # 나중에 원본 사이트를 재크롤링해도 item_id가 안 겹치도록
@@ -229,10 +587,11 @@ def _save_item(
     tables: list[dict],
 ) -> None:
     db.execute(
-        "INSERT INTO items_core (category, item_id, name, title, description, url) "
-        "VALUES (%s, %s, %s, %s, %s, NULL) "
+        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
+        "VALUES (%s, %s, %s, %s, %s, NULL, NOW()) "
         "ON CONFLICT (category, item_id) DO UPDATE SET "
-        "name=excluded.name, title=excluded.title, description=excluded.description",
+        "name=excluded.name, title=excluded.title, description=excluded.description, "
+        "updated_at=excluded.updated_at",
         (category, item_id, name, title, description),
     )
     db.execute("DELETE FROM raw_attrs WHERE category = %s AND item_id = %s", (category, item_id))
@@ -240,8 +599,16 @@ def _save_item(
     for attr in attrs:
         db.execute(
             "INSERT INTO raw_attrs (category, item_id, label, text, links_json, images_json, position) "
-            "VALUES (%s, %s, %s, %s, '[]', '[]', %s)",
-            (category, item_id, attr["label"], attr["text"], attr["position"]),
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (
+                category,
+                item_id,
+                attr["label"],
+                attr["text"],
+                json.dumps(attr.get("links", []), ensure_ascii=False),
+                json.dumps(attr.get("images", []), ensure_ascii=False),
+                attr["position"],
+            ),
         )
     for table in tables:
         db.execute(
@@ -304,10 +671,238 @@ def inject_nav_groups():
     return {"nav_groups": get_nav_groups(get_db())}
 
 
+def current_user() -> dict | None:
+    """세션의 로그인 사용자(id, email, name). 비로그인이면 None."""
+    if "user" not in g:
+        uid = session.get("user_id")
+        g.user = (
+            get_db().execute("SELECT id, email, name FROM users WHERE id = %s", (uid,)).fetchone()
+            if uid else None
+        )
+    return g.user
+
+
+def is_allowed(user: dict | None) -> bool:
+    """허용 이메일(ALLOWED_EMAILS) 사용자인지 — 항목 편집·등록과 chat 접근 권한."""
+    return user is not None and user["email"].lower() in ALLOWED_EMAILS
+
+
+def _has_admin_token() -> bool:
+    return bool(ADMIN_TOKEN) and request.headers.get("Authorization", "") == f"Bearer {ADMIN_TOKEN}"
+
+
+def allowed_required(view):
+    """허용 이메일 사용자만 통과. sync 서비스처럼 ADMIN_TOKEN을 보낸 요청도 통과.
+    비로그인 GET은 로그인으로 보내고, 그 외(POST, 비허용 계정)는 403."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if _has_admin_token() or is_allowed(current_user()):
+            return view(*args, **kwargs)
+        if current_user() is None and request.method == "GET" and LOGIN_ENABLED:
+            return redirect(url_for("login", next=request.full_path.rstrip("?")))
+        abort(403)
+    return wrapper
+
+
+# /public 밖에서 허용 계정이 아니어도 열리는 엔드포인트(plan-public-page.md).
+GATE_EXEMPT = {
+    "static", "login", "auth_callback", "logout",
+    "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
+    "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
+    "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
+    "sell_prices_meta", "sell_prices_api",  # sell_price_app 전용 — 라우트 안에서 ADMIN_TOKEN 확인(틀리면 리다이렉트 대신 403)
+    "api_docs",  # 외부 개발자용 API 문서 — /api/v1(Blueprint api)은 Blueprint 안에서 API 키를 확인한다
+}
+
+
+@app.before_request
+def gate_full_site():
+    """기존 webapp은 허용 계정(또는 ADMIN_TOKEN) 전용. 그 외에는 GET이면 공개 페이지로 보내고 나머지는 403."""
+    if request.endpoint is None or request.blueprint in ("public", "api") or request.endpoint in GATE_EXEMPT:
+        return None  # 없는 경로는 그대로 404
+    if _has_admin_token() or is_allowed(current_user()):
+        return None
+    if request.method == "GET":
+        return redirect(url_for("public.index"))
+    abort(403)
+
+
+def login_required_for_settings(view):
+    """/settings 저장(POST)용 — 비로그인이면 로그인 후 설정 화면으로 돌아오게 한다."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_user() is not None:
+            return view(*args, **kwargs)
+        if LOGIN_ENABLED:
+            return redirect(url_for("login", next=url_for("settings")))
+        abort(403)
+    return wrapper
+
+
+def get_user_setting(key: str) -> str | None:
+    user = current_user()
+    if user is None:
+        return None
+    row = get_db().execute(
+        "SELECT value FROM user_settings WHERE user_id = %s AND key = %s", (user["id"], key)
+    ).fetchone()
+    return row["value"] if row else None
+
+
+def set_user_setting(key: str, value: str | None) -> None:
+    """로그인 사용자 설정 저장. value가 None이면 지운다."""
+    user_id = current_user()["id"]
+    wdb = get_write_db()
+    try:
+        if value is None:
+            wdb.execute("DELETE FROM user_settings WHERE user_id = %s AND key = %s", (user_id, key))
+        else:
+            wdb.execute(
+                "INSERT INTO user_settings (user_id, key, value) VALUES (%s, %s, %s) "
+                "ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value",
+                (user_id, key, value),
+            )
+        wdb.commit()
+    finally:
+        wdb.close()
+
+
+CLIENT_STATE_KEYS = ("dho-compare", "dho-produce", "dho-quest")
+
+
+def get_client_state(user: dict) -> dict:
+    rows = get_db().execute(
+        "SELECT key, value, client_ts FROM user_client_state WHERE user_id = %s", (user["id"],)
+    ).fetchall()
+    return {r["key"]: {"value": r["value"], "ts": r["client_ts"]} for r in rows}
+
+
+@app.context_processor
+def inject_user():
+    user = current_user()
+    return {
+        "current_user": user,
+        "user_allowed": is_allowed(user),
+        "login_enabled": LOGIN_ENABLED,
+        "public": public_mode(),
+        "ga_measurement_id": GA_MEASUREMENT_ID if public_mode() else None,  # GA4는 공개 페이지에만(plan-ga4.md)
+        # static/user_state.js가 브라우저 목록과 비교할 서버 값(로그인 사용자만)
+        "user_state": get_client_state(user) if user else None,
+    }
+
+
+@app.route("/me/state/<key>", methods=["PUT"])
+def me_state(key):
+    """작업 중 목록 업로드. 더 최신(client_ts가 크거나 같은) 값만 반영해서, 늦게 도착한
+    예전 요청이 새 목록을 덮지 않게 한다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    if key not in CLIENT_STATE_KEYS:
+        abort(404)
+    body = request.get_json(silent=True) or {}
+    value, ts = body.get("value"), body.get("ts")
+    if (not isinstance(value, list) or len(value) > 500
+            or not all(isinstance(v, str) and len(v) <= 100 for v in value)
+            or not isinstance(ts, int) or isinstance(ts, bool)):
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute(
+            "INSERT INTO user_client_state (user_id, key, value, client_ts) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, client_ts = EXCLUDED.client_ts "
+            "WHERE user_client_state.client_ts <= EXCLUDED.client_ts",
+            (user["id"], key, json.dumps(value, ensure_ascii=False), ts),
+        )
+        wdb.commit()
+    finally:
+        wdb.close()
+    return "", 204
+
+
+def _safe_next(target: str | None) -> str:
+    """로그인 후 돌아갈 경로. 같은 사이트 안 경로만 허용(오픈 리다이렉트 방지)."""
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return url_for("index")
+
+
+@app.route("/login")
+def login():
+    if not LOGIN_ENABLED:
+        abort(404)
+    session["login_next"] = _safe_next(request.args.get("next"))
+    return oauth.google.authorize_redirect(url_for("auth_callback", _external=True))
+
+
+@app.route("/auth/callback")
+def auth_callback():
+    if not LOGIN_ENABLED:
+        abort(404)
+    token = oauth.google.authorize_access_token()
+    info = token.get("userinfo") or {}
+    if not info.get("sub") or not info.get("email") or not info.get("email_verified"):
+        abort(403)
+    wdb = get_write_db()
+    try:
+        with wdb.transaction():
+            row = wdb.execute(
+                "INSERT INTO users (google_sub, email, name) VALUES (%s, %s, %s) "
+                "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, "
+                "last_login_at = now() RETURNING id",
+                (info["sub"], info["email"], info.get("name")),
+            ).fetchone()
+    finally:
+        wdb.close()
+    next_url = _safe_next(session.get("login_next"))
+    session.clear()  # 로그인 전 세션 값(OAuth state 등)을 버리고 새로 시작
+    session.permanent = True
+    session["user_id"] = row[0]
+    return redirect(next_url)
+
+
+@app.route("/auth/check")
+def auth_check():
+    """chat(chat/proxy.ts)이 요청 쿠키를 그대로 붙여 호출한다 — 같은 도메인이라 webapp 세션 쿠키가
+    chat 요청에도 실려 온다. 200 허용 이메일, 401 비로그인, 403 로그인했지만 허용 목록에 없음."""
+    user = current_user()
+    if user is None:
+        return {"status": "login"}, 401
+    if not is_allowed(user):
+        return {"status": "forbidden", "email": user["email"]}, 403
+    return {"status": "ok", "email": user["email"]}, 200
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+
+def get_recent_items(db: psycopg.Connection, limit: int = 20) -> list[dict]:
+    """updated_at이 채워진(웹앱에서 등록/수정한) 항목 중 최근 순 상위 limit건.
+    원본 크롤링 데이터는 updated_at이 NULL이라 여기 포함되지 않는다."""
+    rows = db.execute(
+        """
+        SELECT ic.category, ic.item_id, ic.name, ic.title, ic.updated_at,
+               COALESCE(cl.label_ko, ic.category) AS category_label
+        FROM items_core ic
+        LEFT JOIN category_localization cl ON cl.slug = ic.category
+        WHERE ic.updated_at IS NOT NULL
+        ORDER BY ic.updated_at DESC
+        LIMIT %s
+        """,
+        (limit,),
+    ).fetchall()
+    return rows
+
+
 @app.route("/")
 def index():
     db = get_db()
-    return render_template("index.html", groups=get_nav_groups(db))
+    return render_template(
+        "index.html", groups=get_nav_groups(db), recent_items=get_recent_items(db)
+    )
 
 
 @app.route("/assistant")
@@ -327,7 +922,10 @@ SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검�
 def get_search_group_order(db: psycopg.Connection) -> list[str]:
     """검색 결과에서 카테고리를 묶는 대분류 표시 순서. /settings에서 사용자가 저장한
     값이 있으면 그걸 쓰고, 없으면(최초 상태) category_localization의 기본 순서
-    (사이드바 내비게이션과 동일한 순서)로 폴백한다."""
+    (사이드바 내비게이션과 동일한 순서)로 폴백한다. 로그인 사용자는 자기 설정이 우선."""
+    mine = get_user_setting("search_group_order")
+    if mine:
+        return json.loads(mine)
     custom = db.execute("SELECT group_title FROM search_group_order ORDER BY sort_order").fetchall()
     if custom:
         return [r["group_title"] for r in custom]
@@ -341,7 +939,11 @@ def get_search_group_order(db: psycopg.Connection) -> list[str]:
 def get_effective_category_order(db: psycopg.Connection, group_title: str) -> list[str]:
     """대분류 하나(group_title) 안에서 카테고리(소분류) 표시 순서. /settings에서 저장한
     커스텀 순서가 있으면 그걸, 없으면 category_localization의 기본 순서(order_in_group)를
-    반환한다. 설정 페이지 초기 표시값과 move-category의 스왑 대상 목록으로 함께 쓰인다."""
+    반환한다. 설정 페이지 초기 표시값과 move-category의 스왑 대상 목록으로 함께 쓰인다.
+    로그인 사용자는 자기 설정이 우선."""
+    mine = get_user_setting(f"search_category_order:{group_title}")
+    if mine:
+        return json.loads(mine)
     custom = db.execute(
         "SELECT sco.category FROM search_category_order sco "
         "JOIN category_localization cl ON cl.slug = sco.category "
@@ -366,7 +968,15 @@ def get_customized_search_groups(db: psycopg.Connection) -> set[str]:
         "SELECT DISTINCT cl.group_title_ko FROM search_category_order sco "
         "JOIN category_localization cl ON cl.slug = sco.category"
     ).fetchall()
-    return {r["group_title_ko"] for r in rows}
+    groups = {r["group_title_ko"] for r in rows}
+    user = current_user()
+    if user is not None:
+        prefix = "search_category_order:"
+        mine = db.execute(
+            "SELECT key FROM user_settings WHERE user_id = %s AND key LIKE %s", (user["id"], prefix + "%")
+        ).fetchall()
+        groups |= {r["key"][len(prefix):] for r in mine}
+    return groups
 
 
 def get_search_results(db: psycopg.Connection, q: str) -> dict:
@@ -375,16 +985,49 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
     search_text를 대상으로 하므로 챗봇 검색과 결과가 일관된다. 카테고리 그룹(대분류)
     표시 순서는 get_search_group_order()를 따른다. 같은 그룹 안에서는 사용자가
     소분류 순서를 커스터마이징한 적 있으면 그 순서를, 아니면 매칭 건수 내림차순을
-    쓴다."""
+    쓴다. 건수·카테고리당 상위 SEARCH_PER_CATEGORY건·라벨을 쿼리 한 번으로 가져온다
+    (카테고리마다 ILIKE를 다시 돌리면 짧은 검색어에서 수 초가 걸렸다).
+    정제 검색 글자(refined.search, refined_index.py)가 있으면 그걸 찾는다 — 정제 데이터가 웹앱의 원본.
+    첫 단어나 끝 단어가 카테고리 이름이면('직업 조선공', '조선공 직업') 그 카테고리 안에서만 나머지 글자를 찾는다.
+    둘 다 카테고리 이름이면 첫 단어를 쓴다."""
+    only_category = None
+    words = q.split()
+    if len(words) > 1:
+        for label, rest in ((words[0], words[1:]), (words[-1], words[:-1])):
+            found = db.execute("SELECT slug FROM category_localization WHERE label_ko = %s", (label,)).fetchone()
+            if found:
+                only_category, q = found["slug"], " ".join(rest)
+                break
     pattern = f"%{q}%"
-    counts = db.execute(
-        "SELECT s.category, COUNT(*) AS cnt, cl.group_title_ko FROM items_search s "
-        "LEFT JOIN category_localization cl ON cl.slug = s.category "
-        "WHERE s.search_text ILIKE %s GROUP BY s.category, cl.group_title_ko",
-        (pattern,),
+    source = pgsql.SQL("refined.search" if _refined_on(db, "search") else "items_search")
+    rows = db.execute(pgsql.SQL(
+        "SELECT s.category, s.item_id, s.name, s.title, s.cnt, cl.group_title_ko, cl.label_ko FROM ("
+        "  SELECT category, item_id, name, title,"
+        "         COUNT(*) OVER (PARTITION BY category) AS cnt,"
+        "         ROW_NUMBER() OVER (PARTITION BY category ORDER BY item_id) AS rn"
+        "  FROM {} WHERE search_text ILIKE %s AND (%s::text IS NULL OR category = %s)"
+        ") s LEFT JOIN category_localization cl ON cl.slug = s.category "
+        "WHERE s.rn <= %s ORDER BY s.category, s.rn").format(source),
+        (pattern, only_category, only_category, SEARCH_PER_CATEGORY),
     ).fetchall()
-    if not counts:
+    if not rows:
         return {"groups": [], "total": 0}
+
+    counts = []
+    entries_by_category: dict[str, list[dict]] = {}
+    for r in rows:
+        category = r["category"]
+        if category not in entries_by_category:
+            entries_by_category[category] = []
+            counts.append(r)
+        entries_by_category[category].append(
+            {"item_id": r["item_id"], "name": r["name"] or r["title"] or r["item_id"]}
+        )
+
+    # 퀘스트는 같은 이름이 도시마다 있어서 수주 위치 "[리스본]"을 이름 앞에 보여준다
+    places = quest_place_labels(db, [e["item_id"] for e in entries_by_category.get("quest", [])])
+    for e in entries_by_category.get("quest", []):
+        e["place"] = places.get(e["item_id"], "")
 
     group_rank = {title: i for i, title in enumerate(get_search_group_order(db))}
     customized_groups = get_customized_search_groups(db)
@@ -409,21 +1052,14 @@ def get_search_results(db: psycopg.Connection, q: str) -> dict:
         category = c["category"]
         cnt = c["cnt"]
         total += cnt
-        items = db.execute(
-            "SELECT item_id, name, title FROM items_search "
-            "WHERE category = %s AND search_text ILIKE %s ORDER BY item_id LIMIT %s",
-            (category, pattern, SEARCH_PER_CATEGORY),
-        ).fetchall()
+        entries = entries_by_category[category]
         groups.append(
             {
                 "category": category,
-                "category_label": get_category_label(db, category),
+                "category_label": c["label_ko"] or category,
                 "count": cnt,
-                "entries": [
-                    {"item_id": it["item_id"], "name": it["name"] or it["title"] or it["item_id"]}
-                    for it in items
-                ],
-                "more": cnt - len(items),
+                "entries": entries,
+                "more": cnt - len(entries),
             }
         )
     return {"groups": groups, "total": total}
@@ -435,6 +1071,205 @@ def search():
     q = request.args.get("q", "").strip()
     results = get_search_results(db, q) if q else {"groups": [], "total": 0}
     return render_template("search.html", q=q, results=results)
+
+
+_LINK_RE = re.compile(r'<a href="/([A-Za-z]+)/(\d+)">(.*?)</a>', re.S)
+
+
+def _html_text_links(html) -> tuple[str, list[dict]]:
+    """정제 값 HTML(refined_value가 만든 링크·표) → 비교 화면이 쓰는 원본 형식(글자 + 링크 목록). 표의 행은 줄로."""
+    s = re.sub(r"</t[dh]>", " ", re.sub(r"</tr>", "\n", str(html)))
+    links = [{"category": m.group(1), "item_id": int(m.group(2)),
+              "text": html_lib.unescape(re.sub(r"<[^>]+>", "", m.group(3)))} for m in _LINK_RE.finditer(s)]
+    text = html_lib.unescape(re.sub(r"<[^>]+>", "", s))
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip()), links
+
+
+def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list] | None:
+    """비교용 속성·표(원본 형식)를 정제 데이터로 — 상세 화면과 같은 배치(refined_display)를 쓴다.
+    정제 데이터가 없는 카테고리·항목(NAS, 적재 이후 추가)은 None → 원본 그대로 비교."""
+    meta = refined_category(db, category)
+    if meta is None:
+        return None
+    rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)),
+                     (item_id,)).fetchone()
+    if rec is None:
+        return None
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
+    } if _refined_table_exists(db, "overrides") else set()
+    acquisitions = db.execute(
+        'SELECT "종류", "출처", "상세", "원본 표에 없음", "채집 구분" FROM refined.item_acquisitions '
+        'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id),
+    ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
+    rows = load_item_rows(db, category, item_id)
+    # 판매 표는 비교에서 원본 표 그대로(sales=False) — 도시 교역품 수십 줄을 나란히 놓는 용도가 아님
+    display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
+                              {"acquisitions": acquisitions, "sales": False})
+    attrs, tables = [], []
+    for n, d in enumerate(display):
+        if d["type"] == "raw":
+            r = d["row"]
+            if r["type"] == "attr":
+                attrs.append({"label": r["label"], "text": r["text"], "links": r["links"], "position": n,
+                              "images": r.get("images", [])})
+            else:
+                tables.append({"label": r["heading"], "headers": r["headers"], "rows": r["rows"], "position": n})
+        elif d["type"] == "table" and "headers" in d:
+            tables.append({"label": d["heading"], "headers": d["headers"], "position": n, "rows": [
+                [dict(zip(("text", "links"), _html_text_links(c))) for c in row] for row in d["rows"]]})
+        elif d["type"] in ("attr", "table"):
+            text, links = _html_text_links(d["html"])
+            attrs.append({"label": d.get("label") or d["heading"], "text": text, "links": links, "position": n})
+    return attrs, tables
+
+
+def load_compare_item(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
+    item = db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+        "WHERE category = %s AND item_id = %s",
+        (category, item_id),
+    ).fetchone()
+    if item is None:
+        return None
+    # 정제 데이터가 웹앱의 원본 — 비교도 정제 값(상세 화면과 같은 배치)으로. 없으면 아래 크롤링 원본.
+    refined_parts = refined_compare_parts(db, category, item_id)
+    if refined_parts:
+        return {"category": category, "item_id": item_id, "name": item["name"] or str(item_id),
+                "category_label": get_category_label(db, category), "key": f"{category}:{item_id}",
+                "attrs": refined_parts[0], "tables": refined_parts[1], "refined": True}
+    attrs = [
+        {"label": r["label"], "text": r["text"], "links": _parse_links(r["links_json"]), "position": r["position"]}
+        for r in db.execute(
+            "SELECT label, text, links_json, position FROM raw_attrs "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    tables = [
+        {
+            "label": r["label"],
+            "headers": json.loads(r["headers_json"]),
+            "rows": json.loads(r["rows_json"]),
+            "position": r["position"],
+        }
+        for r in db.execute(
+            "SELECT label, headers_json, rows_json, position FROM raw_tables "
+            "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq",
+            (category, item_id),
+        )
+    ]
+    return {
+        "category": category,
+        "item_id": item_id,
+        "name": item["name"] or str(item_id),
+        "category_label": get_category_label(db, category),
+        "key": f"{category}:{item_id}",
+        "attrs": attrs,
+        "tables": tables,
+    }
+
+
+@app.route("/compare")
+def compare_page():
+    """여러 항목(카테고리 무관)을 나란히 비교한다. 비교 목록은 브라우저 localStorage에 있고
+    (static/compare.js), 이 페이지는 URL의 items=category:id,... 만 보고 그린다 — items가
+    없으면 compare.js가 localStorage 목록으로 다시 이동시킨다."""
+    return render_template("compare.html", **compare_data())
+
+
+def compare_data() -> dict:
+    """비교 계산 — 화면(compare_page)과 API(/api/v1/compare)가 같이 쓴다. 입력은 request.args."""
+    db = get_db()
+    items = [it for c, i in parse_compare_keys(request.args.get("items")) if (it := load_compare_item(db, c, i))]
+    # 선박은 materials=<선박id>:<재질id> 로 기본 재질을 바꿔 내구도/돛을 환산해서 비교한다
+    material_groups = []
+    if any(it["category"] == "ship" for it in items):
+        materials = load_ship_materials(db)
+        material_groups = group_materials(materials)
+        choices = parse_material_choices(request.args.get("materials"))
+        for n, it in enumerate(items):
+            original = ship_material_id(it) if it["category"] == "ship" else None
+            if original in materials:
+                selected = choices.get(it["item_id"], original)
+                items[n] = {**apply_material(it, materials, selected),
+                            "material": {"original": original, "selected": selected}}
+    return {"items": items, "sections": build_compare_sections(items), "material_groups": material_groups}
+
+
+def load_ship_materials(db: psycopg.Connection) -> dict[int, dict]:
+    """선박 기본 재질(shipBaseMaterial) 전부와 내구도/세로돛/가로돛 % — {item_id: {item_id, name, pct}}.
+    정제 데이터(refined.shipBaseMaterial '내구도(%)' 등)가 있으면 그것을, 없으면 크롤링 원본 속성을 읽는다."""
+    materials: dict[int, dict] = {}
+    if _refined_table_exists(db, "shipBaseMaterial"):
+        cols = pgsql.SQL(", ").join(pgsql.Identifier(f"{s}(%)") for s in MATERIAL_STATS)
+        for r in db.execute(pgsql.SQL('SELECT item_id, name, {} FROM refined."shipBaseMaterial" ORDER BY item_id').format(cols)):
+            materials[r["item_id"]] = {"item_id": r["item_id"], "name": r["name"],
+                                       "pct": {s: r[f"{s}(%)"] for s in MATERIAL_STATS if r[f"{s}(%)"] is not None}}
+        return materials
+    for r in db.execute(
+        "SELECT ic.item_id, COALESCE(ic.name, ic.title) AS name, ra.label, ra.text "
+        "FROM items_core ic JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
+        "WHERE ic.category = 'shipBaseMaterial' AND ra.label = ANY(%s) ORDER BY ic.item_id",
+        (list(MATERIAL_STATS),),
+    ):
+        m = materials.setdefault(r["item_id"], {"item_id": r["item_id"], "name": r["name"], "pct": {}})
+        pct = parse_number((r["text"] or "").replace("%", ""))
+        if pct is not None:
+            m["pct"][r["label"]] = int(pct) if pct.is_integer() else pct  # 목록에 "140%"로 보이게
+    return materials
+
+
+@app.route("/compare/search")
+def compare_search():
+    """비교 페이지 검색창용. 상세 검색(/search)은 속성값까지 뒤져서 흔한 이름은 결과가 너무
+    많으므로, 여기선 이름만 보고 정확히 일치 > 앞부분 일치 > 짧은 이름 순으로 20건만 준다."""
+    q = request.args.get("q", "").strip()
+    if not q:
+        return {"results": []}
+    category = request.args.get("category") or None  # 생산 담기 페이지는 레시피만
+    db = get_db()
+    rows = db.execute(
+        "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
+        "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text IS NULL OR ic.category = %s) "
+        "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
+        "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
+        (f"%{q}%", category, category, q, f"{q}%"),
+    ).fetchall()
+    # 퀘스트는 같은 이름이 도시마다 있어서(안전대책 등) 수주 위치(의뢰 장소)를 "[리스본]"처럼 붙인다
+    places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
+    return {
+        "results": [
+            {
+                "key": f"{r['category']}:{r['item_id']}",
+                "name": r["name"],
+                "category_label": r["label_ko"] or r["category"],
+                **({"place": places[r["item_id"]]} if places.get(r["item_id"]) and r["category"] == "quest" else {}),
+            }
+            for r in rows
+        ]
+    }
+
+
+QUEST_PLACE_LABEL_MAX = 3  # 검색 결과에 보여줄 의뢰 장소 수(나머지는 "외 N")
+
+
+def quest_place_label(places: list[dict] | None) -> str:
+    """의뢰 장소 참조 목록 → "[리스본]", "[런던, 세비야, 리스본 외 2]". 없으면 빈 글자."""
+    names = [p["name"] for p in places or [] if p.get("name")]
+    if not names:
+        return ""
+    more = len(names) - QUEST_PLACE_LABEL_MAX
+    return "[" + ", ".join(names[:QUEST_PLACE_LABEL_MAX]) + (f" 외 {more}" if more > 0 else "") + "]"
+
+
+def quest_place_labels(db: psycopg.Connection, ids: list[int]) -> dict[int, str]:
+    """퀘스트 id → 수주 위치 글자(quest_place_label). 정제 데이터가 없으면(공개 화면 등) 빈 dict."""
+    if not ids or not _refined_on(db, "quest"):
+        return {}
+    return {r["item_id"]: quest_place_label(r["의뢰 장소"]) for r in db.execute(
+        'SELECT item_id, "의뢰 장소" FROM refined.quest WHERE item_id = ANY(%s)', (ids,))}
 
 
 def get_link_matches(db: psycopg.Connection, name: str) -> list[dict]:
@@ -476,6 +1311,236 @@ def link_resolver(name):
 
 @app.route("/settings")
 def settings():
+    # 설정은 메뉴별 하위 페이지로 나뉜다 — 첫 화면은 계정 관리
+    return redirect(url_for("settings_account"))
+
+
+GAME_SERVERS = ["헬레네", "폴라리스", "에이레네"]
+GAME_NAME_MAX = 50
+GAME_EMAIL_MAX = 254
+
+
+def game_nations(db: psycopg.Connection) -> list[str]:
+    """캐릭터 국가 선택지 — 국가 카테고리 항목 이름(원본 사이트 순서)."""
+    return [r["name"] for r in db.execute("SELECT name FROM items_core WHERE category = 'nation' ORDER BY item_id")]
+
+
+@app.route("/settings/account")
+def settings_account():
+    """게임 계정 관리. view=account(계정 → 서버 → 캐릭터) / server(서버 → 캐릭터)."""
+    view = "server" if request.args.get("view") == "server" else "account"
+    db = get_db()
+    user = current_user()
+    accounts, by_server = [], {s: [] for s in GAME_SERVERS}
+    if user is not None:
+        accounts = db.execute(
+            "SELECT id, name, email FROM game_accounts WHERE user_id = %s ORDER BY id", (user["id"],)
+        ).fetchall()
+        chars = db.execute(
+            "SELECT c.id, c.account_id, c.server, c.name, c.nation, a.name AS account_name "
+            "FROM game_characters c JOIN game_accounts a ON a.id = c.account_id "
+            "WHERE a.user_id = %s ORDER BY c.id",
+            (user["id"],),
+        ).fetchall()
+        for a in accounts:
+            a["servers"] = {s: [] for s in GAME_SERVERS}
+            a["count"] = 0
+        acc_by_id = {a["id"]: a for a in accounts}
+        for c in chars:
+            acc_by_id[c["account_id"]]["servers"].setdefault(c["server"], []).append(c)
+            acc_by_id[c["account_id"]]["count"] += 1
+            by_server.setdefault(c["server"], []).append(c)
+    return render_template("settings.html", section="account", view=view, accounts=accounts,
+                           by_server=by_server, servers=GAME_SERVERS, nations=game_nations(db))
+
+
+def _game_form_text(field: str, max_len: int) -> str:
+    value = request.form.get(field, "").strip()
+    if not value or len(value) > max_len:
+        abort(400)
+    return value
+
+
+def _game_account_form() -> tuple[str, str]:
+    name = _game_form_text("name", GAME_NAME_MAX)
+    email = _game_form_text("email", GAME_EMAIL_MAX)
+    if "@" not in email:
+        abort(400)
+    return name, email
+
+
+def _game_character_form() -> tuple[str, str, str]:
+    server = request.form.get("server", "")
+    nation = request.form.get("nation", "")
+    if server not in GAME_SERVERS or nation not in game_nations(get_db()):
+        abort(400)
+    return server, _game_form_text("name", GAME_NAME_MAX), nation
+
+
+def _game_write(sql: str, params: tuple) -> int:
+    """게임 계정/캐릭터 쓰기. 바뀐 행이 없으면(남의 것이거나 없는 id) 404."""
+    wdb = get_write_db()
+    try:
+        n = wdb.execute(sql, params).rowcount
+        wdb.commit()
+    finally:
+        wdb.close()
+    if n == 0:
+        abort(404)
+    return n
+
+
+def _back_to_accounts():
+    # 추가·수정·삭제는 계정별 탭에서만 한다(서버별 탭은 조회 전용)
+    return redirect(url_for("settings_account"))
+
+
+@app.route("/settings/account/accounts", methods=["POST"])
+@login_required_for_settings
+def game_account_add():
+    name, email = _game_account_form()
+    _game_write("INSERT INTO game_accounts (user_id, name, email) VALUES (%s, %s, %s)",
+                (current_user()["id"], name, email))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/accounts/<int:account_id>/edit", methods=["POST"])
+@login_required_for_settings
+def game_account_edit(account_id):
+    name, email = _game_account_form()
+    _game_write("UPDATE game_accounts SET name = %s, email = %s WHERE id = %s AND user_id = %s",
+                (name, email, account_id, current_user()["id"]))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/accounts/<int:account_id>/delete", methods=["POST"])
+@login_required_for_settings
+def game_account_delete(account_id):
+    _game_write("DELETE FROM game_accounts WHERE id = %s AND user_id = %s", (account_id, current_user()["id"]))
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters", methods=["POST"])
+@login_required_for_settings
+def game_character_add():
+    server, name, nation = _game_character_form()
+    try:
+        account_id = int(request.form.get("account_id", ""))
+    except ValueError:
+        abort(400)
+    # 본인 계정일 때만 INSERT된다(SELECT가 비면 0행 → 404)
+    _game_write(
+        "INSERT INTO game_characters (account_id, server, name, nation) "
+        "SELECT id, %s, %s, %s FROM game_accounts WHERE id = %s AND user_id = %s",
+        (server, name, nation, account_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters/<int:character_id>/edit", methods=["POST"])
+@login_required_for_settings
+def game_character_edit(character_id):
+    server, name, nation = _game_character_form()
+    _game_write(
+        "UPDATE game_characters c SET server = %s, name = %s, nation = %s FROM game_accounts a "
+        "WHERE c.id = %s AND a.id = c.account_id AND a.user_id = %s",
+        (server, name, nation, character_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
+
+
+@app.route("/settings/account/characters/<int:character_id>/delete", methods=["POST"])
+@login_required_for_settings
+def game_character_delete(character_id):
+    _game_write(
+        "DELETE FROM game_characters c USING game_accounts a "
+        "WHERE c.id = %s AND a.id = c.account_id AND a.user_id = %s",
+        (character_id, current_user()["id"]),
+    )
+    return _back_to_accounts()
+
+
+@app.route("/settings/users")
+def settings_users():
+    # 로그인한 적 있는 계정 목록. 설정 화면 자체가 허용 계정 전용(gate_full_site)이라 따로 막지 않는다.
+    users = get_db().execute(
+        "SELECT email, name, created_at, last_login_at FROM users ORDER BY last_login_at DESC"
+    ).fetchall()
+    for u in users:
+        u["allowed"] = is_allowed(u)
+    return render_template("settings.html", section="users", users=users)
+
+
+SHARES_LIST_LIMIT = 100
+
+
+@app.route("/settings/shares")
+def settings_shares():
+    """공유하기로 만든 공유 페이지 현황(plan-share-stats.md). 같은 결과는 재사용되므로 건수 = 서로 다른 공유 페이지 수."""
+    db = get_db()
+    summary = db.execute(
+        "SELECT COUNT(*) AS total, "
+        "COUNT(*) FILTER (WHERE created_at > now() - interval '24 hours') AS day, "
+        "COUNT(*) FILTER (WHERE created_at > now() - interval '7 days') AS week FROM shared_results"
+    ).fetchone()
+    by_kind = {r["kind"]: r["n"] for r in db.execute("SELECT kind, COUNT(*) AS n FROM shared_results GROUP BY kind")}
+    shares = db.execute(
+        "SELECT s.token, s.kind, s.title, s.created_at, u.email AS created_by_email "
+        "FROM shared_results s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT %s",
+        (SHARES_LIST_LIMIT,),
+    ).fetchall()
+    return render_template("settings.html", section="shares", share_summary=summary, share_by_kind=by_kind,
+                           shares=shares, save_kinds=SAVE_KINDS, shares_limit=SHARES_LIST_LIMIT)
+
+
+API_KEY_PREFIX = "dho_"
+
+
+def hash_api_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+@app.route("/settings/api-keys")
+def settings_api_keys():
+    """외부 개발자용 API 키 목록(plan-public-api.md). 방금 발급한 키 원문은 세션에서 한 번만 꺼내 보여준다."""
+    keys = get_db().execute(
+        "SELECT k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at, u.email AS created_by_email "
+        "FROM api_keys k LEFT JOIN users u ON u.id = k.created_by ORDER BY k.revoked_at IS NOT NULL, k.created_at DESC"
+    ).fetchall()
+    return render_template("settings.html", section="api_keys", api_keys=keys, new_api_key=session.pop("new_api_key", None))
+
+
+@app.route("/settings/api-keys", methods=["POST"])
+def settings_api_key_create():
+    name = request.form.get("name", "").strip()[:100]
+    if not name:
+        abort(400)
+    key = API_KEY_PREFIX + secrets.token_urlsafe(32)
+    user = current_user()
+    db = get_db()
+    db.execute("INSERT INTO api_keys (name, key_hash, key_prefix, created_by) VALUES (%s, %s, %s, %s)",
+               (name, hash_api_key(key), key[:len(API_KEY_PREFIX) + 6], user["id"] if user else None))
+    db.commit()
+    session["new_api_key"] = {"name": name, "key": key}
+    return redirect(url_for("settings_api_keys"))
+
+
+@app.route("/settings/api-keys/<int:key_id>/revoke", methods=["POST"])
+def settings_api_key_revoke(key_id):
+    db = get_db()
+    db.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (key_id,))
+    db.commit()
+    return redirect(url_for("settings_api_keys"))
+
+
+@app.route("/settings/produce")
+def settings_produce():
+    return render_template("settings.html", section="produce", stop_penalty=get_produce_stop_penalty(get_db()),
+                           stop_penalty_default=PRODUCE_STOP_PENALTY_DEFAULT)
+
+
+@app.route("/settings/search")
+def settings_search():
     db = get_db()
     customized_groups = get_customized_search_groups(db)
     groups = []
@@ -491,10 +1556,24 @@ def settings():
             for slug in get_effective_category_order(db, title)
         ]
         groups.append({"title": title, "categories": categories, "customized": title in customized_groups})
-    return render_template("settings.html", groups=groups)
+    return render_template("settings.html", section="search", groups=groups)
+
+
+@app.route("/settings/produce-stop-penalty", methods=["POST"])
+@login_required_for_settings
+def settings_produce_stop_penalty():
+    try:
+        value = float(request.form.get("value", ""))
+    except ValueError:
+        abort(400)
+    if not 0 <= value <= 100_000:
+        abort(400)
+    set_user_setting("produce_stop_penalty", str(value))
+    return redirect(url_for("settings_produce"))
 
 
 @app.route("/settings/move-group", methods=["POST"])
+@login_required_for_settings
 def settings_move_group():
     db = get_db()
     order = get_search_group_order(db)
@@ -505,21 +1584,12 @@ def settings_move_group():
         j = i - 1 if direction == "up" else i + 1
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
-
-    wdb = get_write_db()
-    try:
-        wdb.execute("DELETE FROM search_group_order")
-        for idx, t in enumerate(order):
-            wdb.execute(
-                "INSERT INTO search_group_order (group_title, sort_order) VALUES (%s, %s)", (t, idx)
-            )
-        wdb.commit()
-    finally:
-        wdb.close()
-    return redirect(url_for("settings"))
+    set_user_setting("search_group_order", json.dumps(order, ensure_ascii=False))
+    return redirect(url_for("settings_search"))
 
 
 @app.route("/settings/move-category", methods=["POST"])
+@login_required_for_settings
 def settings_move_category():
     db = get_db()
     category = request.form.get("category")
@@ -537,22 +1607,8 @@ def settings_move_category():
         j = i - 1 if direction == "up" else i + 1
         if 0 <= j < len(order):
             order[i], order[j] = order[j], order[i]
-
-    wdb = get_write_db()
-    try:
-        wdb.execute(
-            "DELETE FROM search_category_order WHERE category IN "
-            "(SELECT slug FROM category_localization WHERE group_title_ko = %s)",
-            (group_title,),
-        )
-        for idx, cat in enumerate(order):
-            wdb.execute(
-                "INSERT INTO search_category_order (category, sort_order) VALUES (%s, %s)", (cat, idx)
-            )
-        wdb.commit()
-    finally:
-        wdb.close()
-    return redirect(url_for("settings"))
+    set_user_setting(f"search_category_order:{group_title}", json.dumps(order, ensure_ascii=False))
+    return redirect(url_for("settings_search"))
 
 
 LIST_MAX_COLS = 7
@@ -601,39 +1657,77 @@ def category_list(category):
     columns = get_list_columns(db, category)
     col_labels = [c["label"] for c in columns]
 
-    sort = request.args.get("sort", "item_id")
-    direction = "desc" if request.args.get("dir") == "desc" else "asc"
-    if sort not in ({"item_id", "name"} | set(col_labels)):
-        sort = "item_id"
+    # 이름 검색(q) — 공개 레시피 목록 요청으로 추가. 이름(없으면 title)에 포함되면 남긴다.
+    q = request.args.get("q", "").strip()[:100]
+    name_filter = ""
+    filter_params: list = []
+    if q:
+        name_filter = " AND COALESCE(ic.name, ic.title) ILIKE %s"
+        # LIKE 특수문자(\ % _)는 글자 그대로 찾게 이스케이프한다
+        filter_params = ["%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"]
+        total = db.execute(
+            "SELECT COUNT(*) AS total FROM items_core ic WHERE ic.category = %s" + name_filter, [category, *filter_params]
+        ).fetchone()["total"]
+
+    # 정제 데이터가 있으면 목록도 정제 칸으로 보여준다(plan-refined-default-view.md). ?view=raw는 원본 열 목록.
+    # refined 스키마가 없는 DB는 원본 목록 그대로.
+    refined_meta = refined_category(db, category)
+    if refined_meta and request.args.get("view") != "raw":
+        return refined_category_list(db, category, refined_meta, q, name_filter, filter_params, total)
+
+    # 기본 정렬은 최근 등록/수정순(updated_at desc) — 명시적으로 다른 컬럼을 클릭해
+    # 정렬한 경우(sort 파라미터가 온 경우)에는 그 컬럼 기준 asc가 기본(기존 동작 유지).
+    sort_param = request.args.get("sort")
+    sort = sort_param or "updated_at"
+    if sort not in ({"item_id", "name", "updated_at"} | set(col_labels)):
+        sort = "updated_at"
+    dir_param = request.args.get("dir")
+    if dir_param:
+        direction = "desc" if dir_param == "desc" else "asc"
+    else:
+        direction = "desc" if sort == "updated_at" else "asc"
 
     page = max(1, request.args.get("page", 1, type=int))
     offset = (page - 1) * PER_PAGE
+
+    # updated_at은 원본 크롤링 데이터엔 없고(migrate_to_postgres.py가 안 채움) webapp으로
+    # 등록/수정한 항목에만 값이 있다 — NULL(안 건드린 원본 항목)은 항상 뒤로 보낸다
+    # (기본 정렬 desc일 때 Postgres 기본값인 NULLS FIRST를 그대로 두면 원본 항목들이
+    # 맨 위로 와버려서 의도(최근 등록/수정 항목을 위로)와 반대가 됨).
+    nulls_clause = " NULLS LAST" if sort == "updated_at" else ""
 
     if columns:
         pivot_sql = ", ".join(
             f"MAX(CASE WHEN ra.label = %s THEN ra.text END) AS {_q(c['label'])}" for c in columns
         )
-        order_col = "ic.item_id" if sort == "item_id" else "ic.name" if sort == "name" else _q(sort)
+        if sort == "item_id":
+            order_col = "ic.item_id"
+        elif sort == "name":
+            order_col = "ic.name"
+        elif sort == "updated_at":
+            order_col = "ic.updated_at"
+        else:
+            order_col = _q(sort)
         numeric_col = next((c for c in columns if c["label"] == sort and c["numeric"]), None)
         if numeric_col:
             order_col = f"CAST(REPLACE({_q(sort)}, ',', '') AS INTEGER)"
         sql = (
             f"SELECT ic.item_id, ic.name, ic.title, {pivot_sql} FROM items_core ic "
             "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
-            "WHERE ic.category = %s GROUP BY ic.item_id, ic.name, ic.title "
-            f"ORDER BY {order_col} {direction.upper()}, ic.item_id ASC LIMIT %s OFFSET %s"
+            f"WHERE ic.category = %s{name_filter} GROUP BY ic.item_id, ic.name, ic.title, ic.updated_at "
+            f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, ic.item_id ASC LIMIT %s OFFSET %s"
         )
-        params = col_labels + [category, PER_PAGE, offset]
+        params = col_labels + [category, *filter_params, PER_PAGE, offset]
     else:
-        order_col = "name" if sort == "name" else "item_id"
+        order_col = "name" if sort == "name" else "updated_at" if sort == "updated_at" else "item_id"
         sql = (
-            "SELECT item_id, name, title FROM items_core WHERE category = %s "
-            f"ORDER BY {order_col} {direction.upper()} LIMIT %s OFFSET %s"
+            f"SELECT item_id, name, title FROM items_core ic WHERE category = %s{name_filter} "
+            f"ORDER BY {order_col} {direction.upper()}{nulls_clause}, item_id ASC LIMIT %s OFFSET %s"
         )
-        params = [category, PER_PAGE, offset]
+        params = [category, *filter_params, PER_PAGE, offset]
 
     items = db.execute(sql, params).fetchall()
-    total_pages = (total + PER_PAGE - 1) // PER_PAGE
+    total_pages = max(1, (total + PER_PAGE - 1) // PER_PAGE)  # 검색 결과가 0건이어도 "1 / 1"
     return render_template(
         "category.html",
         category=category,
@@ -646,11 +1740,1558 @@ def category_list(category):
         page=page,
         total_pages=total_pages,
         total=total,
+        q=q,
+        has_refined=refined_meta is not None,  # 원본 목록에서 정제 목록으로 돌아가는 버튼(공개 페이지는 None)
+        view="raw" if refined_meta else None,
+    )
+
+
+def refined_list_column(field: dict) -> bool:
+    """목록 열로 쓸 정제 칸 — 자유 서술(text)·목록 값([])은 길어서 빼고 상세에서 본다."""
+    return field["type"] != "text" and not field["type"].endswith("[]")
+
+
+# 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
+REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"}}
+REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}}
+# 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
+PREREQ_LABEL = "선행 발견/퀘스트"
+
+
+def prereq_refs(conds: list | None) -> list[dict]:
+    """필요 조건 중 '선행 발견/퀘스트'의 발견물·퀘스트 링크(중복 제거). 대상에 섞인 도시 링크는 뺀다."""
+    out, seen = [], set()
+    for c in conds or []:
+        if c.get("종류") != PREREQ_LABEL:
+            continue
+        for t in c.get("대상") or []:
+            key = (t["category"], t["item_id"])
+            if t["category"] in ("discovery", "quest") and key not in seen:
+                seen.add(key)
+                out.append(t)
+    return out
+
+
+def refined_category_list(db, category: str, meta: dict, q: str, name_filter: str, filter_params: list, total: int):
+    """카테고리 목록(정제 칸). 이름 검색·페이지·정렬은 원본 목록과 같은 방식."""
+    hide, show = REFINED_LIST_HIDE.get(category, set()), REFINED_LIST_SHOW.get(category, set())
+    fields = [f for f in meta["fields"]
+              if f["name"] not in hide and (refined_list_column(f) or f["name"] in show)]
+    # 정렬 가능한 칸: 숫자·텍스트·참/거짓(참조 칸은 item_id라 정렬 의미 없음)
+    sortable = {f["name"] for f in fields
+                if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
+    sort = request.args.get("sort") or "updated_at"
+    if sort not in {"name", "updated_at"} | sortable:
+        sort = "updated_at"
+    dir_param = request.args.get("dir")
+    direction = ("desc" if dir_param == "desc" else "asc") if dir_param else ("desc" if sort == "updated_at" else "asc")
+    page = max(1, request.args.get("page", 1, type=int))
+
+    # 매개변수 쿼리라 칸 이름의 '%'('최대 속도 증가(%)')는 '%%'로
+    order = ({"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort)
+             or pgsql.Identifier("r", sort.replace("%", "%%")))
+    cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"].replace("%", "%%"))) for f in fields)
+    query = pgsql.SQL(
+        "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
+        "LEFT JOIN {table} r ON r.item_id = ic.item_id "
+        "WHERE ic.category = %s{name_filter} ORDER BY {order} {dir} NULLS LAST, ic.item_id ASC LIMIT %s OFFSET %s"
+    ).format(cols=cols, table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter),
+             order=order, dir=pgsql.SQL(direction.upper()))
+    names = refined_names(db, fields)
+    items = [
+        {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
+         "cells": [refined_value(prereq_refs(r[f["name"]]), "", names) if category == "quest" and f["name"] == "필요 조건"
+                   else refined_value(r[f["name"]], f["type"], names) for f in fields]}
+        for r in db.execute(query, [category, *filter_params, PER_PAGE, (page - 1) * PER_PAGE])
+    ]
+    return render_template(
+        "category.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        columns=[],
+        refined_columns=[{"label": PREREQ_LABEL if category == "quest" and f["name"] == "필요 조건" else f["name"],
+                          "sortable": f["name"] in sortable,
+                          "title": f"원본: {f['source']} · {f['rule']}"} for f in fields],
+        items=items,
+        sort=sort,
+        dir=direction,
+        page=page,
+        total_pages=max(1, (total + PER_PAGE - 1) // PER_PAGE),
+        total=total,
+        q=q,
+        has_refined=True,
+        view="refined",
     )
 
 
 def _parse_links(links_json: str | None) -> list[dict]:
     return json.loads(links_json) if links_json else []
+
+
+_RECIPE_MATERIAL_RE = re.compile(r"^(.+?) (\d+)$")
+_RECIPE_YIELD_RE = re.compile(r"^(\d+)(?: ~ (\d+))?$")
+
+
+def parse_recipe_materials(cell: dict) -> list[dict]:
+    """recipe "필요" 표 "재료" 행 셀(`강철 3, 석탄 5`)을 재료별 {name, qty, link}로 나눈다.
+    원본에서 수량이 빠진 조각(전체 3,045건 중 14건, 예: `..., 숭어`)은 1로 추측하지 않고
+    qty=None(수량 미상)으로 둔다. 링크 텍스트는 보통 이름과 같지만 `주석 (교역품)`/
+    `펠트제 악톤 ♂`처럼 이름 뒤에 구분자가 붙으면 링크엔 앞부분만 있어서 접두 일치로 보완한다."""
+    links = cell.get("links") or []
+    materials = []
+    for part in (cell.get("text") or "").split(", "):
+        part = part.strip()
+        if not part:
+            continue
+        m = _RECIPE_MATERIAL_RE.match(part)
+        name, qty = (m.group(1), int(m.group(2))) if m else (part, None)
+        link = next((l for l in links if l.get("text") == name), None) or next(
+            (l for l in links if l.get("text") and name.startswith(l["text"] + " ")), None
+        )
+        materials.append({"name": name, "qty": qty, "link": link})
+    return materials
+
+
+def parse_recipe_yield(text: str | None) -> tuple[int, int] | None:
+    """recipe "생산품" 표 수량(`2`, `1 ~ 2`)을 (최소, 최대)로. 형식이 다르면 None."""
+    m = _RECIPE_YIELD_RE.match((text or "").strip())
+    if not m:
+        return None
+    low = int(m.group(1))
+    return low, int(m.group(2)) if m.group(2) else low
+
+
+def build_recipe_plan(rows: list[dict]) -> None:
+    """recipe 상세의 "필요" 표 row에 계획 섹션용 데이터(recipe_plan)를 붙인다 —
+    템플릿은 이 표 바로 뒤에 제작 횟수 입력 + 재료 총량/예상 생산량 계산을 렌더링한다."""
+    need = next((r for r in rows if r["type"] == "table" and r["heading"] == "필요"), None)
+    if need is None:
+        return
+    material_cell = next((row[1] for row in need["rows"] if len(row) > 1 and row[0]["text"] == "재료"), None)
+    if material_cell is None:
+        return
+    products = []
+    for r in rows:
+        if r["type"] == "table" and r["heading"] == "생산품":
+            for row in r["rows"]:
+                if len(row) < 3:
+                    continue
+                products.append(
+                    {"result": row[0]["text"], "cell": row[1], "qty_text": row[2]["text"],
+                     "yield": parse_recipe_yield(row[2]["text"])}
+                )
+    need["recipe_plan"] = {"materials": parse_recipe_materials(material_cell), "products": products}
+
+
+# 도시 "좌표"의 가로(x) 범위. 세계 지도가 가로로 순환해서(리스본 15784 ↔ 암스테르담 96)
+# 두 도시 x 차이는 이 폭 기준으로 짧은 쪽을 쓴다.
+WORLD_WIDTH = 16384
+_COORD_RE = re.compile(r"^(\d+),\s*(\d+)$")
+# 생산 동선 탐색 상한 — 최소 도시 조합을 찾을 때 확인할 조합 수, 동선 후보(조합×순서×첫 도시)를 만들어 볼 수.
+# 넘으면 그때까지 찾은 것 중 가장 좋은 것(조합을 못 찾았으면 탐욕법)을 쓴다.
+PRODUCE_COVER_MAX_CHECKS = 200_000
+PRODUCE_ROUTE_MAX_TRIES = 3_000
+# 생산을 구매 사이에 끼워 넣어 다시 만들어 볼 구매 순서 후보 수(구매 뒤에 붙이는 방식 점수 상위)
+PRODUCE_INSERT_CANDIDATES = 50
+# 지역 탐색으로 다듬을 상위 구매 순서 수와, 탐색 한 번에 새로 평가할 동선 수 상한(응답 시간 제한)
+PRODUCE_IMPROVE_STARTS = 3
+PRODUCE_IMPROVE_MAX_EVALS = 2_000
+# 창고를 넘는 교역품 1개를 거리로 환산한 벌점. 거리를 조금 줄이려고 창고를 넘는 동선을 고르지 않을 만큼 크게 잡는다.
+PRODUCE_CARGO_OVER_WEIGHT = 10
+# 동선 점수 = 총 거리 + 정박 페널티 × 정류지 수. 정박 1회(입출항·거래)에 드는 시간을 좌표 거리로 환산한 값.
+# 로그인 사용자가 /settings에서 바꾼 값 → 전역 app_settings 값 → 기본값 순으로 쓴다.
+PRODUCE_STOP_PENALTY_DEFAULT = 500
+
+
+def get_produce_stop_penalty(db: psycopg.Connection) -> float:
+    mine = get_user_setting("produce_stop_penalty")
+    if mine is not None:
+        return float(mine)
+    row = db.execute("SELECT value FROM app_settings WHERE key = 'produce_stop_penalty'").fetchone()
+    return float(row["value"]) if row else PRODUCE_STOP_PENALTY_DEFAULT
+
+
+# ---------------------------------------------------------------------------
+# 생산(레시피 계획·레시피 생산·생산 담기)의 데이터도 정제 데이터로(2026-11-14 사용자 요청) — 계산 코드는 그대로 두고
+# 원본 표를 읽던 자리만 정제 테이블로 바꾼다. 정제 데이터가 없으면 원본 그대로. 공개 페이지도 정제 데이터(2026-11-17).
+# ---------------------------------------------------------------------------
+
+
+def _refined_on(db: psycopg.Connection, *tables: str) -> bool:
+    return all(_refined_table_exists(db, t) for t in tables)
+
+
+def _item_names(db: psycopg.Connection, refs) -> dict[tuple[str, int], str]:
+    """(카테고리, item_id) 목록 → 이름(정제 참조의 이름은 원본 링크 글자일 수 있어 항목 이름을 다시 읽는다)."""
+    refs = {(c, i) for c, i in refs if c and i is not None}
+    if not refs:
+        return {}
+    cats, ids = zip(*refs)
+    return {(r["category"], r["item_id"]): r["name"] for r in db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+        "WHERE (category, item_id) IN (SELECT * FROM unnest(%s::text[], %s::int[]))", (list(cats), list(ids)))}
+
+
+def refined_recipe_materials(materials: list | None, names: dict) -> list[dict]:
+    """정제 재료 [{아이템, 수량}] → 생산 계산이 쓰는 [{name, qty, link}] (원본 parse_recipe_materials와 같은 모양)."""
+    out = []
+    for m in materials or []:
+        a = m.get("아이템")
+        if isinstance(a, dict):
+            name = names.get((a["category"], a["item_id"])) or a.get("name") or str(a["item_id"])
+            out.append({"name": name, "qty": m.get("수량"),
+                        "link": {"category": a["category"], "item_id": a["item_id"], "text": name}})
+        elif a:
+            out.append({"name": str(a), "qty": m.get("수량"), "link": None})
+    return out
+
+
+def _refined_recipe_row(db: psycopg.Connection, recipe_id: int) -> dict | None:
+    if not _refined_on(db, "recipe"):
+        return None
+    return db.execute('SELECT * FROM refined.recipe WHERE item_id = %s', (recipe_id,)).fetchone()
+
+
+def refined_recipe_plan(db: psycopg.Connection, rec: dict) -> dict | None:
+    """레시피 상세의 계획(제작 횟수·창고 슬롯) 데이터를 정제 레시피로 — build_recipe_plan과 같은 모양."""
+    if not rec.get("재료"):
+        return None
+    refs = [(m["아이템"]["category"], m["아이템"]["item_id"]) for m in rec["재료"] if isinstance(m.get("아이템"), dict)]
+    refs += [(p["아이템"]["category"], p["아이템"]["item_id"]) for p in rec.get("생산품") or [] if isinstance(p.get("아이템"), dict)]
+    names = _item_names(db, refs)
+    products = []
+    for p in rec.get("생산품") or []:
+        a = p.get("아이템")
+        link = ({"category": a["category"], "item_id": a["item_id"], "text": names.get((a["category"], a["item_id"])) or a.get("name")}
+                if isinstance(a, dict) else None)
+        qty = f"{p['최소']}" if p["최소"] == p["최대"] else f"{p['최소']} ~ {p['최대']}"
+        products.append({"result": p.get("결과"), "cell": {"text": link["text"] if link else str(a), "links": [link] if link else []},
+                         "qty_text": qty, "yield": (p["최소"], p["최대"])})
+    return {"materials": refined_recipe_materials(rec["재료"], names), "products": products}
+
+
+def _refined_produce_recipe(db: psycopg.Connection, recipe_id: int, item: dict) -> dict | None:
+    """load_produce_recipe의 정제판 — 레시피 책, 스킬, 재료, 생산품(링크별 최소 생산량), 생산 NPC."""
+    rec = _refined_recipe_row(db, recipe_id)
+    if rec is None:
+        return None
+    refs = [("recipeBook", rec["레시피 책"])] if rec["레시피 책"] else []
+    refs += [(s["스킬"]["category"], s["스킬"]["item_id"]) for s in rec["필요 스킬"] or [] if isinstance(s.get("스킬"), dict)]
+    refs += [(m["아이템"]["category"], m["아이템"]["item_id"]) for m in rec["재료"] or [] if isinstance(m.get("아이템"), dict)]
+    places = [p for n in rec["생산 NPC"] or [] if isinstance(n.get("장소"), list) for p in n["장소"]]
+    refs += [(p["category"], p["item_id"]) for p in places]
+    names = _item_names(db, refs)
+    book = ({"category": "recipeBook", "item_id": rec["레시피 책"], "text": names.get(("recipeBook", rec["레시피 책"]))}
+            if rec["레시피 책"] else None)
+    skill = ", ".join(
+        f"{names.get((s['스킬']['category'], s['스킬']['item_id'])) or s['스킬'].get('name')} {s['레벨']}"
+        if isinstance(s.get("스킬"), dict) else str(s.get("스킬")) for s in rec["필요 스킬"] or []) or None
+    yields: dict = {}
+    for p in rec["생산품"] or []:
+        a = p.get("아이템")
+        if isinstance(a, dict) and p.get("최소"):
+            key = (a["category"], a["item_id"])
+            yields[key] = min(yields.get(key, p["최소"]), p["최소"])
+    # 생산 NPC의 지역은 장소(도시)의 정제 지역
+    city_ids = [p["item_id"] for p in places if p["category"] == "city"]
+    regions = {r["item_id"]: r["name"] for r in db.execute(
+        'SELECT c.item_id, rg.name FROM refined.city c JOIN items_core rg ON rg.category = \'region\' AND rg.item_id = c."지역" '
+        "WHERE c.item_id = ANY(%s)", (city_ids,))} if city_ids and _refined_on(db, "city") else {}
+    npcs = []
+    for n in rec["생산 NPC"] or []:
+        place_ref = n["장소"][-1] if isinstance(n.get("장소"), list) and n["장소"] else None
+        place = (names.get((place_ref["category"], place_ref["item_id"])) or place_ref.get("name")) if place_ref else n.get("장소")
+        npcs.append({"region": regions.get(place_ref["item_id"]) if place_ref and place_ref["category"] == "city" else None,
+                     "place": place, "npc": n.get("NPC"), "era": _format_eras(n["시대"]) if n.get("시대") else None})
+    book_owned = bool(book and db.execute(
+        "SELECT 1 FROM refined.item_acquisitions WHERE category = 'recipeBook' AND item_id = %s LIMIT 1", (book["item_id"],)
+    ).fetchone()) if _refined_on(db, "item_acquisitions") else False
+    guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
+    return {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book, "skill": skill,
+            "materials": refined_recipe_materials(rec["재료"], names), "yields": yields, "npcs": npcs,
+            "book_owned": book_owned, "guild": guild}
+
+
+def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tuple[list, list]:
+    """재료 하나의 (만드는 레시피 목록, 구입처 목록) — 정제 획득처(레시피 생산품에서 보완한 레시피 포함)와
+    정제 판매 목록(두캇 거래만). 구입처 이름 뒤 ' *'는 구매 조건(발전도·투자)이나 시대 조건이 있는 곳(원본 표기와 같음).
+    정제 데이터가 없으면 원본 파생 테이블(item_acquisition_recipe/seller)."""
+    if _refined_on(db, "item_acquisitions", "npc_sales", "recipe", "city"):
+        recipes = db.execute(
+            'SELECT (a."출처"->0->>\'item_id\')::int AS recipe_item_id, COALESCE(rc.name, rc.title) AS recipe_name, '
+            "COALESCE(bk.name, bk.title) AS recipe_book_name FROM refined.item_acquisitions a "
+            "LEFT JOIN items_core rc ON rc.category = 'recipe' AND rc.item_id = (a.\"출처\"->0->>'item_id')::int "
+            "LEFT JOIN refined.recipe r ON r.item_id = rc.item_id "
+            "LEFT JOIN items_core bk ON bk.category = 'recipeBook' AND bk.item_id = r.\"레시피 책\" "
+            "WHERE a.category = %s AND a.item_id = %s AND a.\"종류\" = '레시피 생산' ORDER BY a.\"순서\"",
+            (category, item_id)).fetchall()
+        sellers = db.execute(
+            'SELECT DISTINCT s."판매자 이름" AS seller_npc, rg.name AS region, '
+            "COALESCE(pc.name, s.\"위치\"->>'name') || CASE WHEN bool_or(s.\"구매 조건\" IS NOT NULL OR s.\"시대\" IS NOT NULL) "
+            "OVER (PARTITION BY s.\"판매자\") THEN ' *' ELSE '' END AS place_name "
+            "FROM refined.npc_sales s LEFT JOIN items_core pc ON pc.category = 'city' AND pc.item_id = s.\"소속 도시\" "
+            'LEFT JOIN refined.city c ON c.item_id = s."소속 도시" '
+            "LEFT JOIN items_core rg ON rg.category = 'region' AND rg.item_id = c.\"지역\" "
+            "WHERE s.\"품목 카테고리\" = %s AND s.\"품목\" = %s AND s.\"거래 수단\" = '두캇' ORDER BY region, place_name",
+            (category, item_id)).fetchall()
+        return recipes, sellers
+    return (
+        db.execute("SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
+                   "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
+        db.execute("SELECT seller_npc, region, place_name FROM item_acquisition_seller "
+                   "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
+    )
+
+
+def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
+    """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량),
+    생산 NPC. "NPC" 표는 레시피 책의 "생산 NPC" 표와 같아서, 있으면 그 NPC에게 가야만 생산할 수 있다
+    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다."""
+    if recipe_id in cache:
+        return cache[recipe_id]
+    item = db.execute(
+        "SELECT name, title FROM items_core WHERE category = 'recipe' AND item_id = %s", (recipe_id,)
+    ).fetchone()
+    if item is None:
+        cache[recipe_id] = None
+        return None
+    refined = _refined_produce_recipe(db, recipe_id, item)  # 정제 레시피가 있으면 그것으로
+    if refined is not None:
+        cache[recipe_id] = refined
+        return refined
+    book = None
+    for a in db.execute(
+        "SELECT links_json FROM raw_attrs WHERE category = 'recipe' AND item_id = %s AND label = '레시피 책'",
+        (recipe_id,),
+    ):
+        book = next(iter(_parse_links(a["links_json"])), None)
+    materials, skill, yields, npcs = [], None, {}, []
+    for t in db.execute(
+        "SELECT label, headers_json, rows_json FROM raw_tables WHERE category = 'recipe' AND item_id = %s "
+        "AND label IN ('필요', '생산품', 'NPC') ORDER BY position, insert_seq",
+        (recipe_id,),
+    ):
+        headers = json.loads(t["headers_json"])
+        for row in json.loads(t["rows_json"]):
+            if t["label"] == "NPC":
+                cells = dict(zip(headers, row))
+                if "장소" in cells:
+                    npcs.append({"region": cells["지역"]["text"] if "지역" in cells else None,
+                                 "place": cells["장소"]["text"].removesuffix(" *").strip(),
+                                 "npc": cells["NPC"]["text"] if "NPC" in cells else None,
+                                 "era": (cells["시대"]["text"].strip() or None) if "시대" in cells else None})
+            elif t["label"] == "필요" and len(row) > 1:
+                if row[0]["text"] == "재료":
+                    materials = parse_recipe_materials(row[1])
+                elif row[0]["text"] == "스킬":
+                    skill = row[1]["text"]
+            elif t["label"] == "생산품" and len(row) > 2:
+                y = parse_recipe_yield(row[2]["text"])
+                for link in row[1].get("links") or []:
+                    key = (link["category"], link["item_id"])
+                    if y and (key not in yields or y[0] < yields[key]):
+                        yields[key] = y[0]
+    # 레시피 책에 "획득 방법"이 있으면 책을 얻어 어디서나 생산할 수도 있다(생산 NPC가 같이 있어도).
+    # "생산 NPC"만 있는 책은 그 NPC 전용(조선공, 길드 비서 등)이다.
+    book_owned = bool(book and db.execute(
+        "SELECT 1 FROM raw_tables WHERE category = 'recipeBook' AND item_id = %s AND label = '획득 방법'",
+        (book["item_id"],),
+    ).fetchone())
+    guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
+    recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
+              "skill": skill, "materials": materials, "yields": yields, "npcs": npcs,
+              "book_owned": book_owned, "guild": guild}
+    cache[recipe_id] = recipe
+    return recipe
+
+
+def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict, skip: set,
+                       have: dict, cache: dict, path: tuple = ()) -> list[dict]:
+    """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy", 레시피 id, 또는
+    레시피 책으로 생산하는 "<레시피 id>b")이고,
+    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
+    ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다.
+    skip에 든 재료(이미 있는 재료)는 펼치지도 구매하지도 않는다.
+    have["given"]은 재료별 보유량이고, 트리를 도는 순서대로 have["left"]에서 꺼내 쓴다(같은 재료가 여러
+    갈래에 나와도 보유량을 한 번만 쓰도록). need = 필요량 - 쓴 보유량, 중간재 제작 횟수와 구매량은 need 기준.
+    보유량 입력칸은 그 재료가 처음 나온 행에만 둔다(have["shown"])."""
+    recipe = load_produce_recipe(db, recipe_id, cache)
+    path = path + (recipe_id,)
+    nodes = []
+    for m in recipe["materials"] if recipe else []:
+        node = {"name": m["name"], "link": m["link"], "qty": m["qty"],
+                "total": m["qty"] * crafts if m["qty"] is not None else None,
+                "key": None, "recipes": [], "sellers": [], "choice": "buy", "children": None}
+        link = m["link"]
+        if link:
+            node["key"] = f"{link['category']}_{link['item_id']}"
+        node["skip_key"] = node["key"] or m["name"]
+        node["skip"] = node["skip_key"] in skip
+        node["have_input"] = node["skip_key"] not in have["shown"]
+        have["shown"].add(node["skip_key"])
+        node["have_given"] = have["given"].get(node["skip_key"])
+        node["have"] = 0
+        if not node["skip"] and node["total"] is not None:
+            node["have"] = min(have["left"].get(node["skip_key"], 0), node["total"])
+            have["left"][node["skip_key"]] = have["left"].get(node["skip_key"], 0) - node["have"]
+        node["need"] = node["total"] - node["have"] if node["total"] is not None else None
+        if link:
+            # 창고 최대 횟수를 찾느라 트리를 여러 번 만들므로 재료별 조회 결과는 cache에 둔다
+            acq_key = ("acq", link["category"], link["item_id"])
+            if acq_key not in cache:
+                cache[acq_key] = produce_sources(db, link["category"], link["item_id"])
+            recipe_rows, node["sellers"] = cache[acq_key]
+            seen = set()
+            for r in recipe_rows:
+                rid = r["recipe_item_id"]
+                if rid and rid not in seen and rid not in path:
+                    seen.add(rid)
+                    # 제작 방법별 선택지. 생산 NPC와 얻을 수 있는 레시피 책이 둘 다 있으면 "<id>"(NPC)와
+                    # "<id>b"(책, 어디서나) 두 개로 나눈다.
+                    sub = load_produce_recipe(db, rid, cache)
+                    if sub and sub["npcs"] and sub["book_owned"]:
+                        kinds = [(str(rid), "레시피-NPC"), (f"{rid}b", "레시피-책")]
+                    elif sub and sub["npcs"]:
+                        kinds = [(str(rid), "생산-길드" if sub["guild"] else "생산-NPC")]
+                    else:
+                        kinds = [(str(rid), "레시피-책")]
+                    # NPC 생산 선택지에는 생산 NPC의 시대(예: "15세기 : 2, 3, 4")를 같이 보여준다
+                    eras = list(dict.fromkeys(n["era"] for n in sub["npcs"] if n["era"])) if sub else []
+                    for value, kind in kinds:
+                        node["recipes"].append({"value": value, "kind": kind, "name": r["recipe_name"],
+                                                "book": r["recipe_book_name"],
+                                                "eras": [] if value.endswith("b") else eras})
+            choice = choices.get(node["key"])
+            if choice in {r["value"] for r in node["recipes"]}:
+                node["choice"] = choice
+            elif choice != "buy" and not node["sellers"] and node["recipes"]:
+                node["choice"] = node["recipes"][0]["value"]
+        if node["skip"] or node["need"] == 0:
+            pass  # 조달 선택(choice)은 다시 체크/보유량 변경 때를 위해 남기고 펼치지만 않는다
+        elif node["choice"] != "buy" and node["need"] is not None:
+            rid = int(node["choice"].removesuffix("b"))
+            sub = load_produce_recipe(db, rid, cache)
+            if sub and node["choice"].endswith("b"):
+                sub = {**sub, "npcs": []}  # 레시피 책으로 생산 — 동선 제외, 필요한 레시피 책에 포함
+            node["recipe"] = sub
+            node["yield"] = (sub["yields"].get((link["category"], link["item_id"])) if sub else None) or 1
+            node["crafts"] = -(-node["need"] // node["yield"])
+            node["children"] = build_produce_tree(db, rid, node["crafts"], choices, skip, have, cache, path)
+        elif node["choice"] != "buy":
+            node["choice"] = "buy"  # 수량 미상이면 제작 횟수를 못 정하므로 펼치지 않는다
+        nodes.append(node)
+    return nodes
+
+
+def is_storage_material(m: dict) -> bool:
+    """창고(슬롯)에 들어가는 재료인지 — 교역품만 창고에 들어간다."""
+    return bool(m["link"]) and m["link"]["category"] == "tradeGoods"
+
+
+def storage_goods(purchases: dict) -> list[dict]:
+    """구매 목록 중 창고에 싣는 교역품(수량을 아는 것). 하위 재료(로프 → 황마)까지 펼친 뒤 실제로 사는 양이라
+    중간재를 만드는 데 드는 교역품도 들어간다."""
+    return [p for p in purchases.values() if is_storage_material(p) and p["total"]]
+
+
+def storage_slot_crafts(caps: list[int], count: int, total: int) -> list[int]:
+    """슬롯마다 실을 수 있는 횟수 — 1회분(교역품 합계 ÷ 제작 횟수)을 한 세트로 보고 ⌊용량 ÷ 1회분⌋."""
+    return [int(cap * count // total) if total else 0 for cap in caps]
+
+
+def find_max_storage_crafts(build_purchases, caps: list[int], limit: int = 1_000_000) -> int | None:
+    """슬롯에 다 들어가는 가장 큰 제작 횟수. 보유량 차감·중간재 올림 때문에 횟수와 구매량이 정비례하지 않아서
+    횟수를 바꿔 가며 구매 목록을 다시 만들어 확인한다(2배씩 늘려 범위를 찾고 이분 탐색).
+    교역품을 하나도 안 사면(전부 보유 등) 창고 제한이 없으므로 None."""
+    def fits(n):
+        total = sum(p["total"] for p in storage_goods(build_purchases(n)))
+        return total == 0 or sum(storage_slot_crafts(caps, n, total)) >= n
+
+    if not storage_goods(build_purchases(1)) and not storage_goods(build_purchases(limit)):
+        return None
+    if not fits(1):
+        return 0
+    lo, hi = 1, 2
+    while hi <= limit and fits(hi):
+        lo, hi = hi, hi * 2
+    hi = min(hi, limit + 1)
+    while hi - lo > 1:  # fits(lo) 참, fits(hi) 거짓
+        mid = (lo + hi) // 2
+        lo, hi = (mid, hi) if fits(mid) else (lo, mid)
+    return lo
+
+
+def plan_storage_slots(purchases: dict, count: int, caps: list[int | None], max_crafts: int | None) -> dict | None:
+    """창고 슬롯 적재 — 구매 목록 중 교역품(하위 재료 포함, 보유량 뺀 부족분)을 제작 횟수로 나눈 1회분을 한
+    세트로 보고 슬롯마다 ⌊용량 ÷ 1회분⌋회분을 섞어 싣는다(레시피 계획과 같은 세트 방식). 슬롯 1부터 채우고,
+    넘친 횟수는 left. 재료별 적재량은 슬롯마다 내림하고 남은 낱개를 여유 있는 슬롯에 채워, 슬롯 용량을 넘지
+    않으면서 다 들어가는 경우 슬롯 합이 구매량과 정확히 같게 한다.
+    선박재료·추가장갑 등 교역품이 아닌 구매 재료는 창고에 안 들어가므로 excluded로 따로 돌려준다."""
+    used = [(i + 1, cap) for i, cap in enumerate(caps) if cap is not None]
+    goods = storage_goods(purchases)
+    total = sum(p["total"] for p in goods)
+    if not used or not total:
+        return None
+    slot_crafts = storage_slot_crafts([cap for _, cap in used], count, total)
+    rows, left = [], count
+    for (no, cap), crafts in zip(used, slot_crafts):
+        k = min(crafts, left)
+        left -= k
+        rows.append({"no": no, "cap": cap, "crafts": k, "loads": [p["total"] * k // count for p in goods]})
+    # 슬롯마다 내림한 뒤 남은 낱개를 여유 있는 슬롯에 나눠 담는다. 실을 횟수(done)분의 비례량 합은 슬롯 용량 합을
+    # 넘지 않으므로(⌊용량 ÷ 1회분⌋으로 정했으니) 남은 낱개가 들어갈 자리는 항상 있다.
+    done = count - left
+    for j, p in enumerate(goods):
+        rest = p["total"] * done // count - sum(r["loads"][j] for r in rows)
+        for r in rows:
+            if rest <= 0:
+                break
+            if r["crafts"]:
+                add = min(rest, r["cap"] - sum(r["loads"]))
+                r["loads"][j] += add
+                rest -= add
+    for r in rows:
+        r["total"] = sum(r["loads"])
+    per_craft = total / count
+    return {"materials": goods, "per_craft": int(per_craft) if per_craft == int(per_craft) else round(per_craft, 1),
+            "rows": rows, "max": max_crafts, "cap_sum": sum(cap for _, cap in used), "left": left,
+            "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values()),
+            "excluded": [p for p in purchases.values() if not is_storage_material(p)]}
+
+
+def collect_purchases(nodes: list[dict], out: dict | None = None) -> dict:
+    """트리의 잎(구매) 재료의 부족분(need)을 재료별로 합친다. 수량 미상이 섞이면 total=None.
+    제외한 재료와 보유량으로 충분한 재료는 뺀다."""
+    out = {} if out is None else out
+    for n in nodes:
+        if n["skip"] or n["need"] == 0:
+            continue
+        if n["children"] is not None:
+            collect_purchases(n["children"], out)
+            continue
+        key = n["key"] or n["name"]
+        p = out.setdefault(key, {"key": key, "name": n["name"], "link": n["link"],
+                                 "total": 0, "sellers": n["sellers"]})
+        p["total"] = None if p["total"] is None or n["need"] is None else p["total"] + n["need"]
+    return out
+
+
+def collect_recipe_books(nodes: list[dict], out: dict) -> dict:
+    """트리에서 제작하기로 한 중간재 레시피 중 레시피 책으로 생산하는 것(생산 NPC 없음)의 책을 모은다."""
+    for n in nodes:
+        if n["children"] is not None:
+            book = n["recipe"]["book"] if n.get("recipe") and not n["recipe"]["npcs"] else None
+            if book:
+                out.setdefault(book["item_id"], book)
+            collect_recipe_books(n["children"], out)
+    return out
+
+
+def collect_productions(nodes: list[dict], out: dict, depth: int = 1) -> dict:
+    """트리에서 제작하기로 한 중간재 레시피를 레시피별로 모은다(제작 횟수 합, 가장 깊은 깊이, 바로 아래 재료 deps).
+    동선에서 하위 재료부터 생산하도록 깊이를 같이 남긴다."""
+    for n in nodes:
+        if n["children"] is not None and n.get("recipe"):
+            # 같은 레시피라도 NPC 생산과 레시피 책 생산은 따로 모은다
+            key = (n["recipe"]["item_id"], bool(n["recipe"]["npcs"]))
+            p = out.setdefault(key, {"key": key, "recipe": n["recipe"], "crafts": 0, "depth": depth, "deps": set()})
+            p["crafts"] += n["crafts"]
+            p["depth"] = max(p["depth"], depth)
+            p["deps"] |= production_deps(n["children"])
+            collect_productions(n["children"], out, depth + 1)
+    return out
+
+
+def top_production(recipe: dict, crafts: int, tree: list[dict]) -> tuple:
+    """맨 위 레시피 생산(깊이 0) — collect_productions에 넘기는 시작 항목."""
+    key = (recipe["item_id"], bool(recipe["npcs"]))
+    return key, {"key": key, "recipe": recipe, "crafts": crafts, "depth": 0, "deps": production_deps(tree)}
+
+
+def production_deps(nodes: list[dict]) -> set:
+    """생산 하나에 바로 필요한 재료 — 사는 재료 ("buy", 구매 키)와 먼저 만들 하위 생산 ("prod", 생산 키).
+    제외했거나 보유량으로 충분한 재료는 기다릴 필요가 없어 뺀다."""
+    deps = set()
+    for n in nodes:
+        if n["skip"] or n["need"] == 0:
+            continue
+        if n["children"] is not None and n.get("recipe"):
+            deps.add(("prod", (n["recipe"]["item_id"], bool(n["recipe"]["npcs"]))))
+        elif n["children"] is None:
+            deps.add(("buy", n["key"] or n["name"]))
+    return deps
+
+
+def route_productions(productions: dict) -> list[dict]:
+    """동선에 넣을 NPC 생산(하위 재료부터). 레시피 책 생산은 어디서나 해서 정류지가 없으므로, 그 생산을 기다리는
+    대신 그 생산의 재료를 기다리도록 deps를 펼친다."""
+    def resolve(deps):
+        out = set()
+        for kind, key in deps:
+            p = productions.get(key) if kind == "prod" else None
+            if p is not None and not p["recipe"]["npcs"]:
+                out |= resolve(p["deps"])
+            else:
+                out.add((kind, key))
+        return out
+
+    return sorted(({**p, "deps": resolve(p["deps"])} for p in productions.values() if p["recipe"]["npcs"]),
+                  key=lambda p: -p["depth"])
+
+
+_SEA_COORD_RE = re.compile(r"\((\d+),\s*(\d+)\)\s*$")
+
+
+def get_place_coords(db: psycopg.Connection) -> dict:
+    """장소명 → {category, item_id, xy, via, kind}. 도시는 "좌표", 개인 농장은 "해역" 텍스트 끝의 `(x, y)`.
+    kind는 도시 "분류"(동맹항, 해적섬 등).
+    좌표 없는 내륙 도시(피렌체 등)는 "입구"(도시 또는 필드 → 그 필드의 입구 도시)를 따라가 처음 나오는
+    좌표 있는 도시의 좌표를 빌리고 via에 그 도시명을 남긴다. 끝까지 없으면(가상 도시 등) xy=None."""
+    places, entrance = {}, {}
+    if _refined_on(db, "city", "privateFarm", "field"):
+        # 정제 데이터: 도시 좌표·도시 종류(해적섬 등)·입구, 개인 농장 좌표, 필드 입구 (좌표는 원본과 같은 값 — 항로 거리표 그대로)
+        for r in db.execute('SELECT item_id, name, "좌표", "도시 종류", "입구" FROM refined.city'):
+            xy = (r["좌표"]["x"], r["좌표"]["y"]) if r["좌표"] else None
+            places[r["name"]] = {"category": "city", "item_id": r["item_id"], "xy": xy, "via": None, "kind": r["도시 종류"]}
+            if r["입구"]:
+                entrance[("city", r["item_id"])] = (r["입구"][0]["category"], r["입구"][0]["item_id"])
+        for r in db.execute('SELECT item_id, name, "좌표" FROM refined."privateFarm"'):
+            xy = (r["좌표"]["x"], r["좌표"]["y"]) if r["좌표"] else None
+            places[r["name"]] = {"category": "privateFarm", "item_id": r["item_id"], "xy": xy, "via": None, "kind": None}
+        for r in db.execute('SELECT item_id, "입구" FROM refined.field WHERE "입구" IS NOT NULL'):
+            entrance[("field", r["item_id"])] = (r["입구"]["category"], r["입구"]["item_id"])
+    else:
+        for r in db.execute(
+            "SELECT ic.category, ic.item_id, ic.name, ra.label, ra.text, ra.links_json FROM items_core ic "
+            "LEFT JOIN raw_attrs ra ON ra.category = ic.category AND ra.item_id = ic.item_id "
+            "AND ra.label IN ('좌표', '해역', '입구', '분류') "
+            "WHERE ic.category IN ('city', 'privateFarm', 'field')"
+        ):
+            key = (r["category"], r["item_id"])
+            if r["category"] != "field":
+                place = places.setdefault(r["name"], {"category": r["category"], "item_id": r["item_id"],
+                                                      "xy": None, "via": None, "kind": None})
+                text = (r["text"] or "").strip()
+                if r["label"] == "분류":
+                    place["kind"] = text
+                m = (_COORD_RE.match(text) if r["label"] == "좌표" and r["category"] == "city"
+                     else _SEA_COORD_RE.search(text) if r["label"] == "해역" and r["category"] == "privateFarm"
+                     else None)
+                if m:
+                    place["xy"] = (int(m.group(1)), int(m.group(2)))
+            if r["label"] == "입구":
+                link = next(iter(_parse_links(r["links_json"])), None)
+                if link:
+                    entrance[key] = (link["category"], link["item_id"])
+    by_id = {(p["category"], p["item_id"]): (name, p) for name, p in places.items()}
+    for name, place in places.items():
+        key = (place["category"], place["item_id"])
+        for _ in range(5):  # 새크라멘토 → 오마하 → 보스턴처럼 여러 단계일 수 있다
+            if place["xy"] or key not in entrance:
+                break
+            key = entrance[key]
+            hop = by_id.get(key)
+            if hop and hop[1]["xy"] and not hop[1]["via"]:
+                place["xy"], place["via"] = hop[1]["xy"], hop[0]
+    return places
+
+
+def city_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
+    dx = abs(a[0] - b[0])
+    return (min(dx, WORLD_WIDTH - dx) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
+
+
+# build_sea_distances.py가 세계 지도 마스크로 만든 장소(좌표) 간 실제 항로 거리표.
+# 파일이 없거나 표에 없는 좌표(새로 생긴 도시 등)는 직선거리로 폴백한다.
+_SEA_PATH = Path(__file__).parent / "sea_distances.json"
+_sea = json.loads(_SEA_PATH.read_text(encoding="utf-8")) if _SEA_PATH.exists() else {"points": [], "dist": []}
+SEA_INDEX = {tuple(p): i for i, p in enumerate(_sea["points"])}
+SEA_DIST = _sea["dist"]
+
+
+def sea_distance(a: tuple[int, int], b: tuple[int, int]) -> float:
+    i, j = SEA_INDEX.get(a), SEA_INDEX.get(b)
+    if i is not None and j is not None and SEA_DIST[i][j] is not None:
+        return SEA_DIST[i][j]
+    return city_distance(a, b)
+
+
+# 같은 스크립트가 만든 장소 쌍별 바다 경로(픽셀 좌표, 동선 지도용)와 그 배경(static/worldmap_route.png, 4096×2048).
+_SEA_PATHS_PATH = Path(__file__).parent / "sea_paths.json"
+_sea_paths = (json.loads(_SEA_PATHS_PATH.read_text(encoding="utf-8")) if _SEA_PATHS_PATH.exists()
+              else {"points": [], "node": [], "paths": {}})
+SEA_PATH_NODE = {tuple(p): n for p, n in zip(_sea_paths["points"], _sea_paths["node"])}
+# 경로 2만여 개를 파이썬 int 리스트로 두면 수십 MB라 2바이트 정수 배열로 둔다(픽셀 좌표는 ±8192 안).
+SEA_PATHS = {k: array("h", v) for k, v in _sea_paths["paths"].items()}
+del _sea_paths
+MAP_SCALE = 4  # 게임 좌표 / 지도 픽셀
+MAP_W, MAP_H = WORLD_WIDTH // MAP_SCALE, 2048
+
+
+def sea_path_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[float, float]]:
+    """좌표 a → b 바다 경로(지도 픽셀). 도시 점 → 바다 경로 → 도시 점, 가로 순환을 풀어 a의 x에서 이어진다.
+    표에 없으면(새 도시 등) 직선."""
+    line = [(a[0] / MAP_SCALE, a[1] / MAP_SCALE)]
+    na, nb = SEA_PATH_NODE.get(a), SEA_PATH_NODE.get(b)
+    if na is not None and nb is not None and na != nb:
+        flat = SEA_PATHS.get(f"{min(na, nb)},{max(na, nb)}") or []
+        mid = list(zip(flat[0::2], flat[1::2]))
+        line += mid if na < nb else mid[::-1]
+    line.append((b[0] / MAP_SCALE, b[1] / MAP_SCALE))
+    out = [line[0]]
+    for x, y in line[1:]:
+        out.append((x + MAP_W * round((out[-1][0] - x) / MAP_W), y))
+    return out
+
+
+def build_route_map(stops: list[dict], cities: dict) -> dict | None:
+    """동선 지도 — 정류지(좌표 있는 곳)를 번호 점으로, 정류지 사이를 바다 경로 선으로. 앞 구간 끝에 맞춰 다음 구간을
+    지도 폭만큼 옮겨 동선 전체가 이어지게 하고, 그 범위를 담는 viewBox와 배경을 깔 x 위치(가로 순환)를 정한다."""
+    marks, lines, prev = [], [], None
+    for no, s in enumerate(stops, 1):
+        xy = (cities.get(s["name"]) or {}).get("xy")
+        if not xy:
+            continue
+        if prev is None:
+            pos = (xy[0] / MAP_SCALE, xy[1] / MAP_SCALE)
+            pos = (pos[0] % MAP_W, pos[1])
+        else:
+            line = sea_path_px(prev[0], xy)
+            shift = prev[1][0] - line[0][0]
+            line = [(x + shift, y) for x, y in line]
+            lines.append(" ".join(f"{x:.1f},{y:.1f}" for x, y in line))
+            pos = line[-1]
+        same = next((m for m in marks if m["name"] == s["name"] and abs(m["x"] - pos[0]) < 1), None)
+        if same:  # 같은 도시를 다시 들르면(왕복 등) 번호를 합친다
+            same["label"] += f"·{no}"
+            same["produce"] = same["produce"] or bool(s["produces"])
+        else:
+            marks.append({"x": pos[0], "y": pos[1], "label": str(no), "name": s["name"], "produce": bool(s["produces"]),
+                          "start": no == 1})
+        prev = (xy, pos)
+    return _map_frame(marks, lines)
+
+
+def _map_frame(marks: list[dict], lines: list[str], dashes: list[str] | None = None) -> dict | None:
+    """정류지 점·선(지도 픽셀)을 다 담는 viewBox와 배경을 깔 x 위치(가로 순환)를 정한다. dashes = 점선 구간."""
+    if not marks:
+        return None
+    pts = [p for l in lines + (dashes or []) for p in l.split()]
+    xs = [m["x"] for m in marks] + [float(p.split(",")[0]) for p in pts]
+    ys = [m["y"] for m in marks] + [float(p.split(",")[1]) for p in pts]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    w, h = max(x1 - x0, 120) * 1.12, max(y1 - y0, 60) * 1.2  # 여백
+    w, h = max(w, h * 1.6), max(h, w / 2.6)  # 너무 길쭉하지 않게
+    vx, vy = (x0 + x1 - w) / 2, (y0 + y1 - h) / 2
+    # 팝업에서 옆으로 옮겨 볼 수 있게 동선 범위 양옆으로 지도 한 장씩 더 깐다. bounds = 옮길 수 있는 범위(x0, x1, y0, y1)
+    tiles = [k * MAP_W for k in range(int(vx // MAP_W) - 1, int((vx + w) // MAP_W) + 2)]
+    return {"view": [round(vx, 1), round(vy, 1), round(w, 1), round(h, 1)], "tiles": tiles, "map_w": MAP_W,
+            "map_h": MAP_H, "bounds": [tiles[0], tiles[-1] + MAP_W, 0, MAP_H],
+            "lines": lines, "dashes": dashes or [], "marks": marks}
+
+
+# 퀘스트 공략 동선(plan-quest-route.md) — 정제 적재 때 quest_route.py가 만든 정류지 목록(refined.quest_route)에
+# 지도 좌표를 붙이고 생산 동선과 같은 지도로 그린다. 점 색: 출발 / 육지(도시·필드) / 바다 지점(해역·공략 좌표)
+QUEST_MARK_COLORS = {"start": "#2f9e44", "land": "#c92a2a", "sea": "#1c7ed6"}
+_QUEST_ACTION_RE = re.compile("생태조사|대화|열람|탐색|인식|관찰|측량|채집|납품|전달|보고|전투|토벌|조우|구입|클릭|조사")
+
+
+def quest_action_tags(text: str) -> list[str]:
+    """행동 글자에 나오는 행동 키워드(나온 순서, 중복 없이 최대 3개)."""
+    return list(dict.fromkeys(_QUEST_ACTION_RE.findall(text or "")))[:3]
+
+
+def _sea_center(bound: dict) -> tuple[int, int]:
+    """해역 경계(동서남북, 게임 좌표)의 중심. 서 > 동이면 가로 순환 경계(x = 0)를 넘는 해역."""
+    west, east = bound["서"], bound["동"]
+    if west > east:
+        east += WORLD_WIDTH
+    return round((west + east) / 2) % WORLD_WIDTH, round((bound["북"] + bound["남"]) / 2)
+
+
+def resolve_quest_stops(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """정류지마다 지도 좌표(map_xy), 기준 도시(via), 바다 지점 여부(sea), 단계별 행동 태그를 붙인다.
+    도시 = 장소 좌표(내륙 도시는 입구 도시), 필드·던전 = 자체 좌표(상륙지) 또는 입구를 따라간 도시,
+    해역 = 공략 좌표 또는 해역 경계 중심, 장소 미상 = 공략 좌표가 있을 때만."""
+    places = get_place_coords(db)
+    by_id = {(p["category"], p["item_id"]): (name, p) for name, p in places.items()}
+    fields = {r["item_id"]: r for r in db.execute('SELECT item_id, "좌표", "입구" FROM refined.field')}
+    dungeons = {r["item_id"]: r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.dungeon')}
+    seas = {r["item_id"]: r["경계"] for r in db.execute('SELECT item_id, "경계" FROM refined.sea')}
+
+    def land(cat: str, iid: int) -> tuple[tuple[int, int] | None, str | None]:
+        hopped = False
+        for _ in range(6):  # 던전 → 유적 내부 → 외곽 → 도시처럼 여러 단계일 수 있다
+            if cat == "dungeon":
+                ent = dungeons.get(iid)
+            elif cat == "field":
+                f = fields.get(iid)
+                if f and f["좌표"]:
+                    return (f["좌표"]["x"], f["좌표"]["y"]), None
+                ent = f and f["입구"]
+            else:
+                name, p = by_id.get((cat, iid), (None, {}))
+                if not p.get("xy"):
+                    return None, None
+                return p["xy"], p["via"] or (name if hopped else None)
+            if not ent:
+                return None, None
+            cat, iid, hopped = ent["category"], ent["item_id"], True
+        return None, None
+
+    out = []
+    for s in stops:
+        place, xy, via, sea = s["place"], None, None, False
+        if s["xy"]:
+            xy, sea = (s["xy"]["x"], s["xy"]["y"]), True
+        elif place and place["category"] == "sea":
+            if seas.get(place["item_id"]):
+                xy, sea = _sea_center(seas[place["item_id"]]), True
+        elif place:
+            xy, via = land(place["category"], place["item_id"])
+        steps = [{**st, "tags": quest_action_tags(st["text"])} for st in s["steps"]]
+        out.append({**s, "steps": steps, "map_xy": xy, "via": via, "sea": sea})
+    return out
+
+
+def _port_near(p: tuple[int, int]) -> tuple[int, int]:
+    """항로표에 있는 가장 가까운 장소(항구) 좌표. p가 표에 있으면 그대로."""
+    if p in SEA_PATH_NODE:
+        return p
+    return min(SEA_PATH_NODE, key=lambda q: city_distance(p, q), default=p)
+
+
+def _straight_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[float, float]]:
+    """좌표 a → b 직선(지도 픽셀). b는 가로 순환을 풀어 a에 가까운 쪽."""
+    ax, ay, bx, by = a[0] / MAP_SCALE, a[1] / MAP_SCALE, b[0] / MAP_SCALE, b[1] / MAP_SCALE
+    return [(ax, ay), (bx + MAP_W * round((ax - bx) / MAP_W), by)]
+
+
+def quest_leg_px(a: tuple[int, int], b: tuple[int, int]) -> list[tuple[bool, list[tuple[float, float]]]]:
+    """좌표 a → b 구간을 [(점선 여부, 선)]으로. 항로표에 있는 곳끼리는 바다 항로, 바다 지점(표에 없는 좌표)은
+    가까운 항구까지 항로 + 항구 ↔ 지점 점선 직선. 두 끝의 가까운 항구가 같으면 점선 직선 하나."""
+    pa, pb = _port_near(a), _port_near(b)
+    if pa == pb:
+        return [(True, _straight_px(a, b))] if a != b else []
+    pieces = []
+    if pa != a:
+        pieces.append((True, _straight_px(a, pa)))
+    pieces.append((False, sea_path_px(pa, pb)))
+    if pb != b:
+        pieces.append((True, _straight_px(pb, b)))
+    return pieces
+
+
+def build_quest_map(stops: list[dict]) -> dict | None:
+    """퀘스트 동선 지도 — 좌표 있는 정류지를 번호 점으로 잇는다. 구간 조각마다 앞 조각 끝에 맞춰 지도 폭만큼 옮겨
+    동선 전체가 이어지게 한다. 점이 2개 미만이면(한 곳에서 끝나는 퀘스트) 지도 없음."""
+    marks, lines, dashes = [], [], []
+    prev = None  # (게임 좌표, 지도 위치)
+    for no, s in enumerate(stops, 1):
+        xy = s["map_xy"]
+        if not xy:
+            continue
+        if prev is None:
+            pos = ((xy[0] / MAP_SCALE) % MAP_W, xy[1] / MAP_SCALE)
+        else:
+            pos = prev[1]
+            for dashed, line in quest_leg_px(prev[0], xy):
+                k = MAP_W * round((pos[0] - line[0][0]) / MAP_W)
+                line = [(x + k, y) for x, y in line]
+                (dashes if dashed else lines).append(" ".join(f"{x:.1f},{y:.1f}" for x, y in line))
+                pos = line[-1]
+        name = s["place"]["name"] if s["place"] else (s["label"] or "바다 지점")
+        same = next((m for m in marks if abs(m["x"] - pos[0]) < 1 and abs(m["y"] - pos[1]) < 1), None)
+        if same:  # 같은 자리(다시 들르기, 내륙 도시·필드가 입구 도시 좌표를 빌림)면 번호·이름을 합친다
+            same["label"] += f"·{no}"
+            if name not in same["name"].split(" / "):
+                same["name"] += f" / {name}"
+        else:
+            kind = "start" if not marks else "sea" if s["sea"] else "land"
+            marks.append({"x": pos[0], "y": pos[1], "label": str(no), "name": name, "color": QUEST_MARK_COLORS[kind]})
+        prev = (xy, pos)
+    return _map_frame(marks, lines, dashes) if len(marks) >= 2 else None
+
+
+# 퀘스트 준비 아이템 구입처·자동 공략(plan-quest-auto-guide.md) — 팝업을 열 때 계산한다.
+QUEST_BUY_OPTIONS = 3  # 아이템마다 보여줄 구입처 수(추천 1 + 대안)
+
+
+def rank_quest_purchases(starts: list[dict], dest_xy, items: list[dict], sellers: dict, dist) -> tuple:
+    """(출발지, [{item, qty, options}]) — 준비 아이템마다 판매처를 (출발 → 구입처 + 구입처 → 목적지) 거리로 줄 세워
+    앞 QUEST_BUY_OPTIONS곳. 목적지 좌표가 없으면 출발 쪽 거리만, 출발도 없으면 가격순. 좌표 없는 판매처는 뒤로.
+    출발지 후보(의뢰 장소)가 여럿이면 아이템별 추천 구입처 점수 합이 가장 작은 곳. starts = [{place, xy}],
+    sellers = {(category, item_id): [{place, xy, price, seller, cond}]}."""
+    def score(start_xy, o):
+        if not o["xy"]:
+            return (2, 0, o["price"] or 0)
+        d = (dist(start_xy, o["xy"]) if start_xy else 0) + (dist(o["xy"], dest_xy) if dest_xy else 0)
+        return (0 if start_xy or dest_xy else 1, d, o["price"] or 0)
+
+    best = None
+    for start in starts or [{"place": None, "xy": None}]:
+        rows = []
+        for it in items:
+            ref = it["아이템"]
+            opts = sorted(sellers.get((ref["category"], ref["item_id"]), []), key=lambda o: score(start["xy"], o))
+            rows.append({"item": ref, "qty": it.get("수량") or 1, "options": opts[:QUEST_BUY_OPTIONS]})
+        total = sum(score(start["xy"], r["options"][0])[1] for r in rows if r["options"])
+        if not any(r["options"] for r in rows) and start["xy"] and dest_xy:
+            total = dist(start["xy"], dest_xy)  # 살 게 없으면 목적지에 가까운 의뢰 장소
+        if best is None or total < best[0]:
+            best = (total, start, rows)
+    return best[1], best[2]
+
+
+def auto_quest_stops(start: dict | None, purchases: list[dict], dest: dict, recipient: dict | None,
+                     description: str | None) -> list[dict]:
+    """공략 없는 퀘스트의 정류지(quest_route.parse_route와 같은 모양): 의뢰 장소에서 수주 → 추천 구입처에서
+    준비 아이템 구입(같은 곳은 합침) → 목적지에서 전달. 단계마다 refs(링크로 보여줄 항목)를 붙인다."""
+    stops: list[dict] = []
+
+    def add(place, text, refs, notes=()):
+        if stops and place and stops[-1]["place"] == place:
+            s = stops[-1]
+        else:
+            s = {"place": place, "label": place["name"] if place else "", "xy": None, "steps": []}
+            stops.append(s)
+        s["steps"].append({"no": sum(len(x["steps"]) for x in stops) + 1, "text": text, "notes": list(notes),
+                           "refs": refs})
+
+    # 두캇 판매처가 없는 아이템(생산·채집 등)은 정류지 대신 수주 단계 메모로
+    unbuyable = [f"준비: {p['item']['name']} {p['qty']}개 — 두캇 판매처가 없어 아이템 페이지의 획득 방법 참고"
+                 for p in purchases if not p["options"]]
+    if start:
+        add(start["place"], "퀘스트 수주", [], unbuyable)
+        unbuyable = []
+    for p in purchases:
+        if not p["options"]:
+            continue
+        o = p["options"][0]
+        cost = f" ({o['price']:,}두캇 × {p['qty']} = {o['price'] * p['qty']:,}두캇)" if o["price"] else ""
+        add(o["place"], f"{o['seller']}에게서 {p['item']['name']} {p['qty']}개 구입{cost}", [p["item"]])
+    goods = ", ".join(f"{p['item']['name']} {p['qty']}개" for p in purchases) or "의뢰 물품"
+    text = f"{recipient['name']}에게 {goods} 전달" if recipient else f"{goods} 전달 (받는 사람은 퀘스트 설명 참고)"
+    add(dest, text, [recipient] if recipient else [],
+        unbuyable + ([f"퀘스트 설명: {description}"] if description else []))
+    return stops
+
+
+def quest_recipient(db: psycopg.Connection, dest: dict | None, description: str | None) -> dict | None:
+    """설명에 이름이 나오는 목적지 도시의 도시 인물(긴 이름 우선). 대부분은 '교역소주인' 같은 시설이라 없다."""
+    if not dest or dest["category"] != "city" or not description:
+        return None
+    npcs = db.execute('SELECT item_id, name FROM refined."cityNpc" WHERE "도시" = %s', (dest["item_id"],)).fetchall()
+    for n in sorted(npcs, key=lambda n: -len(n["name"] or "")):
+        if n["name"] and n["name"] in description:
+            return {"category": "cityNpc", "item_id": n["item_id"], "name": n["name"]}
+    return None
+
+
+# 공략에 이런 말이 있으면 작성자가 준비 아이템 구하는 법을 이미 적은 것으로 보고 구입 단계를 보충하지 않는다
+_QUEST_BUY_WORDS_RE = re.compile("구입|구매|매입|사서|사 서|사고|사온|조달|준비|판매|구해")
+
+
+def supplement_quest_stops(head: list[dict], route_stops: list[dict]) -> list[dict]:
+    """자동으로 만든 앞 단계(수주·구입, auto 표시) 뒤에 공략 정류지를 잇는다. 공략 단계 번호는 앞 단계 수만큼 민다."""
+    k = sum(len(s["steps"]) for s in head)
+    head = [{**s, "steps": [{**st, "auto": True} for st in s["steps"]]} for s in head]
+    return head + [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+
+
+def accept_quest_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> list[dict] | None:
+    """공략 첫 정류지가 의뢰 장소가 아니면 맨 앞에 붙일 "퀘스트 수주" 정류지(공략이 수주 다음부터 적힌 경우).
+    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 None. 의뢰 장소가 여럿이면 공략에서 처음으로
+    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다."""
+    if not starts or not route_stops:
+        return None
+    first = route_stops[0]
+    if not first.get("xy") and _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
+        return None  # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 수주 단계를 붙인다
+    step = {"no": 1, "text": "퀘스트 수주", "notes": [], "refs": []}
+    cands = resolve_quest_stops(db, [{"place": c, "label": c["name"], "xy": None, "steps": [step]} for c in starts])
+    if first["map_xy"] and any(c["map_xy"] == first["map_xy"] for c in cands):
+        return None
+    target = next((s["map_xy"] for s in route_stops if s["map_xy"]), None)
+    located = [c for c in cands if c["map_xy"]]
+    if len(cands) == 1:
+        return cands
+    if target and located:
+        return [min(located, key=lambda c: sea_distance(c["map_xy"], target))]
+    return [{**cands[0], "place": None, "map_xy": None, "via": None,
+             "label": "의뢰 도시 (" + " / ".join(c["name"] for c in starts) + ")"}]
+
+
+def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | None,
+                       route_stops: list[dict]) -> tuple:
+    """(준비 아이템 구입처 목록, 보여줄 정류지, 모드). route_stops = 공략에서 만든 정류지(좌표 붙인 것).
+    - "auto": 공략이 없고 의뢰 장소·목적지가 있으면 수주 → 구입 → 전달을 통째로 만든다.
+    - "supplement": 공략이 목적지에서 전달만 하는 단순 납품(정류지가 모두 목적지, 구입 안내 없음)이고 두캇으로 살 수
+      있는 준비 아이템이 있으면, 공략 앞에 수주 → 구입 단계를 붙인다(전달 단계는 공략 원문 그대로).
+    - "accept": 그 외 공략인데 첫 정류지가 의뢰 장소가 아니면 맨 앞에 수주 정류지를 붙인다(accept_quest_head).
+    - None: 공략 정류지 그대로."""
+    items = quest["준비 아이템"] or []
+    dest = quest["목적지"]
+    starts = [c for c in quest["의뢰 장소"] or [] if c.get("category") == "city"]
+    auto = not route_stops and not quest["공략"] and starts and dest
+    simple = bool(route_stops and dest and items and not _QUEST_BUY_WORDS_RE.search(quest["공략"] or "")
+                  and all(s["place"] and (s["place"]["category"], s["place"]["item_id"])
+                          == (dest["category"], dest["item_id"]) for s in route_stops))
+    if not items and not auto:
+        return [], *_with_accept_head(db, starts, route_stops)
+    sellers = {}
+    for it in items:
+        ref = it["아이템"]
+        sellers[(ref["category"], ref["item_id"])] = [
+            {"place": r["위치"], "price": r["가격"], "seller": r["판매자 이름"],
+             "cond": bool(r["구매 조건"] or r["시대"])}
+            for r in db.execute(
+                'SELECT "위치", "가격", "판매자 이름", "구매 조건", "시대" FROM refined.npc_sales '
+                "WHERE \"품목 카테고리\" = %s AND \"품목\" = %s AND \"거래 수단\" = '두캇' AND \"위치\" IS NOT NULL",
+                (ref["category"], ref["item_id"]))]
+    # 출발·목적지·판매처 좌표를 공략 동선과 같은 규칙(resolve_quest_stops)으로 한 번에 정한다
+    places = {(p["category"], p["item_id"]): p for p in
+              starts + ([dest] if dest else []) + [o["place"] for opts in sellers.values() for o in opts]}
+    resolved = resolve_quest_stops(db, [{"place": p, "xy": None, "steps": []} for p in places.values()])
+    xy = {(s["place"]["category"], s["place"]["item_id"]): s["map_xy"] for s in resolved}
+    for opts in sellers.values():
+        for o in opts:
+            o["xy"] = xy.get((o["place"]["category"], o["place"]["item_id"]))
+    start, purchases = rank_quest_purchases(
+        [{"place": c, "xy": xy.get((c["category"], c["item_id"]))} for c in starts],
+        xy.get((dest["category"], dest["item_id"])) if dest else None, items, sellers, sea_distance)
+    start = start if start["place"] else None
+    if auto:
+        stops = auto_quest_stops(start, purchases, dest, quest_recipient(db, dest, description), description)
+        return purchases, resolve_quest_stops(db, stops), "auto"
+    if simple and any(p["options"] for p in purchases):
+        head = auto_quest_stops(start, purchases, dest, None, None)[:-1]  # 마지막(전달)은 공략 원문으로
+        return purchases, supplement_quest_stops(resolve_quest_stops(db, head), route_stops), "supplement"
+    return purchases, *_with_accept_head(db, starts, route_stops)
+
+
+def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """필드·던전 정류지에 입구 경로(path: 도시와 정류지 사이에 거치는 1차 필드 등, 바깥쪽부터)와
+    경로·정류지 문서의 '이미지' 속성 그림(maps: [{place, images}], 필드 지도)을 붙인다 — 공략 정류지에 보여준다."""
+    targets = [s for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")]
+    if not targets:
+        return stops
+    entrances = {("field", r["item_id"]): r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.field')}
+    entrances |= {("dungeon", r["item_id"]): r["입구"] for r in db.execute('SELECT item_id, "입구" FROM refined.dungeon')}
+
+    def path_of(key: tuple) -> list[dict]:
+        path = []
+        for _ in range(6):  # 던전 → 유적 내부 → 외곽 → 도시처럼 여러 단계일 수 있다 (resolve_quest_stops와 같은 한도)
+            ent = entrances.get(key)
+            if not ent or ent["category"] not in ("field", "dungeon"):
+                break
+            path.insert(0, ent)
+            key = (ent["category"], ent["item_id"])
+        return path
+
+    paths = {_place_key(s): path_of(_place_key(s)) for s in targets}
+    keys = set(paths) | {(p["category"], p["item_id"]) for path in paths.values() for p in path}
+    images = {(r["category"], r["item_id"]): json.loads(r["images_json"]) for r in db.execute(
+        "SELECT category, item_id, images_json FROM raw_attrs WHERE label = '이미지' AND images_json IS NOT NULL "
+        "AND (category, item_id) IN (SELECT * FROM unnest(%s::text[], %s::int[]))",
+        ([k[0] for k in keys], [k[1] for k in keys]))}
+    out = []
+    for s in stops:
+        key = _place_key(s)
+        if key not in paths:
+            out.append(s)
+            continue
+        places = paths[key] + [s["place"]]
+        maps = [{"place": p, "images": images[(p["category"], p["item_id"])]}
+                for p in places if images.get((p["category"], p["item_id"]))]
+        out.append({**s, "path": paths[key], "maps": maps})
+    return out
+
+
+POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)
+
+
+def attach_point_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
+    """공략에 적힌 바다 지점 좌표(xy)가 있는 정류지에 그 주변 지도(point_map: viewBox·배경 위치·좌표 점·범위 안
+    항구)를 붙인다 — 정류지 아래에 좌표를 찍은 작은 지도로 보여준다."""
+    if not any(s.get("xy") for s in stops):
+        return stops
+    ports = [(name, p["xy"]) for name, p in get_place_coords(db).items()
+             if p["category"] == "city" and p["xy"] and not p["via"]]  # 좌표를 빌린 내륙 도시는 뺀다
+    out = []
+    for s in stops:
+        if not s.get("xy"):
+            out.append(s)
+            continue
+        cx, cy = s["xy"]["x"] / MAP_SCALE, s["xy"]["y"] / MAP_SCALE
+        vx, vy = cx - POINT_MAP_W / 2, min(max(cy - POINT_MAP_H / 2, 0), MAP_H - POINT_MAP_H)
+        cities = []
+        for name, (x, y) in ports:
+            px, py = x / MAP_SCALE, y / MAP_SCALE
+            px += MAP_W * round((cx - px) / MAP_W)  # 가로 순환 — 좌표 점에 가까운 쪽 장에 놓는다
+            if vx <= px <= vx + POINT_MAP_W and vy <= py <= vy + POINT_MAP_H:
+                cities.append({"name": name, "x": round(px, 1), "y": round(py, 1)})
+        tiles = [k * MAP_W for k in range(int(vx // MAP_W), int((vx + POINT_MAP_W) // MAP_W) + 1)]
+        out.append({**s, "point_map": {"view": [round(vx, 1), round(vy, 1), POINT_MAP_W, POINT_MAP_H], "tiles": tiles,
+                                       "map_w": MAP_W, "map_h": MAP_H, "x": round(cx, 1), "y": round(cy, 1),
+                                       "cities": cities}})
+    return out
+
+
+def _with_accept_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> tuple:
+    """(정류지, 모드) — 수주 정류지를 붙일 게 있으면 붙이고 "accept", 아니면 그대로 None."""
+    head = accept_quest_head(db, starts, route_stops)
+    return (supplement_quest_stops(head, route_stops), "accept") if head else (route_stops, None)
+
+
+def quest_guide(db: psycopg.Connection, item_id: int) -> dict | None:
+    """퀘스트 하나의 공략 — {quest, stops(좌표 붙인 정류지), purchases, mode}. 없는 퀘스트면 None.
+    공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처
+    (plan-quest-auto-guide.md). 단순 납품 공략은 앞에 수주·구입 단계를 보충한다."""
+    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
+                       "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
+                       "WHERE q.item_id = %s", (item_id,)).fetchone()
+    if quest is None:
+        return None
+    row = db.execute("SELECT stops FROM refined.quest_route WHERE item_id = %s", (item_id,)).fetchone()
+    stops = resolve_quest_stops(db, row["stops"]) if row else []
+    purchases, stops, mode = quest_guide_extras(db, quest, quest["description"], stops)
+    return {"quest": quest, "stops": stops, "purchases": purchases, "mode": mode}
+
+
+# 여러 퀘스트 통합 공략(plan-quest-combo.md) — 지금은 최대 2개
+QUEST_COMBO_MAX = 2
+# 정류지 하나를 더 들를 때 거리에 더하는 값 — 생산 동선 기본값과 같다. 거리가 조금 짧아도 같은 곳을 한 번에 들르는 쪽을 고른다
+QUEST_STOP_PENALTY = PRODUCE_STOP_PENALTY_DEFAULT
+app.jinja_env.globals["QUEST_COMBO_MAX"] = QUEST_COMBO_MAX  # base.html의 quest_cart.js data-max
+
+
+def _place_key(s: dict):
+    return (s["place"]["category"], s["place"]["item_id"]) if s["place"] else None
+
+
+def with_report_stop(guide: dict, target: dict | None) -> list[dict]:
+    """퀘스트 정류지 끝에 "퀘스트 보고"(자동) 정류지를 붙인다. target = 보고 도시 정류지, None이면 의뢰 장소로 돌아가기 —
+    첫 정류지(수주 정류지, 또는 의뢰 장소와 같은 곳·좌표). 의뢰 장소(도시)가 없는 퀘스트는 돌아갈 곳이 없어 그대로."""
+    stops = guide["stops"]
+    if not stops:
+        return stops
+    if target is None:
+        if not any(c.get("category") == "city" for c in guide["quest"]["의뢰 장소"] or []):
+            return stops
+        target = stops[0]
+    no = max(st["no"] for s in stops for st in s["steps"]) + 1
+    step = {"no": no, "text": "퀘스트 보고", "notes": [], "refs": [], "tags": [], "auto": True}
+    return stops + [{**target, "steps": [step]}]
+
+
+def merge_quest_stops(seqs: list[list[dict]], dist, stop_penalty: float = 0) -> list[dict]:
+    """퀘스트별 정류지 목록을 하나로 끼워 넣는다. 각 퀘스트 안 순서는 지키면서 (총 이동 거리(dist) + stop_penalty ×
+    다른 곳으로 옮긴 횟수)가 가장 작은 순서(동점이면 앞 퀘스트 먼저). 좌표 없는 정류지는 같은 퀘스트의 직전(없으면 다음) 좌표에 있다고 본다.
+    단계마다 quest(퀘스트 순번 0, 1, …)를 붙이고, 연달아 같은 장소면 한 정류지로 합친다."""
+    eff = []
+    for seq in seqs:
+        xs, last = [], None
+        for s in seq:
+            last = s["map_xy"] or last
+            xs.append(last)
+        nxt = None
+        for i in range(len(seq) - 1, -1, -1):  # 앞쪽 좌표 없는 정류지는 다음 좌표로
+            nxt = xs[i] or nxt
+            xs[i] = nxt
+        eff.append(xs)
+
+    def leg(a, b):
+        return dist(a, b) + stop_penalty if a and b and a != b else 0
+
+    @lru_cache(maxsize=None)
+    def best(idx: tuple, last: int) -> tuple:
+        """(남은 거리, 다음에 갈 퀘스트) — idx = 퀘스트마다 다음 정류지 번호, last = 방금 들른 정류지의 퀘스트."""
+        pos = eff[last][idx[last] - 1] if last >= 0 else None
+        out = (0, None)
+        for q, i in enumerate(idx):
+            if i >= len(seqs[q]):
+                continue
+            nxt = idx[:q] + (i + 1,) + idx[q + 1:]
+            cost = leg(pos, eff[q][i]) + best(nxt, q)[0]
+            if out[1] is None or cost < out[0]:
+                out = (cost, q)
+        return out
+
+    merged: list[dict] = []
+    idx, last = (0,) * len(seqs), -1
+    while True:
+        q = best(idx, last)[1]
+        if q is None:
+            break
+        s = seqs[q][idx[q]]
+        steps = [{**st, "quest": q} for st in s["steps"]]
+        prev = merged[-1] if merged else None
+        if prev and _place_key(prev) and _place_key(prev) == _place_key(s) and prev.get("xy") == s.get("xy"):
+            prev["steps"] += steps
+        else:
+            merged.append({**s, "steps": steps})
+        idx, last = idx[:q] + (idx[q] + 1,) + idx[q + 1:], q
+    best.cache_clear()
+    return merged
+
+
+def plan_route(purchases: dict, cities: dict, start: str | None, productions: list[dict],
+               end: str | None = None, stop_penalty: float = PRODUCE_STOP_PENALTY_DEFAULT,
+               pins: dict | None = None, cargo: dict | None = None) -> dict:
+    """구매 재료와 NPC 생산을 도시 방문 순서로 묶는다. 항구에 들를 때마다 시간이 들어서
+    (총 거리 + stop_penalty × 정류지 수)가 가장 작은 동선을 고른다.
+    pins = {"buy": {구매 키: 도시}, "make": {레시피 id: 도시}, "join": {구매 키: 도시}} — 사용자가 고른 구입·생산 도시
+    (국적·투자 등으로 다른 도시는 못 쓰는 경우)와 구입처 없는 재료를 싣는 도시. 고른 재료는 그 도시 판매처만, 고른 생산은
+    그 도시 NPC만 후보로 둔다. 선택지에 없는 값은 무시.
+    cargo = {"steps": 제작 단계, "caps": 슬롯 용량들} — 교역품이 창고를 넘을 때만 넘긴다. 중간 제작을 넣어도 창고를 넘는
+    양에 PRODUCE_CARGO_OVER_WEIGHT만큼 벌점을 더해 동선을 고르고, 결과에 정류지별 제작·적재량을 담는다.
+    1) 출발 도시에서 파는 재료는 출발 도시에서 산다.
+    2) 나머지 재료를 덮는 도시 그룹 조합을 찾는다(같은 재료 묶음을 파는 도시는 한 그룹, 그룹 조합을 1개, 2개, …
+       순으로 늘려 최소 개수와 그보다 하나 많은 개수까지 — 한 곳에서 몰아 사는 것보다 가까운 두 곳에서 따로 사는
+       게 나은 경우를 위해서다. 빼도 다 덮이는 그룹이 낀 조합은 버린다).
+    3) 조합마다 방문 순서와 그룹 안 도시를 바꿔 가며 생산·도착까지 이은 전체 동선을 만들어
+       점수가 가장 작은 것을 고른다. 좌표 없는 곳에서만 파는 재료는 구매 마지막에 붙인다.
+    4) productions(하위 재료부터 정렬된 NPC 생산, deps = 기다릴 재료)는 두 방식으로 놓아 보고 점수가 작은 쪽을 쓴다.
+       - 붙이기: 구매가 끝나면 순서대로 가장 가까운 생산 NPC 장소를 들르고, 도착 도시가 있으면 마지막 생산은
+         (현재→NPC→도착) 거리 합이 가장 작은 곳에서 한다.
+       - 끼워 넣기(insert_productions): 재료가 모인 뒤 이미 들르는 생산 NPC 도시가 있으면 거기서, 없으면 가장 싼
+         위치에 생산 도시를 넣는다 — 붙이기 점수 상위 PRODUCE_INSERT_CANDIDATES개 구매 순서에 대해서만.
+    도착 도시가 있으면 도착 도시로 끝낸다."""
+    def closed(name):  # 해적섬은 들어갈 수 없는 도시라 구매·생산 정류지로 쓰지 않는다
+        return (cities.get(name) or {}).get("kind") == "해적섬"
+
+    pins = pins or {}
+    buy_options = {}  # 구매 키 → [{place, region}] — 구입 도시 선택지
+    for p in purchases.values():
+        for s in p["sellers"]:
+            name = s["place_name"].removesuffix(" *").strip()
+            if not closed(name) and name not in {o["place"] for o in buy_options.get(p["key"], [])}:
+                buy_options.setdefault(p["key"], []).append({"place": name, "region": s["region"]})
+    buy_pins = {k: v for k, v in (pins.get("buy") or {}).items()
+                if v in {o["place"] for o in buy_options.get(k, [])}}
+
+    places: dict[str, dict] = {}
+    for p in purchases.values():
+        for s in p["sellers"]:
+            name = s["place_name"].removesuffix(" *").strip()
+            if closed(name) or buy_pins.get(p["key"], name) != name:
+                continue
+            place = places.setdefault(name, {"region": s["region"], "sells": {}})
+            place["sells"].setdefault(p["key"], []).append(s)
+    # 구입처 없는 재료를 싣는 도시를 고르면 그 도시에서 사는 재료처럼 동선에 넣는다
+    join_pins = {}
+    for p in purchases.values():
+        name = (pins.get("join") or {}).get(p["key"])
+        if name and not p["sellers"] and (cities.get(name) or {}).get("xy") and not closed(name):
+            join_pins[p["key"]] = name
+            place = places.setdefault(name, {"region": None, "sells": {}})
+            place["sells"][p["key"]] = [{"seller_npc": "수집 재료 싣기", "region": None, "place_name": name}]
+    buyable = {k for place in places.values() for k in place["sells"]}
+
+    def xy(name):
+        return (cities.get(name) or {}).get("xy")
+
+    def leg(a, b):
+        return sea_distance(xy(a), xy(b)) if xy(a) and xy(b) else 0
+
+    if start not in cities:
+        start = None
+    if end not in cities or not xy(end):
+        end = None
+    need = buyable - set(places.get(start, {"sells": {}})["sells"])
+    groups: dict[frozenset, list[str]] = {}
+    for name, place in places.items():
+        keys = frozenset(place["sells"]) & need
+        if keys and xy(name):
+            groups.setdefault(keys, []).append(name)
+    group_keys = list(groups)
+    coverable = set().union(*group_keys) if group_keys else set()
+
+    covers, checked, min_k = [], 0, None
+    for k in range(1, len(group_keys) + 1):
+        if min_k is not None and k > min_k + 1:
+            break
+        for c in combinations(group_keys, k):
+            checked += 1
+            if set().union(*c) == coverable and not any(
+                    set().union(*(o for o in c if o is not g)) == coverable for g in c):
+                covers.append(c)
+                if min_k is None:
+                    min_k = k
+                if len(covers) >= PRODUCE_ROUTE_MAX_TRIES:
+                    break
+            if checked >= PRODUCE_COVER_MAX_CHECKS:
+                break
+        if len(covers) >= PRODUCE_ROUTE_MAX_TRIES or checked >= PRODUCE_COVER_MAX_CHECKS:
+            break
+    if not covers and coverable:  # 조합이 너무 많으면 가장 많이 덮는 그룹부터 고르는 탐욕법으로
+        left, greedy = set(coverable), []
+        while left:
+            g = max(group_keys, key=lambda g: len(g & left))
+            greedy.append(g)
+            left -= g
+        covers = [tuple(greedy)]
+
+    def open_npcs(p):
+        return [n for n in p["recipe"]["npcs"] if not closed(n["place"])] or p["recipe"]["npcs"]
+
+    make_pins = {}
+    for p in productions:
+        pin = (pins.get("make") or {}).get(p["recipe"]["item_id"])
+        if pin in {n["place"] for n in open_npcs(p)}:
+            make_pins[p["recipe"]["item_id"]] = pin
+
+    def npcs_of(p):
+        pin = make_pins.get(p["recipe"]["item_id"])
+        return [n for n in open_npcs(p) if pin is None or n["place"] == pin]
+
+    def build(order: list[str], insert: bool = False) -> list[dict]:
+        """구매 도시 순서(order)를 받아 출발·구매·생산·도착 정류지를 잇는다. insert면 생산을 구매 사이에 끼워 넣고
+        (insert_productions), 아니면 구매를 다 마친 뒤 가까운 생산 NPC 순서로 붙인다."""
+        remaining = set(buyable)
+        current = None
+
+        def stop(name):
+            place = places.get(name) or {"region": None, "sells": {}}
+            keys = [k for k in place["sells"] if k in remaining]
+            remaining.difference_update(keys)
+            distance = round(leg(current, name)) if current and xy(name) else (0 if current is None else None)
+            return {"name": name, "region": place["region"], "city": cities.get(name), "distance": distance,
+                    "buys": [{"purchase": purchases[k], "sellers": place["sells"][k]} for k in keys], "produces": []}
+
+        stops = []
+        for name in ([start] if start else []) + order:
+            stops.append(stop(name))
+            current = name
+        while remaining:  # 좌표 없는 곳(내륙 도시 등)에서만 파는 재료
+            name = max(places, key=lambda n: sum(1 for k in places[n]["sells"] if k in remaining))
+            stops.append(stop(name))
+        if insert:
+            return insert_productions(stops)
+        for i, p in enumerate(productions):
+            npcs = npcs_of(p)
+            here =[n for n in npcs if stops and n["place"] == stops[-1]["name"]]
+            if here:  # 지금 있는 도시에 생산 NPC가 있으면 이동 없이 생산
+                stops[-1]["produces"].append({**p, "npcs": here})
+                continue
+            last = end and i == len(productions) - 1
+            with_xy = [n for n in npcs if xy(n["place"])]
+            if with_xy:
+                near = min(with_xy, key=lambda n: leg(current, n["place"]) + (leg(n["place"], end) if last else 0))
+                name = near["place"]
+                distance = round(leg(current, name)) if current else 0
+                current = name
+            else:  # 개인 농장/내륙 도시 등 좌표 없는 곳에서만 생산
+                name, distance = npcs[0]["place"], None
+            stops.append({"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
+                          "city": cities.get(name), "distance": distance, "buys": [],
+                          "produces": [{**p, "npcs": [n for n in npcs if n["place"] == name]}]})
+        if end:
+            if stops and stops[-1]["name"] == end:
+                stops[-1]["arrival"] = True
+            else:
+                stops.append({"name": end, "region": None, "city": cities.get(end),
+                              "distance": round(leg(current, end)) if current else 0,
+                              "buys": [], "produces": [], "arrival": True})
+        return stops
+
+    def insert_productions(stops: list[dict]) -> list[dict]:
+        """구매 정류지 사이에 NPC 생산을 끼워 넣는다. 하위 생산부터, 재료(사는 재료·먼저 만들 하위 생산)가 다 모인
+        정류지 이후의 자리 중 가장 싼 곳 — 이미 들르는 도시에 생산 NPC가 있으면 거기서(추가 비용 0), 없으면
+        (늘어나는 거리 + 정박 페널티)가 가장 작은 위치에 생산 NPC 도시를 새로 넣는다. 도착 도시에서도 생산할 수 있다."""
+        if end:
+            stops.append({"name": end, "region": None, "city": cities.get(end), "buys": [], "produces": [],
+                          "arrival": True})
+        at = {("buy", b["purchase"]["key"]): s for s in stops for b in s["buys"]}
+        for p in productions:
+            npcs = npcs_of(p)
+            names = list(dict.fromkeys(n["place"] for n in npcs))
+            waits = [stops.index(at[d]) for d in p["deps"] if d in at]
+            # 새 정류지를 넣을 수 있는 위치: 재료가 모인 정류지(출발 도시 포함) 바로 뒤부터 도착 도시 앞까지
+            lower = max(waits) + 1 if waits else (1 if start and stops else 0)
+            upper = len(stops) - (1 if end else 0)
+            if lower > upper:  # 하위 생산을 도착 도시에서 했으면 그다음 생산 뒤에 도착 도시를 한 번 더 들른다
+                stops[-1].pop("arrival")
+                stops.append({"name": end, "region": None, "city": cities.get(end), "buys": [], "produces": [],
+                              "arrival": True})
+                upper += 1
+            best = None  # (비용, 넣을 위치, 장소명, 이미 들르는 정류지)
+            for s in stops[max(lower - 1, 0):]:
+                if s["name"] in names:
+                    best = (0, None, s["name"], s)
+                    break
+            if best is None:
+                for name in (n for n in names if xy(n)):
+                    for pos in range(lower, upper + 1):
+                        a = stops[pos - 1]["name"] if pos > 0 else None
+                        b = stops[pos]["name"] if pos < len(stops) else None
+                        cost = (leg(a, name) if a else 0) + (leg(name, b) if b else 0) - (leg(a, b) if a and b else 0)
+                        if best is None or cost + stop_penalty < best[0]:
+                            best = (cost + stop_penalty, pos, name, None)
+            if best is None:  # 좌표 없는 곳(개인 농장/내륙 도시 등)에서만 생산 — 재료 뒤, 도착 앞에 둔다
+                best = (0, upper, names[0], None)
+            _, pos, name, s = best
+            if s is None:
+                s = {"name": name, "region": next((n["region"] for n in npcs if n["place"] == name), None),
+                     "city": cities.get(name), "buys": [], "produces": []}
+                stops.insert(pos, s)
+            s["produces"].append({**p, "npcs": [n for n in npcs if n["place"] == name]})
+            at[("prod", p["key"])] = s
+        for i, s in enumerate(stops):
+            s["distance"] = 0 if i == 0 else round(leg(stops[i - 1]["name"], s["name"])) if xy(s["name"]) else None
+        return stops
+
+    def nearest(frm, names):
+        return min(names, key=lambda n: leg(frm, n)) if frm else names[0]
+
+    def greedy_order() -> list[str]:
+        """예전 방식(현재 위치에서 거리 ÷ 새로 살 재료 수가 가장 작은 도시)의 구매 순서. 정류지 수가 같을 때
+        그룹 안 도시를 한 단계씩 가까운 곳으로 고르는 것보다 짧은 경우가 있어 후보에 같이 넣는다."""
+        left, order, prev = set(coverable), [], start
+        while left:
+            cands = [n for n in places if xy(n) and set(places[n]["sells"]) & left]
+            if prev is None:
+                name = max(cands, key=lambda n: len(set(places[n]["sells"]) & left))
+            else:
+                name = min(cands, key=lambda n: leg(prev, n) / len(set(places[n]["sells"]) & left))
+            order.append(name)
+            left -= set(places[name]["sells"])
+            prev = name
+        return order
+
+    def simulate(stops):
+        return simulate_cargo(
+            [{"buys": [(b["purchase"]["key"], b["purchase"]["total"]) for b in s["buys"] if b["purchase"]["total"]],
+              "npcs": {p["key"] for p in s["produces"]}} for s in stops],
+            cargo["steps"], sum(cargo["caps"]))
+
+    def score(stops):
+        base = sum(s["distance"] or 0 for s in stops) + stop_penalty * len(stops)
+        return base + PRODUCE_CARGO_OVER_WEIGHT * simulate(stops)["over"] if cargo else base
+
+    # 도시별로 사야 할 재료. 순회 순서가 프로세스마다 달라지지 않게 후보는 places 순서로 돈다.
+    sells_needed = {n: set(place["sells"]) & coverable for n, place in places.items() if xy(n)}
+    sells_needed = {n: keys for n, keys in sells_needed.items() if keys}
+
+    def cheapest_insert(route: list[str], name: str) -> list[str]:
+        """name을 늘어나는 거리가 가장 작은 위치에 넣은 구매 순서."""
+        ends = [start] + route + [end]
+        pos = min(range(len(route) + 1), key=lambda i: leg(ends[i], name) + leg(name, ends[i + 1]) - leg(ends[i], ends[i + 1]))
+        return route[:pos] + [name] + route[pos:]
+
+    def route_neighbors(route: list[str]):
+        """구매 순서를 조금 바꾼 후보들 — 도시 빼기, 도시 1~2곳을 다른 도시 하나로 교체, 도시 옮기기, 구간 뒤집기."""
+        for size in (1, 2):
+            for removed in combinations(range(len(route)), size):
+                rest = [n for i, n in enumerate(route) if i not in removed]
+                missing = coverable - set().union(*(sells_needed[n] for n in rest))
+                if not missing:
+                    yield rest
+                    continue
+                for name in sells_needed:
+                    if missing <= sells_needed[name] and name not in rest and (size > 1 or name != route[removed[0]]):
+                        yield cheapest_insert(rest, name)
+        for i, name in enumerate(route):
+            rest = route[:i] + route[i + 1:]
+            for pos in range(len(route)):
+                if pos != i:
+                    yield rest[:pos] + [name] + rest[pos:]
+        for i in range(len(route) - 1):
+            for j in range(i + 1, len(route)):
+                yield route[:i] + route[i:j + 1][::-1] + route[j + 1:]
+
+    def improve_route(route: list[str]) -> tuple[float, list[str]]:
+        """더 나은 이웃이 없을 때까지(또는 평가 상한까지) 구매 순서를 다듬는다. 무작위 없이 항상 같은 결과를 낸다."""
+        seen = {tuple(route): score(build(route))}
+        current, value = route, seen[tuple(route)]
+        moved = True
+        while moved and len(seen) < PRODUCE_IMPROVE_MAX_EVALS:
+            moved = False
+            for candidate in route_neighbors(current):
+                key = tuple(candidate)
+                if key not in seen:
+                    if len(seen) >= PRODUCE_IMPROVE_MAX_EVALS:
+                        break
+                    seen[key] = score(build(candidate))
+                if seen[key] < value:
+                    current, value, moved = candidate, seen[key], True
+                    break
+        return value, current
+
+    greedy = greedy_order()
+    stops = build(greedy)
+    value = score(stops)
+    best, tried, ranked = (value, stops), 0, [(value, greedy)]
+    for cover in covers or [()]:
+        orders = permutations(cover) if len(cover) <= 5 else [sorted(cover, key=len, reverse=True)]
+        for order in orders:
+            firsts = groups[order[0]] if order and not start else [None]
+            for first in firsts:
+                route, prev = [], start
+                for gi, g in enumerate(order):
+                    name = first if gi == 0 and first else nearest(prev, groups[g])
+                    route.append(name)
+                    prev = name
+                stops = build(route)
+                value = score(stops)
+                ranked.append((value, route))
+                if value < best[0]:
+                    best = (value, stops)
+                tried += 1
+                if tried >= PRODUCE_ROUTE_MAX_TRIES:
+                    break
+            if tried >= PRODUCE_ROUTE_MAX_TRIES:
+                break
+        if tried >= PRODUCE_ROUTE_MAX_TRIES:
+            break
+    # 생산을 구매 사이에 끼워 넣는 건 느려서, 구매 뒤에 붙이는 방식 점수로 상위 후보만 다시 만들어 본다.
+    # 붙이는 방식 결과도 그대로 후보라 예전보다 나빠지지 않는다.
+    ranked.sort(key=lambda r: r[0])
+    insert_routes = [route for _, route in ranked[:PRODUCE_INSERT_CANDIDATES]]
+    # 상위 후보를 지역 탐색으로 다듬어 끼워 넣기 후보에 더한다(기존 후보를 밀어내면 점수가 나빠질 수 있어 따로 더한다).
+    # 도시가 많으면 위 순열 탐색이 순서를 바꿔 보지 못해서다.
+    starts = list(dict.fromkeys(tuple(route) for route in insert_routes))[:PRODUCE_IMPROVE_STARTS]
+    for route in starts:
+        if route:
+            value, improved = improve_route(list(route))
+            insert_routes.append(improved)
+            if value < best[0]:
+                best = (value, build(improved))
+    for route in insert_routes:
+        stops = build(route, insert=True)
+        value = score(stops)
+        if value < best[0]:
+            best = (value, stops)
+    stops = best[1]
+    if stops and not start:
+        start = stops[0]["name"]
+    cargo_plan = None
+    if cargo:
+        cargo_plan = simulate(stops)
+        caps = [c for c in cargo["caps"] if c > 0]
+        for s, info in zip(stops, cargo_plan["stops"]):
+            s["cargo"] = info
+            for b in s["buys"]:
+                if b["purchase"]["total"] and is_goods(b["purchase"]["key"]):
+                    b["slots"] = split_by_caps(b["purchase"]["total"], caps)
+        cargo_plan["cap"] = sum(cargo["caps"])
+    # 생산 도시 선택지 — NPC 생산마다 (도시, 지역, NPC들). 해적섬은 다른 장소가 있으면 뺀다.
+    production_options = []
+    for p in productions:
+        options = {}
+        for n in open_npcs(p):
+            o = options.setdefault(n["place"], {"place": n["place"], "region": n["region"], "npcs": []})
+            if n["npc"] and n["npc"] not in o["npcs"]:
+                o["npcs"].append(n["npc"])
+        production_options.append({"recipe": p["recipe"], "crafts": p["crafts"], "options": list(options.values()),
+                                   "pin": make_pins.get(p["recipe"]["item_id"])})
+    return {"stops": stops, "start": start, "end": end,
+            "no_seller": [p for p in purchases.values() if p["key"] not in buyable],
+            "total_distance": sum(s["distance"] or 0 for s in stops),
+            "buy_options": buy_options, "buy_pins": buy_pins, "join_pins": join_pins, "cargo": cargo_plan,
+            "productions": production_options, "map": build_route_map(stops, cities)}
 
 
 BACKLINKS_PER_CATEGORY = 30
@@ -659,11 +3300,13 @@ BACKLINKS_PER_CATEGORY = 30
 def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
     """이 항목을 참조하는 다른 항목들을 소스 카테고리별로 묶어서 반환한다.
     일부 항목(흔한 스킬/재료 등)은 backlink가 수천 건이라 카테고리당
-    BACKLINKS_PER_CATEGORY개까지만 보여주고 나머지는 개수만 표시한다."""
-    counts = db.execute(
-        "SELECT source_category, COUNT(*) AS cnt FROM item_backlinks "
+    BACKLINKS_PER_CATEGORY개까지만 보여주고 나머지는 개수만 표시한다.
+    정제 역링크(refined.backlinks, refined_index.py)가 있으면 그걸 쓴다 — 정제 데이터가 웹앱의 원본."""
+    table = pgsql.SQL("refined.backlinks" if _refined_on(db, "backlinks") else "item_backlinks")
+    counts = db.execute(pgsql.SQL(
+        "SELECT source_category, COUNT(*) AS cnt FROM {} "
         "WHERE target_category = %s AND target_item_id = %s "
-        "GROUP BY source_category ORDER BY cnt DESC",
+        "GROUP BY source_category ORDER BY cnt DESC").format(table),
         (category, item_id),
     ).fetchall()
     if not counts:
@@ -675,11 +3318,11 @@ def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
         src_cat = c["source_category"]
         cnt = c["cnt"]
         total += cnt
-        items = db.execute(
-            "SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM item_backlinks b "
+        items = db.execute(pgsql.SQL(
+            "SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM {} b "
             "JOIN items_core ic ON ic.category = b.source_category AND ic.item_id = b.source_item_id "
             "WHERE b.target_category = %s AND b.target_item_id = %s AND b.source_category = %s "
-            "ORDER BY b.source_item_id LIMIT %s",
+            "ORDER BY b.source_item_id LIMIT %s").format(table),
             (category, item_id, src_cat, BACKLINKS_PER_CATEGORY),
         ).fetchall()
         groups.append(
@@ -704,17 +3347,533 @@ def get_backlinks(db: psycopg.Connection, category: str, item_id: int) -> dict:
     return {"groups": groups, "total": total}
 
 
-@app.route("/<category>/<int:item_id>")
-def item_detail(category, item_id):
-    db = get_db()
-    item = db.execute(
-        "SELECT category, item_id, name, title, description FROM items_core "
-        "WHERE category = %s AND item_id = %s",
-        (category, item_id),
-    ).fetchone()
-    if item is None:
-        abort(404)
+# ---------------------------------------------------------------------------
+# 정제 계층(refined 스키마) 화면 — build_refined_*.py가 로컬 DB에 만든 파생 테이블을 기본 화면으로 보여준다
+# (plan-refined-default-view.md, 원본은 상세의 접힌 '원본 데이터'와 목록 ?view=raw).
+# refined 스키마가 없는 DB(NAS 등)에서는 아무것도 보이지 않는다(plan-refined-world.md).
+# ---------------------------------------------------------------------------
+REFINED_REF_RE = re.compile(r"→(\w+)")
 
+
+def refined_category(db: psycopg.Connection, category: str) -> dict | None:
+    """정제 테이블이 적재된 카테고리면 메타 정보(+ 속성 정의 목록), 아니면 None."""
+    if not db.execute("SELECT to_regclass('refined.categories') IS NOT NULL AS ok").fetchone()["ok"]:
+        return None
+    meta = db.execute(
+        "SELECT category, group_title, label, item_count, built_at FROM refined.categories WHERE category = %s", (category,)
+    ).fetchone()
+    if meta is None:
+        return None
+    meta["fields"] = db.execute(
+        "SELECT name, type, column_type, source, rule, note FROM refined.fields WHERE category = %s ORDER BY position",
+        (category,),
+    ).fetchall()
+    return meta
+
+
+def refined_names(db: psycopg.Connection, fields: list[dict]) -> dict:
+    """정수 참조 컬럼(→region 등, item_id만 저장)을 이름으로 보여주기 위한 (카테고리, item_id) → 이름."""
+    targets = {m[1] for f in fields if f["column_type"] == "integer" and (m := REFINED_REF_RE.fullmatch(f["type"]))}
+    if not targets:
+        return {}
+    return {
+        (r["category"], r["item_id"]): r["name"]
+        for r in db.execute(
+            "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE category = ANY(%s)", (list(targets),)
+        )
+    }
+
+
+def _format_eras(eras: list[dict]) -> str:
+    """[{세기, 기}] → '15세기 4·5기, 16세기 1기' (schema_draft.show_eras와 같은 표기)."""
+    parts: dict = {}
+    for e in eras:
+        parts.setdefault(e.get("특수") or e["세기"], []).append(e.get("기"))
+    return ", ".join(
+        k if isinstance(k, str) else (f"{k}세기" if v == [None] else f"{k}세기 {'·'.join(str(x) for x in v)}기")
+        for k, v in parts.items()
+    )
+
+
+def refined_json(v, commas: bool = False) -> Markup:
+    """jsonb 값(참조·참조 목록·시대·좌표 등)을 화면용으로. commas: 정수에 천 단위 쉼표(구매 조건 등)."""
+    if isinstance(v, bool):
+        return escape("예" if v else "아니오")
+    if isinstance(v, int):
+        return escape(f"{v:,}" if commas else str(v))
+    if isinstance(v, str):
+        return render_text_with_images(v)
+    if isinstance(v, dict) and "item_id" in v:
+        return item_link(v["category"], v["item_id"], v.get("name") or v["item_id"])
+    if v is None:
+        return Markup('<span class="text-body-secondary">–</span>')
+    if isinstance(v, dict) and len(v) == 2 and (pair := _ref_amount(v)):
+        # 참조 + 수치 한 쌍(jsonb는 키 순서를 바꿔 저장하므로 직접 조립): 재료 '강철 × 130', 스킬 '사교 +3',
+        # 필요 스킬 '주조 6', 설치 효과 '물자 감소 억제 +1 PT', 장비효과 '항해 속도 상승 8'
+        target, key, n = pair
+        if n is None:
+            return refined_json(target)
+        fmt = {"수량": "{} × {}", "PT": "{} +{} PT"}.get(key, "{} +{}" if key == "수치" and target.get("category") == "skill" else "{} {}")
+        return Markup(fmt).format(refined_json(target), f"{n:,}")
+    if isinstance(v, dict) and {"결과", "아이템", "최소", "최대"} <= v.keys():
+        # 생산품 → '대성공: 위장약 × 1~2'
+        qty = f"{v['최소']}" if v["최소"] == v["최대"] else f"{v['최소']}~{v['최대']}"
+        return Markup("{}: {} × {}").format(v["결과"], refined_json(v["아이템"]), qty)
+    if isinstance(v, dict) and v.keys() == {"아이템", "수량", "세트"}:
+        # 상자 내용물 → '모험가조합 등록증 × 1 (세트)'
+        return Markup("{} × {}{}").format(refined_json(v["아이템"]), v["수량"] if v["수량"] is not None else "?",
+                                         " (세트)" if v["세트"] else "")
+    if isinstance(v, dict) and v.keys() in ({"최소", "최대"}, {"최소", "최대", "기대"}):
+        # 범위 → '0~20 (기대 10)' — 선박재료 성능은 최소/최대이고 기본 기대값은 중간값, 던전 층 '1~3'
+        exp = f" (기대 {v['기대']})" if v.get("기대") is not None else ""
+        return escape(f"{v['최소']}~{v['최대']}{exp}")
+    if isinstance(v, dict) and v.keys() == {"대상", "전문"}:
+        # 우대 스킬·우대 직업 → '낚시 (전문)' — '*' 표시 = 전문 스킬(+1 보정, 최대 랭크 16 가능)
+        return Markup("{}{}").format(refined_json(v["대상"]), " (전문)" if v["전문"] else "")
+    if isinstance(v, dict) and v.keys() == {"분류", "스킬", "필요 레벨", "필요 능력치"}:
+        # 부관 스킬 → '인식 (모험 15, 교역 2, 전투 1 · 감시 40)' — 배우고 활성화하는 데 필요한 레벨·능력치
+        need = ", ".join(f"{k} {n}" for k, n in _game_order(v["필요 레벨"] or {}))
+        trait = ", ".join(f"{k} {n}" for k, n in _game_order(v["필요 능력치"] or {}))
+        cond = " · ".join(x for x in (need, trait) if x)
+        return Markup("{}{}").format(refined_json(v["스킬"]), f" ({cond})" if cond else "")
+    if isinstance(v, dict) and v.keys() == {"스킬", "필요 재료"}:
+        # 선박 스킬 → '강화기뢰 (화약고 + 특수기뢰)', 재료가 없으면 기본 보유 스킬
+        if not v["필요 재료"]:
+            return Markup("{} (기본)").format(refined_json(v["스킬"]))
+        return Markup("{} ({})").format(refined_json(v["스킬"]), Markup(" + ").join(refined_json(m) for m in v["필요 재료"]))
+    if isinstance(v, dict) and v.keys() == {"시작", "종료", "수량", "가격(원)"}:
+        # 아이템샵 판매 이력 → '2011-04-13 ~ 2011-04-19 · 21,000원 (수량 1)' — 유료 아이템이라 원(현금) 그대로
+        won = f" · {v['가격(원)']:,}원" if v["가격(원)"] is not None else ""
+        qty = f" (수량 {v['수량']})" if v["수량"] is not None else ""
+        return escape(f"{v['시작']} ~ {v['종료'] or ''}{won}{qty}")
+    if isinstance(v, dict) and v.keys() >= {"장소", "NPC"}:
+        # 생산 NPC → '런던 대장장이 (16세기 5기)'
+        era = f" ({_format_eras(v['시대'])})" if v.get("시대") else ""
+        return Markup("{} {}{}").format(refined_json(v["장소"]), v["NPC"] or "", era)
+    if isinstance(v, dict) and {"종류", "내용"} <= v.keys() and "택일" not in v:
+        # 레시피 기타 조건 → '소피아: 랭크 : 4, 소피아 : 80', '호칭: (링크)'
+        return Markup("{}: {}").format(v["종류"], refined_json(v["대상"]) if v.get("대상") else escape(v["내용"] or ""))
+    if isinstance(v, dict) and {"종류", "택일"} <= v.keys():
+        # 가나돌 선행 조건 {종류, 내용, 대상, 택일} → '역사적 사건: 프레베자 해전 (택일)'
+        target = refined_json(v["대상"], commas) if v.get("대상") else escape(v.get("내용") or "")
+        return Markup("{}: {}{}").format(v["종류"], target, " (택일)" if v["택일"] else "")
+    if isinstance(v, list) and v and all(isinstance(e, dict) and ("세기" in e or "특수" in e) for e in v):
+        return escape(_format_eras(v))
+    if (isinstance(v, list) and v and all(isinstance(e, dict) and "item_id" not in e for e in v)
+            and (len(v) > 6 or any(len(e) >= 3 for e in v))):
+        return _refined_table(v, commas)
+    if isinstance(v, list):
+        return Markup(" / ").join(refined_json(e, commas) for e in v)
+    if isinstance(v, dict):
+        return Markup(", ").join(
+            Markup("{} {}").format(k, refined_json(x, commas)) for k, x in _game_order(v) if x not in (None, [], {}))
+    return escape(str(v))
+
+
+# jsonb는 키 순서를 바꿔 저장한다 — 레벨·부관 능력치·선박 성능은 게임 화면 순서로 다시 정렬해서 보여준다
+GAME_KEY_ORDER = ["모험", "교역", "전투", "합계", "항해장", "감시", "회계사", "창고당번", "부함장", "선의",
+                  "내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고",
+                  "북", "서", "남", "동", "소형1", "소형2", "중형", "대형1", "대형2"]
+
+
+# 표로 그릴 때 칸 순서 — 무엇(대상) → 조건 → 수치 순. 없는 키는 뒤로.
+TABLE_KEY_ORDER = ["결과", "분류", "종류", "위치", "스킬", "대상", "아이템", "장비", "효과", "레시피", "레거시 피스", "선체", "직업",
+                   "장소", "NPC", "출처", "획득 방법", "상세", "내용", "조선 랭크", "기본 재질", "도시", "시대",
+                   "필요 레벨", "필요 능력치", "레벨", "랭크", "친밀도", "수치", "PT", "수량", "최소", "최대", "기대",
+                   "페이지", "로마 코인", "부연 설명", "필요 재료", "우대 스킬", "조합", "전문", "세트", "택일"]
+LEVEL_KEYS = {"모험", "교역", "전투", "합계"}
+
+
+def _refined_table(rows: list[dict], commas: bool = False) -> Markup:
+    """dict 목록 → 표. 레벨 묶음({모험, 교역, 전투})은 칸을 나눈다(부관 스킬: 스킬 | 모험 | 교역 | 전투 | 필요 능력치)."""
+    cols: list[tuple[str, str | None]] = []
+    for r in rows:
+        for k, x in r.items():
+            subs = [s for s, _ in _game_order(x)] if isinstance(x, dict) and x and set(x) <= LEVEL_KEYS else [None]
+            for s in subs:
+                if (k, s) not in cols:
+                    cols.append((k, s))
+    rank = {k: n for n, k in enumerate(TABLE_KEY_ORDER)}
+    level_rank = {k: n for n, k in enumerate(GAME_KEY_ORDER)}
+    cols.sort(key=lambda c: (rank.get(c[0], len(rank)), level_rank.get(c[1], -1) if c[1] else -1))
+    head = Markup("").join(Markup("<th>{}</th>").format(s or k) for k, s in cols)
+    body = Markup("").join(
+        Markup("<tr>{}</tr>").format(Markup("").join(
+            Markup("<td>{}</td>").format(refined_json(((r.get(k) or {}).get(s) if s else r.get(k)), commas)
+                                         if ((r.get(k) or {}).get(s) if s else r.get(k)) not in (None, [], {}) else "–")
+            for k, s in cols))
+        for r in rows)
+    return Markup('<div class="table-responsive"><table class="table table-bordered table-sm mb-0 align-middle small">'
+                  '<thead class="table-light"><tr>{}</tr></thead><tbody>{}</tbody></table></div>').format(head, body)
+
+
+def _game_order(d: dict) -> list[tuple]:
+    rank = {k: n for n, k in enumerate(GAME_KEY_ORDER)}
+    return sorted(d.items(), key=lambda kv: rank.get(kv[0], len(rank)))
+
+
+def _ref_amount(v: dict):
+    """{참조, 정수} 한 쌍이면 (참조, 정수 키, 정수), 아니면 None."""
+    refs = [x for x in v.values() if isinstance(x, dict) and "item_id" in x]
+    nums = [(k, x) for k, x in v.items() if x is None or (isinstance(x, int) and not isinstance(x, bool))]
+    return (refs[0], nums[0][0], nums[0][1]) if len(refs) == 1 and len(nums) == 1 else None
+
+
+def refined_value(value, ftype: str, names: dict) -> Markup:
+    """정제 컬럼 값 하나를 화면용으로. 가격은 'N 두캇', 정수 참조는 이름 링크."""
+    if value is None or value == []:
+        return Markup('<span class="text-body-secondary">–</span>')
+    if ftype == "두캇" and isinstance(value, int):
+        return escape(f"{value:,} 두캇")
+    m = REFINED_REF_RE.fullmatch(ftype)
+    if m and isinstance(value, int):
+        return item_link(m[1], value, names.get((m[1], value), value))
+    if isinstance(value, list) and all(isinstance(e, str) for e in value):
+        return escape(" / ".join(value))
+    return refined_json(value)
+
+
+app.jinja_env.globals["refined_json"] = refined_json
+
+
+def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: list[dict]) -> dict | None:
+    """항목 상세의 정제 데이터 — 원본 화면 배치 그대로 값만 정제(refined_display), 도시·판매NPC는 판매 표."""
+    meta = refined_category(db, category)
+    if meta is None:
+        return None
+    rec = db.execute(
+        pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
+    ).fetchone()
+    names = refined_names(db, meta["fields"])
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
+    } if _refined_table_exists(db, "overrides") else set()
+    # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
+    updated = db.execute(
+        "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+    ).fetchone()
+    stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
+    trade_sales = []
+    if category == "city" and _refined_table_exists(db, "city_trade_sales"):
+        # 분류는 교역품 자신의 정제 정보로 '교역품 >> 의약품 ( 카테고리 1 )', 원본 표처럼 분류끼리 모이게 정렬
+        trade_sales = db.execute(
+            'SELECT s.* FROM refined.city_trade_sales s LEFT JOIN refined."tradeGoods" g ON g.item_id = s."교역품" '
+            'WHERE s."도시" = %s ORDER BY g."교역품 카테고리" NULLS LAST, g."품목 종류", s."교역품 이름"', (item_id,)
+        ).fetchall()
+        classes = item_classes(db, [("tradeGoods", r["교역품"]) for r in trade_sales])
+        trade_sales = [{**r, "분류 표시": classes.get(("tradeGoods", r["교역품"]), "교역품")} for r in trade_sales]
+    # 상인 판매(NPC 그룹 npc_sales): 도시는 그 도시 상인들의 교역품 외 판매(교역품은 위 표), 판매NPC는 자기 판매 전체
+    merchant_sales = []
+    if category == "city" and _refined_table_exists(db, "npc_sales"):
+        merchant_sales = npc_sales_by_seller(db, '"소속 도시" = %s AND "품목 카테고리" IS DISTINCT FROM \'tradeGoods\'', item_id)
+    elif category == "sellerNpc" and _refined_table_exists(db, "npc_sales"):
+        merchant_sales = npc_sales_by_seller(db, '"판매자" = %s', item_id)
+    if merchant_sales:  # 분류는 품목 자신의 정제 정보로 '소비품 >> 항해'(링크 없는 품목은 원본 분류)
+        classes = item_classes(db, [(r["품목 카테고리"], r["품목"]) for s in merchant_sales for r in s["rows"]])
+        for s in merchant_sales:
+            for r in s["rows"]:
+                r["분류 표시"] = classes.get((r["품목 카테고리"], r["품목"])) or r["분류"]
+    # 획득처(아이템 그룹 item_acquisitions): 원본 '획득 방법' 표를 종류별로 정리 + 레시피 생산품에서 보완한 행
+    acquisitions = []
+    if _refined_table_exists(db, "item_acquisitions"):
+        acquisitions = db.execute(
+            'SELECT "종류", "출처", "상세", "원본 표에 없음", "채집 구분" FROM refined.item_acquisitions '
+            'WHERE category = %s AND item_id = %s ORDER BY "순서"', (category, item_id),
+        ).fetchall()
+    sections = {"acquisitions": acquisitions, "sales": bool(trade_sales or merchant_sales)}
+    display = refined_display(rows, meta["fields"], rec, names, overridden, sections) if rec else []
+    if category == "recipe" and rec and display:
+        # 생산 계획(제작 횟수·창고 슬롯)도 정제 레시피로 — '필요' 표 바로 뒤(없으면 맨 끝)
+        plan = refined_recipe_plan(db, rec)
+        if plan:
+            target = next((d for d in display if d["type"] == "table" and d.get("heading") == "필요"), None)
+            if target is None:
+                target = {"type": "table", "heading": "계획 재료", "overridden": False,
+                          "html": refined_value(rec["재료"], "아이템×수량[]", names)}
+                display.append(target)
+            target["recipe_plan"] = plan
+    return {"meta": meta, "missing": rec is None, "stale": stale,
+            "trade_sales": trade_sales, "merchant_sales": merchant_sales, "display": display}
+
+
+_source_parts = refined_index.source_parts  # 배치 규칙을 역링크(refined_index.raw_kept)와 같이 쓴다
+_attr_matches = refined_index.attr_matches
+
+
+def _raw_cell(cell: dict) -> Markup:
+    return render_text_with_links(cell.get("text", ""), cell.get("links", []))
+
+
+def _table_html(headers: list, body_rows: list[list]) -> Markup:
+    """원본 표와 같은 모양의 표(table-bordered table-sm, 헤더 table-light)."""
+    head = Markup("").join(Markup("<th>{}</th>").format(h) for h in headers)
+    body = Markup("").join(
+        Markup("<tr>{}</tr>").format(Markup("").join(Markup('<td class="value-text">{}</td>').format(c) for c in row))
+        for row in body_rows)
+    return Markup('<div class="table-responsive"><table class="table table-bordered table-sm mb-0">'
+                  '<thead class="table-light"><tr>{}</tr></thead><tbody>{}</tbody></table></div>').format(head, body)
+
+
+def _table_entry(heading: str, headers: list, rows: list[list], overridden: bool = False) -> dict:
+    """표시 목록의 표 항목 — 헤더·행(칸은 Markup) 데이터와 상세 화면용 html을 같이 담는다(비교 화면은 데이터를 쓴다)."""
+    return {"type": "table", "heading": heading, "headers": headers, "rows": rows, "overridden": overridden,
+            "html": _table_html(headers, rows)}
+
+
+def _raw_table_data(raw: dict) -> tuple[list, list[list]]:
+    return raw["headers"], [[_raw_cell(c) for c in row] for row in raw["rows"]]
+
+
+def _refined_rows(rows: list[dict], commas: bool = False) -> tuple[list, list[list]]:
+    """dict 목록 → (헤더, 행). 레벨 묶음은 칸을 나눈다 — _refined_table과 같은 칸 구성."""
+    cols = refined_edit.table_columns(rows)
+    return [s or k for k, s in cols], [
+        [refined_json(v, commas) if (v := ((r.get(k) or {}).get(s) if s else r.get(k))) not in (None, [], {}) else "–"
+         for k, s in cols] for r in rows]
+
+
+def _whole_table_data(value, ftype: str, names: dict, raw: dict, overridden: bool):
+    """표 전체에서 온 정제 값 → 원본 표 모양. 묶음 값({성능: 값})은 원본 헤더 한 줄로, 'Y' 표는 표시된 칸만 Y로,
+    행 목록은 칸 구성이 원본과 같으면 원본 헤더 순서로. 칸 구성이 다르면(선박 스킬: 재료 칸을 하나로 모음) 사용자가
+    고치지 않은 동안은 원본 표를 그대로 보여준다(같은 내용). 반환: (헤더, 행), 표가 아닌 값이면 Markup."""
+    headers = raw["headers"]
+    if isinstance(value, dict) and len(raw["rows"]) <= 1:
+        cols = headers + [k for k in value if k not in headers]
+        return cols, [[refined_json(value[h]) if value.get(h) is not None else "" for h in cols]]
+    if isinstance(value, list) and value and all(isinstance(v, str) for v in value) and set(value) <= set(headers):
+        return headers, [["Y" if h in value else "" for h in headers]]
+    if isinstance(value, list) and value and all(isinstance(v, dict) and "item_id" not in v for v in value):
+        cols = refined_edit.table_columns(value)
+        labels = [s or k for k, s in cols]
+        if set(labels) <= set(headers):
+            order = [cols[labels.index(h)] for h in headers if h in labels]
+            return [s or k for k, s in order], [
+                [refined_json(v) if (v := ((r.get(k) or {}).get(s) if s else r.get(k))) not in (None, [], {}) else ""
+                 for k, s in order] for r in value]
+        return _refined_rows(value) if overridden else _raw_table_data(raw)
+    if isinstance(value, list) and all(isinstance(v, dict) and "item_id" in v for v in value) and not overridden:
+        return _raw_table_data(raw)  # 참조 목록(일반 건조 도시 등) — 원본 표(지역별 행)가 같은 내용
+    return refined_value(value, ftype, names)
+
+
+def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> list[dict]:
+    """획득처를 종류별 표로 — 원본 '획득 방법' 표의 헤더 순서를 쓰고, 출처 칸(장소·퀘스트 …)에 정제한 링크를 넣는다.
+    채집/조달 구분과 '원본 표에 없음'(레시피 생산품에서 보완)은 '비고' 칸."""
+    import draft_adventure_schema  # noqa: F401 — 보물지도 획득 방법 표 모양('지역/필드' 등)을 ACQ_KINDS에 등록
+    from draft_item_schema import ACQ_KINDS  # 헤더 모양 → (종류, 출처 칸)
+    kinds: dict[str, list[dict]] = {}
+    for a in acquisitions:
+        kinds.setdefault(a["종류"], []).append(a)
+    shapes = {}
+    for t in raw_tables:
+        kind = ACQ_KINDS.get(frozenset(t["headers"]))
+        if kind and kind[0] not in shapes:
+            shapes[kind[0]] = (t["headers"], kind[1])
+    key_of = {name: key for name, key in ACQ_KINDS.values()}
+    out = []
+    for kind, rows in kinds.items():
+        headers, key = shapes.get(kind, (None, key_of.get(kind)))
+        if headers is None:
+            detail_keys = [k for r in rows for k in (r["상세"] or {})]
+            headers = ([key] if key else []) + list(dict.fromkeys(detail_keys))
+        note = any(r["원본 표에 없음"] or r["종류"] == "채집/조달" for r in rows)
+        body = []
+        for r in rows:
+            cells = [refined_json(r["출처"]) if h == key else escape((r["상세"] or {}).get(h, "")) for h in headers]
+            if note:
+                marks = []
+                if r["원본 표에 없음"]:
+                    marks.append(Markup('<span class="badge text-bg-warning">원본 표에 없음</span>'))
+                if r["종류"] == "채집/조달":
+                    marks.append(Markup('<span class="badge {}">채집 구분: {}</span>').format(
+                        "text-bg-success" if r["채집 구분"] else "text-bg-light border", r["채집 구분"] or "미정"))
+                cells.append(Markup(" ").join(marks))
+            body.append(cells)
+        out.append(_table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body))
+    return out
+
+
+def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict, overridden: set,
+                    sections: dict) -> list[dict]:
+    """원본 화면 배치(속성·표 순서와 모양)는 그대로 두고 값만 정제 데이터로 바꾼 표시 목록(2026-11-14 사용자 요청).
+    정제 칸은 원본 표기(source)가 가리키는 첫 원본 속성·표 자리에 놓는다. 원본에 짝이 없는 정제 칸은 맨 끝에.
+    항목: {type: attr|table|raw|section, ...} — raw는 정제 칸이 없는 원본 그대로, section은 획득처·판매 표 자리."""
+    info = [{"f": f, "parts": _source_parts(f["source"]), "value": rec.get(f["name"]),
+             "empty": rec.get(f["name"]) in (None, [], {}, False), "overridden": f["name"] in overridden}
+            for f in fields]
+    placed: set[str] = set()
+    out: list[dict] = []
+    done_sections: set[str] = set()
+
+    def attr_row(i):
+        return {"type": "attr", "label": i["f"]["name"], "overridden": i["overridden"],
+                "html": refined_value(i["value"], i["f"]["type"], names)}
+
+    # 항목 이름에서 만든 칸(가나돌 '표시 이름', 판매NPC '역할')은 원본에 짝 속성이 없어 맨 위에
+    for i in info:
+        if any(k == "attr" and lab == "이름" for k, lab, _ in i["parts"]):
+            placed.add(i["f"]["name"])
+            if not i["empty"]:
+                out.append(attr_row(i))
+
+    for r in rows:
+        if r["type"] == "attr":
+            # 원본 표기가 이 속성을 가리키거나, 정제 칸 이름이 원본 속성 이름과 같으면(퀘스트 '난이도') 이 자리에 둔다
+            def matches(i):
+                return i["f"]["name"] == r["label"] or any(
+                    k == "attr" and _attr_matches(lab, r["label"], i["value"]) for k, lab, _ in i["parts"])
+            hits = [i for i in info if i["f"]["name"] not in placed and matches(i)]
+            covered = any(matches(i) for i in info)
+            for i in hits:
+                placed.add(i["f"]["name"])
+                if not i["empty"]:
+                    out.append(attr_row(i))
+            if not covered and ((r.get("text") or "").strip() or r.get("images")):  # 빈 원본 속성(아이콘이 빠진 칸)은 숨김
+                out.append({"type": "raw", "row": r})
+            continue
+
+        label = r.get("label")
+        whole = [i for i in info if i["f"]["name"] not in placed
+                 and any(k == "table" and lab == label and sub is None for k, lab, sub in i["parts"])]
+        subs = [i for i in info if i["f"]["name"] not in placed
+                and any(k == "table" and lab == label and sub is not None for k, lab, sub in i["parts"])]
+        for i in whole:
+            placed.add(i["f"]["name"])
+            if not i["empty"]:
+                heading = r["heading"] if len(whole) == 1 else i["f"]["name"]
+                data = _whole_table_data(i["value"], i["f"]["type"], names, r, i["overridden"])
+                out.append(_table_entry(heading, *data, i["overridden"]) if isinstance(data, tuple) else
+                           {"type": "table", "heading": heading, "overridden": i["overridden"], "html": data})
+        if subs:
+            for i in subs:
+                placed.add(i["f"]["name"])
+            if r["headers"][:2] == ["종류", "내용"]:
+                # 종류/내용 표: '필요 표 · 스킬' → 스킬 행, '필요 표 · 그 외' → 남은 조건 행들
+                body = []
+                for i in subs:
+                    sub = next(s for k, lab, s in i["parts"] if k == "table" and lab == label)
+                    if i["empty"]:
+                        continue
+                    if sub in ("그 외",) and isinstance(i["value"], list):
+                        body += [[escape(d.get("종류") or ""), refined_json(d["대상"]) if d.get("대상") else escape(d.get("내용") or "")]
+                                 for d in i["value"]]
+                    else:
+                        body.append([escape(i["f"]["name"] if sub in body_labels(subs, label) else sub),
+                                     refined_value(i["value"], i["f"]["type"], names)])
+                if body:
+                    out.append(_table_entry(r["heading"], ["종류", "내용"], body, any(i["overridden"] for i in subs)))
+            else:
+                # 한 줄 표(기본 성능 등): 원본 헤더 그대로, 정제 칸이 있는 칸만 정제 값
+                by_col = {next(s for k, lab, s in i["parts"] if k == "table" and lab == label): i for i in subs}
+                raw_row = r["rows"][0] if r["rows"] else []
+                cells = [refined_value(by_col[h]["value"], by_col[h]["f"]["type"], names) if h in by_col
+                         else (_raw_cell(raw_row[n]) if n < len(raw_row) else "") for n, h in enumerate(r["headers"])]
+                out.append(_table_entry(r["heading"], r["headers"], [cells], any(i["overridden"] for i in subs)))
+        if whole or subs:
+            continue
+        if label == "획득 방법" and sections.get("acquisitions"):
+            if "acquisitions" not in done_sections:  # 원본 '획득 방법' 표들(모양별로 여러 개) 자리에 종류별 표
+                done_sections.add("acquisitions")
+                out += _acquisition_tables(sections["acquisitions"], [t for t in rows if t.get("label") == "획득 방법"])
+            continue
+        if label == "판매 아이템" and sections.get("sales"):
+            if "sales" not in done_sections:
+                done_sections.add("sales")
+                out.append({"type": "section", "name": "sales", "raw": [t for t in rows if t.get("label") == "판매 아이템"]})
+            continue
+        out.append({"type": "raw", "row": r})
+
+    if sections.get("sales") and "sales" not in done_sections:
+        out.append({"type": "section", "name": "sales"})
+    if sections.get("acquisitions") and "acquisitions" not in done_sections:  # 원본 표 없이 레시피에서 보완한 획득처
+        out += _acquisition_tables(sections["acquisitions"], [])
+    for i in info:  # 원본에 짝이 없는 정제 칸(최대 조타 숙련도, 보너스 장비 등)
+        if i["f"]["name"] not in placed and not i["empty"]:
+            if isinstance(i["value"], list) and i["value"] and all(isinstance(v, dict) and "item_id" not in v for v in i["value"]):
+                out.append(_table_entry(i["f"]["name"], *_refined_rows(i["value"]), i["overridden"]))
+            else:
+                out.append(attr_row(i))
+    return out
+
+
+def body_labels(subs: list[dict], label: str) -> set[str]:
+    """같은 하위 행(예: '보상 표 · 두캇' — 보상금·선금)에 정제 칸이 여러 개면 행 이름을 칸 이름으로 쓴다."""
+    seen: dict[str, int] = {}
+    for i in subs:
+        for k, lab, s in i["parts"]:
+            if k == "table" and lab == label:
+                seen[s] = seen.get(s, 0) + 1
+    return {s for s, n in seen.items() if n > 1}
+
+
+# 아이템 분류 표시 — '카테고리 >> 분류' (2026-11-14 사용자 요청). 카테고리별로 분류에 해당하는 정제 칸(주, 세부).
+ITEM_CLASS_FIELDS = {
+    "consumable": ("분류", "세부 분류"), "equipment": ("장비 부위", "무기 종류"), "itemEffect": ("분류", "세부 분류"),
+    "recipe": ("생산 분류", None), "recipeBook": ("생산 분류", None), "furniture": ("수납 종류", None),
+    "certificate": ("분류", None), "itemShop": ("분류", None), "transmutation": ("정책", None),
+    "ship": ("용도", "선박 크기"), "cannon": ("포 위치", "포탄 종류"), "studdingSail": ("돛 종류", None),
+    "shipMaterial": ("재료 종류", None),
+}
+
+
+def item_classes(db: psycopg.Connection, refs: list[tuple[str, int]]) -> dict[tuple[str, int], str]:
+    """(카테고리, item_id) → '소비품 >> 전투 (해상 전투)', 교역품은 '교역품 >> 의약품 ( 카테고리 1 )'.
+    분류 칸이 없는 카테고리는 카테고리 이름만."""
+    by_cat: dict[str, set[int]] = {}
+    for c, i in refs:
+        if c and i is not None:
+            by_cat.setdefault(c, set()).add(i)
+    out = {}
+    for cat, ids in by_cat.items():
+        label = get_category_label(db, cat)
+        if cat == "tradeGoods" and _refined_table_exists(db, "tradeGoods"):
+            for r in db.execute('SELECT item_id, "품목 종류", "교역품 카테고리" FROM refined."tradeGoods" WHERE item_id = ANY(%s)',
+                                (list(ids),)):
+                out[(cat, r["item_id"])] = (f"{label} >> {r['품목 종류']} ( 카테고리 {r['교역품 카테고리']} )"
+                                            if r["품목 종류"] else label)
+        elif cat in ITEM_CLASS_FIELDS and _refined_table_exists(db, cat):
+            main, sub = ITEM_CLASS_FIELDS[cat]
+            cols = pgsql.SQL(", ").join(pgsql.Identifier(c) for c in (main, sub) if c)
+            for r in db.execute(pgsql.SQL("SELECT item_id, {} FROM {} WHERE item_id = ANY(%s)").format(
+                    cols, pgsql.Identifier("refined", cat)), (list(ids),)):
+                text = f"{label} >> {r[main]}" if r[main] else label
+                if sub and r[sub]:
+                    text += f" ({r[sub]})"
+                out[(cat, r["item_id"])] = text
+        for i in ids:
+            out.setdefault((cat, i), label)
+    return out
+
+
+def _refined_table_exists(db: psycopg.Connection, table: str) -> bool:
+    # 테이블 이름에 대문자가 있어서('tradeGoods') 따옴표로 감싸야 소문자로 바뀌지 않는다
+    return db.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (f'refined."{table}"',)).fetchone()["ok"]
+
+
+# 교환 대가 단위 — draft_npc_schema.EXCHANGE_UNITS와 같은 값(웹앱은 정제 스크립트를 import하지 않는다)
+EXCHANGE_UNITS = {"로마 코인": "개", "산업 공헌도": "점", "문화 공헌도": "점", "대형 금괴": "g"}
+
+
+def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]:
+    """refined.npc_sales 행을 판매NPC별로 묶는다. 각 행에 화면용 '값'(두캇 가격 또는 교환 대가)과 '조건'을 붙인다."""
+    sellers: dict[int, dict] = {}
+    for r in db.execute(f'SELECT * FROM refined.npc_sales WHERE {where} ORDER BY "역할", "판매자", "순서"', (param,)):
+        if r["거래 수단"] == "두캇":
+            cost = f"{r['가격']:,} 두캇" if r["가격"] is not None else None
+        else:
+            cost = f"{r['교환 대가']:,} {EXCHANGE_UNITS.get(r['거래 수단'], '')} ({r['거래 수단']})" if r["교환 대가"] is not None else None
+        cond = [refined_json(r["구매 조건"], True)] if r["구매 조건"] else []
+        cond += [escape(_format_eras(r["시대"]))] if r["시대"] else []
+        cond += [escape("중심 도시")] if r["중심 도시"] else []
+        cond += [escape(f"그룹 {r['그룹']}")] if r["그룹"] is not None else []
+        s = sellers.setdefault(r["판매자"], {"id": r["판매자"], "name": r["판매자 이름"], "role": r["역할"],
+                                            "currency": r["거래 수단"], "rows": []})
+        s["rows"].append({**r, "cost": cost, "cond": Markup(", ").join(cond)})
+    return list(sellers.values())
+
+
+def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
+    """원본 속성·표를 원본 문서 순서(position)대로 한 목록으로 — 항목 상세와 비교(정제 배치)가 같이 쓴다."""
     # attrs/tables를 원본 문서 순서(position)대로 하나의 리스트로 합쳐서 렌더링한다.
     # (예전엔 속성 전부 -> 표 전부 순으로 따로 렌더링해서, 원본에서는 "필요"/"보상" 표가
     # "분류"/"난이도" 바로 다음에 나오는데 여기선 맨 아래로 밀려나는 문제가 있었음)
@@ -756,6 +3915,7 @@ def item_detail(category, item_id):
             {
                 "type": "table",
                 "position": tr["position"],
+                "label": tr["label"],  # 정제 칸 원본 표기('기본 성능 표 · 내구도')와 맞출 때 쓴다
                 "heading": heading,
                 "headers": headers,
                 "rows": json.loads(tr["rows_json"]),
@@ -763,6 +3923,45 @@ def item_detail(category, item_id):
         )
 
     rows.sort(key=lambda r: r["position"])
+    return rows
+
+
+@app.route("/<category>/<int:item_id>")
+def item_detail(category, item_id):
+    db = get_db()
+    item = db.execute(
+        "SELECT category, item_id, name, title, description FROM items_core "
+        "WHERE category = %s AND item_id = %s",
+        (category, item_id),
+    ).fetchone()
+    if item is None:
+        abort(404)
+
+    rows = load_item_rows(db, category, item_id)
+    refined = refined_detail(db, category, item_id, rows)
+    if category == "recipe" and not (refined and refined["display"]):
+        build_recipe_plan(rows)  # 정제 데이터가 없으면 원본 표로 계획(정제가 있으면 refined_detail이 정제 레시피로 붙임)
+
+    try:
+        wiki_list = wiki_comments.fetch_comments(WIKIJS_URL, category, item_id)
+    except wiki_comments.CommentError:
+        app.logger.warning("위키 댓글 조회 실패: %s/%s", category, item_id, exc_info=True)
+        wiki_list = None  # 템플릿에서 "위키 댓글을 불러오지 못함"만 표시하고 webapp 댓글은 그대로 보여준다
+    comment_rows = db.execute(
+        "SELECT c.id, c.user_id, c.content, c.render_html, c.wiki_synced, c.wiki_comment_id, c.deleted_at, "
+        "c.created_at, c.sync_attempted_at, COALESCE(NULLIF(u.name, ''), split_part(u.email, '@', 1)) AS author "
+        "FROM item_comments c JOIN users u ON u.id = c.user_id "
+        "WHERE c.category = %s AND c.item_id = %s ORDER BY c.created_at",
+        (category, item_id),
+    ).fetchall()
+    user = current_user()
+    comments = wiki_comments.merge_comments(
+        [r for r in comment_rows if r["deleted_at"] is None],
+        wiki_list,
+        {r["wiki_comment_id"] for r in comment_rows if r["wiki_comment_id"]},
+        user["id"] if user else None,
+    )
+    retry_comment_sync(comment_rows)
 
     return render_template(
         "item.html",
@@ -771,11 +3970,794 @@ def item_detail(category, item_id):
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         rows=rows,
+        refined=refined,
         backlinks=get_backlinks(db, category, item_id),
+        wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
+        comments=comments,
+        wiki_comments_failed=wiki_list is None,
+        comment_error=request.args.get("comment_error"),
+        comment_max_chars=wiki_comments.MAX_CONTENT_CHARS,
     )
 
 
+def sync_comments(comment_ids: list[int]) -> None:
+    """webapp 댓글들을 위키 사본에 반영한다. 실패하면 행이 미반영으로 남고 나중에 retry_comment_sync가
+    다시 시도한다 — 사용자 요청은 실패로 돌리지 않는다."""
+    if not comment_ids or not (WIKI_DATABASE_URL and wiki_comment_bot.email and wiki_comment_bot.password):
+        return
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row, autocommit=True) as conn:
+        for cid in comment_ids:
+            result = wiki_comments.sync_comment(conn, cid, wiki_comment_bot, wiki_comment_db)
+            if result not in ("synced", "deleted", "busy", "rate"):
+                app.logger.warning("위키 댓글 사본 반영 실패: comment_id=%s %s", cid, result)
+
+
+def retry_comment_sync(comment_rows: list[dict]) -> None:
+    """항목 페이지를 열 때, 위키에 아직 반영 안 된 댓글이 있으면 백그라운드로 다시 시도한다.
+    페이지 렌더링은 기다리지 않는다. 같은 댓글은 COMMENT_RETRY_SECONDS에 한 번만."""
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=COMMENT_RETRY_SECONDS)
+    pending = [
+        r["id"] for r in comment_rows
+        if (not r["wiki_synced"] or r["deleted_at"] is not None)
+        and (r["sync_attempted_at"] is None or r["sync_attempted_at"] < cutoff)
+    ]
+    if pending:
+        threading.Thread(target=sync_comments, args=(pending,), daemon=True).start()
+
+
+def _comment_user(category: str, item_id: int):
+    """댓글 작성/수정/삭제 공통 — (사용자, 항목 주소). 비로그인이면 로그인 후 항목 페이지로 돌아오게 한다."""
+    item_url = url_for("item_detail", category=category, item_id=item_id)
+    user = current_user()
+    if user is None:
+        if not LOGIN_ENABLED:
+            abort(403)
+        abort(redirect(url_for("login", next=item_url)))
+    return user, item_url
+
+
+def _comment_fail(item_url: str, code: str):
+    return redirect(f"{item_url}?{urlencode({'comment_error': code})}#wiki-comments")
+
+
+def _own_comment(category: str, item_id: int, comment_id: int, user: dict) -> None:
+    """본인 댓글이 아니면 404/403."""
+    row = get_db().execute(
+        "SELECT user_id FROM item_comments WHERE id = %s AND category = %s AND item_id = %s AND deleted_at IS NULL",
+        (comment_id, category, item_id),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    if row["user_id"] != user["id"]:
+        abort(403)
+
+
+@app.route("/<category>/<int:item_id>/comments", methods=["POST"])
+def item_comment_create(category, item_id):
+    """항목 페이지 하단 폼 — webapp 계정으로 댓글을 저장하고 위키 문서에 봇 사본을 올린다.
+    Google 로그인 사용자 누구나."""
+    user, item_url = _comment_user(category, item_id)
+    db = get_db()
+    if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone() is None:
+        abort(404)
+    try:
+        content = wiki_comments.validate_content(request.form.get("content"))
+    except wiki_comments.CommentError as e:
+        return _comment_fail(item_url, e.code)
+    comment_id = db.execute(
+        "INSERT INTO item_comments (category, item_id, user_id, content) VALUES (%s, %s, %s, %s) RETURNING id",
+        (category, item_id, user["id"], content),
+    ).fetchone()["id"]
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#comment-{comment_id}")
+
+
+@app.route("/<category>/<int:item_id>/comments/<int:comment_id>/edit", methods=["POST"])
+def item_comment_edit(category, item_id, comment_id):
+    """본인 댓글 수정 — 저장 후 위키 사본도 고친다."""
+    user, item_url = _comment_user(category, item_id)
+    _own_comment(category, item_id, comment_id, user)
+    try:
+        content = wiki_comments.validate_content(request.form.get("content"))
+    except wiki_comments.CommentError as e:
+        return _comment_fail(item_url, e.code)
+    db = get_db()
+    db.execute(
+        "UPDATE item_comments SET content = %s, wiki_synced = false, updated_at = now() WHERE id = %s",
+        (content, comment_id),
+    )
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#comment-{comment_id}")
+
+
+@app.route("/<category>/<int:item_id>/comments/<int:comment_id>/delete", methods=["POST"])
+def item_comment_delete(category, item_id, comment_id):
+    """본인 댓글 삭제 — webapp 목록에선 바로 사라지고, 위키 사본이 지워지면 행도 지운다."""
+    user, item_url = _comment_user(category, item_id)
+    _own_comment(category, item_id, comment_id, user)
+    db = get_db()
+    db.execute("UPDATE item_comments SET deleted_at = now() WHERE id = %s", (comment_id,))
+    db.commit()
+    sync_comments([comment_id])
+    return redirect(f"{item_url}#wiki-comments")
+
+
+COMMENT_IMAGE_ERRORS = {
+    "image_type": "PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.",
+    "image_too_large": "이미지는 5MB까지 올릴 수 있습니다.",
+    "image_empty": "이미지가 비어 있습니다.",
+    "not_configured": "이 서버에서는 댓글 이미지 업로드가 설정되지 않았습니다.",
+}
+
+
+@app.route("/<category>/<int:item_id>/comments/image", methods=["POST"])
+def item_comment_image(category, item_id):
+    """댓글 입력칸에 붙여넣은 이미지(static/comment_paste_image.js)를 위키 문서별 에셋 폴더에 올리고
+    댓글에 넣을 Markdown을 돌려준다. 올리는 건 댓글봇 계정이다."""
+    if current_user() is None:
+        return {"error": "로그인이 필요합니다."}, 401
+    exists = get_db().execute(
+        "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+    ).fetchone()
+    if exists is None:
+        abort(404)
+    file = request.files.get("image")
+    if file is None:
+        return {"error": COMMENT_IMAGE_ERRORS["image_empty"]}, 400
+    data = file.read(wiki_comments.MAX_IMAGE_BYTES + 1)
+    try:
+        markdown = wiki_comment_bot.upload_image(category, item_id, data, file.mimetype, WIKIJS_PUBLIC_URL)
+    except wiki_comments.CommentError as e:
+        if e.code not in COMMENT_IMAGE_ERRORS:
+            app.logger.warning("댓글 이미지 업로드 실패: %s/%s %s", category, item_id, e)
+            return {"error": "이미지를 올리지 못했습니다. 잠시 후 다시 시도하세요."}, 502
+        return {"error": COMMENT_IMAGE_ERRORS[e.code]}, 400
+    return {"markdown": markdown}
+
+
+@app.route("/recipe/<int:item_id>/produce")
+def recipe_produce(item_id):
+    """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.
+    입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>/제외할 재료 skip/보유량 have_<category>_<id>/
+    창고 슬롯 slot1~4)은 전부 쿼리 파라미터."""
+    db = get_db()
+    ends = produce_ends()
+    data = recipe_produce_data(item_id, ends)
+    if data is None:
+        abort(404)
+    response = make_response(render_template(
+        "produce.html", **data,
+        group_title=get_group_title(db, "recipe"),
+        category_label=get_category_label(db, "recipe"),
+    ))
+    save_produce_ends(response, ends)
+    return response
+
+
+def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
+    """레시피 생산 계산 — 화면(recipe_produce)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends. 없는 레시피면 None."""
+    db = get_db()
+    cache: dict = {}
+    recipe = load_produce_recipe(db, item_id, cache)
+    if recipe is None:
+        return None
+    count = max(1, request.args.get("count", 1, type=int))
+    choices, skip, given, slot_caps = parse_produce_args()
+
+    def build(n):
+        have = {"given": given, "left": dict(given), "shown": set()}
+        tree = build_produce_tree(db, item_id, n, choices, skip, have, cache)
+        return tree, have, collect_purchases(tree)
+
+    max_crafts = None
+    caps = [cap for cap in slot_caps if cap is not None]
+    if caps:
+        max_crafts = find_max_storage_crafts(lambda n: build(n)[2], caps)
+        if request.args.get("fill") and max_crafts:  # 슬롯을 입력하면 제작 횟수를 최대값으로 채운다
+            count = max_crafts
+    tree, have, purchases = build(count)
+    storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
+    cities = get_place_coords(db)
+    productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
+    stop_penalty = get_produce_stop_penalty(db)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
+    top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
+    books = collect_recipe_books(tree, {top_book["item_id"]: top_book} if top_book else {})
+    return dict(
+        recipe=recipe,
+        count=count,
+        tree=tree,
+        purchases=list(purchases.values()),
+        route=route,
+        stop_penalty=stop_penalty,
+        books=list(books.values()),
+        start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
+        start=ends["start"],
+        end=ends["end"],
+        # 지금 트리에 안 보이는 재료(구매로 바꿔 접힌 하위 재료 등)의 보유량도 다시 펼칠 때를 위해 유지
+        hidden_have={k: v for k, v in given.items() if k not in have["shown"]},
+        slot_caps=slot_caps,
+        has_storage_goods=bool(caps) or bool(storage_goods(purchases)),
+        storage=storage,
+    )
+
+
+@app.route("/quest/<int:item_id>/route")
+def quest_route(item_id):
+    """퀘스트 공략 동선 — 공략을 정류지(장소) 순서로 묶은 목록과 지도(정제 적재 때 만든 refined.quest_route).
+    번호 단계가 없는 자유 서술 공략은 원문만 보여준다."""
+    data = quest_route_data(item_id)
+    if data is None:
+        abort(404)
+    db = get_db()
+    return render_template(
+        # partial=1: 퀘스트 상세의 공략 팝업이 fetch로 불러가는 본문만 (quest_route_popup.js)
+        "_quest_route_body.html" if request.args.get("partial") else "quest_route.html",
+        **data,
+        colors=QUEST_MARK_COLORS,
+        group_title=get_group_title(db, "quest"),
+        category_label=get_category_label(db, "quest"),
+    )
+
+
+def quest_route_data(item_id: int) -> dict | None:
+    """퀘스트 하나의 공략 동선 계산 — 화면(quest_route)과 API가 같이 쓴다. 정제 데이터가 없거나 없는 퀘스트면 None."""
+    db = get_db()
+    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
+        return None
+    guide = quest_guide(db, item_id)
+    if guide is None:
+        return None
+    stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
+    return dict(
+        quest=guide["quest"],
+        stops=stops,
+        guide_mode=guide["mode"],
+        purchases=guide["purchases"],
+        step_count=sum(len(s["steps"]) for s in stops),
+        route_map=build_quest_map(stops),
+    )
+
+
+@app.route("/quest/route")
+def quest_combo():
+    """퀘스트 통합 공략(plan-quest-combo.md) — 담은 퀘스트(items=id 쉼표, 최대 QUEST_COMBO_MAX개)의 공략 정류지를
+    각 퀘스트 단계 순서는 지키면서 항로가 가장 짧게 끼워 넣은 동선과 지도. 담기 목록은 static/quest_cart.js."""
+    data = quest_combo_data()
+    if data is None:
+        abort(404)
+    return render_template("quest_combo.html", **data, colors=QUEST_MARK_COLORS)
+
+
+def quest_combo_data() -> dict | None:
+    """퀘스트 통합 공략 계산 — 화면(quest_combo)과 API가 같이 쓴다. 입력은 request.args. 정제 데이터가 없으면 None."""
+    db = get_db()
+    if not _refined_on(db, "quest", "quest_route", "field", "dungeon", "sea"):
+        return None
+    guides, seen = [], set()
+    for part in request.args.get("items", "").split(","):
+        qid = int(part) if part.strip().isdigit() else None
+        guide = quest_guide(db, qid) if qid and qid not in seen and len(guides) < QUEST_COMBO_MAX else None
+        if guide:
+            seen.add(qid)
+            guides.append(guide)
+    # 보고 옵션 — return=1: 퀘스트마다 의뢰 장소로 돌아가 보고, report=도시: 그 도시에서 보고(돌아가기를 고르면 무시)
+    back = request.args.get("return") == "1"
+    coords = get_place_coords(db)
+    report_options = sorted(n for n, c in coords.items() if c["category"] == "city" and c["xy"] and not c["via"])
+    report = request.args.get("report", "").strip()
+    report = report if not back and report in report_options else None
+    seqs = [g["stops"] for g in guides]
+    if back or report:
+        target = None
+        if report:
+            c = coords[report]
+            target = resolve_quest_stops(db, [{"place": {"category": "city", "item_id": c["item_id"], "name": report},
+                                               "label": report, "xy": None, "steps": []}])[0]
+        seqs = [with_report_stop(g, target) for g in guides]
+    stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops(seqs, sea_distance, QUEST_STOP_PENALTY)))
+    return dict(
+        guides=guides,
+        back=back,
+        report=report,
+        report_options=report_options,
+        combo_max=QUEST_COMBO_MAX,
+        stops=stops,
+        step_count=sum(len(s["steps"]) for s in stops),
+        route_map=build_quest_map(stops),
+    )
+
+
+@app.route("/produce")
+def produce_cart():
+    """생산 담기 — 담은 레시피 여러 개를 레시피별 제작 횟수만큼 같이 생산하는 계획. items=레시피 id(쉼표, 담은 순서),
+    count_<id>=제작 횟수. 나머지 입력은 단일 생산 페이지와 같고 조달·제외·보유량은 레시피끼리 공유한다(보유량은
+    담은 순서대로 한 번만 차감). 구매 목록·생산(같은 중간재는 합산)을 합쳐 동선을 한 번 짠다. 창고 슬롯은 적재 확인만."""
+    ends = produce_ends()
+    response = make_response(render_template("produce_cart.html", **produce_cart_data(ends)))
+    save_produce_ends(response, ends)
+    return response
+
+
+def produce_cart_data(ends: dict) -> dict:
+    """생산 담기 계산 — 화면(produce_cart)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends."""
+    db = get_db()
+    cache: dict = {}
+    entries, seen = [], set()
+    for part in request.args.get("items", "").split(","):
+        rid = int(part) if part.strip().isdigit() else None
+        recipe = load_produce_recipe(db, rid, cache) if rid and rid not in seen else None
+        if recipe:
+            seen.add(rid)
+            entries.append({"recipe": recipe, "count": max(1, request.args.get(f"count_{rid}", 1, type=int))})
+    choices, skip, given, slot_caps = parse_produce_args()
+    have = {"given": given, "left": dict(given), "shown": set()}
+    purchases, productions, books = {}, {}, {}
+    for e in entries:
+        r = e["recipe"]
+        e["tree"] = build_produce_tree(db, r["item_id"], e["count"], choices, skip, have, cache)
+        collect_purchases(e["tree"], purchases)
+        key, entry = top_production(r, 0, e["tree"])
+        top = productions.setdefault(key, entry)
+        top["crafts"] += e["count"]
+        top["deps"] |= entry["deps"]
+        collect_productions(e["tree"], productions)
+        if r["book"] and not r["npcs"]:
+            books.setdefault(r["book"]["item_id"], r["book"])
+        collect_recipe_books(e["tree"], books)
+    productions = route_productions(productions)
+    cities = get_place_coords(db)
+    stop_penalty = get_produce_stop_penalty(db)
+    goods = storage_goods(purchases)
+    caps = [cap for cap in slot_caps if cap is not None]
+    # 교역품이 창고를 넘을 때만 중간 제작을 계산에 넣는다. 다 들어가면 기존 동선 그대로다.
+    cargo = ({"steps": collect_craft_steps(entries), "caps": caps}
+             if caps and sum(p["total"] for p in goods) > sum(caps) else None)
+    route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins(), cargo)
+    storage = {"goods": goods, "total": sum(p["total"] for p in goods), "cap_sum": sum(caps),
+               "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
+    return dict(
+        entries=entries,
+        cart=[f"{e['recipe']['item_id']}:{e['count']}" for e in entries],
+        purchases=list(purchases.values()),
+        route=route,
+        stop_penalty=stop_penalty,
+        books=list(books.values()),
+        start_options=sorted(n for n, c in cities.items() if c["category"] == "city" and c["xy"] and not c["via"]),
+        start=ends["start"],
+        end=ends["end"],
+        hidden_have={k: v for k, v in given.items() if k not in have["shown"]},
+        slot_caps=slot_caps,
+        has_storage_goods=bool(caps) or bool(goods),
+        storage=storage,
+    )
+
+
+def parse_produce_args() -> tuple[dict, set, dict, list]:
+    """생산 페이지 공통 입력 — 재료별 조달 방법(src_<key>), 제외할 재료(skip), 보유량(have_<key>), 창고 슬롯(slot1~4)."""
+    choices = {k[4:]: v for k, v in request.args.items() if k.startswith("src_")}
+    skip = set(request.args.getlist("skip"))
+    given = {}
+    for k, v in request.args.items():
+        if k.startswith("have_") and v.strip().isdigit() and int(v) > 0:
+            given[k[5:]] = int(v)
+    slot_caps = []
+    for i in range(1, 5):
+        v = (request.args.get(f"slot{i}") or "").strip()
+        slot_caps.append(int(v) if v.isdigit() else None)
+    return choices, skip, given, slot_caps
+
+
+def parse_route_pins() -> dict:
+    """사용자가 고른 구입 도시(buy_at_<구매 키>), NPC 생산 도시(make_at_<레시피 id>), 구입처 없는 재료를 싣는
+    도시(join_at_<구매 키>). 빈 값 = 자동(싣는 도시는 동선에 넣지 않음)."""
+    pins = {"buy": {}, "make": {}, "join": {}}
+    for k, v in request.args.items():
+        if k.startswith("buy_at_") and v:
+            pins["buy"][k[7:]] = v
+        elif k.startswith("join_at_") and v:
+            pins["join"][k[8:]] = v
+        elif k.startswith("make_at_") and k[8:].isdigit() and v:
+            pins["make"][int(k[8:])] = v
+    return pins
+
+
+def produce_ends() -> dict:
+    """출발/도착 도시는 쿼리에 있으면 그 값을 쓰고 저장(빈 값 = 자동/없음이면 삭제),
+    없으면 지난번에 저장한 값을 쓴다 — 다른 레시피 생산 페이지·생산 담기에서도 이어서 쓰도록.
+    로그인 사용자는 계정(user_settings)에, 비로그인은 쿠키에 저장한다. 로그인 사용자도 계정에
+    값이 없으면 쿠키를 읽어서, 로그인 전에 고른 도시가 그대로 이어진다."""
+    ends = {}
+    for param in ("start", "end"):
+        arg = request.args.get(param)
+        if arg is None:
+            mine = get_user_setting(f"produce_{param}")
+            arg = mine if mine is not None else unquote(request.cookies.get(f"produce_{param}", ""))
+        ends[param] = arg or None
+    return ends
+
+
+def save_produce_ends(response, ends: dict) -> None:
+    if g.get("snapshot"):  # 저장 목록용으로 다시 그릴 때는 사용자의 현재 출발/도착지를 건드리지 않는다
+        return
+    for param in ("start", "end"):
+        if param not in request.args:
+            continue
+        if current_user() is not None:
+            # 빈 값(자동)도 ""로 남겨야 다음 요청에서 예전 쿠키 값으로 되살아나지 않는다
+            set_user_setting(f"produce_{param}", ends[param] or "")
+        elif ends[param]:
+            response.set_cookie(f"produce_{param}", quote(ends[param]), max_age=365 * 24 * 3600, samesite="Lax")
+        else:
+            response.delete_cookie(f"produce_{param}")
+
+
+def _merge_hidden_tabs(url: str, detail: dict) -> dict:
+    """탭 전환으로만 노출되는 표/속성(예: equippedEffect의 검/곤봉/지팡이... 8탭)을
+    Playwright로 마저 수집해서 합친다.
+
+    scrape_hidden_tabs.crawl_one()을 그대로 재사용하려 했으나, 그 함수의 중복 제거
+    기준(라벨+헤더)이 이 카테고리엔 안 맞는다는 걸 실측으로 확인했다 — equippedEffect의
+    "장비품" 표는 탭 8개가 전부 같은 라벨/같은 헤더(컬럼 구성이 동일)이고 행 내용만
+    다른데, crawl_one은 라벨+헤더만 보고 두 번째 탭부터 전부 "이미 본 표"로 오판해서
+    버린다(실측: 8탭을 다 클릭했지만 실제로 남은 새 표는 1개뿐이었음). 그래서 탭
+    클릭 루프는 재사용하되, 중복 판정에 rows까지 포함시키고 표 라벨에 탭 이름을
+    붙여서(예: "장비품 (검)") 구분되게 새로 작성했다."""
+    baseline_table_sigs = {
+        (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
+        for t in detail["tables"]
+    }
+    baseline_attr_sigs = {(a["label"], a["text"]) for a in detail["attrs"]}
+
+    new_tables: list[dict] = []
+    new_attrs: list[dict] = []
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_default_timeout(10000)
+        page.set_default_navigation_timeout(15000)
+        page.on("dialog", lambda d: d.dismiss())
+        try:
+            page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            page.wait_for_timeout(500)
+
+            visited: set[str] = set()
+            start = time.monotonic()
+            for _ in range(scrape_hidden_tabs.MAX_TABS_PER_ITEM):
+                if time.monotonic() - start > scrape_hidden_tabs.PER_ITEM_DEADLINE_SEC:
+                    break
+                candidate = None
+                for b in page.query_selector_all("button"):
+                    cls = b.get_attribute("class") or ""
+                    if cls.strip() == scrape_hidden_tabs.INACTIVE_MARKER or all(
+                        tok in cls for tok in scrape_hidden_tabs.INACTIVE_MARKER.split()
+                    ):
+                        label = b.inner_text().strip()
+                        if label and label not in visited:
+                            candidate = label
+                            break
+                if candidate is None:
+                    break
+                visited.add(candidate)
+                try:
+                    page.get_by_role("button", name=candidate, exact=True).first.click(timeout=3000)
+                except Exception:
+                    continue
+                page.wait_for_timeout(350)
+
+                tab_detail = build_structured_db.extract_detail(page.content())
+                if tab_detail is None:
+                    continue
+                for t in tab_detail["tables"]:
+                    sig = (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
+                    if sig in baseline_table_sigs:
+                        continue
+                    baseline_table_sigs.add(sig)
+                    t = {**t, "label": f"{t['label']} ({candidate})"}
+                    new_tables.append(t)
+                for a in tab_detail["attrs"]:
+                    sig = (a["label"], a["text"])
+                    if sig in baseline_attr_sigs:
+                        continue
+                    baseline_attr_sigs.add(sig)
+                    new_attrs.append(a)
+        finally:
+            browser.close()
+
+    positions = [t["position"] for t in detail["tables"]] + [a["position"] for a in detail["attrs"]]
+    next_pos = (max(positions) + 1) if positions else 0
+    for item in new_tables + new_attrs:
+        item["position"] = next_pos
+        next_pos += 1
+
+    return {
+        "title": detail["title"],
+        "description": detail["description"],
+        "attrs": detail["attrs"] + new_attrs,
+        "tables": detail["tables"] + new_tables,
+    }
+
+
+@app.route("/import", methods=["GET", "POST"])
+@allowed_required
+def item_import():
+    """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
+    기본은 추가 전용(이미 등록된 항목은 덮어쓰지 않고 안내만) — "덮어쓰기" 체크박스를
+    켜면 이미 등록된 항목도 원본에서 다시 받아 갱신한다(예: 숨은 탭 데이터 보완처럼
+    원본 파싱 로직이 나아진 뒤 기존 항목을 다시 받아야 할 때)."""
+    db = get_db()
+    if request.method == "POST":
+        url = request.form.get("url", "").strip()
+        overwrite = request.form.get("overwrite") == "1"
+        # 대량 백필(예: 숨은 탭 데이터 보완)처럼 /import를 짧은 시간에 반복 호출할 때 쓴다
+        # — 임베딩/Wiki.js 문서/청크(느림, 카테고리·위키 전체 스캔 포함)는 건너뛰고 파생
+        # 테이블만 갱신해서 백그라운드 큐가 며칠치로 밀리는 걸 피한다. 배치가 끝난 뒤
+        # build_embeddings.py/build_wikijs_pages.py --all/build_wiki_chunks.py를 한 번만
+        # 수동으로 돌리면 된다.
+        light_pipeline = request.form.get("light_pipeline") == "1"
+        m = ORIGIN_DETAIL_URL_RE.search(url)
+        if not m:
+            return render_template("item_import.html", url=url, error="올바른 상세 페이지 링크가 아닙니다.")
+        category, item_id = m.group(1), int(m.group(2))
+
+        if not db.execute(
+            "SELECT 1 FROM category_localization WHERE slug = %s", (category,)
+        ).fetchone():
+            return render_template("item_import.html", url=url, error=f"알 수 없는 카테고리입니다: {category}")
+
+        existing = db.execute(
+            "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+        ).fetchone()
+        if existing and not overwrite:
+            return render_template(
+                "item_import.html",
+                url=url,
+                error=None,
+                already_exists=True,
+                category=category,
+                item_id=item_id,
+            )
+
+        fetch_url = f"{ORIGIN_BASE_URL}/db/{category}/{item_id}"
+        try:
+            resp = requests.get(fetch_url, headers={"User-Agent": ORIGIN_USER_AGENT}, timeout=15)
+            resp.raise_for_status()
+            resp.encoding = "utf-8"
+        except requests.RequestException as e:
+            return render_template("item_import.html", url=url, error=f"원본 페이지를 가져오지 못했습니다: {e}")
+
+        detail = build_structured_db.extract_detail(resp.text)
+        if detail is None or not detail["title"]:
+            return render_template("item_import.html", url=url, error="원본 페이지를 해석할 수 없습니다.")
+
+        if scrape_hidden_tabs.INACTIVE_MARKER in resp.text:
+            try:
+                detail = _merge_hidden_tabs(fetch_url, detail)
+            except Exception as e:
+                return render_template(
+                    "item_import.html", url=url,
+                    error=f"탭 뒤에 숨은 데이터를 가져오는 중 오류가 발생했습니다: {e}",
+                )
+
+        wdb = get_write_db()
+        try:
+            _save_item(
+                wdb, category, item_id, detail["title"], detail["title"], detail["description"],
+                detail["attrs"], detail["tables"],
+            )
+        finally:
+            wdb.close()
+        run_pipeline_async(category, full=not light_pipeline)
+        return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    return render_template("item_import.html", url="", error=None)
+
+
+@app.route("/admin/run-full-pipeline", methods=["POST"])
+def admin_run_full_pipeline():
+    """sync_apply.py가 light_pipeline 배치 반영을 끝낸 뒤 호출한다 — 배치 동안 건너뛴
+    임베딩/Wiki.js 문서·청크를 한 번에 마무리(전부 자체 증분이라 --all로 돌려도 안전).
+    `Authorization: Bearer <ADMIN_TOKEN>` 필요 — 미설정/불일치면 403."""
+    if not ADMIN_TOKEN:
+        abort(403)
+    auth = request.headers.get("Authorization", "")
+    if auth != f"Bearer {ADMIN_TOKEN}":
+        abort(403)
+    run_finalize_pipeline_async()
+    return {"status": "queued"}, 202
+
+
+@app.route("/admin/known-items", methods=["GET"])
+def admin_known_items():
+    """sync_check.py가 diff 기준선을 잡을 때 쓴다 — 이미 items_core에 있는 (category,
+    item_id)를 전부 돌려줘서, sync 컨테이너가 로컬 상태 파일이 비어있는 첫 실행(또는
+    볼륨 유실 후 재기동)에도 "원본에는 있는데 우리 DB엔 없는" 진짜 신규 항목만 diff로
+    잡게 한다 — 이게 없으면 첫 실행이 기존에 이미 있던 항목까지 전부 diff로 오인해서
+    불필요하게 재수집하거나, 반대로 원본과의 기존 격차를 diff 0건으로 놓치게 된다(실제로
+    2026-09-10 첫 배포 때 33,593건 중 53건이 격차로 있었는데 이 엔드포인트 없이는 못
+    잡았음). `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    if not ADMIN_TOKEN:
+        abort(403)
+    auth = request.headers.get("Authorization", "")
+    if auth != f"Bearer {ADMIN_TOKEN}":
+        abort(403)
+    db = get_db()
+    rows = db.execute("SELECT category, item_id FROM items_core").fetchall()
+    result: dict[str, list[int]] = {}
+    for row in rows:
+        result.setdefault(row["category"], []).append(row["item_id"])
+    return result, 200
+
+
+def _require_admin_token() -> None:
+    if not _has_admin_token():
+        abort(403)
+
+
+@app.route("/api/sell-prices/meta", methods=["GET"])
+def sell_prices_meta():
+    """sell_price_app의 항구 선택 필드·품목 매칭 목록. `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    _require_admin_token()
+    db = get_db()
+    cities = db.execute(
+        'SELECT c.item_id, c.name, c."문화권" AS culture_id, cu.name AS culture FROM refined.city c '
+        "LEFT JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = c.\"문화권\" ORDER BY c.name"
+    ).fetchall()
+    goods = db.execute("SELECT item_id, name FROM items_core WHERE category = 'tradeGoods' ORDER BY name").fetchall()
+    return {"cities": cities, "goods": goods}, 200
+
+
+def _sell_price_rows(db, where: str, params: tuple):
+    return db.execute(
+        "SELECT p.city_id, c.name AS city, p.culture_id, cu.name AS culture, p.goods_id, g.name AS goods, "
+        "p.base_price, p.observed_price, p.observed_percent, p.updated_by, p.updated_at "
+        "FROM trade_sell_prices p "
+        "LEFT JOIN items_core c ON c.category = 'city' AND c.item_id = p.city_id "
+        "LEFT JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = p.culture_id "
+        "LEFT JOIN items_core g ON g.category = 'tradeGoods' AND g.item_id = p.goods_id "
+        f"WHERE {where} ORDER BY c.name, g.name", params
+    ).fetchall()
+
+
+@app.route("/api/sell-prices", methods=["GET", "POST"])
+def sell_prices_api():
+    """교역품 100% 매각 단가 조회(GET ?city_id= 또는 ?culture_id=)와 저장(POST).
+    POST 본문: {"city_id": n, "entries": [{"goods_id": n, "price": 722, "percent": 74}], "by": "앱 이름(선택)"}
+    100% 단가 = round(price × 100 / percent), 문화권은 refined.city에서 채운다. `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
+    _require_admin_token()
+    db = get_db()
+    if request.method == "GET":
+        for key, col in (("city_id", "p.city_id"), ("culture_id", "p.culture_id")):
+            if request.args.get(key, "").isdigit():
+                return {"prices": _sell_price_rows(db, f"{col} = %s", (int(request.args[key]),))}, 200
+        return {"prices": _sell_price_rows(db, "TRUE", ())}, 200
+
+    body = request.get_json(silent=True) or {}
+    city_id, entries = body.get("city_id"), body.get("entries")
+    if not isinstance(city_id, int) or not isinstance(entries, list) or not entries:
+        return {"error": "city_id(정수)와 entries(목록)가 필요합니다"}, 400
+    city = db.execute('SELECT "문화권" AS culture_id FROM refined.city WHERE item_id = %s', (city_id,)).fetchone()
+    if city is None:
+        return {"error": f"없는 항구: {city_id}"}, 400
+    rows = []
+    for e in entries:
+        goods_id, price, percent = (e.get(k) if isinstance(e, dict) else None for k in ("goods_id", "price", "percent"))
+        if not all(isinstance(v, int) and v > 0 for v in (goods_id, price, percent)):
+            return {"error": f"goods_id·price·percent는 양의 정수여야 합니다: {e}"}, 400
+        rows.append((goods_id, price, percent, round(price * 100 / percent)))
+    goods_ids = [r[0] for r in rows]
+    known = {r["item_id"] for r in db.execute(
+        "SELECT item_id FROM items_core WHERE category = 'tradeGoods' AND item_id = ANY(%s)", (goods_ids,))}
+    if missing := sorted(set(goods_ids) - known):
+        return {"error": f"없는 교역품: {missing}"}, 400
+    by = str(body.get("by") or "api")[:100]
+    for goods_id, price, percent, base in rows:
+        db.execute(
+            "INSERT INTO trade_sell_prices (city_id, culture_id, goods_id, base_price, observed_price, observed_percent, updated_by) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (city_id, goods_id) DO UPDATE SET "
+            "culture_id = EXCLUDED.culture_id, base_price = EXCLUDED.base_price, observed_price = EXCLUDED.observed_price, "
+            "observed_percent = EXCLUDED.observed_percent, updated_by = EXCLUDED.updated_by, updated_at = now()",
+            (city_id, city["culture_id"], goods_id, base, price, percent, by),
+        )
+    db.commit()
+    return {"saved": _sell_price_rows(db, "p.city_id = %s AND p.goods_id = ANY(%s)", (city_id, goods_ids))}, 200
+
+
+@app.route("/sell-prices")
+def sell_prices_page():
+    """sell_price_app으로 저장한 교역품 100% 매각 단가 표. 항구·문화권·교역품 이름으로 거른다(허용 계정 전용, 게이트)."""
+    db = get_db()
+    city_id, culture_id = request.args.get("city", ""), request.args.get("culture", "")
+    goods = request.args.get("goods", "").strip()
+    where, params = ["TRUE"], []
+    if city_id.isdigit():
+        where.append("p.city_id = %s")
+        params.append(int(city_id))
+    if culture_id.isdigit():
+        where.append("p.culture_id = %s")
+        params.append(int(culture_id))
+    if goods:
+        where.append("replace(g.name, ' ', '') LIKE %s")
+        params.append("%" + goods.replace(" ", "").replace("%", r"\%").replace("_", r"\_") + "%")
+    rows = _sell_price_rows(db, " AND ".join(where), tuple(params))
+    # 거르기 선택지는 저장된 데이터에 있는 항구·문화권만
+    cities = db.execute(
+        "SELECT DISTINCT p.city_id AS id, c.name FROM trade_sell_prices p "
+        "JOIN items_core c ON c.category = 'city' AND c.item_id = p.city_id ORDER BY c.name").fetchall()
+    cultures = db.execute(
+        "SELECT DISTINCT p.culture_id AS id, cu.name FROM trade_sell_prices p "
+        "JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = p.culture_id ORDER BY cu.name").fetchall()
+    total = db.execute("SELECT COUNT(*) AS n FROM trade_sell_prices").fetchone()["n"]
+    return render_template("sell_prices.html", rows=rows, cities=cities, cultures=cultures, total=total,
+                           city_id=city_id, culture_id=culture_id, goods=goods)
+
+
+def _wiki_cors(resp):
+    """Wiki.js 페이지(WIKIJS_PUBLIC_URL)에 주입된 static/wiki_refine.js만 호출할 수 있게 한다."""
+    parts = urlsplit(WIKIJS_PUBLIC_URL)
+    resp.headers["Access-Control-Allow-Origin"] = f"{parts.scheme}://{parts.netloc}"
+    resp.headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+    resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    resp.headers["Vary"] = "Origin"
+    return resp
+
+
+@app.route("/wiki/refine", methods=["POST", "OPTIONS"])
+def wiki_refine_route():
+    """Wiki.js 보기 페이지의 "AI 다듬기" 버튼(static/wiki_refine.js)이 호출한다. 문서
+    Markdown을 DeepSeek으로 다듬고 본문에 나온 DHO 항목에 위키 링크를 걸어서 돌려준다.
+    저장은 하지 않는다 — 브라우저가 사용자 확인 후 사용자 JWT로 Wiki.js에 직접 저장.
+    `Authorization: Bearer <Wiki.js JWT>` 필요(편집 그룹 사용자만, API 비용 보호)."""
+    if request.method == "OPTIONS":
+        return _wiki_cors(make_response("", 204))
+    if not DEEPSEEK_API_KEY:
+        return _wiki_cors(make_response({"error": "서버에 DEEPSEEK_API_KEY가 설정되지 않았어요."}, 503))
+    if not wiki_refine.is_wiki_editor(WIKIJS_URL, request.headers.get("Authorization", ""), WIKI_EDITOR_GROUPS):
+        return _wiki_cors(make_response({"error": "위키 편집 그룹 사용자만 쓸 수 있어요."}, 401))
+    payload = request.get_json(silent=True) or {}
+    items = get_db().execute(
+        "SELECT c.category, c.item_id, COALESCE(c.name, c.title) AS name, "
+        "COALESCE(l.label_ko, c.category) AS label "
+        "FROM items_core c LEFT JOIN category_localization l ON l.slug = c.category"
+    ).fetchall()
+    result: dict = {}
+
+    def work():
+        try:
+            result.update(wiki_refine.refine(
+                payload.get("content") or "", payload.get("path") or "", items,
+                DEEPSEEK_API_BASE_URL, DEEPSEEK_API_KEY, DEEPSEEK_MODEL,
+            ))
+        except wiki_refine.RefineError as e:
+            result["error"] = str(e)
+        except Exception:
+            app.logger.exception("wiki refine 실패")
+            result["error"] = "AI 다듬기 중 서버 오류가 났어요."
+
+    # 실서비스는 Cloudflare(응답 시작까지 100초 제한, 무료 플랜은 변경 불가) → nginx(기본 60초)
+    # 뒤에 있는데, DeepSeek 응답이 실측 70초 가까이 걸려서 끊길 수 있음 — 응답을 바로 시작하고
+    # 10초마다 공백을 보내 연결을 유지한 뒤 마지막에 JSON을 보낸다(앞 공백은 JSON 파싱 시 무시됨).
+    # 그래서 오류도 상태 코드 대신 200 + {"error"}로 돌려준다.
+    def stream():
+        worker = threading.Thread(target=work, daemon=True)
+        worker.start()
+        yield " "  # 응답 헤더를 즉시 내보내도록 첫 바이트를 바로 보냄
+        while True:
+            worker.join(10)
+            if not worker.is_alive():
+                break
+            yield " "
+        yield json.dumps(result, ensure_ascii=False)
+
+    resp = app.response_class(stream(), mimetype="application/json")
+    resp.headers["X-Accel-Buffering"] = "no"  # nginx가 버퍼링하지 않고 공백을 바로 흘려보내게
+    return _wiki_cors(resp)
+
+
 @app.route("/<category>/new", methods=["GET", "POST"])
+@allowed_required
 def item_new(category):
     db = get_db()
     if not db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone():
@@ -796,9 +4778,7 @@ def item_new(category):
             _save_item(wdb, category, item_id, name, title, description, attrs, tables)
         finally:
             wdb.close()
-        rebuild_errors = rebuild_derived_tables()
-        for err in rebuild_errors:
-            app.logger.error("파생 테이블 재생성 실패: %s", err)
+        run_pipeline_async(category)
         return redirect(url_for("item_detail", category=category, item_id=item_id))
 
     return render_template(
@@ -813,7 +4793,167 @@ def item_new(category):
     )
 
 
+# ---------------------------------------------------------------------------
+# 정제 데이터 수정 — 고친 칸은 refined.overrides에 저장(재적재해도 남음)하고 정제 행을 바로 고친다.
+# 고치지 않은 칸은 크롤링 원본이 바뀌면 재적재로 따라간다(plan-refined-source.md, 선택지 나).
+# ---------------------------------------------------------------------------
+SAMPLE_VALUES = 2000  # jsonb 칸 종류(표 칸 구성 등)를 정할 때 보는 같은 카테고리 값 수
+
+
+def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict]) -> dict[str, dict]:
+    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다."""
+    specs = {}
+    for f in fields:
+        samples = []
+        if f["column_type"] == "jsonb":
+            col = pgsql.Identifier(f["name"])
+            samples = [r["v"] for r in db.execute(pgsql.SQL("SELECT {} AS v FROM {} WHERE {} IS NOT NULL LIMIT {}").format(
+                col, pgsql.Identifier("refined", category), col, pgsql.Literal(SAMPLE_VALUES)))]
+        specs[f["name"]] = refined_edit.field_kind(f, samples)
+    return specs
+
+
+def refined_resolver(db: psycopg.Connection):
+    """수정 화면의 이름 → 참조. '이름#123'은 번호로, 아니면 지금 값의 참조(원본 링크 글자) → 항목 이름 순으로 찾는다."""
+    def resolve(text: str, cats: list[str], known: list[dict]) -> dict:
+        m = re.fullmatch(r"(.*?)#(\d+)", text)
+        cat_filter = " AND category = ANY(%s)" if cats else ""
+        cat_args = [cats] if cats else []
+        if m:
+            rows = db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE item_id = %s"
+                              + cat_filter, [int(m.group(2)), *cat_args]).fetchall()
+        else:
+            for r in known:
+                if r.get("name") == text:
+                    return r
+            rows = db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core "
+                              "WHERE (name = %s OR title = %s)" + cat_filter, [text, text, *cat_args]).fetchall()
+        if len(rows) == 1:
+            return {"category": rows[0]["category"], "item_id": rows[0]["item_id"], "name": rows[0]["name"]}
+        if not rows:
+            raise refined_edit.EditError(f"'{text}' 항목을 찾을 수 없음")
+        raise refined_edit.EditError(f"같은 이름이 여러 개 — 번호로 지정: "
+                                     + ", ".join(f"{r['name']}#{r['item_id']}" for r in rows[:6]))
+    return resolve
+
+
+def refresh_quest_route(wdb: psycopg.Connection, item_id: int) -> None:
+    """수정 화면에서 퀘스트 공략을 고치면 그 퀘스트 동선만 다시 만든다(plan-quest-route-images.md).
+    정제 적재(build_refined_adventure.write_quest_routes)와 같은 규칙 — 글·장소 모두 정제 데이터(plan-quest-route-refined.md)."""
+    cur = wdb.cursor(row_factory=dict_row)
+    quest = cur.execute('SELECT "공략", "의뢰 장소" FROM refined.quest WHERE item_id = %s', (item_id,)).fetchone()
+    cities = [c for c in (quest["의뢰 장소"] or []) if c.get("category") == "city"] if quest else []
+    stops = parse_quest_route(quest["공략"], quest_place_index(wdb), cities) if quest else None
+    cur.execute("DELETE FROM refined.quest_route WHERE item_id = %s", (item_id,))
+    if stops:
+        cur.execute("INSERT INTO refined.quest_route (item_id, stops) VALUES (%s, %s)", (item_id, Jsonb(stops)))
+
+
+def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
+    category, item_id = item["category"], item["item_id"]
+    table = pgsql.Identifier("refined", category)
+    rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(table), (item_id,)).fetchone()
+    if rec is None:
+        abort(409, "정제 데이터에 아직 없는 항목입니다(정제 적재 이후 추가됨). 원본 수정(?raw=1) 후 재적재를 기다려 주세요.")
+    specs = refined_field_specs(db, category, meta["fields"])
+    names = {(r["category"], r["item_id"]): r["name"]
+             for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+    dups = refined_edit.name_counts((k[0], v) for k, v in names.items())  # 이름이 겹치면 '이름#번호'로
+    overridden = {r["field"] for r in db.execute(
+        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))}
+    gathers = db.execute(
+        'SELECT "순서", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
+        "WHERE category = %s AND item_id = %s AND \"종류\" = '채집/조달' ORDER BY \"순서\"", (category, item_id),
+    ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
+
+    fields, errors = [], {}
+    for n, f in enumerate(meta["fields"]):
+        spec = specs[f["name"]]
+        text = refined_edit.encode(rec[f["name"]], spec, names, dups=dups)
+        if request.method == "POST":
+            # 브라우저는 여러 줄 입력칸 줄바꿈을 CRLF로 보낸다 — 그대로 비교하면 손대지 않은 칸도 바뀐 값으로 저장됨
+            text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
+        fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
+                       "text": text, "overridden": f["name"] in overridden,
+                       "columns": [s or k for k, s in spec.get("cols", [])]})
+
+    if request.method == "POST":
+        resolve = refined_resolver(db)
+        changes, reverts = {}, []
+        for fld, f in zip(fields, meta["fields"]):
+            spec = specs[f["name"]]
+            if request.form.get(f"revert{fld['n']}"):
+                reverts.append(f["name"])
+                continue
+            try:
+                value = refined_edit.decode(fld["text"], spec, resolve, rec[f["name"]])
+            except refined_edit.EditError as e:
+                errors[fld["n"]] = str(e)
+                continue
+            if refined_edit.canonical(value, spec) != refined_edit.canonical(rec[f["name"]], spec):
+                changes[f["name"]] = (value, f["column_type"])
+        name = request.form.get("name", "").strip()
+        if not name:
+            errors["name"] = "이름은 비울 수 없습니다"
+        if not errors:
+            user = current_user()
+            wdb = get_write_db()
+            try:
+                with wdb.transaction():
+                    title = request.form.get("title", "").strip() or name
+                    description = request.form.get("description", "").replace("\r\n", "\n").strip() or None
+                    if (name, title, description) != (item["name"], item["title"], item["description"]):
+                        wdb.execute("UPDATE items_core SET name = %s, title = %s, description = %s "
+                                    "WHERE category = %s AND item_id = %s", (name, title, description, category, item_id))
+                        wdb.execute(pgsql.SQL("UPDATE {} SET name = %s WHERE item_id = %s").format(table), (name, item_id))
+                    for fname, (value, ctype) in changes.items():
+                        wdb.execute(
+                            "INSERT INTO refined.overrides (category, item_id, field, value, updated_by) VALUES (%s, %s, %s, %s, %s) "
+                            "ON CONFLICT (category, item_id, field) DO UPDATE SET value = EXCLUDED.value, "
+                            "updated_by = EXCLUDED.updated_by, updated_at = now()",
+                            (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                        wdb.execute(pgsql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(
+                            table, refined_db.param_ident(fname)), (refined_db.to_db(value, ctype), item_id))
+                    if category == "quest" and "공략" in changes and _refined_table_exists(db, "quest_route"):
+                        refresh_quest_route(wdb, item_id)  # 공략 팝업 동선에 수정본(이미지 포함) 반영
+                    for fname in reverts:
+                        wdb.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s AND field = %s",
+                                    (category, item_id, fname))
+                    for g_row in gathers:
+                        choice = request.form.get(f"gather{g_row['순서']}", "") or None
+                        if choice != g_row["채집 구분"]:
+                            wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
+                                        'WHERE category = %s AND item_id = %s AND "순서" = %s',
+                                        (choice, category, item_id, g_row["순서"]))
+                    if changes or (name, title, description) != (item["name"], item["title"], item["description"]):
+                        wdb.row_factory = dict_row
+                        refined_index.refresh_item(wdb, category, item_id)  # 검색 글자·이 항목이 건 역링크
+            finally:
+                wdb.close()
+            if reverts:
+                # 되돌린 칸은 원본에서 만든 값으로 돌아가야 하므로 정제 데이터를 다시 만든다(백그라운드, 약 30초)
+                run_pipeline_async(category, full=False)
+            return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    return render_template(
+        "refined_form.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        item=item,
+        form_name=request.form.get("name", item["name"]) if request.method == "POST" else item["name"],
+        form_title=request.form.get("title", item["title"]) if request.method == "POST" else item["title"],
+        form_description=(request.form.get("description", item["description"] or "") if request.method == "POST"
+                          else item["description"] or ""),
+        fields=fields,
+        errors=errors,
+        image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
+        gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
+    )
+
+
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])
+@allowed_required
 def item_edit(category, item_id):
     db = get_db()
     item = db.execute(
@@ -823,6 +4963,11 @@ def item_edit(category, item_id):
     ).fetchone()
     if item is None:
         abort(404)
+
+    # 정제 데이터가 웹앱의 원본 — 수정도 정제 데이터에(plan-refined-source.md). 크롤링 원본 수정은 ?raw=1
+    refined_meta = None if request.args.get("raw") == "1" else refined_category(db, category)
+    if refined_meta:
+        return refined_item_edit(db, item, refined_meta)
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()
@@ -838,9 +4983,7 @@ def item_edit(category, item_id):
             _save_item(wdb, category, item_id, name, title, description, attrs, tables)
         finally:
             wdb.close()
-        rebuild_errors = rebuild_derived_tables()
-        for err in rebuild_errors:
-            app.logger.error("파생 테이블 재생성 실패: %s", err)
+        run_pipeline_async(category)
         return redirect(url_for("item_detail", category=category, item_id=item_id))
 
     attrs = [
@@ -872,6 +5015,591 @@ def item_edit(category, item_id):
         attrs=attrs,
         tables=tables,
     )
+
+
+# ---------------------------------------------------------------------------
+# 저장 목록 — 계산 결과를 입력과 함께 저장해 두고, 목록에서 열면 다시 계산하지 않고 그때 화면을
+# 그대로 보여준다. "다시 계산"하면 새 버전이 쌓인다.
+# ---------------------------------------------------------------------------
+
+# 저장할 수 있는 페이지(엔드포인트) → 종류 이름
+SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
+              "quest_combo": "퀘스트 통합 공략"}
+
+
+def save_kind(endpoint: str | None) -> str | None:
+    """저장할 수 있는 페이지의 종류. 공개 페이지(public.*)도 같은 종류로 저장한다."""
+    kind = (endpoint or "").removeprefix("public.")
+    return kind if kind in SAVE_KINDS else None
+_SNAPSHOT_RE = re.compile(r"<!--snapshot-start-->(.*)<!--snapshot-end-->", re.S)
+_TITLE_RE = re.compile(r"<title>(.*?)</title>", re.S)
+_SITE_TITLE_SUFFIX = " - DHO 아카이브 미러"
+
+
+def login_required(view):
+    """로그인 사용자만. 비로그인 GET은 로그인 후 그 페이지로, POST는 로그인 후 저장 목록으로."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if current_user() is not None:
+            return view(*args, **kwargs)
+        if not LOGIN_ENABLED:
+            abort(403)
+        target = request.full_path.rstrip("?") if request.method == "GET" else url_for("saved_list")
+        return redirect(url_for("login", next=target))
+    return wrapper
+
+
+def _normalized_query(endpoint: str) -> str:
+    """저장할 입력. saved는 빼고, 생산 페이지는 출발/도착지를 항상 명시한다 — 계정 설정이
+    나중에 바뀌어도 같은 입력으로 다시 계산되게."""
+    args = request.args.copy()
+    args.pop("saved", None)
+    if endpoint in ("produce_cart", "recipe_produce"):
+        ends = produce_ends()
+        for param in ("start", "end"):
+            args.setlist(param, [ends[param] or ""])
+    return urlencode(list(args.items(multi=True)))
+
+
+def _default_saved_title(endpoint: str, page_title: str) -> str:
+    db = get_db()
+    if endpoint == "produce_cart":
+        ids = [int(x) for x in request.args.get("items", "").split(",") if x.isdigit()]
+        rows = db.execute(
+            "SELECT item_id, COALESCE(name, title) AS name FROM items_core "
+            "WHERE category = 'recipe' AND item_id = ANY(%s)", (ids,)
+        ).fetchall()
+        by_id = {r["item_id"]: r["name"] for r in rows}
+        names = [by_id[i] for i in ids if i in by_id]
+    elif endpoint == "quest_combo":
+        ids = [int(x) for x in request.args.get("items", "").split(",") if x.strip().isdigit()][:QUEST_COMBO_MAX]
+        by_id = {r["item_id"]: r["name"] for r in db.execute(
+            "SELECT item_id, COALESCE(name, title) AS name FROM items_core WHERE category = 'quest' AND item_id = ANY(%s)",
+            (ids,))}
+        names = [by_id[i] for i in ids if i in by_id]
+    elif endpoint == "compare_page":
+        names = []
+        for c, i in parse_compare_keys(request.args.get("items")):
+            row = db.execute(
+                "SELECT COALESCE(name, title) AS name FROM items_core WHERE category = %s AND item_id = %s", (c, i)
+            ).fetchone()
+            if row:
+                names.append(row["name"])
+    else:
+        return page_title
+    if not names:
+        return SAVE_KINDS[endpoint]
+    head = ", ".join(names[:3]) + (f" 외 {len(names) - 3}개" if len(names) > 3 else "")
+    return f"{SAVE_KINDS[endpoint]}: {head}"
+
+
+def render_snapshot(path: str, query: str) -> dict:
+    """path?query 페이지를 지금 사용자로 서버에서 한 번 그려서 결과 블록 HTML을 뜬다.
+    브라우저가 보낸 HTML을 저장하지 않는 이유는 그걸 다시 보여주면 XSS가 되기 때문."""
+    user = current_user()
+    with app.test_request_context(path, query_string=query, base_url=request.host_url):
+        endpoint = save_kind(request.url_rule.endpoint if request.url_rule else None)
+        if endpoint is None:
+            abort(400)
+        g.user = user
+        g.snapshot = True
+        try:
+            html_text = app.make_response(app.dispatch_request()).get_data(as_text=True)
+            normalized = _normalized_query(endpoint)
+            m = _TITLE_RE.search(html_text)
+            page_title = html_lib.unescape(m.group(1)).replace(_SITE_TITLE_SUFFIX, "").strip() if m else ""
+            default_title = _default_saved_title(endpoint, page_title)
+        finally:
+            g.pop("snapshot", None)
+    body = _SNAPSHOT_RE.search(html_text)
+    if body is None:
+        abort(500)
+    return {
+        "kind": endpoint, "path": path, "query": normalized, "page_title": page_title or SAVE_KINDS[endpoint],
+        "default_title": default_title, "html": body.group(1),
+    }
+
+
+def _add_version(wdb, saved_id: int, snap: dict) -> None:
+    wdb.execute(
+        "INSERT INTO saved_versions (saved_id, path, query, page_title, snapshot_html) VALUES (%s, %s, %s, %s, %s)",
+        (saved_id, snap["path"], snap["query"], snap["page_title"], snap["html"]),
+    )
+    wdb.execute("UPDATE saved_results SET updated_at = now() WHERE id = %s", (saved_id,))
+
+
+def get_owned_saved(saved_id: int) -> dict:
+    row = get_db().execute(
+        "SELECT id, kind, title, route_done FROM saved_results WHERE id = %s AND user_id = %s",
+        (saved_id, current_user()["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+def _form_path_query() -> tuple[str, str]:
+    path = request.form.get("path", "")
+    if not path.startswith("/") or path.startswith("//"):
+        abort(400)
+    return path, request.form.get("query", "")
+
+
+@app.context_processor
+def inject_save_bar():
+    """저장할 수 있는 페이지 위쪽 저장 막대. saved=<id>로 들어왔으면 그 항목에 새 버전 저장도 보인다."""
+    kind = save_kind(request.endpoint)
+    if kind is None or g.get("snapshot"):
+        return {"save_bar": None}
+    target = None
+    saved_arg = request.args.get("saved", "")
+    if current_user() is not None and saved_arg.isdigit():
+        target = get_db().execute(
+            "SELECT id, title FROM saved_results WHERE id = %s AND user_id = %s AND kind = %s",
+            (int(saved_arg), current_user()["id"], kind),
+        ).fetchone()
+    return {"save_bar": {"kind": SAVE_KINDS[kind], "target": target}}
+
+
+@app.route("/saved")
+@login_required
+def saved_list():
+    kind = request.args.get("kind")
+    if kind not in SAVE_KINDS:
+        kind = None
+    rows = get_db().execute(
+        "SELECT s.id, s.kind, s.title, s.updated_at, COUNT(v.id) AS versions, MAX(v.computed_at) AS computed_at "
+        "FROM saved_results s JOIN saved_versions v ON v.saved_id = s.id "
+        "WHERE s.user_id = %s AND (%s::text IS NULL OR s.kind = %s) "
+        "GROUP BY s.id ORDER BY s.updated_at DESC",
+        (current_user()["id"], kind, kind),
+    ).fetchall()
+    return render_template("saved_list.html", rows=rows, kind=kind, kinds=SAVE_KINDS)
+
+
+@app.route("/saved", methods=["POST"])
+@login_required
+def saved_create():
+    snap = render_snapshot(*_form_path_query())
+    title = request.form.get("title", "").strip()[:200] or snap["default_title"]
+    wdb = get_write_db()
+    try:
+        saved_id = wdb.execute(
+            "INSERT INTO saved_results (user_id, kind, title) VALUES (%s, %s, %s) RETURNING id",
+            (current_user()["id"], snap["kind"], title),
+        ).fetchone()[0]
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>")
+@login_required
+def saved_view(saved_id):
+    saved = get_owned_saved(saved_id)
+    db = get_db()
+    versions = db.execute(
+        "SELECT id, path, query, page_title, computed_at FROM saved_versions WHERE saved_id = %s ORDER BY id DESC",
+        (saved_id,),
+    ).fetchall()
+    selected = next((v for v in versions if str(v["id"]) == request.args.get("v")), versions[0])
+    snapshot = db.execute("SELECT snapshot_html FROM saved_versions WHERE id = %s", (selected["id"],)).fetchone()
+    live_url = selected["path"] + "?" + urlencode([*parse_qsl(selected["query"], keep_blank_values=True), ("saved", saved_id)])
+    return render_template(
+        "saved_view.html", saved=saved, kind_label=SAVE_KINDS[saved["kind"]], versions=versions,
+        selected=selected, snapshot=Markup(snapshot["snapshot_html"]), live_url=live_url,
+    )
+
+
+@app.route("/saved/<int:saved_id>/versions", methods=["POST"])
+@login_required
+def saved_add_version(saved_id):
+    """원래 페이지에서 입력을 바꿔 계산한 결과를 이 항목의 새 버전으로 저장."""
+    saved = get_owned_saved(saved_id)
+    snap = render_snapshot(*_form_path_query())
+    if snap["kind"] != saved["kind"]:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>/recompute", methods=["POST"])
+@login_required
+def saved_recompute(saved_id):
+    """보고 있던 버전의 입력 그대로 지금 데이터·설정으로 다시 계산해 새 버전으로 쌓는다."""
+    get_owned_saved(saved_id)
+    base = get_db().execute(
+        "SELECT path, query FROM saved_versions WHERE saved_id = %s AND id = %s",
+        (saved_id, request.form.get("version_id", type=int)),
+    ).fetchone()
+    if base is None:
+        abort(400)
+    snap = render_snapshot(base["path"], base["query"])
+    wdb = get_write_db()
+    try:
+        _add_version(wdb, saved_id, snap)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id))
+
+
+@app.route("/saved/<int:saved_id>/rename", methods=["POST"])
+@login_required
+def saved_rename(saved_id):
+    get_owned_saved(saved_id)
+    title = request.form.get("title", "").strip()[:200]
+    if title:
+        wdb = get_write_db()
+        try:
+            wdb.execute("UPDATE saved_results SET title = %s WHERE id = %s", (title, saved_id))
+            wdb.commit()
+        finally:
+            wdb.close()
+    return redirect(url_for("saved_view", saved_id=saved_id, v=request.form.get("v")))
+
+
+@app.route("/saved/<int:saved_id>/delete", methods=["POST"])
+@login_required
+def saved_delete(saved_id):
+    get_owned_saved(saved_id)
+    wdb = get_write_db()
+    try:
+        wdb.execute("DELETE FROM saved_results WHERE id = %s", (saved_id,))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("saved_list"))
+
+
+@app.route("/saved/<int:saved_id>/route-done", methods=["PUT"])
+def saved_route_done(saved_id):
+    """저장 화면의 생산 동선 정류지 체크 저장 — static/route_check.js가 [{route, done}] 전체를 보낸다."""
+    if current_user() is None:
+        return {"error": "login required"}, 401
+    get_owned_saved(saved_id)
+    value = request.get_json(silent=True)
+    ok = isinstance(value, list) and len(value) <= 100 and all(
+        isinstance(r, dict) and isinstance(r.get("route"), str) and len(r["route"]) <= 20_000
+        and isinstance(r.get("done"), list) and all(isinstance(d, str) and len(d) <= 2_000 for d in r["done"])
+        for r in value
+    )
+    if not ok:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute(
+            "UPDATE saved_results SET route_done = %s WHERE id = %s",
+            (json.dumps([{"route": r["route"], "done": r["done"]} for r in value], ensure_ascii=False), saved_id),
+        )
+        wdb.commit()
+    finally:
+        wdb.close()
+    return "", 204
+
+
+# 결과 공유 링크(plan-share-link.md). 누구나 만들 수 있어서 같은 결과는 재사용하고, 사이트 전체
+# 시간당 건수와 스냅샷 크기에 상한을 둔다(클라이언트 IP를 믿을 수 있는지 확인되지 않아 IP별 제한은 안 함).
+SHARE_LIMIT_PER_HOUR = int(os.environ.get("SHARE_LIMIT_PER_HOUR", "100"))
+SHARE_MAX_HTML_BYTES = 2_000_000
+
+
+def _saved_version_snapshot(version_id) -> dict:
+    """저장 결과 화면의 공유하기 — 내 저장 항목의 그 버전. 공개 화면에서 저장한 버전은 저장된 결과를
+    그대로 쓰고, 기존 webapp 화면에서 저장한 버전(허용 계정만 있음)은 스냅샷 안 링크가 /public 밖을
+    가리키므로 같은 입력으로 공개 화면 기준으로 다시 그린다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    if not isinstance(version_id, int) or isinstance(version_id, bool):
+        abort(400)
+    row = get_db().execute(
+        "SELECT s.kind, s.title, v.path, v.query, v.snapshot_html, v.computed_at "
+        "FROM saved_versions v JOIN saved_results s ON s.id = v.saved_id WHERE v.id = %s AND s.user_id = %s",
+        (version_id, user["id"]),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    if row["path"].startswith("/public/"):
+        return {"kind": row["kind"], "path": row["path"], "query": row["query"], "default_title": row["title"],
+                "html": row["snapshot_html"], "computed_at": row["computed_at"]}
+    snap = render_snapshot("/public" + row["path"], row["query"])
+    return {**snap, "default_title": row["title"], "computed_at": None}
+
+
+def share_create():
+    """저장 막대의 "공유하기"(static/share.js). 입력(path+query)을 공개 화면 경로로 바꿔 서버가 다시 그려서
+    저장하고 공유 주소를 준다. 기존 webapp 화면에서 눌러도 공개 화면 기준으로 그려 링크가 /public 안에 머문다.
+    저장 결과 화면에서는 {saved_version_id}로 그 버전을 공유한다(_saved_version_snapshot)."""
+    body = request.get_json(silent=True) or {}
+    if "saved_version_id" in body:
+        snap = _saved_version_snapshot(body["saved_version_id"])
+        if isinstance(snap, tuple):
+            return snap
+    else:
+        path, query = body.get("path"), body.get("query", "")
+        if not isinstance(path, str) or not isinstance(query, str) or not path.startswith("/") or path.startswith("//"):
+            abort(400)
+        if not path.startswith("/public/"):
+            path = "/public" + path
+        snap = {**render_snapshot(path, query), "computed_at": None}
+    html_text = snap["html"]
+    if len(html_text.encode("utf-8")) > SHARE_MAX_HTML_BYTES:
+        return {"error": "too_large"}, 413
+    html_hash = hashlib.sha256(html_text.encode("utf-8")).hexdigest()
+    db = get_db()
+    row = db.execute("SELECT token FROM shared_results WHERE html_hash = %s", (html_hash,)).fetchone()
+    if row is None:
+        recent = db.execute(
+            "SELECT COUNT(*) AS n FROM shared_results WHERE created_at > now() - interval '1 hour'"
+        ).fetchone()["n"]
+        if recent >= SHARE_LIMIT_PER_HOUR:
+            return {"error": "rate_limited"}, 429
+        user = current_user()
+        wdb = get_write_db()
+        try:
+            for _ in range(5):  # 토큰 충돌은 거의 없지만 나면 다시 뽑는다
+                token = secrets.token_urlsafe(6)
+                cur = wdb.execute(
+                    "INSERT INTO shared_results (token, kind, path, query, title, snapshot_html, html_hash, created_by, "
+                    "computed_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING token",
+                    (token, snap["kind"], snap["path"], snap["query"], snap["default_title"][:200], html_text,
+                     html_hash, user["id"] if user else None, snap["computed_at"]),
+                )
+                if cur.fetchone():
+                    break
+                # 같은 결과를 동시에 공유한 경우(html_hash 충돌)면 그 행을 쓴다
+                existing = wdb.execute("SELECT token FROM shared_results WHERE html_hash = %s", (html_hash,)).fetchone()
+                if existing:
+                    token = existing[0]
+                    break
+            else:
+                abort(500)
+            wdb.commit()
+        finally:
+            wdb.close()
+    else:
+        token = row["token"]
+    return {"url": url_for("public.share_view", token=token, _external=True)}
+
+
+def share_view(token):
+    row = get_db().execute(
+        "SELECT kind, path, query, title, snapshot_html, COALESCE(computed_at, created_at) AS computed_at "
+        "FROM shared_results WHERE token = %s", (token,)
+    ).fetchone()
+    if row is None:
+        abort(404)
+    live_url = row["path"] + ("?" + row["query"] if row["query"] else "")
+    return render_template(
+        "share_view.html", shared=row, kind_label=SAVE_KINDS[row["kind"]], live_url=live_url,
+        snapshot=Markup(row["snapshot_html"]),
+    )
+
+
+# 외부 공개 페이지 — 기존 뷰를 /public 아래에 다시 등록한다(plan-public-page.md).
+# 공개 화면 안 링크는 DhoFlask.url_for가 public.* 주소로 바꾸고, base.html이 공개용 메뉴를 쓴다.
+public_bp = Blueprint("public", __name__, url_prefix="/public")
+
+
+@public_bp.route("/")
+def index():
+    return render_template("public_index.html")
+
+
+for _rule, _endpoint, _view, _methods, _defaults in [
+    ("/compare", "compare_page", compare_page, None, None),
+    ("/compare/search", "compare_search", compare_search, None, None),
+    ("/produce", "produce_cart", produce_cart, None, None),
+    ("/quest/route", "quest_combo", quest_combo, None, None),
+    ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
+    ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
+    ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),
+    ("/me/state/<key>", "me_state", me_state, ["PUT"], None),
+    ("/saved", "saved_list", saved_list, None, None),
+    ("/saved", "saved_create", saved_create, ["POST"], None),
+    ("/saved/<int:saved_id>", "saved_view", saved_view, None, None),
+    ("/saved/<int:saved_id>/versions", "saved_add_version", saved_add_version, ["POST"], None),
+    ("/saved/<int:saved_id>/recompute", "saved_recompute", saved_recompute, ["POST"], None),
+    ("/saved/<int:saved_id>/rename", "saved_rename", saved_rename, ["POST"], None),
+    ("/saved/<int:saved_id>/delete", "saved_delete", saved_delete, ["POST"], None),
+    ("/saved/<int:saved_id>/route-done", "saved_route_done", saved_route_done, ["PUT"], None),
+    ("/share", "share_create", share_create, ["POST"], None),
+    ("/s/<token>", "share_view", share_view, None, None),
+]:
+    public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
+app.register_blueprint(public_bp)
+
+
+# ---- 외부 개발자용 JSON API(plan-public-api.md) ----
+# 계산 API는 웹앱 화면과 같은 쿼리 파라미터를 받는다. 화면 URL의 경로만 /api/v1/... 로 바꾸면 같은 결과를 JSON으로 준다.
+api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
+API_PER_PAGE_MAX = 100
+API_KEY_TOUCH_SECONDS = 60  # last_used_at은 이 간격으로만 갱신(요청마다 쓰지 않게)
+
+
+def _api_value(value):
+    """계산 결과(dict·list·set·Markup·날짜·Decimal 섞임) → JSON으로 바꿀 수 있는 값."""
+    if isinstance(value, dict):  # (카테고리, id) 튜플 키는 비교 API의 items와 같은 "카테고리:id"로
+        return {":".join(map(str, k)) if isinstance(k, tuple) else str(k): _api_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_api_value(v) for v in value]
+    if isinstance(value, (set, frozenset)):
+        return sorted((_api_value(v) for v in value), key=str)
+    if isinstance(value, Markup):
+        return str(value)
+    if isinstance(value, Decimal):
+        return float(value)
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return value
+
+
+def api_json(payload, status: int = 200):
+    body = json.dumps(_api_value(payload), ensure_ascii=False, default=str)
+    return app.response_class(body, status=status, mimetype="application/json")
+
+
+def api_error(message: str, status: int):
+    return api_json({"error": message}, status)
+
+
+@api_bp.errorhandler(HTTPException)
+def api_http_error(e):
+    return api_error(e.description or e.name, e.code or 500)
+
+
+@api_bp.before_request
+def require_api_key():
+    auth = request.headers.get("Authorization", "")
+    key = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
+    db = get_db()
+    row = db.execute(
+        "SELECT id, last_used_at FROM api_keys WHERE key_hash = %s AND revoked_at IS NULL", (hash_api_key(key),)
+    ).fetchone() if key else None
+    if row is None:
+        return api_error("유효한 API 키가 필요합니다 (Authorization: Bearer <키>)", 401)
+    if row["last_used_at"] is None or row["last_used_at"] < datetime.now(timezone.utc) - timedelta(seconds=API_KEY_TOUCH_SECONDS):
+        db.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (row["id"],))
+        db.commit()
+    return None
+
+
+def _api_ends() -> dict:
+    """생산 API의 출발/도착 도시 — 쿼리로만 받는다(화면처럼 사용자 설정·쿠키를 읽거나 저장하지 않는다)."""
+    return {p: (request.args.get(p) or None) for p in ("start", "end")}
+
+
+def _api_pick(data: dict, drop: tuple) -> dict:
+    """화면 전용 값을 뺀 계산 결과."""
+    return {k: v for k, v in data.items() if k not in drop}
+
+
+@api_bp.route("/categories")
+def api_categories():
+    rows = get_db().execute(
+        "SELECT ic.category, cl.label_ko AS label, cl.group_title_ko AS \"group\", COUNT(*) AS count "
+        "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+        "GROUP BY ic.category, cl.label_ko, cl.group_title_ko ORDER BY ic.category"
+    ).fetchall()
+    return api_json({"categories": rows})
+
+
+@api_bp.route("/categories/<category>/items")
+def api_category_items(category):
+    db = get_db()
+    if db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone() is None:
+        return api_error(f"없는 카테고리: {category}", 404)
+    q = request.args.get("q", "").strip()[:100]
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = min(API_PER_PAGE_MAX, max(1, request.args.get("per_page", 50, type=int)))
+    where, params = "category = %s", [category]
+    if q:
+        where += " AND COALESCE(name, title) ILIKE %s"
+        params.append("%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    total = db.execute(f"SELECT COUNT(*) AS n FROM items_core WHERE {where}", params).fetchone()["n"]
+    items = db.execute(
+        f"SELECT item_id, COALESCE(name, title) AS name FROM items_core WHERE {where} ORDER BY item_id LIMIT %s OFFSET %s",
+        [*params, per_page, (page - 1) * per_page],
+    ).fetchall()
+    return api_json({"category": category, "total": total, "page": page, "per_page": per_page, "items": items})
+
+
+@api_bp.route("/items/<category>/<int:item_id>")
+def api_item(category, item_id):
+    """항목 상세 — fields(정제 레코드, 없으면 null) + attrs/tables(비교 화면과 같은 글자+링크 형식, 정제 우선)."""
+    db = get_db()
+    item = load_compare_item(db, category, item_id)
+    if item is None:
+        return api_error(f"없는 항목: {category}/{item_id}", 404)
+    description = db.execute("SELECT description FROM items_core WHERE category = %s AND item_id = %s",
+                             (category, item_id)).fetchone()["description"]
+    fields = db.execute(
+        pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
+    ).fetchone() if refined_category(db, category) else None
+    return api_json({
+        "category": category, "item_id": item_id, "name": item["name"], "category_label": item["category_label"],
+        "description": description, "refined": bool(item.get("refined")), "fields": fields,
+        "attrs": item["attrs"], "tables": item["tables"], "backlinks": get_backlinks(db, category, item_id),
+    })
+
+
+@api_bp.route("/search")
+def api_search():
+    q = request.args.get("q", "").strip()
+    if not q:
+        return api_error("q(검색어)가 필요합니다", 400)
+    return api_json({"q": q, **get_search_results(get_db(), q)})
+
+
+@api_bp.route("/compare")
+def api_compare():
+    return api_json(compare_data())
+
+
+@api_bp.route("/recipes/<int:item_id>/produce")
+def api_recipe_produce(item_id):
+    data = recipe_produce_data(item_id, _api_ends())
+    if data is None:
+        return api_error(f"없는 레시피: {item_id}", 404)
+    return api_json(_api_pick(data, ("hidden_have", "has_storage_goods")))
+
+
+@api_bp.route("/produce")
+def api_produce_cart():
+    return api_json(_api_pick(produce_cart_data(_api_ends()), ("hidden_have", "has_storage_goods", "cart")))
+
+
+@api_bp.route("/quests/<int:item_id>/route")
+def api_quest_route(item_id):
+    data = quest_route_data(item_id)
+    if data is None:
+        return api_error(f"공략 동선이 없는 퀘스트: {item_id}", 404)
+    return api_json(data)
+
+
+@api_bp.route("/quests/route")
+def api_quest_combo():
+    data = quest_combo_data()
+    if data is None:
+        return api_error("퀘스트 공략 데이터가 아직 적재되지 않았습니다", 404)
+    return api_json(data)
+
+
+app.register_blueprint(api_bp)
+
+
+@app.route("/api/docs")
+def api_docs():
+    """외부 개발자용 API 문서(인증 없음)."""
+    return render_template("api_docs.html", base_url=request.host_url.rstrip("/") + api_bp.url_prefix)
 
 
 if __name__ == "__main__":

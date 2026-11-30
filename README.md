@@ -87,10 +87,14 @@ npm run dev                           # http://localhost:3000
    python migrate_to_postgres.py
    ```
 
-4. **파생 테이블 생성** (`build_backlinks.py` → `build_acquisition.py` →
-   `materialize_*.py` → `build_search_index.py`) — PostgreSQL 위에서 실행한다. webapp이
-   항목을 저장할 때마다 이 8개를 자동으로 다시 실행하므로(`rebuild_derived_tables()`),
-   최초 1회 수동 실행 이후로는 보통 webapp을 통해서만 갱신하면 된다.
+4. **파생 테이블 생성 + 임베딩 + Wiki.js 문서** (`build_backlinks.py` → `build_acquisition.py`
+   → `materialize_*.py` → `build_search_index.py` → `build_embeddings.py` →
+   `build_wikijs_pages.py` → `build_wiki_chunks.py`) — PostgreSQL 위에서 실행한다. webapp은
+   `items_core`/`raw_attrs`/`raw_tables` 저장까지만 동기로 끝내고, 이 7개 스크립트는
+   저장 직후 **백그라운드 스레드**에서 순서대로 자동 실행하므로(`run_pipeline_async()`,
+   Postgres advisory lock으로 직렬화) 최초 1회 수동 실행 이후로는 보통 webapp을 통해서만
+   갱신하면 된다. 실패해도 원본 저장은 이미 끝난 뒤라 롤백하지 않고 webapp 로그에만 남는다
+   (`docker compose logs webapp`).
    ```bash
    # DATABASE_URL 환경변수가 설정된 상태에서
    python build_backlinks.py
@@ -102,24 +106,29 @@ npm run dev                           # http://localhost:3000
    python materialize_tarotcard.py
    python build_search_index.py
    ```
-   전체 33,496건 기준 로컬에서 약 1~2분 소요(대부분 `materialize_generic.py`/
-   `build_acquisition.py` — 개별 INSERT가 많아 psycopg pipeline 모드를 쓰는데도 SQLite
-   대비 느림. NAS에서는 더 걸릴 수 있음).
+   앞의 8개(파생 테이블)는 전체 33,496건 기준 로컬에서 약 1~2분 소요(대부분
+   `materialize_generic.py`/`build_acquisition.py` — 개별 INSERT가 많아 psycopg pipeline
+   모드를 쓰는데도 SQLite 대비 느림. NAS에서는 더 걸릴 수 있음).
 
-5. **아이템 임베딩 생성** (`build_embeddings.py`, 선택) — chat의 시맨틱 검색(정확한 이름을
-   몰라도 개념/느낌으로 검색)을 쓰려면 필요하다. `build_search_index.py`(4번) 이후에
-   실행해야 한다(그 결과물인 `items_search`를 임베딩 대상으로 재사용). `DERIVED_PIPELINE_SCRIPTS`엔
-   없어서(API 비용 때문에 자동 재실행 안 함) 데이터가 크게 바뀌면 수동으로 다시 돌려야 한다.
+   **임베딩** (`build_embeddings.py`) — chat의 시맨틱 검색(정확한 이름을 몰라도 개념/느낌으로
+   검색)을 쓰려면 필요하다. `build_search_index.py` 이후에 실행해야 한다(그 결과물인
+   `items_search`를 임베딩 대상으로 재사용). 기본은 **증분**(새 항목/텍스트가 바뀐 항목만
+   재임베딩, `items_search`에서 사라진 항목은 삭제) — 저장할 때마다 자동으로 도니까 매번
+   전체를 다시 태우면 비용/시간이 감당 안 돼서 증분으로 만들었다. 임베딩 모델을 바꾸는 등
+   의도적 전체 재생성이 필요하면 `--full`.
    ```bash
    # DATABASE_URL, OPENAI_API_KEY 환경변수가 설정된 상태에서
-   python build_embeddings.py
+   python build_embeddings.py          # 증분(기본)
+   python build_embeddings.py --full   # 전체 재생성
    ```
-   전체 33,496건 기준 약 20~40분 소요(OpenAI API 왕복이 병목), 비용은
-   `text-embedding-3-small` 기준 1회 전체 재생성에 대략 $0.2~0.3 수준.
+   전체(`--full`) 기준 33,496건 약 20~40분 소요(OpenAI API 왕복이 병목), 비용은
+   `text-embedding-3-small` 기준 대략 $0.2~0.3 수준. 증분은 바뀐 건수에 비례해서 훨씬 빠르다.
 
-6. **Wiki.js 문서 생성 + 청크 임베딩** (`build_wikijs_pages.py` → `build_wiki_chunks.py`,
-   선택) — chat의 위키 시맨틱 검색(`semantic_search_wiki`)을 쓰려면 필요하다. `wikijs`
-   컨테이너가 떠 있어야 한다.
+   **Wiki.js 문서 생성 + 청크 임베딩** (`build_wikijs_pages.py` → `build_wiki_chunks.py`) —
+   chat의 위키 시맨틱 검색(`semantic_search_wiki`)을 쓰려면 필요하다. `wikijs` 컨테이너가
+   떠 있어야 한다. webapp은 저장된 항목의 카테고리만(`--categories`) 자동으로 넘기는데,
+   `build_wikijs_pages.py` 자체가 콘텐츠 해시 비교로 안 바뀐 페이지는 건너뛰므로 카테고리
+   전체를 넘겨도 실제 Wiki.js 쓰기는 바뀐 항목뿐이다.
    ```bash
    # DATABASE_URL, WIKIJS_URL, WIKI_ADMIN_EMAIL, WIKI_ADMIN_PASS 환경변수가 설정된 상태에서
    python build_wikijs_pages.py --all          # 카테고리별 Markdown 페이지 생성/갱신

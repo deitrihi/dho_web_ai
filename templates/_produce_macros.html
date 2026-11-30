@@ -1,0 +1,342 @@
+{# 생산 페이지(단일 레시피)와 생산 담기 페이지가 같이 쓰는 재료 트리·구매 목록·동선·레시피 책 매크로 #}
+{# 입력을 바꿔도 자동으로 계산하지 않는다. 이 버튼으로만 다시 계산한다(값이 바뀌면 produce_form.js가 강조) #}
+{% macro recalc_button() %}<button type="submit" class="btn btn-sm btn-primary py-0" data-recalc>재계산</button>{% endmacro %}
+{% macro item_link(name, link) -%}
+  {% if link %}{{ item_anchor(link.category, link.item_id, name) }}{% else %}{{ name }}{% endif %}
+{%- endmacro %}
+{% macro qty(n) -%}
+  {% if n is none %}<span class="text-body-secondary">수량 미상</span>{% else %}{{ '{:,}'.format(n) }}{% endif %}
+{%- endmacro %}
+{% macro tree_rows(nodes, depth) %}
+  {% for n in nodes %}
+    <tr{% if n.skip %} class="text-body-secondary"{% endif %}>
+      <td class="text-center">
+        {# 체크 해제 = 이미 있는 재료. 해제된 칸만 hidden skip 값이 제출되도록 produce_form.js가 disabled를 토글한다 #}
+        <input type="checkbox" class="form-check-input" aria-label="{{ n.name }} 계산 포함"{% if not n.skip %} checked{% endif %} data-skip-toggle data-fill-on-change>
+        <input type="hidden" name="skip" value="{{ n.skip_key }}"{% if not n.skip %} disabled{% endif %}>
+      </td>
+      <td class="text-nowrap" style="padding-left: {{ 0.5 + depth * 1.25 }}rem;">{% if depth %}<span class="text-body-secondary">└ </span>{% endif %}{{ item_link(n.name, n.link) }}</td>
+      <td class="text-end">{% if n.skip %}<s>{{ qty(n.total) }}</s>{% else %}{{ qty(n.total) }}{% endif %}</td>
+      <td class="text-end">
+        {# 보유량 입력은 그 재료가 처음 나온 행에만. 뒤에 다시 나오면 남은 보유량에서 쓴 양만 보여준다 #}
+        {% if n.have_input and not n.skip %}
+          <input type="number" name="have_{{ n.skip_key }}" class="form-control form-control-sm text-end ms-auto" style="width: 6rem;"
+                 min="0" step="1" value="{{ n.have_given or '' }}" placeholder="0" aria-label="{{ n.name }} 보유량" data-fill-on-change>
+        {% else %}
+          {% if n.have_input and n.have_given %}<input type="hidden" name="have_{{ n.skip_key }}" value="{{ n.have_given }}">{% endif %}
+          {% if n.have %}<span class="small text-body-secondary">보유분 {{ '{:,}'.format(n.have) }}</span>{% else %}<span class="text-body-secondary">-</span>{% endif %}
+        {% endif %}
+      </td>
+      <td class="text-end fw-semibold">{% if n.skip %}<span class="text-body-secondary fw-normal">-</span>{% else %}{{ qty(n.need) }}{% endif %}</td>
+      <td>
+        {% if n.skip %}
+          이미 있음 (제외)
+          {% if n.recipes %}<input type="hidden" name="src_{{ n.key }}" value="{{ n.choice }}">{% endif %}
+        {% elif n.recipes %}
+          {# 같은 재료가 여러 행에 나오면 서버는 첫 값을 읽으므로 produce_form.js가 같은 이름의 다른 행도 같은 값으로 맞춘다 #}
+          <select name="src_{{ n.key }}" class="form-select form-select-sm" data-fill-on-change>
+            <option value="buy"{% if n.choice == 'buy' %} selected{% endif %}>구매{% if not n.sellers %} (구입처 없음){% endif %}</option>
+            {% for r in n.recipes %}
+              <option value="{{ r.value }}"{% if n.choice == r.value %} selected{% endif %}>{{ loop.index }}. {{ r.kind }} — {{ r.name }}{% if r.book %} ({{ r.book }}){% endif %}{% if r.eras %} · 시대 {{ r.eras | join(' / ') }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        {% elif n.sellers %}
+          구매
+        {% else %}
+          <span class="text-body-secondary">구입처 없음</span>
+        {% endif %}
+      </td>
+      <td class="small">
+        {% if n.children is not none %}
+          {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
+          {% if n.recipe %} · {{ 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% endif %}
+        {% elif n.need == 0 and not n.skip %}
+          보유량으로 충분
+        {% elif n.sellers and not n.skip %}
+          구입처 {{ n.sellers | length }}곳
+        {% endif %}
+      </td>
+    </tr>
+    {% if n.children %}{{ tree_rows(n.children, depth + 1) }}{% endif %}
+  {% endfor %}
+{% endmacro %}
+{% macro tree_table(tree) %}
+  <div class="table-responsive">
+    <table class="table table-bordered table-sm mb-0 align-middle">
+      <thead class="table-light">
+        <tr><th class="text-center text-nowrap" style="width: 3rem;">계산</th><th>재료</th><th class="text-end text-nowrap">필요량</th><th class="text-end text-nowrap">보유량</th><th class="text-end text-nowrap">부족분</th><th style="min-width: 12rem;">조달</th><th>비고</th></tr>
+      </thead>
+      <tbody>{{ tree_rows(tree, 0) }}</tbody>
+    </table>
+  </div>
+{% endmacro %}
+{# 구입 도시·생산 도시 선택(buy_at_/make_at_)은 국적·투자 등으로 못 쓰는 도시를 피하려고 고정하는 것. 빈 값 = 동선 최적 #}
+{% macro city_select(name, options, pin, label) %}
+  <select name="{{ name }}" class="form-select form-select-sm" aria-label="{{ label }}">
+    <option value=""{% if not pin %} selected{% endif %}>자동 (동선 최적)</option>
+    {% for o in options %}
+      <option value="{{ o.place }}"{% if o.place == pin %} selected{% endif %}>{{ o.place }}{% if o.region %} — {{ o.region }}{% endif %}{% if o.npcs %} ({{ o.npcs | join(', ') }}){% endif %}</option>
+    {% endfor %}
+  </select>
+{% endmacro %}
+{# 전체 도시 중에서 고르는 칸 — 버튼을 누르면 city_picker_modal 팝업이 열리고, 고른 값이 hidden에 들어간다 #}
+{% macro city_picker_button(name, value, empty_label, title, suffix='', id=none) %}
+  <input type="hidden" name="{{ name }}" value="{{ value or '' }}">
+  <button type="button"{% if id %} id="{{ id }}"{% endif %} class="btn btn-sm btn-secondary text-start text-truncate" style="min-width: 8rem; max-width: 100%;"
+          data-city-picker data-title="{{ title }}" data-empty-label="{{ empty_label }}" data-suffix="{{ suffix }}">{{ (value ~ suffix) if value else empty_label }}</button>
+{% endmacro %}
+{% macro city_picker_modal(options) %}
+  {% set quick = ['리스본', '런던', '세비야', '암스테르담', '마르세이유', '베네치아'] %}
+  <div class="modal fade" id="city-picker-modal" tabindex="-1" aria-labelledby="city-picker-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h2 class="modal-title h6" id="city-picker-title" data-city-title>도시 선택</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        </div>
+        <div class="modal-body d-flex flex-column gap-2" style="min-height: 0;">
+          <div class="d-flex flex-wrap gap-1">
+            {% for city in quick if city in options %}
+              <button type="button" class="btn btn-sm btn-primary" data-city-quick data-city="{{ city }}">{{ city }}</button>
+            {% endfor %}
+          </div>
+          <input type="search" class="form-control form-control-sm" placeholder="도시 이름 검색" aria-label="도시 이름 검색" autocomplete="off" data-city-search>
+          <div class="list-group list-group-flush overflow-auto border rounded" style="min-height: 12rem;">
+            <button type="button" class="list-group-item list-group-item-action py-1 small" data-city-clear></button>
+            {% for name in options %}
+              <button type="button" class="list-group-item list-group-item-action py-1 small" data-city-item data-city="{{ name }}"
+                      data-search="{{ name }}">{{ name }}</button>
+            {% endfor %}
+            <div class="list-group-item small text-body-secondary" data-city-empty hidden>일치하는 도시가 없습니다.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='city_picker.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='produce_form.js') }}" defer></script>
+{% endmacro %}
+{% macro purchases_table(purchases, route, join_options=none) %}
+  <h2 class="h6 mt-4 d-flex align-items-center gap-2">구매 목록 {{ recalc_button() }}</h2>
+  <div class="table-responsive">
+    <table class="table table-bordered table-sm mb-0 align-middle">
+      <thead class="table-light">
+        <tr><th>재료</th><th class="text-end">구매 수량</th><th class="text-end">구입처</th><th style="min-width: 12rem;">구입 도시</th></tr>
+      </thead>
+      <tbody>
+        {% for p in purchases %}
+          {% set options = route.buy_options.get(p.key, []) %}
+          <tr>
+            <td>{{ item_link(p.name, p.link) }}</td>
+            <td class="text-end fw-semibold">{{ qty(p.total) }}</td>
+            <td class="text-end">{% if p.sellers %}{{ p.sellers | length }}곳{% else %}<span class="text-body-secondary">없음</span>{% endif %}</td>
+            <td>
+              {% if options | length > 1 %}
+                {{ city_select('buy_at_' ~ p.key, options, route.buy_pins.get(p.key), p.name ~ ' 구입 도시') }}
+              {% elif options %}
+                <span class="small">{{ options[0].place }}</span>
+              {% elif join_options and not p.sellers %}
+                {# 구입처 없는 재료(수집 등)를 싣는 도시. 아무 데서나 실을 수 없어 사용자가 고른다 #}
+                {% set join_pin = route.join_pins.get(p.key) %}
+                {{ city_picker_button('join_at_' ~ p.key, join_pin, '싣는 도시 미정 (동선 제외)', p.name ~ ' 싣는 도시', '에서 싣기') }}
+              {% else %}
+                <span class="text-body-secondary">-</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}
+{% macro productions_table(route) %}
+  {% if route.productions %}
+    <h2 class="h6 mt-4 d-flex align-items-center gap-2">생산 목록 <span class="small fw-normal text-body-secondary">(NPC 생산, 하위 재료부터)</span> {{ recalc_button() }}</h2>
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm mb-0 align-middle">
+        <thead class="table-light">
+          <tr><th>레시피</th><th class="text-end">제작 횟수</th><th class="text-end">생산 장소</th><th style="min-width: 12rem;">생산 도시</th></tr>
+        </thead>
+        <tbody>
+          {% for p in route.productions %}
+            <tr>
+              <td><a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a></td>
+              <td class="text-end fw-semibold">{{ '{:,}'.format(p.crafts) }}</td>
+              <td class="text-end">{{ p.options | length }}곳</td>
+              <td>
+                {% if p.options | length > 1 %}
+                  {{ city_select('make_at_' ~ p.recipe.item_id, p.options, p.pin, p.recipe.name ~ ' 생산 도시') }}
+                {% else %}
+                  <span class="small">{{ p.options[0].place }}{% if p.options[0].npcs %} ({{ p.options[0].npcs | join(', ') }}){% endif %}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endmacro %}
+{# 동선 보기 팝업 — 생산 동선과 퀘스트 공략 동선이 같이 쓴다. 범례는 호출하는 쪽이 caller로 넣는다 #}
+{% macro route_map_modal(m) %}
+  {# 동선 보기 팝업 — 마스크로 만든 배경(가로 순환이라 여러 장) 위에 바다 경로 선과 정류지 번호 점.
+     이동·확대·축소와 점·글자 크기는 route_map.js가 viewBox를 바꿔 처리한다 #}
+  <div class="modal fade" id="route-map-modal" tabindex="-1" aria-labelledby="route-map-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-fullscreen-lg-down modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h2 class="modal-title h6" id="route-map-title">동선 보기</h2>
+          <div class="btn-group btn-group-sm ms-3" role="group" aria-label="지도 확대·축소">
+            <button type="button" class="btn btn-secondary" data-map-zoom="in" aria-label="확대">+</button>
+            <button type="button" class="btn btn-secondary" data-map-zoom="out" aria-label="축소">−</button>
+            <button type="button" class="btn btn-secondary" data-map-zoom="fit">맞춤</button>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        </div>
+        <div class="modal-body p-0">
+          {# 좁은 화면(전체 화면 팝업)에서는 지도가 팝업 높이를 다 채운다. 끌기·더블클릭에 글자가 선택되지 않게 한다 #}
+          <style>@media (max-width: 991.98px) { #route-map-modal [data-map-box] { height: 100% !important; } }</style>
+          <div data-map-box style="height: 75vh; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; background: #b7d3e9;">
+            <svg class="d-block w-100 h-100" role="img" aria-label="동선 지도" viewBox="{{ m.view | join(' ') }}"
+                 data-view="{{ m.view | join(' ') }}" data-bounds="{{ m.bounds | join(' ') }}" data-map-w="{{ m.map_w }}">
+              {% for x in m.tiles %}
+                {# 이웃 장과 1px 겹쳐 이음매에 생기는 틈을 가린다 #}
+                <image href="{{ url_for('static', filename='worldmap_route.png') }}" x="{{ x }}" y="0" width="{{ m.map_w + 1 }}" height="{{ m.map_h }}" preserveAspectRatio="none"/>
+              {% endfor %}
+              {% for l in m.lines %}
+                <polyline points="{{ l }}" fill="none" stroke="#c92a2a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="0.85"/>
+              {% endfor %}
+              {# 항로표에 없는 바다 지점(퀘스트 해역 등)과 가까운 항구 사이는 점선 직선 #}
+              {% for l in m.dashes or [] %}
+                <polyline points="{{ l }}" fill="none" stroke="#c92a2a" stroke-width="2" stroke-dasharray="6 5" stroke-linecap="round" vector-effect="non-scaling-stroke" opacity="0.85"/>
+              {% endfor %}
+              {% for k in m.marks %}
+                <g data-mark data-x="{{ k.x }}" data-y="{{ k.y }}">
+                  <circle cx="{{ k.x }}" cy="{{ k.y }}" r="0" fill="{{ k.color or ('#2f9e44' if k.start else ('#1c7ed6' if k.produce else '#c92a2a')) }}" stroke="#fff" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+                  <text data-mark-label x="{{ k.x }}" y="{{ k.y }}" fill="#fff" font-weight="bold" text-anchor="middle" dominant-baseline="central">{{ k.label }}</text>
+                  <text data-mark-name fill="#212529" stroke="#fff" paint-order="stroke">{{ k.name }}</text>
+                </g>
+              {% endfor %}
+            </svg>
+          </div>
+        </div>
+        <div class="modal-footer py-1 justify-content-start small text-body-secondary">
+          {{ caller() }}
+          끌어서 이동, 휠·두 손가락·더블클릭으로 확대/축소
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='route_map.js') }}"></script>
+{% endmacro %}
+
+{% macro route_section(route, stop_penalty) %}
+  <h2 class="h6 mt-4 d-flex align-items-center gap-2">
+    동선
+    {{ recalc_button() }}
+    {% if route.stops %}
+      <span class="small fw-normal text-body-secondary" data-route-progress></span>
+      <button type="button" class="btn btn-sm btn-secondary py-0" data-route-reset>체크 초기화</button>
+      {% if route.map %}
+        <button type="button" class="btn btn-sm btn-primary py-0" data-bs-toggle="modal" data-bs-target="#route-map-modal">동선 보기</button>
+      {% endif %}
+    {% endif %}
+  </h2>
+  {% if route.stops %}
+    {% if route.map %}
+      {% call route_map_modal(route.map) %}
+        <span style="color: #2f9e44;">●</span> 출발 · <span style="color: #c92a2a;">●</span> 구매 · <span style="color: #1c7ed6;">●</span> 생산 — 번호는 동선 순서, 선은 바다 항로.
+      {% endcall %}
+    {% endif %}
+    {# 정류지 체크(진행 표시)는 route_check.js가 이 브라우저(저장 화면이면 저장 항목)에 저장한다. 값은 정류지 내용이라 동선이 바뀌면 체크도 따로 간다 #}
+    <ol class="list-group list-group-numbered mb-2" data-route>
+      {% for s in route.stops %}
+        <li class="list-group-item">
+          <input type="checkbox" class="form-check-input me-1" aria-label="{{ s.name }} 완료"
+                 data-route-step="{{ loop.index }}|{{ s.name }}|{{ s.buys | map(attribute='purchase.key') | join(',') }}|{{ s.produces | map(attribute='recipe.item_id') | join(',') }}">
+          <span class="fw-semibold">{% if s.city %}{{ item_anchor(s.city.category, s.city.item_id, s.name) }}{% else %}{{ s.name }}{% endif %}</span>
+          {% if s.city and s.city.via %}<span class="small text-body-secondary">(입구 {{ s.city.via }} 기준)</span>{% endif %}
+          {% if s.region %}<span class="small text-body-secondary">{{ s.region }}</span>{% endif %}
+          {% if s.produces %}<span class="badge text-bg-primary ms-1">생산</span>{% endif %}
+          {% if s.arrival %}<span class="badge text-bg-success ms-1">도착</span>{% endif %}
+          {% if s.city and s.city.kind == '해적섬' %}<span class="badge text-bg-danger ms-1" title="들어갈 수 없는 도시 — 이곳 말고는 생산 NPC가 없음">해적섬</span>{% endif %}
+          {% if loop.first %}
+            <span class="badge text-bg-light border">출발</span>
+          {% elif s.distance is none %}
+            <span class="badge text-bg-warning">좌표 없음</span>
+          {% else %}
+            <span class="small text-body-secondary">· 거리 {{ '{:,}'.format(s.distance) }}</span>
+          {% endif %}
+          {% if s.buys %}
+            <ul class="small mb-0 mt-1">
+              {% for b in s.buys %}
+                <li>
+                  {{ item_link(b.purchase.name, b.purchase.link) }} {{ qty(b.purchase.total) }}
+                  <span class="text-body-secondary">— {% for sl in b.sellers %}{{ sl.seller_npc }}{% if sl.place_name.endswith(' *') %} *{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                  {% if b.slots and b.slots | length > 1 %}
+                    <span class="text-body-secondary">· 슬롯별 {% for q in b.slots %}{{ '{:,}'.format(q) }}{% if not loop.last %} / {% endif %}{% endfor %}</span>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% elif not s.produces and not s.arrival %}
+            <div class="small text-body-secondary">살 재료 없음</div>
+          {% endif %}
+          {% if s.produces %}
+            <ul class="small mb-0 mt-1">
+              {% for p in s.produces %}
+                <li>
+                  <span class="fw-semibold">생산</span>
+                  <a href="{{ url_for('item_detail', category='recipe', item_id=p.recipe.item_id) }}">{{ p.recipe.name }}</a> {{ '{:,}'.format(p.crafts) }}회
+                  <span class="text-body-secondary">— {% for n in p.npcs if n.npc %}{{ n.npc }}{% if n.era %} (시대 {{ n.era }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+          {% if s.cargo %}
+            {% if s.cargo.crafts %}
+              <div class="small mt-1">
+                <span class="fw-semibold">여기서 제작</span>
+                {% for c in s.cargo.crafts %}{{ c.name }} {{ '{:,}'.format(c.count) }}회{% if not loop.last %}, {% endif %}{% endfor %}
+              </div>
+            {% endif %}
+            <div class="small mt-1 {{ 'text-danger fw-semibold' if s.cargo.load > route.cargo.cap else 'text-body-secondary' }}">
+              출항 적재 {{ '{:,}'.format(s.cargo.load) }} / {{ '{:,}'.format(route.cargo.cap) }}
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+    <p class="small text-body-secondary mb-0">
+      총 거리 {{ '{:,}'.format(route.total_distance) }} (세계 지도에서 바다로만 가는 최단 항로 기준 근사값, 좌표 단위).
+      정박 1회를 거리 {{ '{:,}'.format(stop_penalty|round|int) }}로 환산해 (총 거리 + 정박 비용)이 가장 작은 동선을 고릅니다{% if not public_mode() %}(<a href="{{ url_for('settings_produce') }}">설정</a>에서 변경){% endif %}. * 표시는 원본 데이터의 구입처 표기를 그대로 옮긴 것입니다.
+      정류지 체크는 {{ '이 저장 항목' if g.snapshot else '이 브라우저' }}에 저장됩니다.
+    </p>
+    <script src="{{ url_for('static', filename='route_check.js') }}"></script>
+  {% else %}
+    <p class="small text-body-secondary mb-0">들러야 할 구입처나 생산 NPC가 없습니다.</p>
+  {% endif %}
+  {% if route.no_seller %}
+    <p class="small mt-2 mb-0">
+      구입처 없음 — {% for p in route.no_seller %}{{ item_link(p.name, p.link) }}{% if not loop.last %}, {% endif %}{% endfor %}
+      <span class="text-body-secondary">(항목 페이지의 다른 획득 방법을 확인하세요)</span>
+    </p>
+  {% endif %}
+{% endmacro %}
+{% macro books_list(books) %}
+  {% if books %}
+    <h2 class="h6 mt-4">필요한 레시피 책</h2>
+    <ul class="small mb-0">
+      {% for b in books %}
+        <li>{{ item_link(b.text, b) }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+{% endmacro %}
+{% macro end_city_selects(start, end, start_options) %}
+  <label for="produce-start" class="small ms-2">출발 도시</label>
+  {{ city_picker_button('start', start, '자동 (재료를 가장 많이 파는 도시)', '출발 도시', '', 'produce-start') }}
+  <label for="produce-end" class="small ms-2">도착 도시</label>
+  {{ city_picker_button('end', end, '없음', '도착 도시', '', 'produce-end') }}
+  {{ city_picker_modal(start_options) }}
+{% endmacro %}

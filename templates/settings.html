@@ -1,9 +1,314 @@
 {% extends "base.html" %}
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
-  <li class="breadcrumb-item active" aria-current="page">설정</li>
+  <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'shares': '공유 링크', 'produce': '생산 동선', 'search': '검색 결과 정렬 순서'}[section] }}</li>
+{% endblock %}
+{% block sidebar_nav %}
+  {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
+  {% set settings_nav = [
+    {"title": "계정 관리", "items": [{"label": "계정 관리", "section": "account", "endpoint": "settings_account"}]},
+    {"title": "사이트 관리", "items": [{"label": "사용자", "section": "users", "endpoint": "settings_users"},
+                                      {"label": "API 키", "section": "api_keys", "endpoint": "settings_api_keys"},
+                                      {"label": "공유 링크", "section": "shares", "endpoint": "settings_shares"}]},
+    {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
+    {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
+  ] %}
+  <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
+    {% for group in settings_nav %}
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button" type="button"
+                  data-bs-toggle="collapse" data-bs-target="#nav-settings-{{ loop.index }}">
+            {{ group.title }}
+          </button>
+        </h2>
+        <div id="nav-settings-{{ loop.index }}" class="accordion-collapse collapse show">
+          <div class="accordion-body p-0">
+            <div class="list-group list-group-flush">
+              {% for item in group['items'] %}
+                <a class="list-group-item list-group-item-action {% if section == item.section %}active{% endif %}"
+                   href="{{ url_for(item.endpoint) }}">{{ item.label }}</a>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
 {% endblock %}
 {% block content %}
+  {% if not current_user %}
+    <div class="alert alert-info">
+      설정은 계정별로 저장됩니다. 지금은 기본값을 보여주고 있어요.
+      {% if login_enabled %}<a href="{{ url_for('login', next=request.path) }}">로그인</a>하면 내 설정을 바꿀 수 있습니다.{% endif %}
+    </div>
+  {% endif %}
+  {% set ro = 'disabled' if not current_user else '' %}
+  {% if section == 'account' %}
+  {# 게임 계정 관리(plan-game-accounts.md) — 계정 → 서버 → 캐릭터 #}
+  {% macro character_fields(c=None) %}
+    <select name="server" class="form-select form-select-sm" style="max-width: 9rem" required aria-label="서버">
+      {% for s in servers %}<option value="{{ s }}" {% if c and c['server'] == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+    <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+           placeholder="캐릭터명" value="{{ c['name'] if c else '' }}" required aria-label="캐릭터명">
+    <select name="nation" class="form-select form-select-sm" style="max-width: 11rem" required aria-label="국가">
+      {% if not c %}<option value="" selected disabled>국가</option>{% endif %}
+      {% for n in nations %}<option value="{{ n }}" {% if c and c['nation'] == n %}selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+  {% endmacro %}
+  <h2 class="h5">계정 관리</h2>
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><a class="nav-link {% if view == 'account' %}active{% endif %}" href="{{ url_for('settings_account') }}">계정별</a></li>
+    <li class="nav-item"><a class="nav-link {% if view == 'server' %}active{% endif %}" href="{{ url_for('settings_account', view='server') }}">서버별</a></li>
+  </ul>
+  {% if view == 'account' %}
+    <div class="card mb-3">
+      <div class="card-header"><h3 class="h6 mb-0">계정 추가</h3></div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('game_account_add') }}" class="d-flex flex-wrap gap-2">
+          <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+                 placeholder="계정명" required aria-label="계정명" {{ ro }}>
+          <input type="email" name="email" class="form-control form-control-sm" style="max-width: 18rem" maxlength="254"
+                 placeholder="이메일 주소" required aria-label="이메일 주소" {{ ro }}>
+          <button type="submit" class="btn btn-sm btn-primary" {{ ro }}>추가</button>
+        </form>
+      </div>
+    </div>
+    {% for a in accounts %}
+      <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+          <h3 class="h6 mb-0">{{ a['name'] }}</h3>
+          <span class="text-body-secondary small">{{ a['email'] }}</span>
+          <span class="badge text-bg-secondary rounded-pill">캐릭터 {{ a['count'] }}</span>
+          <span class="ms-auto d-flex gap-1">
+            <button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#account-edit-{{ a['id'] }}">수정</button>
+            <form method="post" action="{{ url_for('game_account_delete', account_id=a['id']) }}"
+                  onsubmit='return confirm({{ ("계정 " ~ a["name"] ~ "과 캐릭터 " ~ a["count"] ~ "개를 삭제할까요?")|tojson }})'>
+              <button class="btn btn-sm btn-danger" type="submit">삭제</button>
+            </form>
+          </span>
+        </div>
+        <div class="collapse border-bottom" id="account-edit-{{ a['id'] }}">
+          <form method="post" action="{{ url_for('game_account_edit', account_id=a['id']) }}" class="d-flex flex-wrap gap-2 p-3">
+            <input type="text" name="name" class="form-control form-control-sm" style="max-width: 14rem" maxlength="50"
+                   value="{{ a['name'] }}" required aria-label="계정명">
+            <input type="email" name="email" class="form-control form-control-sm" style="max-width: 18rem" maxlength="254"
+                   value="{{ a['email'] }}" required aria-label="이메일 주소">
+            <button type="submit" class="btn btn-sm btn-primary">저장</button>
+          </form>
+        </div>
+        <div class="card-body">
+          {% for s in servers if a['servers'][s] %}
+            <h4 class="h6 mt-2">{{ s }} <span class="badge text-bg-secondary rounded-pill">{{ a['servers'][s]|length }}</span></h4>
+            <ul class="list-group mb-3">
+              {% for c in a['servers'][s] %}
+                <li class="list-group-item">
+                  <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span>{{ c['name'] }}</span>
+                    <span class="badge text-bg-light">{{ c['nation'] }}</span>
+                    <span class="ms-auto d-flex gap-1">
+                      <button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse"
+                              data-bs-target="#character-edit-{{ c['id'] }}">수정</button>
+                      <form method="post" action="{{ url_for('game_character_delete', character_id=c['id']) }}"
+                            onsubmit='return confirm({{ ("캐릭터 " ~ c["name"] ~ "을(를) 삭제할까요?")|tojson }})'>
+                        <button class="btn btn-sm btn-danger" type="submit">삭제</button>
+                      </form>
+                    </span>
+                  </div>
+                  <div class="collapse" id="character-edit-{{ c['id'] }}">
+                    <form method="post" action="{{ url_for('game_character_edit', character_id=c['id']) }}" class="d-flex flex-wrap gap-2 pt-2">
+                      {{ character_fields(c) }}
+                      <button type="submit" class="btn btn-sm btn-primary">저장</button>
+                    </form>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-body-secondary small">아직 캐릭터가 없습니다.</p>
+          {% endfor %}
+          <form method="post" action="{{ url_for('game_character_add') }}" class="d-flex flex-wrap gap-2 border-top pt-3">
+            <input type="hidden" name="account_id" value="{{ a['id'] }}">
+            {{ character_fields() }}
+            <button type="submit" class="btn btn-sm btn-primary">캐릭터 추가</button>
+          </form>
+        </div>
+      </div>
+    {% else %}
+      {% if current_user %}<p class="text-body-secondary small">아직 등록한 계정이 없습니다. 위에서 계정을 추가하세요.</p>{% endif %}
+    {% endfor %}
+  {% else %}
+    {% for s in servers %}
+      <div class="card mb-3">
+        <div class="card-header d-flex align-items-center gap-2">
+          <h3 class="h6 mb-0">{{ s }}</h3>
+          <span class="badge text-bg-secondary rounded-pill">{{ by_server[s]|length }}</span>
+        </div>
+        <div class="card-body p-0">
+          <table class="table table-sm table-hover mb-0 align-middle">
+            <thead><tr><th class="ps-3">캐릭터명</th><th>국가</th><th>계정</th></tr></thead>
+            <tbody>
+              {% for c in by_server[s] %}
+                <tr><td class="ps-3">{{ c['name'] }}</td><td>{{ c['nation'] }}</td><td>{{ c['account_name'] }}</td></tr>
+              {% else %}
+                <tr><td colspan="3" class="ps-3 text-body-secondary small">이 서버에는 캐릭터가 없습니다.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endfor %}
+  {% endif %}
+  {% endif %}
+  {% if section == 'users' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">사용자 <span class="badge text-bg-secondary rounded-pill">{{ users|length }}</span></h2>
+    </div>
+    <div class="card-body p-0">
+      <p class="text-body-secondary small px-3 pt-3">Google 로그인으로 생성된 계정 목록입니다. 최근 로그인 순으로 정렬합니다.</p>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+          <thead>
+            <tr><th>이메일</th><th>이름</th><th>권한</th><th>가입</th><th>마지막 로그인</th></tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+              <tr>
+                <td>{{ u['email'] }}</td>
+                <td>{{ u['name'] or '' }}</td>
+                <td>{% if u['allowed'] %}<span class="badge text-bg-primary">허용</span>{% else %}<span class="badge text-bg-secondary">일반</span>{% endif %}</td>
+                <td class="text-nowrap">{{ u['created_at']|kst }}</td>
+                <td class="text-nowrap">{{ u['last_login_at']|kst }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="text-body-secondary">아직 생성된 계정이 없습니다.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if section == 'api_keys' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">API 키 <span class="badge text-bg-secondary rounded-pill">{{ api_keys|length }}</span></h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        외부 개발자용 JSON API(<a href="{{ url_for('api_docs') }}">문서</a>) 키입니다.
+        요청 헤더 <code>Authorization: Bearer &lt;키&gt;</code>로 보냅니다. 키 원문은 발급 직후 한 번만 보여줍니다.
+      </p>
+      {% if new_api_key %}
+        <div class="alert alert-success">
+          <div class="mb-1">새 키 <strong>{{ new_api_key.name }}</strong> — 지금 복사해 두세요. 다시 볼 수 없습니다.</div>
+          <code class="user-select-all">{{ new_api_key.key }}</code>
+        </div>
+      {% endif %}
+      <form method="post" action="{{ url_for('settings_api_key_create') }}" class="d-flex gap-2 align-items-center mb-3">
+        <label for="api-key-name" class="form-label mb-0 text-nowrap">이름</label>
+        <input type="text" id="api-key-name" name="name" class="form-control" style="max-width: 20rem"
+               maxlength="100" placeholder="사용처(개발자·앱 이름)" required>
+        <button type="submit" class="btn btn-primary text-nowrap">발급</button>
+      </form>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+          <thead>
+            <tr><th>이름</th><th>키</th><th>발급자</th><th>발급</th><th>마지막 사용</th><th>상태</th></tr>
+          </thead>
+          <tbody>
+            {% for k in api_keys %}
+              <tr>
+                <td>{{ k['name'] }}</td>
+                <td><code>{{ k['key_prefix'] }}…</code></td>
+                <td>{{ k['created_by_email'] or '' }}</td>
+                <td class="text-nowrap">{{ k['created_at']|kst }}</td>
+                <td class="text-nowrap">{{ k['last_used_at']|kst if k['last_used_at'] else '' }}</td>
+                <td>
+                  {% if k['revoked_at'] %}
+                    <span class="badge text-bg-secondary">폐기 {{ k['revoked_at']|kst }}</span>
+                  {% else %}
+                    <form method="post" action="{{ url_for('settings_api_key_revoke', key_id=k['id']) }}" class="d-inline"
+                          onsubmit="return confirm('이 키를 폐기할까요? 이 키로 보내는 요청은 바로 거부됩니다.')">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">폐기</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="text-body-secondary">발급한 키가 없습니다.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if section == 'shares' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">공유 링크 <span class="badge text-bg-secondary rounded-pill">{{ share_summary['total'] }}</span></h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        공유하기로 만든 공유 페이지입니다. 같은 결과를 다시 공유하면 기존 링크를 재사용하므로 건수는 서로 다른 공유 페이지 수입니다.
+      </p>
+      <div class="d-flex flex-wrap gap-2 mb-3" id="share-summary">
+        <span class="badge text-bg-primary">전체 {{ share_summary['total'] }}</span>
+        <span class="badge text-bg-light">최근 24시간 {{ share_summary['day'] }}</span>
+        <span class="badge text-bg-light">최근 7일 {{ share_summary['week'] }}</span>
+        {% for kind, label in save_kinds.items() %}
+          <span class="badge text-bg-secondary">{{ label }} {{ share_by_kind.get(kind, 0) }}</span>
+        {% endfor %}
+      </div>
+      <h3 class="h6">최근 {{ shares_limit }}건</h3>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+          <thead>
+            <tr><th>제목</th><th>종류</th><th>만든 사람</th><th>만든 시각</th></tr>
+          </thead>
+          <tbody>
+            {% for s in shares %}
+              <tr>
+                <td><a href="{{ url_for('public.share_view', token=s['token']) }}" target="_blank" rel="noopener">{{ s['title'] }}</a></td>
+                <td class="text-nowrap">{{ save_kinds.get(s['kind'], s['kind']) }}</td>
+                <td>{{ s['created_by_email'] or '비로그인' }}</td>
+                <td class="text-nowrap">{{ s['created_at']|kst }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4" class="text-body-secondary">아직 만든 공유 페이지가 없습니다.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+  {% if section == 'produce' %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">생산 동선</h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        레시피 생산 페이지의 동선은 (총 거리 + 정박 페널티 × 들르는 항구 수)가 가장 작은 것을 고릅니다.
+        정박 페널티는 항구에 한 번 들르는 시간(입출항·거래)을 도시 좌표 거리로 환산한 값입니다 — 값이 크면
+        멀어도 한 항구에서 몰아 사고, 작으면 가까운 항구 여러 곳에서 나눠 삽니다. 기본값 {{ '{:,}'.format(stop_penalty_default) }}.
+      </p>
+      <form method="post" action="{{ url_for('settings_produce_stop_penalty') }}" class="d-flex gap-2 align-items-center">
+        <label for="stop-penalty" class="form-label mb-0 text-nowrap">정박 페널티</label>
+        <input type="number" id="stop-penalty" name="value" class="form-control" style="max-width: 10rem"
+               min="0" max="100000" step="1" value="{{ stop_penalty|round|int }}" required {{ ro }}>
+        <button type="submit" class="btn btn-primary text-nowrap" {{ ro }}>저장</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+  {% if section == 'search' %}
   <div class="card">
     <div class="card-header">
       <h1 class="h5 mb-0">검색 결과 정렬 순서</h1>
@@ -28,12 +333,12 @@
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="up">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %}>▲</button>
+                  <button type="submit" class="btn btn-sm btn-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                 </form>
                 <form method="post" action="{{ url_for('settings_move_group') }}">
                   <input type="hidden" name="group_title" value="{{ group.title }}">
                   <input type="hidden" name="direction" value="down">
-                  <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %}>▼</button>
+                  <button type="submit" class="btn btn-sm btn-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                 </form>
               </span>
             </h2>
@@ -47,12 +352,12 @@
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="up">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.first %}disabled{% endif %}>▲</button>
+                          <button type="submit" class="btn btn-sm btn-secondary" {% if loop.first %}disabled{% endif %} {{ ro }}>▲</button>
                         </form>
                         <form method="post" action="{{ url_for('settings_move_category') }}">
                           <input type="hidden" name="category" value="{{ c.slug }}">
                           <input type="hidden" name="direction" value="down">
-                          <button type="submit" class="btn btn-sm btn-outline-secondary" {% if loop.last %}disabled{% endif %}>▼</button>
+                          <button type="submit" class="btn btn-sm btn-secondary" {% if loop.last %}disabled{% endif %} {{ ro }}>▼</button>
                         </form>
                       </span>
                     </li>
@@ -65,4 +370,5 @@
       </div>
     </div>
   </div>
+  {% endif %}
 {% endblock %}

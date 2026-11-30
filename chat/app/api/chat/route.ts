@@ -8,10 +8,12 @@ import {
   streamText,
   tool,
   toUIMessageStream,
+  type TextStreamPart,
   type UIMessage,
 } from "ai";
 import { z } from "zod";
 import {
+  findSellersByArea,
   findTables,
   getBacklinks,
   getItemDetail,
@@ -53,21 +55,43 @@ const EXECUTION_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
 
 get_item_detail 결과의 "획득_방법" 필드에는 판매 NPC/퀘스트/해상 NPC/레시피/변성연금 등 공유
 테이블에서 찾은 이 아이템의 실제 획득 경로가 전부 들어있습니다 — "이 아이템 어디서 구하나"
-질문은 여기만 보면 됩니다.
+질문은 여기만 보면 됩니다. 정제 데이터에서는 "획득처"(종류·출처·상세)와 "판매"(판매자·도시·가격·
+구매 조건·시대) 두 목록으로 나뉘고, 판매NPC·도시를 조회하면 "판매 품목"도 함께 옵니다.
+
+DB에는 정제 테이블(refined.<카테고리>, refined.npc_sales, refined.item_acquisitions 등 —
+웹앱 화면의 원본, 사용자 수정 반영)과 원본 테이블(스키마 없는 이름)이 함께 있습니다. run_sql을 쓸
+때는 정제 테이블을 우선하세요. 정제 테이블의 참조 칸은 정수(item_id, 대상 카테고리는 get_table_schema의
+컬럼 설명이 아니라 refined.fields의 type '→city' 등) 또는 jsonb {category, item_id, name}이며,
+이름은 items_core(category, item_id)와 조인해서 얻습니다.
 
 "이 아이템을 보상으로 주는 퀘스트", "이 재료를 쓰는 레시피" 처럼 반대로 "어떤 항목이 이걸
 참조/포함하는가"를 묻는 질문(역방향)은 get_item_detail이 아니라 get_backlinks를 바로
 쓰세요. item_acquisition_*/item_detail_list를 find_tables·get_table_schema로 직접
 탐색하며 역방향 관계를 추측하지 마세요 — 이미 인덱싱된 get_backlinks가 훨씬 빠릅니다.
 
+"브리튼섬 주변에서 파는 기호품"처럼 지역 기준으로 판매처/판매 품목을 묻는 질문은
+find_sellers_by_area를 바로 쓰세요 — 도시 이름을 직접 나열하는 run_sql은 도시를 빠뜨리기 쉽습니다.
+city 테이블의 "시설" 컬럼은 교역소를 기록하지 않으니 교역소 유무 판단에 쓰지 마세요(판매 목록
+refined.npc_sales에 역할 '교역품 상인' 행이 있는지로 판단).
+
 run_sql로 쿼리를 작성하기 전에는 반드시 get_table_schema로 정확한 컬럼명을 먼저 확인하세요.
 run_sql은 SELECT 문만 허용됩니다.
 
-semantic_search_wiki는 DHO 위키(사람이 직접 편집한 설명/가이드 포함)에서 개념/느낌으로
-관련 내용을 찾습니다. 위 도구들로 답을 못 찾았거나 "어떻게 공략하나", "왜 이런 효과가
-있나" 처럼 설명형 질문일 때 보완적으로 쓰세요. 질문 주제와 관련된 위키 문서는 최대한
-넉넉히 모으세요(limit을 늘려서 여러 번 호출해도 됨) — 어떤 내용을 답변에 쓸지는 다음
-단계(답변 작성 모델)가 고릅니다.
+semantic_search_wiki는 DHO 위키(사람이 직접 편집한 설명/가이드 포함, 커뮤니티 용어집도
+여기 포함됩니다)에서 개념/느낌으로 관련 내용을 찾습니다. 위 도구들로 답을 못 찾았거나
+"어떻게 공략하나", "왜 이런 효과가 있나" 처럼 설명형 질문일 때 보완적으로 쓰세요.
+
+질문에 "부스터"처럼 정식 명칭인지 커뮤니티 은어인지 뜻이 불명확한 용어가 있으면, 다른
+도구로 검색하기 전에 semantic_search_wiki로 그 용어부터 먼저 찾아보세요. 위키 용어집에
+정의가 있고 grounded_item(실제 DB 아이템/스킬)이 연결되어 있으면, 그 실제 이름으로
+바꿔서 이어지는 검색(get_item_detail/semantic_search_items 등)을 진행하세요 — 원래
+용어 그대로는 다른 도구들이 못 찾습니다.
+
+질문 주제와 관련된 위키 문서는 최대한 넉넉히 모으세요(limit을 늘려서 여러 번 호출해도
+됨) — 어떤 내용을 답변에 쓸지는 다음 단계(답변 작성 모델)가 고릅니다.
+
+질문이 모호해도 사용자에게 되묻지 마세요(당신이 쓴 글은 사용자에게 보이지 않습니다) — 가장
+그럴듯한 해석으로 자료를 모으고, 해석이 여러 가지면 각각에 필요한 자료를 함께 모으세요.
 
 호출 한도에 가까워지면 지금까지 모은 자료로 충분한지 판단하고 멈추세요. 자료 수집을
 마쳤으면 답변을 직접 쓰지 말고 "자료 수집을 마쳤습니다."라고만 짧게 답하세요 — 최종 답변은
@@ -84,6 +108,8 @@ const SYNTHESIS_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
 
 자료 해석 규칙.
 - get_item_detail 결과의 "획득_방법" 필드가 이 아이템을 어디서/어떻게 얻는지에 대한 정답입니다.
+  "획득처"는 퀘스트·해상 NPC·레시피 생산 등 경로, "판매"는 파는 NPC와 도시·가격(거래 수단이 두캇이
+  아니면 교환 대가)·구매 조건(도시 발전도·투자액)·시대입니다. 시대가 없으면 시대 제한이 없는 것입니다.
 - get_backlinks 결과의 entries는 이미 qty(수량) 내림차순 정렬되어 있습니다 — "가장 많이
   주는 퀘스트" 같은 질문은 재정렬 없이 앞쪽만 그대로 쓰면 됩니다. qty가 null인 항목은
   수량 개념이 없는 링크입니다.
@@ -135,8 +161,12 @@ async function handleChat(req: Request): Promise<Response> {
     apiKey: process.env.OPENAI_API_KEY,
   });
   // DeepSeek API는 OpenAI 호환(https://api.deepseek.com)이라 별도 SDK 없이 createOpenAI를
-  // baseURL만 바꿔 재사용한다.
+  // baseURL만 바꿔 재사용한다. name을 따로 주고 아래에서 .chat()(Chat Completions)으로
+  // 호출해야 DeepSeek 응답의 메타데이터가 "deepseek" 키로 저장된다 — 기본(Responses API)으로
+  // 부르면 DeepSeek의 UUID 형식 itemId가 "openai" 키에 섞여 저장되고, 다음 질문 때 1단계가
+  // 그 id를 OpenAI에 그대로 보내서 "Invalid 'input[n].id'" 에러로 대화가 막힌다.
   const deepseek = createOpenAI({
+    name: "deepseek",
     baseURL: process.env.DEEPSEEK_API_BASE_URL ?? "https://api.deepseek.com",
     apiKey: process.env.DEEPSEEK_API_KEY,
   });
@@ -175,6 +205,30 @@ async function handleChat(req: Request): Promise<Response> {
       }),
       execute: async ({ keyword }) => getBacklinks(keyword),
     }),
+    find_sellers_by_area: tool({
+      description:
+        "해역/지역/문화권/도시 이름으로 그 지역 도시들의 판매 NPC(교역소주인, 도구점 주인 등)와 " +
+        "판매 품목·가격·판매 조건(발전도/투자)을 한 번에 찾는다. '브리튼섬 주변에서 파는 기호품', " +
+        "'북해에서 살 수 있는 대포' 처럼 지역 기준으로 판매처를 묻는 질문에 run_sql 대신 이 도구를 " +
+        "쓴다. 결과의 searched_cities는 조회 대상이 된 도시 전체 목록(판매 품목이 없는 도시 포함)이고, " +
+        "실제 판매처는 sales뿐이다. 수도(런던 등)의 교역소 품목도 포함된다. 교역소 품목만 필요하면 " +
+        "item_category에 '교역품'을 넣는다(생략하면 대장장이 등 모든 NPC 품목이 섞여 잘릴 수 있음). " +
+        "truncated가 true면 item_category를 좁혀서 다시 호출한다.",
+      inputSchema: z.object({
+        areas: z
+          .array(z.string())
+          .min(1)
+          .describe(
+            "지역 키워드 목록. 해역(예: '브리튼 섬 남부', '북해'), 지역(예: '유럽 북부'), 문화권, " +
+              "도시 이름 중 일부. '주변'처럼 범위가 넓으면 인접 해역도 함께 넣는다(예: ['브리튼', '북해'])."
+          ),
+        item_category: z
+          .string()
+          .optional()
+          .describe("판매 품목 분류 일부(예: '기호품', '교역품', '대포'). 생략하면 전체 품목."),
+      }),
+      execute: async ({ areas, item_category }) => findSellersByArea(areas, item_category),
+    }),
     search_items: tool({
       description:
         "아이템/직업/스킬 등 고유명사로 전체 아이템 이름(items_core)을 검색해서 그 이름이 어느 " +
@@ -212,6 +266,7 @@ async function handleChat(req: Request): Promise<Response> {
     find_tables: tool({
       description:
         "테이블 이름에 keyword가 포함된 테이블 목록을 반환한다(대소문자 무시). " +
+        "정제 테이블은 'refined.<이름>'으로 먼저 나오며 원본 테이블보다 우선해서 쓴다. " +
         "list_categories에서 찾은 카테고리 이름(영문)으로 검색해서 관련 테이블을 찾을 때 " +
         "사용한다. 질문에 나온 한글 고유명사는 여기가 아니라 search_items로 찾아야 한다.",
       inputSchema: z.object({
@@ -224,7 +279,7 @@ async function handleChat(req: Request): Promise<Response> {
         "지정한 테이블의 CREATE TABLE 구문(정확한 컬럼명/타입)과 샘플 행 3개를 반환한다. " +
         "run_sql로 쿼리를 작성하기 전에 반드시 이 도구로 컬럼명을 확인해야 한다.",
       inputSchema: z.object({
-        table_name: z.string().describe("스키마를 확인할 정확한 테이블 이름"),
+        table_name: z.string().describe("스키마를 확인할 정확한 테이블 이름 (정제 테이블은 'refined.city'처럼)"),
       }),
       execute: async ({ table_name }) => getTableSchema(table_name),
     }),
@@ -257,16 +312,27 @@ async function handleChat(req: Request): Promise<Response> {
         onError: ({ error }) => logError(error, { route: "/api/chat", phase: "execution" }),
         tools,
       });
+      // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
+      // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
+      const executionWithoutText = execution.fullStream.pipeThrough(
+        new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
+          transform(part, controller) {
+            if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
+              controller.enqueue(part);
+            }
+          },
+        })
+      );
       // sendFinish: false — 이어서 2단계 텍스트가 같은 메시지에 붙을 것이므로 여기서
       // 메시지를 끝내지 않는다.
-      writer.merge(toUIMessageStream({ stream: execution.fullStream, tools, sendFinish: false }));
+      writer.merge(toUIMessageStream({ stream: executionWithoutText, tools, sendFinish: false }));
 
       const toolResults = await execution.toolResults;
       const gatheredData = formatGatheredData(toolResults);
 
       // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
       const synthesis = streamText({
-        model: deepseek(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
+        model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
         system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
         messages: modelMessages,
         onError: ({ error }) => logError(error, { route: "/api/chat", phase: "synthesis" }),

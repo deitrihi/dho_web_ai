@@ -37,6 +37,163 @@ function quoteIdent(identifier: string): string {
   return `"${identifier.replace(/"/g, '""')}"`;
 }
 
+// ---------------------------------------------------------------------------
+// 정제 데이터(refined 스키마) — 웹앱 화면의 원본(plan-chat-refined.md). 크롤링 원본에서 만든 값에 웹앱 사용자
+// 수정을 덮어쓴 것이라 챗봇도 이걸 읽는다. 아직 적재 전인 DB에서는 원본 파생 테이블을 그대로 쓴다.
+// ---------------------------------------------------------------------------
+type Ref = { category: string; item_id: number; name?: string | null };
+type RefinedField = { name: string; type: string; column_type: string };
+
+let refinedCheck: { at: number; ok: Promise<boolean> } | undefined;
+async function refinedOn(): Promise<boolean> {
+  // 재적재 중 잠깐 없을 수 있어 1분마다 다시 확인한다
+  if (!refinedCheck || Date.now() - refinedCheck.at > 60_000) {
+    refinedCheck = {
+      at: Date.now(),
+      ok: query<{ ok: boolean }>(
+        `SELECT to_regclass('refined.search') IS NOT NULL AND to_regclass('refined.backlinks') IS NOT NULL
+                AND to_regclass('refined.item_acquisitions') IS NOT NULL AND to_regclass('refined.npc_sales') IS NOT NULL AS ok`
+      ).then((r) => r[0].ok),
+    };
+  }
+  return refinedCheck.ok;
+}
+
+function isRef(v: unknown): v is Ref {
+  return typeof v === "object" && v !== null && "item_id" in v && "category" in v;
+}
+
+function collectRefs(v: unknown, out: Ref[]): void {
+  if (isRef(v)) out.push(v);
+  else if (Array.isArray(v)) v.forEach((x) => collectRefs(x, out));
+  else if (typeof v === "object" && v !== null) Object.values(v).forEach((x) => collectRefs(x, out));
+}
+
+// 참조의 이름은 원본 링크 글자일 수 있어('관석의 펜던트 1') 항목 이름(items_core)을 다시 읽는다
+async function refNames(refs: Ref[]): Promise<Map<string, string>> {
+  const keys = [...new Map(refs.map((r) => [`${r.category}:${r.item_id}`, r])).values()];
+  if (keys.length === 0) return new Map();
+  const rows = await query<{ category: string; item_id: number; name: string }>(
+    `SELECT category, item_id, COALESCE(name, title) AS name FROM items_core
+     WHERE (category, item_id) IN (SELECT * FROM unnest($1::text[], $2::int[]))`,
+    [keys.map((k) => k.category), keys.map((k) => k.item_id)]
+  );
+  return new Map(rows.map((r) => [`${r.category}:${r.item_id}`, r.name]));
+}
+
+type Era = { 세기?: number; 기?: number; 특수?: string };
+
+function isEras(v: unknown): v is Era[] {
+  return (
+    Array.isArray(v) &&
+    v.length > 0 &&
+    v.every((e) => typeof e === "object" && e !== null && ("세기" in e || "특수" in e))
+  );
+}
+
+// [{세기, 기}] → '15세기 4·5기, 16세기 1기' (웹앱 표시와 같은 표기)
+function formatEras(eras: Era[]): string {
+  const parts = new Map<string | number, (number | undefined)[]>();
+  for (const e of eras) {
+    const k = e.특수 ?? e.세기 ?? "";
+    parts.set(k, [...(parts.get(k) ?? []), e.기]);
+  }
+  return [...parts.entries()]
+    .map(([k, v]) =>
+      typeof k === "string" ? k : v.every((x) => x === undefined) ? `${k}세기` : `${k}세기 ${v.join("·")}기`
+    )
+    .join(", ");
+}
+
+// 정제 값을 모델이 읽기 쉽게 — 참조는 항목 이름, 시대는 '15세기 4·5기', 빈 값·거짓은 뺀다
+function compact(v: unknown, names: Map<string, string>): unknown {
+  if (v === null || v === undefined || v === "" || v === false) return undefined;
+  if (isRef(v)) return names.get(`${v.category}:${v.item_id}`) ?? v.name ?? `${v.category}#${v.item_id}`;
+  if (isEras(v)) return formatEras(v);
+  if (Array.isArray(v)) {
+    const list = v.map((x) => compact(x, names)).filter((x) => x !== undefined);
+    return list.length ? list : undefined;
+  }
+  if (typeof v === "object") {
+    const entries = Object.entries(v)
+      .map(([k, x]) => [k, compact(x, names)] as const)
+      .filter(([, x]) => x !== undefined);
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  }
+  return formatNumber(v);
+}
+
+// 정수로 저장된 단일 참조(→city 등)를 참조로 바꾼다
+function fieldValue(value: unknown, field: RefinedField): unknown {
+  const m = /^→(\w+)$/.exec(field.type);
+  if (m && field.column_type === "integer" && typeof value === "number") return { category: m[1], item_id: value };
+  return value;
+}
+
+function cityRef(rows: Record<string, unknown>[]): void {
+  for (const r of rows) if (typeof r["도시"] === "number") r["도시"] = { category: "city", item_id: r["도시"] };
+}
+
+// 정제 테이블에서 한 항목의 상세 + 획득 방법(획득처·판매) — 값은 compact()로 이름·글자로 바꾼다
+async function refinedItemDetail(category: string, itemId: number): Promise<Record<string, unknown> | null> {
+  const exists = await query("SELECT 1 FROM refined.categories WHERE category = $1", [category]);
+  if (exists.length === 0) return null;
+  const fields = await query<RefinedField>(
+    "SELECT name, type, column_type FROM refined.fields WHERE category = $1 ORDER BY position",
+    [category]
+  );
+  const rows = await query(`SELECT * FROM refined.${quoteIdent(category)} WHERE item_id = $1`, [itemId]);
+  if (!rows[0]) return null;
+  const detail: Record<string, unknown> = {};
+  for (const f of fields) detail[f.name] = fieldValue(rows[0][f.name], f);
+
+  const acquisitions = await query<Record<string, unknown>>(
+    `SELECT "종류", "출처", "상세", "채집 구분" FROM refined.item_acquisitions
+     WHERE category = $1 AND item_id = $2 ORDER BY "순서"`,
+    [category, itemId]
+  );
+  // 이 항목을 파는 NPC — 가격·교환 대가·구매 조건(발전도·투자)·시대까지
+  const sales = await query<Record<string, unknown>>(
+    `SELECT "판매자 이름" AS "판매자", "역할", "소속 도시" AS "도시", "거래 수단", "가격", "교환 대가", "수량",
+            "구매 조건", "시대" FROM refined.npc_sales
+     WHERE "품목 카테고리" = $1 AND "품목" = $2 ORDER BY "판매자", "순서" LIMIT $3`,
+    [category, itemId, MAX_ROWS]
+  );
+  // 판매NPC·도시 자신이 파는 품목
+  let sold: Record<string, unknown>[] = [];
+  if (category === "sellerNpc") {
+    sold = await query(
+      `SELECT "품목 이름" AS "품목", "분류", "거래 수단", "가격", "교환 대가", "수량", "구매 조건", "시대"
+       FROM refined.npc_sales WHERE "판매자" = $1 ORDER BY "순서" LIMIT $2`,
+      [itemId, MAX_ROWS]
+    );
+  } else if (category === "city") {
+    sold = await query(
+      `SELECT "판매자 이름" AS "판매자", "역할", "품목 이름" AS "품목", "분류", "거래 수단", "가격", "교환 대가",
+              "구매 조건", "시대" FROM refined.npc_sales WHERE "소속 도시" = $1
+       ORDER BY "역할", "판매자", "순서" LIMIT $2`,
+      [itemId, MAX_ROWS]
+    );
+  }
+  cityRef(sales);
+
+  const refs: Ref[] = [];
+  collectRefs([detail, acquisitions, sales, sold], refs);
+  const names = await refNames(refs);
+  const out: Record<string, unknown> = { detail: compact(detail, names) ?? {} };
+  // 판매 목록이 있으면 획득처의 '판매NPC' 줄(가격·조건 없음)은 겹쳐서 뺀다
+  const acq = sales.length ? acquisitions.filter((a) => a["종류"] !== "판매NPC") : acquisitions;
+  const how: Record<string, unknown> = {};
+  if (acq.length) how["획득처"] = compact(acq, names);
+  if (sales.length) how["판매"] = compact(sales, names);
+  if (Object.keys(how).length) out["획득_방법"] = how;
+  if (sold.length) {
+    out["판매 품목"] = compact(sold, names);
+    if (sold.length >= MAX_ROWS) out["판매 품목_잘림"] = `${MAX_ROWS}행에서 잘림 — run_sql로 refined.npc_sales를 직접 조회`;
+  }
+  return out;
+}
+
 // items_search(pg_trgm GIN 인덱스)로 name/title/description/raw_attrs 속성값까지
 // 부분일치 검색한다. 트라이그램은 짧은 키워드일수록 정확도가 떨어지므로 3글자 미만은
 // 기존과 동일하게 LIKE 방식으로 폴백한다.
@@ -46,18 +203,22 @@ type ItemMatch = { category: string; item_id: number; name: string | null; title
 
 async function findMatchingItems(keyword: string, limit: number): Promise<ItemMatch[]> {
   if ([...keyword].length >= FTS_MIN_LENGTH) {
+    const table = (await refinedOn()) ? "refined.search" : "items_search";
     return query<ItemMatch>(
-      `SELECT category, item_id, name, title FROM items_search
+      `SELECT category, item_id, name, title FROM ${table}
        WHERE search_text ILIKE $1
-       ORDER BY word_similarity($2, search_text) DESC
+       -- 이름이 키워드와 같거나 키워드를 담은 항목을 먼저(정제 검색 글자는 표 내용까지 담아 다른 항목도 많이 걸린다)
+       ORDER BY COALESCE(name, title) = $2 DESC, COALESCE(name, title) ILIKE $1 DESC,
+                word_similarity($2, search_text) DESC
        LIMIT $3`,
       [`%${keyword}%`, keyword, limit]
     );
   }
   return query<ItemMatch>(
     `SELECT category, item_id, name, title FROM items_core
-     WHERE name ILIKE $1 OR title ILIKE $1 LIMIT $2`,
-    [`%${keyword}%`, limit]
+     WHERE name ILIKE $1 OR title ILIKE $1
+     ORDER BY COALESCE(name, title) = $3 DESC, length(COALESCE(name, title)) LIMIT $2`,
+    [`%${keyword}%`, limit, keyword]
   );
 }
 
@@ -127,6 +288,11 @@ export async function getItemDetail(keyword: string): Promise<unknown[]> {
         [m.category, m.item_id]
       );
       if (descRows[0]) entry.description = descRows[0].description;
+
+      if (await refinedOn()) {
+        const refined = await refinedItemDetail(m.category, m.item_id);
+        if (refined) return { ...entry, ...refined };
+      }
 
       const tableExists = await query(
         "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1",
@@ -311,11 +477,13 @@ async function attachQuantities(
 // (판매 NPC 목록 등 수량 개념이 없는 링크)는 null이다.
 export async function getBacklinks(keyword: string): Promise<unknown[]> {
   const matches = await findMatchingItems(keyword, 10);
+  // 정제 역링크 = 정제 참조 + 원본 링크(사용자가 그 자리를 안 고친 동안) — 라벨이 원본과 같아 수량 찾기도 그대로 된다
+  const table = (await refinedOn()) ? "refined.backlinks" : "item_backlinks";
 
   return Promise.all(
     matches.map(async (m) => {
       const bySource = await query<{ source_category: string; count: number }>(
-        `SELECT source_category, COUNT(*)::int as count FROM item_backlinks
+        `SELECT source_category, COUNT(*)::int as count FROM ${table}
          WHERE target_category = $1 AND target_item_id = $2
          GROUP BY source_category ORDER BY count DESC`,
         [m.category, m.item_id]
@@ -329,7 +497,7 @@ export async function getBacklinks(keyword: string): Promise<unknown[]> {
             title: string | null;
             source_label: string;
           }>(
-            `SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM item_backlinks b
+            `SELECT b.source_item_id, ic.name, ic.title, b.source_label FROM ${table} b
              JOIN items_core ic ON ic.category = b.source_category AND ic.item_id = b.source_item_id
              WHERE b.target_category = $1 AND b.target_item_id = $2 AND b.source_category = $3
              -- 수량(qty)순으로 최종 정렬해서 상위 ENTRY_OUTPUT_CAP개를 뽑아야 하므로,
@@ -369,22 +537,141 @@ export async function getBacklinks(keyword: string): Promise<unknown[]> {
   );
 }
 
+// 해역/지역/문화권/도시 이름 키워드로 그 지역 도시들의 판매 NPC와 판매 품목을 한 번에 찾는다.
+// "브리튼섬 주변에서 파는 기호품" 같은 지역 기준 판매처 질문용. city__판매 아이템은 수도(본거지)
+// 교역품이 빠져 있어서 sellerNpc__판매 아이템을 기준으로 한다. 판매 NPC 장소("런던",
+// "런던 런던 상인조합", "상트 페테르부르크")는 앞부분이 도시 이름이라, 장소와 같거나 장소의
+// 앞부분과 일치하는 도시 중 이름이 가장 긴 것을 그 NPC의 도시로 본다. 키워드는 공백을 무시하고
+// 비교한다("브리튼섬" = "브리튼 섬").
+export async function findSellersByArea(
+  areas: string[],
+  itemCategory?: string
+): Promise<
+  { searched_cities: unknown[]; sales: unknown[]; truncated: boolean; note: string } | { error: string }
+> {
+  const patterns = areas.map((a) => `%${a.replace(/\s+/g, "")}%`);
+  if (patterns.length === 0) return { error: "areas에 지역 키워드를 하나 이상 넣어주세요." };
+  if (await refinedOn()) return findSellersByAreaRefined(areas, patterns, itemCategory);
+
+  const cities = await query<{ city: string; 해역: string | null; 지역: string | null; 분류: string | null }>(
+    `SELECT name AS city, "해역", "지역", "분류" FROM city
+     WHERE replace(coalesce("해역", ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce("지역", ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce("문화", ''), ' ', '') ILIKE ANY($1)
+        OR replace(name, ' ', '') ILIKE ANY($1)
+     ORDER BY "해역", name`,
+    [patterns]
+  );
+  if (cities.length === 0) return { error: `'${areas.join(", ")}'에 해당하는 도시를 찾지 못했습니다.` };
+
+  const sales = await query(
+    `SELECT c.name AS city, c."해역", n.name AS seller, n."장소" AS place,
+            s."분류_text" AS item_category, s."아이템_text" AS item, s."가격_text" AS price,
+            s."발전도_text" AS required_development, s."투자_text" AS required_investment,
+            s."시대_text" AS era
+     FROM "sellerNpc" n
+     JOIN LATERAL (
+       SELECT ci.name, ci."해역" FROM city ci
+       WHERE n."장소" = ci.name OR n."장소" LIKE ci.name || ' %'
+       ORDER BY length(ci.name) DESC LIMIT 1
+     ) c ON true
+     JOIN "sellerNpc__판매 아이템" s ON s.item_id = n.item_id
+     WHERE c.name = ANY($1) AND ($2::text IS NULL OR s."분류_text" ILIKE $2)
+     ORDER BY c."해역", c.name, n.name, s.row_index
+     LIMIT $3`,
+    [cities.map((c) => c.city), itemCategory ? `%${itemCategory}%` : null, MAX_ROWS + 1]
+  );
+  const truncated = sales.length > MAX_ROWS;
+  return {
+    searched_cities: cities,
+    sales: sales.slice(0, MAX_ROWS).map((r) => formatRow(r as Record<string, unknown>)),
+    truncated,
+    note:
+      "searched_cities는 조회 대상 도시 전체이며, 그 도시가 해당 품목을 판다는 뜻이 아니다. " +
+      "실제로 파는 곳은 sales에 있는 행뿐이다." +
+      (truncated
+        ? ` sales가 ${MAX_ROWS}행에서 잘렸다(모든 판매 NPC의 품목 합계 기준) — item_category를 좁혀서 다시 조회해야 전체를 볼 수 있다.`
+        : ""),
+  };
+}
+
+// 정제 도시(해역·지역·문화권 참조)와 정제 판매 목록(refined.npc_sales — 판매NPC의 '소속 도시'가 이미 정해져 있음)으로 찾는다
+async function findSellersByAreaRefined(
+  areas: string[],
+  patterns: string[],
+  itemCategory?: string
+): Promise<{ searched_cities: unknown[]; sales: unknown[]; truncated: boolean; note: string } | { error: string }> {
+  const cities = await query<{ item_id: number; city: string; 해역: string | null; 지역: string | null; 문화권: string | null; 도시_종류: string | null }>(
+    `SELECT c.item_id, ic.name AS city, s.name AS "해역", r.name AS "지역", cu.name AS "문화권", c."도시 종류" AS "도시_종류"
+     FROM refined.city c
+     JOIN items_core ic ON ic.category = 'city' AND ic.item_id = c.item_id
+     LEFT JOIN items_core s ON s.category = 'sea' AND s.item_id = c."해역"
+     LEFT JOIN items_core r ON r.category = 'region' AND r.item_id = c."지역"
+     LEFT JOIN items_core cu ON cu.category = 'culture' AND cu.item_id = c."문화권"
+     WHERE replace(coalesce(s.name, ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce(r.name, ''), ' ', '') ILIKE ANY($1)
+        OR replace(coalesce(cu.name, ''), ' ', '') ILIKE ANY($1)
+        OR replace(ic.name, ' ', '') ILIKE ANY($1)
+     ORDER BY s.name, ic.name`,
+    [patterns]
+  );
+  if (cities.length === 0) return { error: `'${areas.join(", ")}'에 해당하는 도시를 찾지 못했습니다.` };
+
+  const sales = await query<Record<string, unknown>>(
+    `SELECT ic.name AS city, n."판매자 이름" AS seller, n."역할" AS role, n."분류" AS item_category,
+            n."품목 이름" AS item, n."거래 수단" AS currency, n."가격" AS price, n."교환 대가" AS exchange_cost,
+            n."구매 조건" AS purchase_condition, n."시대" AS era
+     FROM refined.npc_sales n
+     JOIN items_core ic ON ic.category = 'city' AND ic.item_id = n."소속 도시"
+     WHERE n."소속 도시" = ANY($1) AND ($2::text IS NULL OR n."분류" ILIKE $2)
+     ORDER BY ic.name, n."판매자", n."순서"
+     LIMIT $3`,
+    [cities.map((c) => c.item_id), itemCategory ? `%${itemCategory}%` : null, MAX_ROWS + 1]
+  );
+  const truncated = sales.length > MAX_ROWS;
+  const names = new Map<string, string>();
+  return {
+    searched_cities: cities.map((c) => ({
+      city: c.city, 해역: c.해역, 지역: c.지역, 문화권: c.문화권, 도시_종류: c.도시_종류,
+    })),
+    sales: sales.slice(0, MAX_ROWS).map((r) => compact(r, names)),
+    truncated,
+    note:
+      "searched_cities는 조회 대상 도시 전체이며, 그 도시가 해당 품목을 판다는 뜻이 아니다. " +
+      "실제로 파는 곳은 sales에 있는 행뿐이다. currency가 두캇이 아니면 exchange_cost가 그 화폐로 낸 값이다. " +
+      "purchase_condition은 구매에 필요한 도시 발전도·투자액이다." +
+      (truncated
+        ? ` sales가 ${MAX_ROWS}행에서 잘렸다(모든 판매 NPC의 품목 합계 기준) — item_category를 좁혀서 다시 조회해야 전체를 볼 수 있다.`
+        : ""),
+  };
+}
+
+// 정제 테이블은 'refined.<이름>'으로 먼저 보여준다(웹앱 화면의 원본 — 원본 테이블보다 값이 깨끗하고 사용자 수정이 반영됨)
 export async function findTables(keyword: string): Promise<string[]> {
   const rows = await query<{ table_name: string }>(
-    `SELECT table_name FROM information_schema.tables
-     WHERE table_schema = 'public' AND lower(table_name) LIKE $1 ORDER BY table_name`,
+    `SELECT CASE WHEN table_schema = 'refined' THEN 'refined.' || table_name ELSE table_name END AS table_name
+     FROM information_schema.tables
+     WHERE table_schema IN ('public', 'refined') AND lower(table_name) LIKE $1
+     ORDER BY table_schema = 'refined' DESC, table_name`,
     [`%${keyword.toLowerCase()}%`]
   );
   return rows.map((r) => r.table_name);
 }
 
+function splitTableName(tableName: string): { schema: string; table: string } {
+  return tableName.startsWith("refined.")
+    ? { schema: "refined", table: tableName.slice("refined.".length).replace(/^"(.*)"$/, "$1") }
+    : { schema: "public", table: tableName };
+}
+
 export async function getTableSchema(
   tableName: string
 ): Promise<{ create_table: string; sample_rows: unknown[] } | { error: string }> {
+  const { schema, table } = splitTableName(tableName);
   const cols = await query<{ column_name: string; data_type: string; is_nullable: "YES" | "NO" }>(
     `SELECT column_name, data_type, is_nullable FROM information_schema.columns
-     WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position`,
-    [tableName]
+     WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`,
+    [schema, table]
   );
   if (cols.length === 0) return { error: `table '${tableName}' not found` };
 
@@ -393,8 +680,9 @@ export async function getTableSchema(
   const columnLines = cols.map(
     (c) => `  ${quoteIdent(c.column_name)} ${c.data_type}${c.is_nullable === "NO" ? " NOT NULL" : ""}`
   );
-  const create_table = `CREATE TABLE ${quoteIdent(tableName)} (\n${columnLines.join(",\n")}\n)`;
-  const sample_rows = await query(`SELECT * FROM ${quoteIdent(tableName)} LIMIT 3`);
+  const qualified = schema === "public" ? quoteIdent(table) : `${schema}.${quoteIdent(table)}`;
+  const create_table = `CREATE TABLE ${qualified} (\n${columnLines.join(",\n")}\n)`;
+  const sample_rows = await query(`SELECT * FROM ${qualified} LIMIT 3`);
   return { create_table, sample_rows };
 }
 

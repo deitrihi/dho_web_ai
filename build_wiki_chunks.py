@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Wiki.js 페이지 콘텐츠(wikidb.pages)를 헤더 기준으로 청킹해서 pgvector에 임베딩하는
 스크립트. Wiki.js는 웹훅을 지원하지 않으므로(2026-08 확인, requarks/wiki 이슈 트래커에
-기능 요청으로만 남아있음) 폴링 방식을 쓴다 — 매 실행마다 wikidb.pages.hash(Wiki.js가 저장
-시점마다 갱신하는 콘텐츠 해시)를 wiki_chunk_sync_state와 비교해서 바뀐 페이지만 재청킹한다.
+기능 요청으로만 남아있음) 폴링 방식을 쓴다 — 매 실행마다 제목+본문의 md5를
+wiki_chunk_sync_state와 비교해서 바뀐 페이지만 재청킹한다. (wikidb.pages.hash는 내용이
+바뀌어도 그대로라 변경 감지에 못 쓴다 — 2026-11 확인)
 
 사람이 위키에서 직접 편집한 내용도 포함되어야 하므로, 콘텐츠는 항상 Wiki.js DB(wikidb)에서
 읽어온다 — build_wikijs_pages.py가 생성한 마크다운을 재사용하지 않는다.
@@ -25,11 +26,17 @@ grounding: page_path가 "dho/<category>/<item_id>" 형식이면 category/item_id
 """
 import os
 import re
+import sys
 import time
 
 import psycopg
 import requests
 from psycopg.rows import dict_row
+
+# Windows 콘솔 기본 코드페이지(cp949)가 em dash(—) 등을 인코딩 못 해서 print()가
+# UnicodeEncodeError로 죽는 문제 방지 (build_wikijs_pages.py와 동일한 처리).
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 WIKI_DATABASE_URL = os.environ["WIKI_DATABASE_URL"]
@@ -117,7 +124,10 @@ def sync() -> None:
     wiki_db = psycopg.connect(WIKI_DATABASE_URL, row_factory=dict_row)
     ensure_tables(dho_db)
 
-    pages = wiki_db.execute("SELECT path, title, content, hash FROM pages ORDER BY path").fetchall()
+    pages = wiki_db.execute(
+        "SELECT path, title, content, md5(COALESCE(title, '') || E'\n' || COALESCE(content, '')) AS hash "
+        "FROM pages ORDER BY path"
+    ).fetchall()
     wiki_db.close()
     print(f"[wiki_chunks] Wiki.js 페이지 {len(pages)}건 확인")
 

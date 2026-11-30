@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}항목 비교 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">항목 비교</li>
+{% endblock %}
+{# 칸 하나: 줄마다 div, 최대값은 굵게, 최대값보다 낮으면 차이(▼n)를 붙임 #}
+{% macro value_cell(r, i) %}
+  {% set c = r.cells[i] %}
+  {% if c is none %}
+    <td class="text-body-secondary">—</td>
+  {% else %}
+    <td{% if i in r.max %} class="fw-bold"{% endif %}>
+      {% for line in c %}
+        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-primary fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
+      {% endfor %}
+    </td>
+  {% endif %}
+{% endmacro %}
+{% macro item_name(it) %}
+  {{ item_anchor(it.category, it.item_id, it.name) }}
+  <span class="badge text-bg-secondary fw-normal">{{ it.category_label }}</span>
+{% endmacro %}
+{% block content %}
+  <div class="card mb-3" id="compare-page" data-keys="{{ items | map(attribute='key') | list | tojson | forceescape }}">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <h1 class="h5 mb-0 flex-grow-1">항목 비교</h1>
+      <span class="badge text-bg-secondary">{{ items | length }}개</span>
+      {% if items %}<button type="button" class="btn btn-sm btn-danger" data-compare-clear>모두 비우기</button>{% endif %}
+    </div>
+    <div class="card-body">
+      <div class="position-relative" style="max-width: 32rem;">
+        <input type="search" id="compare-search" class="form-control form-control-sm" placeholder="이름으로 검색해서 추가" autocomplete="off" aria-label="비교할 항목 검색">
+        <div id="compare-search-results" class="list-group position-absolute w-100 shadow-sm overflow-auto" style="z-index: 1050; max-height: 20rem;" hidden></div>
+      </div>
+      {% if items %}
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          {% for it in items %}
+            <span class="d-inline-flex flex-wrap align-items-center gap-1 border rounded px-2 py-1 mw-100">
+              {{ item_name(it) }}
+              {% if it.material %}
+                {# 선박 기본 재질 바꾸기 — 내구도/세로돛/가로돛을 이 재질 기준으로 환산 #}
+                <select class="form-select form-select-sm w-auto mw-100" data-compare-material="{{ it.item_id }}" data-original="{{ it.material.original }}" aria-label="{{ it.name }} 재질" title="기본 재질 (바꾸면 내구도·돛 환산)">
+                  {% for g in material_groups %}
+                    <optgroup label="{{ g.label }}">
+                      {% for m in g.materials %}
+                        <option value="{{ m.item_id }}"{% if m.item_id == it.material.selected %} selected{% endif %}>{{ m.name }}{% if m.item_id == it.material.original %} (원래){% endif %}</option>
+                      {% endfor %}
+                    </optgroup>
+                  {% endfor %}
+                </select>
+              {% endif %}
+              <button type="button" class="btn-close btn-sm" data-compare-remove="{{ it.key }}" aria-label="{{ it.name }} 빼기" title="빼기"></button>
+            </span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-body-secondary mt-3 mb-0">비교할 항목이 없습니다. 상세 페이지의 "비교에 담기" 버튼이나 위 검색으로 추가하세요.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% for s in sections %}
+    {% if s.title %}
+      {# 원본 표에서 온 섹션 — 원본처럼 헤더가 열, 항목이 행인 가로 표. 이 표가 없는 항목은 행을 생략 #}
+      <h2 class="h6 mt-3">{{ s.title }}</h2>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm compare-table compare-horizontal">
+          <thead class="table-light">
+            <tr>
+              <th class="compare-label">항목</th>
+              {% for r in s.rows %}<th>{{ r.label }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for it in items %}
+              {% set i = loop.index0 %}
+              {% if s.rows | selectattr('cells') | map(attribute='cells') | map(attribute=i) | reject('none') | list %}
+                <tr>
+                  <th class="compare-label fw-normal">{{ item_name(it) }}</th>
+                  {% for r in s.rows %}{{ value_cell(r, i) }}{% endfor %}
+                </tr>
+              {% endif %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      {# 속성/여러 행짜리 표 — 항목이 열인 세로 표. 고정 폭이라 여러 블록의 열이 맞춰진다 #}
+      <div class="table-responsive mt-3">
+        <table class="table table-bordered table-sm compare-table compare-vertical" style="min-width: {{ 8 + items | length * 12 }}rem;">
+          <thead class="table-light">
+            <tr>
+              <th class="compare-label">항목</th>
+              {% for it in items %}<th>{{ item_name(it) }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in s.rows %}
+              <tr>
+                <th class="compare-label fw-normal">{{ r.label }}</th>
+                {% for c in r.cells %}{{ value_cell(r, loop.index0) }}{% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  {% endfor %}
+{% endblock %}

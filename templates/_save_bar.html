@@ -1,0 +1,52 @@
+{# 생산 담기·레시피 생산·비교 페이지 위쪽 저장 막대 (inject_save_bar). 마지막으로 계산한 결과(지금 주소의 입력)를 저장한다 #}
+<div class="card mb-3 border-primary-subtle" data-save-bar>
+  <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+    {% if current_user %}
+      {% if save_bar.target %}
+        <form method="post" action="{{ url_for('saved_add_version', saved_id=save_bar.target.id) }}" class="d-flex flex-wrap gap-2 align-items-center">
+          <input type="hidden" name="path" value="{{ request.path }}">
+          <input type="hidden" name="query" value="{{ request.query_string.decode() }}">
+          <span class="small">저장 항목 <a href="{{ url_for('saved_view', saved_id=save_bar.target.id) }}">{{ save_bar.target.title }}</a> 수정 중</span>
+          <button type="submit" class="btn btn-sm btn-primary text-nowrap">이 항목에 새 버전으로 저장</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{{ url_for('saved_create') }}" class="d-flex flex-wrap gap-2 align-items-center">
+        <input type="hidden" name="path" value="{{ request.path }}">
+        <input type="hidden" name="query" value="{{ request.query_string.decode() }}">
+        <input type="text" name="title" class="form-control form-control-sm" style="max-width: 16rem" maxlength="200"
+               placeholder="이름 (비우면 자동)" aria-label="저장 이름">
+        <button type="submit" class="btn btn-sm btn-primary text-nowrap">새로 저장</button>
+      </form>
+      <span class="small text-body-secondary">마지막으로 계산한 결과가 저장됩니다 · <a href="{{ url_for('saved_list') }}">저장 목록</a></span>
+    {% elif login_enabled %}
+      <span class="small text-body-secondary">
+        <a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 이 계산 결과를 저장해 두고 나중에 다시 볼 수 있어요.
+      </span>
+    {% endif %}
+    {# 공유하기 — 지금 결과를 읽기 전용 공유 페이지로 만들고 주소를 보여준다(static/share.js, plan-share-link.md) #}
+    <div class="d-flex flex-wrap align-items-center gap-2 ms-auto" data-share
+         data-share-url="{{ url_for('public.share_create') }}" data-path="{{ request.path }}" data-query="{{ request.query_string.decode() }}">
+      <button type="button" class="btn btn-sm btn-success text-nowrap" data-share-button>공유하기</button>
+      <div class="input-group input-group-sm" style="max-width: 24rem" data-share-result hidden>
+        <input type="text" class="form-control" readonly aria-label="공유 주소" data-share-link>
+        <button type="button" class="btn btn-secondary text-nowrap" data-share-copy>복사</button>
+      </div>
+      <span class="small text-body-secondary" data-share-status></span>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='share.js') }}" defer></script>
+{% if save_bar.target %}
+  <script>
+    // 입력을 바꿔 재계산해도 어느 저장 항목을 고치는 중인지 유지
+    document.addEventListener('DOMContentLoaded', function () {
+      document.querySelectorAll('form[data-produce-form]').forEach(function (f) {
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'saved';
+        input.value = '{{ save_bar.target.id }}';
+        f.append(input);
+      });
+    });
+  </script>
+{% endif %}

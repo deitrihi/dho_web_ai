@@ -40,12 +40,12 @@
                 <textarea name="attr_text" rows="2" class="form-control form-control-sm" placeholder="값">{{ a.text }}</textarea>
               </div>
               <div class="col-sm-1">
-                <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row" title="삭제">✕</button>
+                <button type="button" class="btn btn-sm btn-danger btn-remove-row" title="삭제">✕</button>
               </div>
             </div>
           {% endfor %}
         </div>
-        <button type="button" id="add-attr-row" class="btn btn-sm btn-outline-secondary mb-4">+ 속성 추가</button>
+        <button type="button" id="add-attr-row" class="btn btn-sm btn-secondary mb-4">+ 속성 추가</button>
 
         <h2 class="h6">표</h2>
         <p class="form-text">
@@ -60,16 +60,16 @@
                 <textarea name="table_grid" rows="5" class="form-control form-control-sm font-monospace" placeholder="내구도&#9;공격력&#9;방어력&#10;32&#9;12&#9;5">{{ t.grid }}</textarea>
               </div>
               <div class="col-sm-1">
-                <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row" title="삭제">✕</button>
+                <button type="button" class="btn btn-sm btn-danger btn-remove-row" title="삭제">✕</button>
               </div>
             </div>
           {% endfor %}
         </div>
-        <button type="button" id="add-table-block" class="btn btn-sm btn-outline-secondary mb-4">+ 표 추가</button>
+        <button type="button" id="add-table-block" class="btn btn-sm btn-secondary mb-4">+ 표 추가</button>
 
         <div class="d-flex gap-2">
           <button type="submit" class="btn btn-primary">저장</button>
-          <a class="btn btn-outline-secondary" href="{{ url_for('item_detail', category=category, item_id=item['item_id']) if mode == 'edit' else url_for('category_list', category=category) }}">취소</a>
+          <a class="btn btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item['item_id']) if mode == 'edit' else url_for('category_list', category=category) }}">취소</a>
         </div>
       </form>
     </div>
@@ -84,7 +84,7 @@
         <textarea name="attr_text" rows="2" class="form-control form-control-sm" placeholder="값"></textarea>
       </div>
       <div class="col-sm-1">
-        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row" title="삭제">✕</button>
+        <button type="button" class="btn btn-sm btn-danger btn-remove-row" title="삭제">✕</button>
       </div>
     </div>
   </template>
@@ -95,7 +95,7 @@
         <textarea name="table_grid" rows="5" class="form-control form-control-sm font-monospace" placeholder="내구도&#9;공격력&#9;방어력&#10;32&#9;12&#9;5"></textarea>
       </div>
       <div class="col-sm-1">
-        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row" title="삭제">✕</button>
+        <button type="button" class="btn btn-sm btn-danger btn-remove-row" title="삭제">✕</button>
       </div>
     </div>
   </template>

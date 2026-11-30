@@ -1,0 +1,99 @@
+{# 생산 담기 페이지 — 담은 레시피 여러 개의 레시피별 재료 트리와 합친 창고 확인·구매 목록·동선 #}
+{% extends "base.html" %}
+{% from "_produce_macros.html" import recalc_button, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
+{% block title %}생산 담기 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">생산 담기</li>
+{% endblock %}
+{% block content %}
+  <form method="get" id="produce-cart-page" data-produce-form
+        data-entries='{{ cart | tojson }}'>
+    <input type="hidden" name="items" value="{{ entries | map(attribute='recipe.item_id') | join(',') }}">
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <h1 class="h5 mb-0 flex-grow-1">생산 담기</h1>
+        {% if entries %}<button type="button" class="btn btn-sm btn-danger" data-produce-clear>모두 비우기</button>{% endif %}
+      </div>
+      <div class="card-body">
+        <div class="position-relative mb-3" style="max-width: 28rem;">
+          <input type="search" id="produce-cart-search" class="form-control form-control-sm" placeholder="레시피 이름으로 찾아서 담기" autocomplete="off">
+          <div id="produce-cart-search-results" class="list-group position-absolute w-100 shadow-sm" style="z-index: 10;" hidden></div>
+        </div>
+        {% if not entries %}
+          <p class="text-body-secondary mb-0">담은 레시피가 없습니다. 레시피 페이지의 "생산 담기" 버튼이나 위 검색으로 담으세요.</p>
+        {% else %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            {{ end_city_selects(start, end, start_options) }}
+            {{ recalc_button() }}
+            <span class="small text-body-secondary" data-input-hint>입력을 바꾼 뒤 재계산을 누르세요. 출발/도착 도시는 {{ '계정' if current_user else '이 브라우저' }}에 저장됩니다.</span>
+          </div>
+          {% if has_storage_goods %}
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+              <span class="small">창고 수량</span>
+              {% for cap in slot_caps %}
+                <input type="number" name="slot{{ loop.index }}" class="form-control form-control-sm" style="width: 6rem;" min="0" step="1"
+                       value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량">
+              {% endfor %}
+              {{ recalc_button() }}
+            </div>
+          {% endif %}
+          <p class="small text-body-secondary mb-2">
+            레시피마다 제작 횟수를 정하면 재료를 합쳐 구매 목록과 동선을 만듭니다. 같은 재료의 조달 방법·보유량·제외는 모든 레시피에
+            같이 적용되고(보유량은 위 레시피부터 차감), 같은 중간재 생산은 합쳐서 한 번에 합니다.
+          </p>
+
+          {% for e in entries %}
+            {% set r = e.recipe %}
+            <div class="border rounded p-2 mt-3">
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h2 class="h6 mb-0 flex-grow-1"><a href="{{ url_for('item_detail', category='recipe', item_id=r.item_id) }}">{{ r.name }}</a></h2>
+                <label for="count-{{ r.item_id }}" class="small">제작 횟수</label>
+                <input type="number" id="count-{{ r.item_id }}" name="count_{{ r.item_id }}" class="form-control form-control-sm" style="width: 7rem;"
+                       min="1" step="1" value="{{ e.count }}">
+                {{ recalc_button() }}
+                <a class="btn btn-sm btn-secondary" href="{{ url_for('recipe_produce', item_id=r.item_id, count=e.count) }}">따로 생산</a>
+                <button type="button" class="btn btn-sm btn-danger" data-produce-remove="{{ r.item_id }}">빼기</button>
+              </div>
+              <p class="small text-body-secondary mb-2">
+                {% if r.skill %}{{ r.skill }} · {% endif %}
+                {% if r.npcs %}NPC 생산({{ r.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ r.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %}
+              </p>
+              {{ tree_table(e.tree) }}
+            </div>
+          {% endfor %}
+          {# 재료 트리 입력칸을 바꾸면 fill이 켜진다 — 생산 담기는 창고 자동 채우기가 없어서 서버가 무시한다 #}
+          <input type="hidden" name="fill" value="1" disabled>
+          {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
+
+          {% if storage %}
+            <h2 class="h6 mt-4">창고 적재 확인 <span class="small fw-normal text-body-secondary">(구매할 교역품 기준, 하위 재료 포함)</span></h2>
+            <p class="small mb-0 {{ 'text-danger' if (route.cargo and route.cargo.over) else 'text-body-secondary' }}">
+              교역품 {{ '{:,}'.format(storage.total) }} / 창고 {{ '{:,}'.format(storage.cap_sum) }}
+              {%- if route.cargo %} — 한 번에는 안 들어가서 중간에 제작하며 이동합니다. 최대 적재 {{ '{:,}'.format(route.cargo.peak) }}
+                {%- if route.cargo.over %}, 창고보다 {{ '{:,}'.format(route.cargo.over) }}개 많습니다. 제작 횟수를 줄이세요.{% else %}로 창고에 들어갑니다.{% endif %}
+              {%- else %} — 다 들어갑니다.{% endif %}
+              {%- if storage.unknown %} 수량 미상 재료는 제외했습니다.{% endif %}
+              {% if storage.goods %}<br>{% for p in storage.goods %}{{ p.name }} {{ '{:,}'.format(p.total) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+            </p>
+            {% if route.cargo %}
+              <p class="small text-body-secondary mt-1 mb-0">
+                레시피 책 생산은 재료가 모이는 정류지에서 바로 합니다. 제작할 재료는 한 슬롯에 모여 있어야 하므로, 동선의 슬롯별 수량대로 나눠 실으면 슬롯마다 재료 구성이 같아져 제작할 수 있습니다(낱개 차이는 있을 수 있음).
+              </p>
+              {% if route.cargo.unfinished %}
+                <p class="small text-danger mt-1 mb-0">
+                  재료가 모이지 않거나 결과물이 창고에 안 들어가서 동선 안에서 못 끝내는 제작 — {% for u in route.cargo.unfinished %}{{ u.name }} {{ '{:,}'.format(u.count) }}회{% if not loop.last %}, {% endif %}{% endfor %}.
+                  이 제작의 재료는 창고에 남습니다. 구입처 없는 재료는 구매 목록에서 싣는 도시를 고르면 동선에 들어갑니다.
+                </p>
+              {% endif %}
+            {% endif %}
+          {% endif %}
+
+          {{ purchases_table(purchases, route, start_options) }}
+          {{ productions_table(route) }}
+          {{ route_section(route, stop_penalty) }}
+          {{ books_list(books) }}
+        {% endif %}
+      </div>
+    </div>
+  </form>
+{% endblock %}

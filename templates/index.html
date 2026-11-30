@@ -2,6 +2,26 @@
 {% block title %}카테고리 목록 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb_bar %}{% endblock %}
 {% block content %}
+  {% if recent_items %}
+    <div class="card mb-3">
+      <div class="card-header">
+        <h2 class="h6 mb-0">최근 업데이트된 문서</h2>
+      </div>
+      <div class="card-body">
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-2">
+          {% for it in recent_items %}
+            <div class="col">
+              <a class="d-block text-truncate px-2 py-1 rounded text-decoration-none link-body-emphasis hover-bg"
+                 href="{{ url_for('item_detail', category=it['category'], item_id=it['item_id']) }}"
+                 title="{{ it['name'] or it['title'] or it['item_id'] }} - {{ it['category_label'] }} - {{ it['updated_at'].strftime('%Y-%m-%d') }}">
+                {{ it['name'] or it['title'] or it['item_id'] }} <span class="text-muted">- {{ it['category_label'] }} - {{ it['updated_at'].strftime('%Y-%m-%d') }}</span>
+              </a>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  {% endif %}
   {% for group in groups %}
     <div class="card mb-3">
       <div class="card-header">

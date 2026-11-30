@@ -1,5 +1,1193 @@
 # CHANGELOG
 
+## [미커밋]
+
+## 2026-11-30 | b20f180
+
+- `sell_price_app/digit_templates.json` — 실사용 저장으로 숫자 모양 11개 학습(0·1·2·5·6·7·8)
+
+## 2026-11-27 | 94494cd
+
+- `dho_webapp.py` — 카테고리 이름을 검색어 끝에 붙여도('조선공 연구', '철광석 교역품') 그 카테고리로 좁힘, 앞뒤 둘 다면 앞 단어 우선
+- `test_search.py` — 카테고리 접미어 검색 테스트
+
+## 2026-11-26 | 4f2e038
+
+- `dho_webapp.py` — 검색어 첫 단어가 카테고리 이름이면('직업 조선공', '교역품 철광석') 그 카테고리 안에서만 나머지 글자를 검색
+- `test_search.py` — 카테고리 접두어 검색 테스트
+
+## 2026-11-18 | 3bff46a
+
+- `quest_route.py` — 도시 단계에 좌표가 있으면 도시 이름과 좌표를 같이 남김(도시에서 본 바다 지점), 도시 안 단계와는 합치지 않음, 아래 줄 좌표는 단계 하나인 도시 정류지만
+- `dho_webapp.py` — 첫 정류지가 의뢰 도시 + 좌표(바다 지점)면 수주 단계를 붙임
+- `templates/_quest_route_body.html` — 동선 설명 문구 '장소 링크' → '장소 이름'
+- `test_quest_route.py` — 도시 + 좌표 정류지 테스트
+
+## 2026-11-18 | bdb744b
+
+- `quest_route.py` — 글 속 좌표('(12950, 6055 근처)', '좌표 3123,3878 부근', '515, 2164 근처' 등)도 바다 지점 좌표로 읽음(`_coord`), 좌표 있는 '출항 후' 단계는 그 바다 지점으로
+- `test_quest_route.py` — 글 속 좌표·좌표 아닌 숫자 쌍 테스트
+
+## 2026-11-18 | 7335d0e
+
+- `quest_route.py` — '장소. 행동'처럼 마침표도 장소 구분자로 처리, 장소 없는 '출항 후 …' 단계는 앞 도시의 '<도시> 출항 후' 정류지(depart)로
+- `test_quest_route.py` — 마침표 구분·출항 정류지 테스트
+
+## 2026-11-18 | fe1a02b
+
+- `quest_route.py` — 공략 장소를 크롤링 원본 링크 대신 정제 장소 테이블(city/field/sea/dungeon/privateFarm) 이름으로 판별, 공백 무시, 같은 이름이 둘 이상이면 판별 안 함(`place_index`)
+- `build_refined_adventure.py` — 퀘스트 동선 적재가 정제 장소·정제 의뢰 장소를 사용
+- `dho_webapp.py` — 공략 수정 시 동선 재생성(`refresh_quest_route`)도 정제 장소 사용
+- `test_quest_route.py` — 정제 이름 판별·공백 무시·가장 긴 이름·중복 이름 테스트
+- `plan/checklist/context-notes-quest-route-refined.md` — 플랜 문서
+
+## 2026-11-18 | 94313fe
+
+- `dho_webapp.py` — 설정 > 사이트 관리 > 공유 링크(`/settings/shares`): 공유 페이지 전체·24시간·7일·종류별 건수, 최근 100건 목록
+- `templates/settings.html` — 공유 링크 메뉴·현황 섹션
+- `test_user_settings.py` — 공유 링크 화면 테스트
+- `plan/checklist/context-notes-share-stats.md` — 플랜 문서
+
+## 2026-11-18 | 6fcb8a8
+
+- `dho_webapp.py` — 외부 개발자용 JSON API `/api/v1`(카테고리·목록·상세·검색·비교·레시피 생산·생산 담기·퀘스트 동선·통합 공략), API 키 인증(401 JSON)
+- `dho_webapp.py` — `api_keys` 테이블, 설정 > 사이트 관리 > API 키 발급·폐기(`/settings/api-keys`)
+- `dho_webapp.py` — 비교·생산·퀘스트 계산을 `*_data()` 함수로 분리해 화면과 API가 같이 사용
+- `templates/api_docs.html` — API 문서 페이지(`/api/docs`, 인증 없음)
+- `templates/settings.html` — API 키 메뉴·목록·발급 폼
+- `test_api.py` — API 인증·조회·계산·키 발급/폐기 테스트
+- `plan/checklist/context-notes-public-api.md` — API 플랜 문서
+
+## 2026-11-18 | 2cbbfe8
+
+- `dho_webapp.py` — 퀘스트 통합 공략을 저장·공유 종류에 추가(SAVE_KINDS), 기본 저장 이름 "퀘스트 통합 공략: 퀘스트 이름"
+- `static/quest_cart.js` — 저장·공유 화면 스냅샷에서는 담기 목록을 건드리지 않음
+- `static/quest_report.js` — 공유 화면에서는 보고 옵션을 다시 켜지 않음
+- `static/share_view.js` — 공유 화면에서 퀘스트 검색·빼기·비우기 숨김
+- `test_public.py`, `test_saved.py` — 퀘스트 통합 공략 공유·저장 테스트
+- `plan/checklist/context-notes-quest-save.md` — 저장·공유 플랜 문서
+
+## 2026-11-18 | 8f66074
+
+- `dho_webapp.py` — 퀘스트 통합 공략 보고 옵션(`return=1` 의뢰 장소로 돌아가 보고, `report=도시` 보고 도시), 보고 정류지를 붙여 동선 계산(`with_report_stop`)
+- `templates/quest_combo.html` — 의뢰 장소 돌아가기 체크박스·보고 도시 선택
+- `static/quest_report.js` — 돌아가기 체크 시 보고 도시 비활성, 옵션 바꾸면 바로 다시 계산
+- `static/quest_cart.js` — 퀘스트를 빼거나 더해도 보고 옵션 유지
+- `test_quest_route.py` — 보고 정류지·흑해 먼저 들르는 순서·옵션 화면 테스트
+- `plan/checklist/context-notes-quest-report.md` — 보고 옵션 플랜 문서
+
+## 2026-11-17 | 9e5c87e
+
+- `dho_webapp.py` — 공개 페이지도 정제 데이터 사용(비교·선박 재질·생산·레시피 목록·상세의 공개 모드 예외 제거, PUBLIC_REFINED_ENDPOINTS 제거)
+- `templates/item.html` — 공개 화면에서 정제 값이 보이면 원본 데이터 섹션 숨김
+- `templates/category.html` — 공개 화면에서 '원본으로 보기' 토글 숨김
+- `test_public.py` — 공개 정제 데이터 사용 테스트
+- `plan/checklist/context-notes-public-quest.md` — 공개 정제 전환 내용 추가
+
+## 2026-11-17 | f7efd86
+
+- `dho_webapp.py` — 공개 페이지에 퀘스트 통합 공략(`/public/quest/route`) 등록, 공개 퀘스트 공략·검색에서만 정제 데이터 읽기(`PUBLIC_REFINED_ENDPOINTS`)
+- `templates/base.html` — 공개 상단 메뉴에 "퀘스트" 버튼, 공개 화면에도 quest_cart.js
+- `templates/public_index.html` — 공개 홈에 퀘스트 공략 카드
+- `templates/quest_combo.html` — 공개 화면 안내 문구에서 퀘스트 페이지 담기 버튼 언급 제외
+- `test_public.py` — 공개 퀘스트 통합 공략·검색 테스트
+- `plan-public-quest.md`, `checklist-public-quest.md`, `context-notes-public-quest.md` (신규) — 공개 퀘스트 공략 플랜
+
+## 2026-11-17 | c29e858
+
+- `sync_apply.py` — `/import` 요청에 ADMIN_TOKEN 헤더 추가(11-10 게이트 도입 후 403으로 전부 실패하던 문제), 실패 항목 목록 반환
+- `sync_check.py` `mark_failed` — 반영 실패 항목의 updated_at을 비워 다음 스캔에서 다시 diff로 잡히게 함
+- `sync_scheduler.py` — 반영 후 실패 항목을 `mark_failed`로 표시
+- `test_sync.py` (신규) — 토큰 헤더·실패 항목 재diff 테스트
+
+## 2026-11-16 | 79480f1
+
+- `dho_webapp.py` `refined_category_list` — 퀘스트 목록에서 보상금·선금·보고 경험치·보고 명성 열을 빼고 필요 스킬·선행 발견/퀘스트 열 표시
+- `test_quest_list.py` — 퀘스트 목록 열·선행 발견/퀘스트 추출 테스트
+
+## 2026-11-16 | 18b2cbb
+
+- `dho_webapp.py` `attach_point_maps` — 공략 좌표가 있는 정류지에 주변 지도(좌표 점·범위 안 항구) 정보를 붙임
+- `templates/_quest_stops.html` — 정류지 아래에 공략 좌표를 찍은 작은 지도 표시
+
+## 2026-11-16 | 1963e58
+
+- `quest_route.py` — 단계 줄에 좌표가 없으면 바로 아래 보충 줄의 '× x, y' 좌표를 바다 지점 정류지 좌표로 사용
+- `test_quest_route.py` — 다음 줄 좌표·도시 단계 좌표 무시 테스트
+
+## 2026-11-16 | 6e748d7
+
+- `dho_webapp.py` `attach_place_maps`(← `attach_landing_images`) — 필드·던전 정류지에 입구 경로(1차 필드 등)와 경로 장소들의 필드 지도도 붙임
+- `templates/_quest_stops.html` — 2차 필드 등은 "(도시 → 1차 필드 → 정류지)" 경로 표시, 지도마다 장소 이름 캡션
+
+## 2026-11-16 | 6da5ae4
+
+- `dho_webapp.py` `attach_landing_images` — 상륙지만이 아니라 모든 필드(도시 외곽·2차 필드 포함)·던전 정류지에 '이미지'(필드 지도) 표시
+
+## 2026-11-16 | 5e7e1d5
+
+- `dho_webapp.py` `attach_landing_images` — 퀘스트 공략(팝업·공략 페이지·통합 공략)의 상륙지 정류지에 상륙지 문서 '이미지' 속성 그림을 붙임
+- `templates/_quest_stops.html` — 정류지 아래에 상륙지 이미지 표시
+
+## 2026-11-16 | 51890cc
+
+- `sell_price_app/app.py` — 자동 모드로 재작성: 0.7초마다 게임 창을 PrintWindow로 받아(앞으로 가져오지 않음) 도시 화면이면 항구 자동 선택, 매각창이면 품목을 읽어 두 번 같게 읽힌 확실한 값은 자동 저장, 처음 보는 이름·숫자만 확인 칸([확인]/[무시]), 저장 목록 두 번 클릭으로 수정
+- `sell_price_app/extract.py` — 매각창 판별 `is_sell_screen`, 흰 글씨만 남겨 읽는 도시 이름 `read_city_name`
+- `sell_price_app/fixtures/banner_*.png`, `sell_price_app/test_extract.py`, `sell_price_app/README.md` — 판별 테스트·사용법
+
+## 2026-11-16 | 2493297
+
+- `sell_price_app/extract.py` — 가격 줄 후보를 숫자가 있는 OCR 줄 전체로 넓힘(전체 OCR이 '%'를 '彊'로 읽어 피혁·밀 행이 빠지던 문제), 사전에 없는 숫자를 OCR로 추정했는지 행에 표시
+- `sell_price_app/app.py` — 추정한 숫자 칸 노란 배경 + "노란 칸 숫자 확인" 안내(안내 문구 한 칸으로 합침)
+- `sell_price_app/digit_templates.json` — 6으로 잘못 학습된 8 모양 바로잡음, 실사용 학습분 반영
+- `sell_price_app/name_templates.json` — 실사용으로 기억한 품목명 반영
+- `sell_price_app/fixtures/faru_sell.png`, `sell_price_app/test_extract.py` — 파루 표본(피혁 행·8) 회귀 테스트
+
+## 2026-11-16 | 14a85aa
+
+- `sell_price_app/extract.py` — 품목명 칸 글자 픽셀(흰·파란 글씨만) 기억·비교(`learn_name`/`match_name`, 겹침 0.8 이상·1px 어긋남 허용, 고친 이름은 이전 기억 대체), 품목명 칸을 가격 숫자 위치 기준으로 고정
+- `sell_price_app/app.py` — 기억한 이름을 OCR보다 먼저 채우고 "기억한 이름" 표시, 저장할 때 고른 이름으로 학습
+- `sell_price_app/name_templates.json` (신규) — 확인된 6개 품목(쿠엔카 타일·밀·닭·피혁·철광석·머스켓총) 글자 모양
+- `sell_price_app/test_extract.py`, `sell_price_app/README.md` — 이름 기억 테스트·설명
+
+## 2026-11-16 | 6fb2500
+
+- `dho_webapp.py` — 교역품 매각 단가 조회 화면 `/sell-prices`(항구·문화권 선택, 교역품 이름 거르기, 저장된 데이터의 항구·문화권만 선택지)
+- `templates/sell_prices.html` (신규) — 교역품·항구·문화권 링크, 100% 단가, 관측 매각가(시세), 저장 시각 표
+- `templates/base.html` — 사이드바에 "교역품 매각 단가" 링크
+- `test_sell_prices.py` — 조회 화면 표시·거르기·비허용 접근 테스트
+
+## 2026-11-16 | 6b81b1e
+
+- `sell_price_app/` (신규) — 게임 매각 화면 캡처 → 100% 매각 단가 추출 → 항구 선택 → API 저장 데스크톱 앱(tkinter, Windows OCR, 숫자 모양 사전 `digit_templates.json`, 표본 테스트 `test_extract.py`)
+- `.gitignore` — 앱 개인 설정·캡처 제외
+- `plan-sell-price.md`, `checklist-sell-price.md`, `context-notes-sell-price.md` (신규) — 계획·진행·결정 기록
+
+## 2026-11-16 | 305cebd
+
+- `dho_webapp.py` — 교역품 100% 매각 단가 테이블 `trade_sell_prices`(항구·문화권·교역품, 기동 DDL)와 API `/api/sell-prices/meta`·`/api/sell-prices`(ADMIN_TOKEN, 서버가 100% 단가·문화권 계산 후 upsert, 토큰 틀리면 403)
+- `test_sell_prices.py` (신규) — 저장·덮어쓰기·문화권 조회·입력 검증·인증 테스트
+
+## 2026-11-16 | 48a5b0d
+
+- `dho_webapp.py` — 공략 첫 정류지가 의뢰 장소(같은 좌표 포함)가 아니면 맨 앞에 "퀘스트 수주" 자동 정류지 추가(의뢰 장소 여럿이면 첫 장소에 가장 가까운 곳), 모드 "accept"
+- `templates/_quest_route_body.html`, `templates/quest_combo.html` — "수주 단계 자동 보충" 배지와 안내
+- `test_quest_route.py` — 사그레스 수주(1806027), 가장 가까운 의뢰 장소(15898), 의뢰 도시 안 건물은 그대로(16023) 테스트, 올리브 납품 기대값 갱신
+
+## 2026-11-16 | ddbde77
+
+- `dho_webapp.py` — 일반 검색 결과(/search)의 퀘스트에도 수주 위치, 수주 위치 조회를 `quest_place_labels`로 묶어 검색 두 곳이 같이 씀
+- `templates/search.html` — 퀘스트 이름 앞에 수주 위치("[리스본] 안전대책")
+- `test_quest_route.py` — 일반 검색 결과 수주 위치 테스트
+
+## 2026-11-16 | 2cb8d82
+
+- `static/quest_cart.js`, `static/compare.js` — 검색 결과 퀘스트 수주 위치를 이름 앞에 표시("[리스본] 안전대책")
+
+## 2026-11-16 | 1a3a29e
+
+- `dho_webapp.py` — 이름 검색(/compare/search) 결과의 퀘스트에 수주 위치 `place`("[리스본]", 3곳 넘으면 "외 N") 추가
+- `static/quest_cart.js`, `static/compare.js` — 검색 결과 퀘스트 이름 옆에 수주 위치 표시
+- `test_quest_route.py` — 수주 위치 글자·같은 이름 퀘스트(안전대책) 구분 테스트
+
+## 2026-11-15 | f8a8c9a
+
+- `dho_webapp.py` — 퀘스트 통합 공략 `/quest/route?items=A,B`(최대 2개, 각 퀘스트 단계 순서 유지·항로+정류지 벌점 최소로 끼워 넣기), 단일 공략 계산 `quest_guide` 분리, 담기 목록 계정 저장 키 `dho-quest`
+- `templates/quest_combo.html` (신규) — 통합 공략 페이지(담은 퀘스트·검색·빼기, A/B 단계 배지 동선·지도, 퀘스트별 구입처·원문)
+- `templates/_quest_stops.html`, `templates/_quest_purchases.html` (신규) — 정류지 목록·구입처를 단일/통합 공략이 같이 쓰도록 분리
+- `static/quest_cart.js` (신규), `templates/item.html`, `templates/base.html`, `static/user_state.js` — 퀘스트 상세 "공략 담기", 네비 "퀘스트" 개수
+- `test_quest_route.py` — 끼워 넣기·순서 유지·좌표 없는 정류지·정류지 벌점·통합 공략 페이지 테스트
+- `plan/checklist/context-notes-quest-combo.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-11-15 | 941819d
+
+- `dho_webapp.py` — 목적지에서 전달만 하는 단순 납품 공략(구입 안내 없음)에 의뢰 장소 수주·추천 구입처 구입 단계를 자동 보충
+- `templates/_quest_route_body.html` — "구입 단계 자동 보충" 배지, 보충 단계 "자동" 표시
+- `test_quest_route.py` — 보충 번호 잇기, 올리브 납품(364043) 보충·구입 안내 있으면 보충 안 함 테스트
+
+## 2026-11-15 | 0a0297f
+
+- `dho_webapp.py` — 공략 없는 퀘스트 자동 공략(의뢰 장소 → 추천 구입처 → 목적지, 설명에 나오는 도시 인물 링크)과 준비 아이템 구입처(항로 거리순 최적 1 + 대안 2) 계산
+- `templates/_quest_route_body.html` — 자동 공략 배지, 준비 아이템 구입처, 공략 없음 안내·퀘스트 설명 표시
+- `test_quest_route.py` — 구입처 순위·출발지 선택·자동 공략 정류지·로즈마리 납품 테스트
+- `plan/checklist/context-notes-quest-auto-guide.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-11-15 | 1e39724
+
+- `dho_webapp.py` — 정보 수정 화면 저장 시 여러 줄 칸 줄바꿈(CRLF)을 LF로 통일(손대지 않은 칸이 수정본으로 저장되던 문제)
+- `test_webapp_comments.py` — CRLF로 보낸 그대로의 폼이 수정본을 만들지 않는지 테스트
+
+## 2026-11-15 | c59838b
+
+- `quest_route.py` — 공략 좌표 `x:5680, y:4285` 표기 인식·단계 글에서 제거(붙여넣은 이미지 줄은 바로 위 단계 보충 줄)
+- `build_refined_adventure.py` — 퀘스트 동선을 크롤링 원본 대신 웹앱 수정본이 반영된 정제 공략으로 생성
+- `dho_webapp.py` — 정보 수정 화면에서 퀘스트 공략 저장 시 그 퀘스트 동선만 바로 다시 생성(`refresh_quest_route`)
+- `templates/_quest_route_body.html` — 공략 팝업 단계 글·보충 줄·공략 원문에 위키 이미지 표시
+- `test_quest_route.py` — 수정본 좌표·이미지 줄 파싱, 저장 시 동선 갱신 테스트
+- `plan/checklist/context-notes-quest-route-images.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-11-15 | 5249b8c
+
+- `templates/refined_form.html`, `dho_webapp.py` — 정보 수정 화면 설명·텍스트 칸에 Ctrl+V 이미지 붙여넣기(댓글 이미지 업로드 경로 재사용)
+- `static/comment_paste_image.js` — 붙여넣기 대상을 `textarea`에서 `data-image-url`이 붙은 모든 입력칸으로(짧은 텍스트 칸은 `<input>`)
+- `dho_webapp.py`, `templates/item.html` — 상세 페이지 설명·정제 텍스트 값에서 위키 에셋 주소 이미지 Markdown만 `<img>`로 표시(`with_images`)
+- `test_webapp_comments.py` — 수정 화면 붙여넣기 속성, `with_images` 렌더링·이스케이프 테스트
+- `plan/checklist/context-notes-edit-paste-image.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-11-15 | 95c8227
+
+- `templates/item.html`, `static/quest_route_popup.js` — 퀘스트 상세 공략 버튼을 페이지 이동 대신 팝업으로(본문을 `?partial=1`로 처음 열 때 한 번 불러옴, 동선 보기 지도를 닫으면 공략 팝업으로 복귀)
+- `templates/_quest_route_body.html`, `templates/quest_route.html`, `dho_webapp.py` — 공략 본문을 공략 페이지와 팝업이 같이 쓰는 조각으로 분리, `/quest/<id>/route?partial=1`은 본문만 응답
+
+## 2026-11-15 | eeb2b91
+
+- `build_wikijs_pages.py` — DB 커넥션을 autocommit으로(열린 트랜잭션이 items_core 잠금을 쥐어 webapp 기동 ALTER와 모든 조회가 멈추던 문제)
+
+## 2026-11-15 | 8575744
+
+- `dho_webapp.py` — 퀘스트 공략 동선 `/quest/<id>/route`(정류지 좌표: 도시·필드 입구·해역 좌표/경계 중심, 지도: 바다 항로 실선 + 항구↔바다 지점 점선, 같은 자리 점 합치기), 지도 범위 계산을 `_map_frame`으로 분리
+- `templates/_produce_macros.html` — 동선 보기 팝업을 `route_map_modal` 매크로로 분리(범례는 caller, 점 색 `color`·점선 `dashes` 지원), 생산 화면 출력 변화 없음
+- `templates/quest_route.html` — 퀘스트 공략 동선 페이지 신규(정류지 목록·행동 태그·지도 팝업·공략 원문)
+- `templates/item.html` — 퀘스트 상세에 "공략" 버튼
+- `test_quest_route.py` — 지도 함수 테스트(해역 중심 순환, 행동 태그, 같은 자리 점 합치기, 바다 지점 점선)
+- `Dockerfile` — `quest_route.py` 포함(정제 재적재용)
+
+## 2026-11-15 | a3e92ab
+
+- `quest_route.py` — 퀘스트 공략(번호 단계 + 장소 링크) → 정류지 목록 파서 신규(연속 같은 장소 묶기, 바다 지점 좌표, 의뢰도시 → 의뢰 장소)
+- `test_quest_route.py` — 공략 파서 단위 테스트 신규
+- `build_refined_adventure.py` — `refined.quest_route(item_id, stops)` 적재
+- `plan-quest-route.md`, `checklist-quest-route.md`, `context-notes-quest-route.md` — 퀘스트 공략 동선 계획·기록 신규
+
+## 2026-11-15 | 8e1eb36
+
+- `build_wikijs_pages.py` — 위키 페이지를 정제 데이터로(웹앱 상세와 같은 배치, `refined_compare_parts` 재사용, 정제 없으면 원본), 웹앱 import를 커넥션 전에
+- `build_embeddings.py` — 아이템 임베딩을 정제 검색 글자(`refined.search`)로(없으면 `items_search`)
+- `dho_webapp.py` — `refined_compare_parts`의 원본 속성에 이미지 포함
+- `test_refined_source.py` — 정제 수정이 위키 마크다운에 반영되는지 테스트 추가
+- `plan-wiki-refined.md`, `checklist-wiki-refined.md`, `context-notes-wiki-refined.md` — 위키·임베딩 정제 재생성 계획·기록 신규
+
+## 2026-11-14 | f8757ef
+
+- `chat/lib/dho-db.ts` — 챗봇 도구가 정제 데이터를 읽게: 이름 찾기 `refined.search`(이름 일치 우선), 상세는 정제 행 + 획득처·판매 목록(참조는 이름), 역링크 `refined.backlinks`, 지역 판매처는 정제 도시·판매 목록, 테이블 찾기·스키마에 refined 테이블(정제 테이블이 없으면 원본)
+- `chat/app/api/chat/route.ts` — 정제 테이블 우선·획득_방법(획득처/판매) 구조 안내
+- `plan-chat-refined.md`, `checklist-chat-refined.md`, `context-notes-chat-refined.md` — 챗봇 정제 전환 계획·기록 신규
+
+## 2026-11-14 | 1befb65
+
+- `refined_index.py` — 정제 데이터로 검색 글자(`refined.search`)·역링크(`refined.backlinks`) 생성 신규(원본 링크는 사용자가 그 자리 정제 칸을 고치지 않은 동안 유지), 상세 배치 규칙(`source_parts`/`attr_matches`) 이전
+- `build_refined_all.py` — 정제 재적재 끝에 검색·역링크 재생성
+- `dho_webapp.py` — 검색·'이 항목을 참조하는 곳'을 정제 테이블로(없거나 공개 페이지면 원본), 정제 수정 저장 때 그 항목 검색·역링크 갱신
+- `Dockerfile` — `refined_index.py` 추가
+- `test_refined_source.py` — 수정 → 검색·역링크 반영 테스트 추가
+- `test_search.py` — 정제 검색 테이블 기준으로 비교
+
+## 2026-11-14 | 93e9595
+
+- `dho_webapp.py` — 생산(레시피 계획·레시피 생산·생산 담기)을 정제 데이터로: 정제 레시피(`_refined_produce_recipe`), 재료 조달(`produce_sources`: 정제 획득처·판매 목록), 장소 좌표(정제 도시·농장·필드), 레시피 상세 계획을 정제 레시피로(`refined_recipe_plan`)
+- `templates/_recipe_plan.html` — 레시피 생산 계획 블록 분리(정제·원본 영역 공용) 신규
+- `templates/item.html` — 정제 영역 '필요' 표 뒤에 생산 계획, 레시피도 원본 영역 접음
+- `test_refined_source.py` — 정제 레시피 수정이 생산 계산·계획에 반영되는지 테스트 추가
+
+## 2026-11-14 | 8d3b694
+
+- `dho_webapp.py` — 비교를 정제 데이터로(`refined_compare_parts`, 상세와 같은 배치, 선박 재질 %는 정제 기본 재질), 표시 목록의 표 항목에 헤더·행 데이터 추가(`_table_entry`), 원본 행 읽기를 `load_item_rows`로 분리
+- `test_refined_source.py` — 정제 수정이 비교에 반영되는지 테스트 추가
+
+## 2026-11-14 | 28f5b1c
+
+- `dho_webapp.py` — 판매 표 분류를 아이템 정제 정보로 '카테고리 >> 분류'(`item_classes`, 교역품은 '( 카테고리 N )'), 교역품 판매 분류순 정렬, 대문자 테이블 이름 확인 버그 수정
+- `templates/item.html` — 교역품 판매 표에 분류 칸 추가·판매자 역할 칸 제거, 상인 판매 분류 칸을 '카테고리 >> 분류'로
+
+## 2026-11-14 | 2e60f8d
+
+- `dho_webapp.py` — 항목 상세를 원본 화면 배치 그대로 두고 값만 정제 데이터로 교체(`refined_display`, 획득처는 원본 '획득 방법' 자리에 종류별 원본 헤더 표), 안 쓰게 된 관계 목록 계산 제거
+- `templates/item.html` — 정제 영역을 원본과 같은 마크업(속성 줄 + 전체 폭 표)으로
+- `context-notes-refined-source.md` — 원본 배치 유지 규칙 기록
+
+## 2026-11-14 | 442eb9f
+
+- `refined_db.py` — 사용자 수정 칸 `refined.overrides`(재적재해도 유지) 생성·재적재 때 덮어쓰기, 매개변수 쿼리용 칸 이름 '%' 처리
+- `build_refined_all.py` — 6개 그룹 전체 재적재 스크립트 신규(웹앱 파이프라인 마지막 단계)
+- `refined_edit.py` — 정제 값 ↔ 수정 화면 글자 변환기 신규(참조 이름·이름#번호, 시대, 표 탭 구분, 묶음 값)
+- `dho_webapp.py` — 정제 수정 화면(`refined_item_edit`, 고친 칸만 overrides 저장·정제 행 즉시 반영·되돌리기·채집 구분), 원본 수정은 `?raw=1`, 상세 '수정됨' 표시, 파이프라인에 정제 재적재, 목록 칸 이름 '%' 처리
+- `templates/refined_form.html` — 정제 수정 화면 신규(기존 수정 화면과 같은 모양)
+- `templates/item.html` — '수정됨' 표시, 원본 데이터의 '크롤링 원본 수정' 링크
+- `Dockerfile` — 정제 모듈·재적재 스크립트 복사 추가
+- `test_refined_edit.py`, `test_refined_source.py` — 값 왕복 테스트, 수정·재적재·되돌리기 흐름 테스트 신규
+- `plan/checklist/context-notes-refined-source.md` — 정제 데이터 원본 전환 작업 문서 신규
+
+## 2026-11-14 | b80daaf
+
+- `dho_webapp.py` — 정제 목록 값(dict 목록)을 표로 표시(`_refined_table`, 레벨 묶음은 모험·교역·전투 칸으로 분리)
+
+## 2026-11-14 | 26f8ca0
+
+- `dho_webapp.py` — 카테고리 목록을 정제 칸 기준으로(`refined_category_list`, 정렬·검색·페이지 유지, `?view=raw` 원본 목록), 상세의 빈 값 숨김·정제가 원본보다 오래됨 안내, `/refined/<category>` 확인 페이지 제거
+- `templates/item.html` — 정제 데이터를 본문으로(속성 | 값), 원본은 접힌 '원본 데이터'(레시피는 펼침)
+- `templates/category.html` — 정제 칸 목록 표, '원본으로 보기'/'정제 데이터로 보기' 전환
+- `templates/refined_list.html` — 삭제(목록이 대체)
+- `plan/checklist/context-notes-refined-default-view.md` — 기본 화면 정제 데이터 전환 작업 문서 신규
+
+## 2026-11-14 | 44cefb3
+
+- `schema_draft.py` — 툴팁 아이콘 자리 '?'를 지우는 `no_tip()` 추가(구조화 값 전용, 자유 서술 제외)
+- `draft_npc_schema.py`, `draft_item_schema.py`, `draft_ship_schema.py`, `draft_person_schema.py`, `draft_adventure_schema.py` — '?' 제거 적용('희귀?'→'희귀', '소비 공헌도?'→'소비 공헌도', '( ?3 )'→'( 3 )' 등)
+- `draft_person_schema.py` — 부관 스킬 표를 필요 레벨·필요 능력치로 이름 붙임, 인물·스킬 그룹 규칙 확정
+- `draft_adventure_schema.py` — 퀘스트 난이도(다른 페이지 참조의 첫 숫자, 4,324/5,052), 보물지도 '필드 탐색' 유지, 모험 그룹 규칙 확정
+- `정제-스키마-초안-*.md` — 6개 그룹 재생성(확인 필요 0, 파싱 실패 0)
+- `build_refined_person.py`, `build_refined_adventure.py` — 인물·스킬, 모험 그룹 적재 스크립트 신규(6개 그룹 전부 로컬 적재: 70개 카테고리 33,497건)
+- `dho_webapp.py` — 전문 스킬·부관 스킬 표기, jsonb 키를 게임 화면 순서(모험·교역·전투, 항해장·감시 …)로 정렬
+
+## 2026-11-14 | ce21000
+
+- `draft_ship_schema.py` — 사용자 결정 반영('?' = 툴팁 → 버리고 최대 조타 숙련도 칸 추가, 선박재료 범위에 기대값(중간값)), 선박 그룹 규칙 확정
+- `draft_person_schema.py` — '*' = 전문 스킬 반영(전문 참/거짓), 분류·호칭 효과 제안안 확정, 남은 질문 1건
+- `정제-스키마-초안-선박.md`, `정제-스키마-초안-인물.md` — 재생성
+- `build_refined_item.py` — 획득처 적재를 카테고리 단위로(다른 그룹 행 유지) 바꿔 선박·모험 그룹과 공유
+- `build_refined_ship.py` — 선박 그룹 14개 카테고리 정제 테이블 + 획득처 적재 스크립트 신규
+- `dho_webapp.py` — 범위 값('0~20 (기대 10)')·선박 스킬('스킬 (재료 + 재료)') 표기
+
+## 2026-11-14 | 8b9183c
+
+- `draft_item_schema.py` — 재료 셀 수량 파싱 보강(이름 속 쉼표·천 단위 쉼표는 링크 위치 기준, 수량 뒤 '*' 무시) — 아이템·선박 보고서 동일
+- `draft_adventure_schema.py` — 모험 그룹 14개 카테고리 정제 스키마 초안(퀘스트 보상·필요 분해, 참조 표기에서 핵심 링크만, 교차 검증 7종) 신규
+- `정제-스키마-초안-모험.md` — 모험 그룹 검증 보고서(파싱 실패 0, 확인 필요 5건) 신규
+
+## 2026-11-14 | 7322fcb
+
+- `draft_person_schema.py` — 인물·스킬 그룹 11개 카테고리 정제 스키마 초안(분류 기관/계열 분리, '*' 표시 링크, 스킬별 보너스 장비 역방향, 교차 검증 7종) 신규
+- `정제-스키마-초안-인물.md` — 인물·스킬 그룹 검증 보고서(파싱 실패 0, 확인 필요 4건) 신규
+
+## 2026-11-14 | 460082b
+
+- `draft_item_schema.py` — 판매NPC 교차 검증을 `seller_pairs()`로 분리(다른 그룹 재사용, 보고서 동일), 획득처 표 모양 '해상 NPC/함대 수' 추가
+- `draft_ship_schema.py` — 선박 그룹 14개 카테고리 정제 스키마 초안(분류 분리, 성능 칸, 선박 스킬·건조 도시, 교차 검증 5종) 신규
+- `정제-스키마-초안-선박.md` — 선박 그룹 검증 보고서(파싱 실패 0, 확인 필요 4건) 신규
+
+## 2026-11-14 | b2dd2ea
+
+- `dho_webapp.py`, `templates/item.html` — 정제 패널에 획득처 표, jsonb 값 표기 정리(재료·생산품·스킬 수치·판매 이력), 공개 페이지에서 정제 화면 숨김
+- `plan/checklist/context-notes-refined-world.md` — 아이템 그룹 적재 단계 추가
+
+## 2026-11-14 | 42b2b85
+
+- `build_refined_item.py` — 아이템 그룹 15개 카테고리 정제 테이블 + 획득처(`item_acquisitions`, 채집 구분 사용자 값 유지) 적재 스크립트 신규
+
+## 2026-11-14 | a682c75
+
+- `draft_item_schema.py` — 레시피 생산 획득처를 레시피 생산품과 합침('원본 표에 없음' 표시 841건), 아이템 그룹 규칙 확정(확인 필요 0)
+- `정제-스키마-초안-아이템.md` — 재생성
+
+## 2026-11-14 | 7915f2f
+
+- `draft_item_schema.py` — 2차 결정 반영(곤봉 지팡이 원본 분류 유지, 장비효과 → 장비 목록 역방향 생성, 랭크 없는 지역 획득도 채집/조달), 남은 질문 1건
+- `정제-스키마-초안-아이템.md` — 재생성
+
+## 2026-11-14 | 30c4778
+
+- `draft_item_schema.py` — 아이템 사용자 결정 반영(원 가격 유지, '?' 원문, 필요 명성, 채집/조달 + 채집 구분 칸), 남은 질문 4건으로 정리
+- `정제-스키마-초안-아이템.md` — 재생성
+
+## 2026-11-14 | aa75d09
+
+- `draft_item_schema.py` — 아이템 그룹 15개 카테고리 정제 스키마 초안(기본 속성·관계, 획득처 19종 통합, 교차 검증 5종) 신규
+- `정제-스키마-초안-아이템.md` — 아이템 그룹 검증 보고서(파싱 실패 0, 확인 필요 7건) 신규
+- `plan/checklist/context-notes-data-structure.md` — 아이템 그룹 단계 추가
+
+## 2026-11-14 | cbd7cbd
+
+- `dho_webapp.py`, `templates/item.html` — 도시 '상인 판매'(교역품 외, 판매NPC별), 판매NPC 판매 품목 표, 판매 표가 있으면 중복 '판매 품목' 관계 숨김, 선행 조건·준비 아이템 표기 정리
+- `plan/checklist/context-notes-refined-world.md` — NPC 그룹 적재 단계 추가
+
+## 2026-11-14 | c09d51f
+
+- `draft_npc_schema.py` — 판매NPC 판매 행 계산을 `sale_items()`로 분리(판매자 id·소속 도시 추가, 보고서 결과 동일)
+- `build_refined_npc.py` — NPC 그룹 5개 카테고리 정제 테이블 + 판매NPC 판매 전체(`npc_sales`) 적재 스크립트 신규
+
+## 2026-11-14 | c046311
+
+- `dho_webapp.py` — 정제 계층 확인 화면: 항목 상세 '정제 데이터' 패널(정제 값·원본 값·관계·도시 교역품 판매), `/refined/<category>` 전체 표 라우트
+- `templates/item.html`, `templates/category.html` — 정제 데이터 패널, '정제 데이터 보기' 버튼
+- `templates/refined_list.html` — 정제 테이블 카테고리 전체 표 템플릿 신규
+- `checklist/context-notes-refined-world.md` — 적재 결과·타입 결정 기록
+
+## 2026-11-14 | c2f52bb
+
+- `schema_draft.py` — 원본 항목 로더(`load_items`)·그룹 카테고리 조회·관계 링크 추출을 함수로 분리(보고서 결과 동일)
+- `draft_world_schema.py` — 교역품 판매 합집합 계산을 `merge_trade_sales()`로 분리(보고서 결과 동일)
+- `refined_db.py` — 확정 규칙을 로컬 Postgres `refined` 스키마 파생 테이블로 적재하는 공용 엔진 신규
+- `build_refined_world.py` — 세계 그룹 11개 카테고리 정제 테이블 + 도시 교역품 판매(`city_trade_sales`) 적재 스크립트 신규
+- `plan/checklist/context-notes-refined-world.md` — 세계 그룹 정제 테이블 + 웹앱 확인 작업 문서 신규
+
+## 2026-11-14 | 52e62f6
+
+- `draft_npc_schema.py` — 사용자 결정 반영: 교환 대가 확정, '?' 표기 원문 유지(특징 필드), 갑판전 '불가능'만 기록, 같은 이름 가나돌 단계 표시(선행 조건 순서), 가나돌 이미지 유지
+- `정제-스키마-초안-NPC.md` — 확인 필요 0건으로 재생성
+
+## 2026-11-14 | 1e4e7eb
+
+- `draft_npc_schema.py` — NPC 그룹 5개 카테고리 정제 스키마 초안(기본 속성·관계, 판매 품목 거래 수단별 정리, 세계 그룹과 교차 검증) 신규
+- `정제-스키마-초안-NPC.md` — NPC 그룹 초안 검증 보고서 (확인 필요 5건)
+- `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 3단계(NPC 그룹) 추가
+
+## 2026-11-14 | 6af246b
+
+- `schema_draft.py` — 그룹별 정제 스키마 초안이 공유하는 헬퍼·파싱 규칙(eras/price/amount)·보고서 엔진(build_report) 분리, 판매NPC 위치를 링크 경로로 해석하는 `npc_location()` 추가
+- `draft_world_schema.py` — 공용 모듈 사용으로 정리, 판매NPC 장소 해석을 이름 접두 규칙에서 링크 경로(마지막 링크 = 위치)로 교체(보고서 결과 동일)
+
+## 2026-11-14 | d58699a
+
+- `draft_world_schema.py` — 기 없이 세기만 있는 시대를 정상 값으로 처리(표시 'N세기'), 확인 필요 0건으로 세계 그룹 규칙 확정
+- `정제-스키마-초안-세계.md` — 재생성
+
+## 2026-11-14 | 99e4719
+
+- `draft_world_schema.py` — 시대 파싱 규칙 `eras()` 추가((세기, 기) 목록, 여러 시대·특수 시대 지원), 역사적사건·교역품 판매에 적용, 가격 없음 유지 결정 반영
+- `정제-스키마-초안-세계.md` — 시대 목록 표시로 재생성
+
+## 2026-11-14 | 4b5364d
+
+- `draft_world_schema.py` — 도시 교역품 판매 관계(판매NPC + 도시 표 합집합, 역할 '교역품 상인', 가격 정수 저장·'N 두캇' 표시, 발전도/투자/공헌도 조건) 추가, 결정 사항 갱신
+- `정제-스키마-초안-세계.md` — 교역품 판매 섹션 추가, 정기선 비용 두캇 표시로 재생성
+
+## 2026-11-14 | 2a7460f
+
+- `draft_world_schema.py` — 사용자 결정 반영(NPC 본거지 국가·오스만 국가 플래그 수동 보정, 시설 비고), 판매NPC 장소 해석을 '입구 도시 + 내륙 도시'까지 처리하도록 수정
+- `정제-스키마-초안-세계.md` — 결정 사항 / 남은 확인 3건으로 재생성
+
+## 2026-11-14 | 52b7af9
+
+- `draft_world_schema.py` — 세계 그룹 11개 카테고리 정제 스키마 초안(기본 속성·파싱 규칙·관계)을 원본에 적용해 검증하는 스크립트 신규
+- `정제-스키마-초안-세계.md` — 세계 그룹 초안 검증 보고서 (파싱 결과, 교차 검증 7종, 샘플, 확인 필요 7건)
+- `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 2단계(세계 그룹 초안) 추가
+
+## 2026-11-14 | 19be8fa
+
+- `data_structure_report.py` — 원본 계층을 분석해 카테고리 그룹 → 카테고리 → 속성/표 구조 보고서를 생성하는 스크립트 신규
+- `데이터-구조-현황.md` — 70개 카테고리 구조 보고서 (속성 보유율·값 형태·표 헤더 구성·링크 대상)
+- `plan-data-structure.md`, `checklist-data-structure.md`, `context-notes-data-structure.md` — 데이터 구조 정리 계획 문서 신규
+
+## 2026-11-14 | fe276b8
+
+- `chat/app/api/chat/route.ts` — 1단계(gpt-5-mini) 텍스트를 화면 스트림에서 제외(도구 호출만 표시), 사용자에게 되묻지 말라는 규칙 추가
+- `chat/lib/dho-db.ts`, `chat/app/api/chat/route.ts` — 해역/지역/도시 키워드 + 품목 분류로 판매 NPC·품목을 찾는 `find_sellers_by_area` 도구 추가(`sellerNpc__판매 아이템` 기준, 수도 교역소 포함)
+- `plan-chat-quality.md`, `checklist-chat-quality.md`, `context-notes-chat-quality.md` — 챗봇 품질 개선 계획 문서 신규
+
+## 2026-11-13 | 18d174c
+
+- `chat/app/api/chat/route.ts` — 2단계 DeepSeek를 `name: "deepseek"` + `.chat()`(Chat Completions)으로 호출해서, 두 번째 질문부터 OpenAI가 DeepSeek itemId를 거부하던 문제(대화 이어가기 불가) 수정
+
+## 2026-11-13 | 54ebb9a
+
+- `dho_webapp.py` — 게임 계정 저장 후 서버별 탭으로 돌아가는 미사용 분기 제거 (서버별 탭은 조회 전용)
+- `test_game_accounts.py`, `context-notes-game-accounts.md` — 위 변경 반영
+
+## 2026-11-13 | 13a3bf5
+
+- `dho_webapp.py` — 게임 계정 관리: `game_accounts`·`game_characters` 테이블, 계정·캐릭터 추가/수정/삭제 라우트(본인 소유만), `/settings/account` 계정별·서버별 조회
+- `templates/settings.html` — 계정 관리 페이지: 계정별/서버별 탭, 계정 추가 폼, 계정 카드(서버별 캐릭터·캐릭터 추가·수정·삭제), 서버별 캐릭터 표
+- `test_game_accounts.py` — 게임 계정 CRUD·입력 검증·다른 사용자 차단·탭 조회 테스트
+- `plan-game-accounts.md`, `checklist-game-accounts.md`, `context-notes-game-accounts.md` — 게임 계정 관리 기획·체크리스트·결정 노트
+
+## 2026-11-13 | a02ff7e
+
+- `dho_webapp.py` — 사용자 목록 페이지(`/settings/users`) 추가: 로그인으로 생성된 계정의 이메일·이름·권한·가입·마지막 로그인 (최근 로그인순)
+- `templates/settings.html` — 설정 사이드바에 "사이트 관리 > 사용자" 메뉴와 사용자 목록 표 추가
+- `test_user_settings.py`, `test_public.py` — 사용자 목록 표시·게이트 경로 테스트 추가
+
+## 2026-11-13 | 292bbbc
+
+- `dho_webapp.py` — 빈 계정 관리 페이지(`/settings/account`) 추가, `/settings` 진입 시 계정 관리로 리다이렉트
+- `templates/settings.html` — 사이드바 계정 관리 그룹에 "계정 관리" 링크, 계정 관리 섹션("준비 중입니다.") 추가
+- `test_user_settings.py`, `test_public.py` — 계정 관리 페이지 리다이렉트·게이트 경로 반영
+
+## 2026-11-13 | 1bbd0a2
+
+- `dho_webapp.py` — 설정을 메뉴별 페이지로 분리(`/settings/produce`, `/settings/search`), `/settings`는 생산 설정으로 리다이렉트, 저장 후 해당 메뉴 페이지로 복귀
+- `templates/settings.html` — 사이드바 메뉴를 앵커 대신 하위 페이지 링크(현재 메뉴 active)로, 선택한 메뉴의 카드만 표시
+- `templates/base.html` — ⚙ 버튼이 설정 하위 페이지에서도 active로 표시
+- `templates/_produce_macros.html` — 생산 페이지의 "설정에서 변경" 링크를 생산 설정 페이지로
+- `test_user_settings.py`, `test_public.py` — 설정 하위 페이지 분리 테스트 추가·경로 갱신
+
+## 2026-11-13 | 5e51749
+
+- `templates/base.html` — 사이드바 카테고리 메뉴를 `sidebar_nav` 블록으로 감싸 페이지별로 덮어쓸 수 있게 함
+- `templates/settings.html` — 설정 페이지 사이드바를 계정 관리(비어 있음) / 생산(생산 동선) / 검색 결과(검색 결과 정렬 순서) 메뉴로 교체, 각 카드에 앵커 id 추가
+
+## 2026-11-11 | 089a4b4
+
+- `templates/base.html` — Google Fonts에서 Noto Sans KR(400·500·700) 로드
+- `static/style.css` — 기본 폰트를 Noto Sans KR로 지정 (Spacelab Open Sans 대체)
+
+## 2026-11-11 | ce6b2dd
+
+- `templates/base.html` — 네비바를 Spacelab 파란 그라데이션(`bg-primary` + `data-bs-theme="dark"`)으로, 네비바 버튼을 `btn-secondary`로 변경
+- `templates/*.html`, `static/*.js` — `btn-outline-*` 버튼을 꽉 찬 버튼으로 일괄 변경 (검색 결과 필터 토글 `btn-check` 라벨은 유지)
+- `templates/item.html`, `static/compare.js`, `static/produce_cart.js` — 비교·생산 담기 토글을 안 담김 `btn-secondary` / 담김 `btn-primary`로 구분
+
+## 2026-11-11 | 6ccecfb
+
+- `templates/base.html` — OS 연동 라이트/다크 자동 전환 제거, 라이트 테마로 고정
+
+## 2026-11-11 | 46bb0ba
+
+- `templates/base.html` — Bootstrap 기본 CSS를 Bootswatch Spacelab 테마로 교체
+- `claude_logs/bootswatch-spacelab-테마-적용.md` — 세션 로그(신규)
+
+## 2026-11-11 | 7a6a3af
+
+- `checklist-ga4-events.md`, `claude_logs/ga4-이벤트.md` — 배포 결과 기록
+
+## 2026-11-11 | 9240a84
+
+- `static/compare.js`, `static/produce_cart.js`, `static/share.js` — 공개 페이지 GA4 이벤트 `compare_add`·`produce_add`·`share` 전송
+- `templates/item.html` — 비교·생산 담기 버튼에 이벤트용 이름·분류 data 속성
+- `test_public.py` — 담기 버튼 data 속성 확인
+- `plan/checklist/context-notes-ga4-events.md`, `claude_logs/ga4-이벤트.md` — GA4 이벤트 플랜·노트(신규)
+
+## 2026-11-11 | fb60781
+
+- `checklist-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 위키 청크 전체 재생성 결과 기록
+
+## 2026-11-11 | 7360686
+
+- `build_wiki_chunks.py` — 바뀐 위키 문서를 Wiki.js `pages.hash` 대신 제목+본문 md5로 감지(hash는 내용이 바뀌어도 그대로라 갱신이 청크에 반영되지 않았음)
+
+## 2026-11-11 | 5c1a45d
+
+- `checklist/context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 운영 적용 결과와 위키 청크 변경 감지 문제 기록
+
+## 2026-11-10 | c54ef8a
+
+- `build_structured_db.py` — 원본 선박 스킬 표의 한 칸 밀린 머리글(돛…c5)을 스킬·돛·포문·선박 재료 1·2로 바로잡는 `fix_shifted_headers`
+- `fix_ship_skill_headers.py` — 저장된 선박 스킬 표 머리글을 고치는 일회성 스크립트(신규), `Dockerfile`에 포함
+- `test_structured_parse.py` — 머리글 바로잡기 테스트(신규)
+- `plan-ship-skill-headers.md`, `checklist-ship-skill-headers.md`, `context-notes-ship-skill-headers.md`, `claude_logs/선박-스킬-머리글.md` — 작업 문서
+
+## 2026-11-10 | 63ce80b
+
+- `claude_logs/공개-레시피-검색.md` — NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 57e9172
+
+- `dho_webapp.py`, `templates/category.html` — 카테고리 목록 이름 검색(`q`, 공개 레시피 목록 포함), 정렬·페이지 이동에 검색어 유지
+- `test_public.py` — 레시피 목록 검색 테스트
+- `context-notes-public-page.md`, `claude_logs/공개-레시피-검색.md` — 작업 기록
+
+## 2026-11-10 | 33e790d
+
+- `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — 저장 결과 공유 NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 62fcef8
+
+- `dho_webapp.py` — 저장 결과 화면에서 보고 있는 버전 공유(`saved_version_id`, 공개 화면 저장분은 저장 결과 그대로), `shared_results.computed_at`
+- `templates/saved_view.html`, `static/share.js` — 저장 결과 화면 공유하기 버튼
+- `templates/share_view.html` — 계산 시각을 `computed_at` 기준으로 표시
+- `test_public.py` — 저장 결과 공유 테스트
+- `checklist-share-link.md`, `context-notes-share-link.md`, `claude_logs/결과-공유-링크.md` — 작업 기록
+
+## 2026-11-10 | c27752f
+
+- `checklist-ga4.md`, `claude_logs/ga4-공개페이지.md` — NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 2042d25
+
+- `dho_webapp.py`, `templates/base.html` — Google Analytics 4(gtag)를 외부 공개 페이지(/public)에만 붙임(`GA_MEASUREMENT_ID`)
+- `test_public.py` — GA4가 공개 페이지에만 붙는지 테스트
+- `plan-ga4.md`, `checklist-ga4.md`, `context-notes-ga4.md`, `claude_logs/ga4-공개페이지.md` — 작업 문서
+
+## 2026-11-10 | 182cf20
+
+- `checklist-share-link.md`, `claude_logs/결과-공유-링크.md` — NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 3f05d62
+
+- `dho_webapp.py` — 결과 공유 링크: `shared_results` 테이블, `POST /public/share`(공개 화면 기준 스냅샷 저장, 같은 결과 재사용, 시간당 한도·크기 상한), `GET /public/s/<token>` 공유 페이지
+- `templates/share_view.html`, `static/share_view.js` — 읽기 전용 공유 페이지(신규)
+- `templates/_save_bar.html`, `static/share.js` — 공유하기 버튼과 주소 표시·복사(share.js 신규)
+- `static/compare.js`, `static/produce_cart.js`, `static/route_check.js` — 공유 스냅샷 안에서는 작업 목록·정류지 체크를 건드리지 않음
+- `templates/produce.html`, `templates/produce_cart.html` — 입력 안내문에 `data-input-hint`(공유 화면에서 숨김)
+- `test_public.py` — 공유 테스트 추가
+- `plan-share-link.md`, `checklist-share-link.md`, `context-notes-share-link.md`, `claude_logs/결과-공유-링크.md` — 작업 문서
+
+## 2026-11-10 | f8ad1e7
+
+- `checklist-public-page.md`, `claude_logs/외부-공개-페이지.md` — NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 6c8b1d4
+
+- `dho_webapp.py` — 외부 공개 페이지 Blueprint(`/public`: 홈·비교·생산·레시피 목록/상세/생산 계획·저장 목록), 공개 화면 링크를 `/public` 주소로 바꾸는 `DhoFlask.url_for`, 항목 링크 `item_link`(공개 화면은 레시피만 링크), 저장 종류 `save_kind`, `/public` 밖은 허용 계정 전용 게이트
+- `templates/public_index.html` — 공개 페이지 첫 화면(신규)
+- `templates/base.html` — 공개 화면용 상단 메뉴, 사이드바 숨김
+- `templates/item.html`, `templates/compare.html`, `templates/_produce_macros.html`, `templates/category.html` — 항목 링크를 `item_anchor`로, 공개 화면에서 편집·댓글·설정 링크 숨김
+- `test_public.py` — 공개 페이지·게이트 테스트(신규)
+- `test_auth.py`, `test_saved.py`, `test_user_settings.py`, `test_webapp_comments.py` — 기존 webapp 허용 계정 전용에 맞게 조정
+- `plan-public-page.md`, `checklist-public-page.md`, `context-notes-public-page.md`, `claude_logs/외부-공개-페이지.md` — 작업 문서
+
+## 2026-11-10 | 15f6190
+
+- `dho_webapp.py`, `templates/base.html`, `templates/item.html`, `templates/_produce_macros.html`, `test_auth.py`, `test_user_settings.py`, `test_webapp_comments.py` — 외부 공개 범위 게이트(169cc86) 되돌림
+- `checklist-public-gate.md`, `context-notes-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — 되돌림 기록
+
+## 2026-11-10 | 78b3f59
+
+- `checklist-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — NAS 배포·운영 확인 기록
+
+## 2026-11-10 | 169cc86
+
+- `dho_webapp.py` — 외부 공개 범위 게이트(`PUBLIC_ENDPOINTS` + `before_request`): 허용 계정 외에는 비교·생산·레시피 생산 계획, 목록·상세 열람, 로그인·저장 목록만 허용
+- `templates/base.html`, `templates/item.html`, `templates/_produce_macros.html` — 비허용 사용자에게 검색창·설정·chat.ai·댓글 폼·설정 링크 숨김
+- `test_auth.py`, `test_user_settings.py`, `test_webapp_comments.py` — 게이트 테스트 추가, 설정·댓글 테스트를 허용 계정 기준으로 조정
+- `plan-public-gate.md`, `checklist-public-gate.md`, `context-notes-public-gate.md`, `claude_logs/외부-공개-범위-제한.md` — 작업 문서
+
+## 2026-11-10 | f0ca057
+
+- `claude_logs/챗봇-로그인-후-404-수정.md` — NAS 배포 확인 기록
+
+## 2026-11-10 | 5f568e0
+
+- `chat/proxy.ts` — 비로그인 안내의 "로그인하기" 복귀 경로를 `/chat-ai` → `/assistant`로 수정(로그인 후 nginx `/chat` 접두어 매칭으로 chat 컨테이너에 가서 404 나던 문제)
+
+## 2026-11-09 | 8dafe6e
+
+- `checklist-webapp-comments.md`, `context-notes-webapp-comments.md`, `claude_logs/webapp-댓글-소유권-전환.md` — NAS 배포·기존 댓글 2건 이전 기록
+
+## 2026-11-09 | 1cd3f7d
+
+- `wiki_comments.py` — 위키 댓글 수정/삭제(봇), wikidb 접근(`WikiDb`), webapp·위키 댓글 병합(`merge_comments`), webapp 댓글 → 위키 사본 동기화(`sync_comment`, 행 잠금), 최소 2자 검사
+- `dho_webapp.py` — `item_comments` 테이블(webapp 댓글 원본), 댓글 작성을 webapp 저장 + 봇 사본으로 변경, 본인 댓글 수정/삭제 라우트, 항목 페이지 병합 목록과 미반영 댓글 백그라운드 재시도
+- `templates/item.html` — 댓글 카드: 본인 댓글 수정/삭제, "위키 미반영"·"위키" 배지, 위키 조회 실패 시에도 webapp 댓글 표시
+- `setup_wiki_comment_bot.py` — 봇 권한에 `manage:comments` 추가
+- `migrate_wiki_bot_comments.py` (신규) — 봇이 직접 올렸던 위키 댓글을 webapp 댓글로 이전(멱등)
+- `Dockerfile` — 이전 스크립트 포함
+- `test_wiki_comments.py`, `test_webapp_comments.py` (신규) — 병합·수정/삭제·동기화·권한 테스트
+- `plan-webapp-comments.md`, `checklist-webapp-comments.md`, `context-notes-webapp-comments.md` (신규), `claude_logs/webapp-댓글-소유권-전환.md` (신규) — 계획/체크리스트/결정/세션 기록
+
+## 2026-11-09 | def745a
+
+- `checklist-letsencrypt.md`, `context-notes-letsencrypt.md`, `claude_logs/웹앱-속도-저하-진단.md` — 회색 구름 전환 완료와 속도 측정 결과 기록
+
+## 2026-11-09 | 9e3e754
+
+- `plan-letsencrypt.md`, `checklist-letsencrypt.md`, `context-notes-letsencrypt.md` (신규) — Let's Encrypt 와일드카드 인증서 전환 계획/체크리스트/결정 기록
+- `claude_logs/웹앱-속도-저하-진단.md` — Let's Encrypt 인증서 교체 기록
+
+## 2026-11-09 | 94357e7
+
+- `dho_webapp.py` — 검색 `get_search_results`를 카테고리별 반복 쿼리(N+1)에서 윈도 함수(`COUNT/ROW_NUMBER OVER PARTITION BY category`) 단일 쿼리로 변경, 라벨도 조인으로 함께 조회. 짧은 검색어 2~5초 → 0.2~0.3초
+- `test_search.py` (신규) — 검색 결과 묶음(건수 합계, 카테고리당 상위 30건, more, 라벨) 테스트
+- `plan-search-n1.md`, `checklist-search-n1.md`, `context-notes-search-n1.md` (신규) — 계획/체크리스트/결정 기록
+- `claude_logs/웹앱-속도-저하-진단.md` — 검색 N+1 단일화 결과 기록
+
+## 2026-11-09 | b5ea941
+
+- `claude_logs/웹앱-속도-저하-진단.md` — 웹앱 속도 저하 원인 진단(Cloudflare LAX 라우팅, 검색 N+1 쿼리) 및 다음 작업 기록
+
+## 2026-11-08 | ac32e81
+
+- `templates/compare.html` — 최대값 대비 낮은 차이(▼n) 표시 색을 빨강에서 파랑(`text-primary`)으로
+
+## 2026-11-08 | 1dd539b
+
+- `dho_webapp.py` — 정적 파일 주소에 `?v=<수정 시각>` 자동 부여(`url_defaults`). 정적 파일 4시간 캐시 때문에 배포 후에도 옛 `compare.js`가 쓰여 재질 선택이 동작하지 않던 문제
+
+## 2026-11-08 | ff62505
+
+- `compare.py` — 선박 기본 재질 바꾸기: `parse_material_choices`, `ship_material_id`, `group_materials`, `apply_material`(내구도/세로돛/가로돛을 `표시값 × 새 재질% ÷ 원래 재질%`로 환산, 원래 값은 `orig`로 보존)
+- `dho_webapp.py` — `/compare`에 `materials=<선박id>:<재질id>` 파라미터, 선박 기본 재질(shipBaseMaterial) 97종 로드
+- `templates/compare.html` — 선박별 재질 선택(효과별 optgroup), 환산된 칸에 "(원래 n)" 표시, 모바일에서 항목 칸 줄바꿈
+- `static/compare.js` — 재질 변경 시 URL 갱신, 항목 추가/빼기 때 남은 선박의 재질 선택 유지
+- `test_compare.py` — 재질 환산·그룹·파라미터 파싱 테스트
+- `plan-compare-material.md`, `checklist-compare-material.md`, `context-notes-compare-material.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-11-08 | 2cfbbf8
+
+- `wiki_comments.py`, `dho_webapp.py` — 댓글 이미지 업로드 `POST /<category>/<id>/comments/image`: 댓글봇이 문서별 에셋 폴더(`dho/<category>/<id>/`)에 올리고 절대 주소 Markdown 반환(png/jpeg/gif/webp, 5MB)
+- `static/comment_paste_image.js` (신규), `templates/item.html`, `static/style.css` — webapp 댓글 입력칸 Ctrl+V 이미지 붙여넣기, 댓글 이미지 폭 제한
+- `static/wiki_paste_image.js` — 위키 보기 페이지 댓글 입력칸에서도 이미지 붙여넣기(사용자 본인 권한, 절대 주소)
+- `install_wiki_refine.py` — injectBody 블록에 `wiki_paste_image.js` 추가
+- `setup_wiki_comment_bot.py` — 댓글봇 권한에 `read:assets`, `write:assets` 추가
+- `test_wiki_comments.py` — 폴더 이름·파일명·업로드 테스트
+
+## 2026-11-08 | d8c9b52
+
+- `wiki_comments.py` (신규) — Wiki.js 댓글 조회(비인증)·봇 계정 댓글 작성 GraphQL 클라이언트
+- `dho_webapp.py`, `templates/item.html` — 항목 페이지에 위키 문서 링크(위키 버튼), 하단 위키 댓글 목록, Google 로그인 사용자 댓글 작성(`POST /<category>/<id>/comments`, 봇으로 올린 뒤 wikidb에서 작성자 이름을 webapp 사용자로 변경)
+- `setup_wiki_comment_bot.py` (신규) — Wiki.js 댓글봇 그룹(읽기+댓글 쓰기)·봇 계정 멱등 생성
+- `.env.example`, `Dockerfile` — `WIKI_COMMENT_BOT_EMAIL`/`WIKI_COMMENT_BOT_PASS` 추가, 새 모듈 이미지 포함
+- `test_wiki_comments.py` (신규) — 댓글 조회/작성 응답 처리 테스트
+
+## 2026-11-08 | fdaadba
+
+- `wiki_refine.py` — AI 다듬기 지시문: 링크 규칙의 중복 문장 제거, 정보 정리형(표)·설명·팁형 예시 추가
+
+## 2026-11-08 | a95ee30
+
+- `wiki_refine.py`, `dho_webapp.py` — Wiki.js AI 다듬기를 로그인 사용자 전체가 아니라 편집 그룹(`WIKI_EDITOR_GROUPS`, 기본 Administrators·편집자)만 쓰게 제한(Google 자가 가입 대비)
+## 2026-11-08 | ef3a07b
+
+- `chat/proxy.ts` (신규) — chat 접근 제한: webapp `/auth/check`로 세션 확인, 허용 이메일만 통과, 비로그인·비허용은 안내 화면(API는 JSON 401/403)
+- `dho_webapp.py` — `GET /auth/check`(200 허용, 401 비로그인, 403 비허용)
+- `docker-compose.yml` — chat에 `WEBAPP_INTERNAL_URL` 추가
+- `test_auth.py` — `/auth/check` 테스트
+
+## 2026-11-08 | 2ef3717
+
+- `dho_webapp.py` — 저장 목록: `saved_results`/`saved_versions` 테이블, 서버에서 결과 블록을 떠 저장(`render_snapshot`), 새로 저장·새 버전·같은 입력 재계산·이름 변경·삭제·항로 체크 저장 경로, 시각 표시 `kst` 필터
+- `templates/saved_list.html`, `templates/saved_view.html`, `templates/_save_bar.html` (신규) — 저장 목록, 저장 항목 보기(버전 선택), 생산 담기·레시피 생산·비교 페이지 저장 막대
+- `static/saved_view.js` (신규) — 저장 화면의 계산 폼을 원래 페이지로(`saved=<id>`)
+- `static/route_check.js` — 저장 화면에서는 정류지 체크를 저장 항목(계정)에 저장
+- `static/compare.js`, `static/produce_cart.js`, `static/style.css` — 저장 화면에서는 작업 목록을 건드리지 않고 빼기·검색 숨김
+- `templates/base.html` — 결과 블록 표시, 저장 막대, 저장 목록 메뉴
+- `templates/produce.html`, `templates/produce_cart.html`, `templates/_produce_macros.html` — 저장 위치 안내 문구(계정/브라우저/저장 항목)
+- `test_saved.py` (신규) — 저장 목록 테스트 7개
+
+## 2026-11-08 | 586d6ca
+
+- `dho_webapp.py` — `user_client_state` 테이블, `PUT /me/state/<key>`(더 최신 값만 반영), 페이지에 로그인 사용자 목록 심기
+- `static/user_state.js` (신규) — 작업 중 목록을 브라우저·계정 중 최신 쪽으로 맞추고 바뀌면 업로드, 로그아웃 시 브라우저 목록 비우기
+- `static/compare.js`, `static/produce_cart.js`, `templates/base.html` — 계정 동기화 연결
+- `test_user_settings.py` — 목록 동기화 API 테스트 3개
+## 2026-11-08 | 54d4212
+
+- `dho_webapp.py` — `user_settings` 테이블, 로그인 사용자별 검색 정렬·정박 페널티·생산 출발/도착지 저장(전역 설정은 기본값으로 유지), `/settings` 저장은 로그인 필요
+- `templates/settings.html` — 비로그인 시 안내 문구와 읽기 전용
+- `test_user_settings.py` (신규) — 사용자별 설정 테스트 6개
+## 2026-11-08 | 8f354b1
+
+- `dho_webapp.py` — 기동 시 테이블 생성을 advisory lock으로 직렬화(gunicorn 워커 동시 기동 시 SERIAL 시퀀스 충돌로 워커가 죽던 문제)
+
+## 2026-11-08 | bb38d9f
+
+- `dho_webapp.py` — Google 로그인(`/login`, `/auth/callback`, `/logout`), `users` 테이블, 허용 이메일만 항목 편집·신규·링크 등록(ADMIN_TOKEN 요청은 통과), ProxyFix·세션 쿠키 설정
+- `templates/base.html`, `templates/category.html`, `templates/item.html` — 로그인/로그아웃 버튼, 편집 버튼은 허용 사용자에게만 표시
+- `requirements.txt` — Authlib 추가
+- `test_auth.py` (신규) — 로그인 세션·편집 권한 테스트 9개
+- `plan/checklist/context-notes-google-login.md` (신규) — Google 로그인과 사용자별 데이터 플랜과 결정 기록
+
+## 2026-11-05 | 29cf908
+
+- `static/produce_form.js` (신규) — 생산 페이지 입력 처리: 값을 바꿔도 제출하지 않고 같은 재료 행 동기화, 창고 자동 채우기 조건, 재계산 버튼 강조
+- `static/city_picker.js` — 도시를 골라도 바로 계산하지 않고 값과 버튼 글자만 변경
+- `static/produce_cart.js` — 빼기·레시피 추가 시 재계산 전 입력값도 유지
+- `templates/_produce_macros.html`, `templates/produce.html`, `templates/produce_cart.html` — 자동 계산 제거, 재계산 버튼을 입력 구역마다 배치
+
+## 2026-11-05 | bd09564
+
+- `templates/_produce_macros.html` — 도시 선택 팝업: 빠른 선택 버튼 "마르세유"를 원본 도시명 "마르세이유"로, 검색 별칭 제거
+
+## 2026-11-05 | 9f6a5e6
+
+- `static/city_picker.js` (신규) — 도시 선택 팝업(빠른 선택 버튼, 검색, 목록 클릭)
+- `templates/_produce_macros.html` — 출발·도착 도시와 싣는 도시를 드롭다운에서 팝업으로 변경
+
+## 2026-11-05 | 850d722
+
+- `produce_cargo.py` (신규) — 동선을 따라 구매·중간 제작 시 창고 적재량 계산, 슬롯 비율 나누기
+- `test_produce_cargo.py` (신규) — 적재 계산 단위 테스트 15개
+- `dho_webapp.py` — 생산 담기: 교역품이 창고를 넘으면 초과량 벌점으로 동선 선택, 구입처 없는 재료의 싣는 도시(`join_at_`)
+- `templates/_produce_macros.html`, `templates/produce_cart.html` — 정류지별 제작·출항 적재량, 슬롯별 구매량, 못 끝내는 제작 안내, 싣는 도시 선택
+- `Dockerfile` — `produce_cargo.py` 복사 추가
+- `plan/checklist/context-notes-cargo-craft.md` — 창고 초과 중간 제작 플랜과 결정 기록
+
+## 2026-11-05 | fde9c54
+
+- `dho_webapp.py` — 생산 동선: 상위 후보를 지역 탐색(도시 빼기·교체·합치기, 옮기기, 구간 뒤집기)으로 다듬기
+- `plan/checklist/context-notes-route-improve.md` — 생산 동선 개선 플랜과 결정 기록
+
+## 2026-11-05 | 1fd0837
+
+- `templates/search.html` — 토글을 꺼도 상단 전체 건수는 그대로 유지
+
+## 2026-11-05 | cf0ff3e
+
+- `templates/search.html` — 검색 결과 카테고리 태그를 토글로 변경, 끄면 해당 결과 숨김·전체 건수 갱신
+
+## 2026-11-01 | 5afc966
+
+- `templates/_produce_macros.html` — 페이지 안 동선 지도를 "동선 보기" 버튼 + 팝업으로, 확대/축소 버튼·안내
+- `static/route_map.js` (신규) — 팝업 지도 끌기 이동, 휠·두 손가락·더블클릭·버튼 확대/축소, 점·글자 화면 크기 유지
+- `dho_webapp.py` — 동선 지도 배경을 양옆 한 장씩 더, 이동 범위(bounds)
+- `checklist/context-notes-route-map.md` — 동선 보기 팝업 결정 기록
+
+## 2026-11-01 | d391065
+
+- `build_sea_distances.py` — 장소 쌍별 바다 경로(Douglas-Peucker로 줄임) `sea_paths.json`과 동선 지도 배경 `static/worldmap_route.png`도 생성
+- `sea_paths.json`, `static/worldmap_route.png` (신규) — 경로 22,366개, 바다·육지·해안선 배경
+- `dho_webapp.py` — 경로 로드(2바이트 정수 배열), 동선 결과에 지도 데이터(구간 선·정류지 번호·viewBox·가로 순환 배경)
+- `templates/_produce_macros.html` — 동선 위 SVG 지도(출발·구매·생산 색 구분, 좁은 화면은 지도 칸 가로 스크롤)
+- `Dockerfile` — 웹앱 이미지에 `sea_paths.json` 포함
+- `plan/checklist/context-notes-route-map.md` (신규) — 동선 지도 계획·결정 기록
+
+## 2026-11-01 | 14aa9fc
+
+- `dho_webapp.py` — 구입 도시(`buy_at_`)·NPC 생산 도시(`make_at_`) 지정: 지정한 재료는 그 도시에서만 사고 지정한 생산은 그 도시에서만, 선택지 반환
+- `templates/_produce_macros.html` — 구매 목록 "구입 도시" 선택, "생산 목록" 표와 "생산 도시" 선택
+- `templates/produce.html`, `templates/produce_cart.html` — 생산 목록 표 추가
+- `plan/checklist/context-notes-produce-cart.md` — 도시 지정 계획·결정 기록
+
+## 2026-11-01 | 577e398
+
+- `templates/_produce_macros.html` — 동선 정류지마다 완료 체크박스, 진행 개수, 체크 초기화 버튼
+- `static/route_check.js` (신규) — 동선별 정류지 체크를 localStorage에 저장·복원
+- `checklist/context-notes-produce-cart.md` — 동선 정류지 체크 결정 기록
+
+## 2026-11-01 | 50f3bb1
+
+- `dho_webapp.py` — 생산마다 기다릴 재료(deps) 기록, 동선에서 재료가 모이면 이미 들르는 생산 NPC 도시에서 바로 생산하거나 가장 싼 위치에 생산 도시를 끼워 넣기(단일 생산·생산 담기 공통)
+- `checklist/context-notes-produce-cart.md` — 동선 중간 생산 결정·검증 기록
+
+## 2026-11-01 | 915f0fc
+
+- `dho_webapp.py` — `/produce` 생산 담기 라우트(담은 레시피 트리 여러 개, 구매·생산 합산, 동선, 창고 적재 확인), 생산 입력·출발/도착 쿠키 공용 함수로 분리, `/compare/search` category 필터
+- `templates/_produce_macros.html` (신규) — 재료 트리·구매 목록·동선·레시피 책·출발/도착 선택 매크로(단일 생산과 공용), 같은 재료 여러 행의 조달·체크 동기화
+- `templates/produce.html` — 매크로 사용으로 정리(출력 동일)
+- `templates/produce_cart.html`, `static/produce_cart.js` (신규) — 생산 담기 페이지, 담기 토글·개수·검색 추가·빼기·비우기(localStorage)
+- `templates/item.html`, `templates/base.html` — 레시피 "생산 담기" 버튼, 상단 "생산 (n)" 링크
+- `plan/checklist/context-notes-produce-cart.md` (신규) — 생산 담기 계획·결정 기록
+
+## 2026-11-01 | 007ad22
+
+- `build_sea_distances.py`, `worldmap_mask.png` (신규) — 세계 지도 마스크(흰색 = 바다)의 8방향 격자 최단 경로로 장소 간 항로 거리표 생성
+- `sea_distances.json` (신규) — 장소 212곳 항로 거리표
+- `dho_webapp.py` — 생산 동선 구간 거리를 항로 거리표로, 표에 없는 좌표는 직선거리 폴백
+- `templates/produce.html` — 총 거리 안내를 항로 기준으로
+- `Dockerfile` — 웹앱 이미지에 `sea_distances.json` 포함
+- `plan/checklist/context-notes-sea-route.md` (신규) — 항로 거리 계획·결정 기록
+
+## 2026-11-01 | ce616f8
+
+- `templates/produce.html` — 해적섬에만 생산 NPC가 있어 남는 정류지에 "해적섬" 경고 배지
+- `checklist/context-notes-recipe-produce.md` — 해적섬 생산 처리 결정 기록
+
+## 2026-11-01 | d7110cc
+
+- `dho_webapp.py` — 도시 "분류"를 읽어 해적섬(나소·홀로·포트 로얄) 판매처를 동선 구매 후보에서 제외, 생산 NPC도 다른 장소가 있으면 해적섬 제외
+- `checklist/context-notes-recipe-produce.md` — 해적섬 제외 결정과 검증 기록
+
+## 2026-11-01 | 27592c7
+
+- `dho_webapp.py` — 생산 동선 점수를 (총 거리 + 정박 페널티 × 정류지 수)로, 부분집합 그룹·최소 조합+1까지 탐색, `app_settings` 테이블과 `/settings/produce-stop-penalty` 저장 라우트
+- `templates/settings.html` — 생산 동선 정박 페널티 입력 카드
+- `templates/produce.html` — 총 거리 줄에 정박 페널티 안내와 설정 링크
+- `plan/checklist/context-notes-recipe-produce.md` — 정박 페널티 결정과 비교 결과 기록
+
+## 2026-11-01 | 02ddb82
+
+- `dho_webapp.py` — 생산 NPC 표의 "시대" 열 파싱, 조달 선택지에 시대 전달
+- `templates/produce.html` — 드랍다운 NPC 선택지·설명줄·동선 생산 NPC에 시대 표시
+
+## 2026-11-01 | 53bb760
+
+- `dho_webapp.py` — 생산 페이지 제작 방법 선택지를 레시피-NPC/레시피-책/생산-NPC/생산-길드로 구분, 레시피 책 생산 선택 시 동선 제외
+- `templates/produce.html` — 조달 드랍다운에 "번호. 종류 — 레시피 (책)" 표시
+- `plan/checklist/context-notes-recipe-produce.md` — 제작 방법 구분 결정 기록
+
+## 2026-11-01 | bca8180
+
+- `compare.py`, `test_compare.py` — 숫자 행에서 최대값 대비 차이(`▼n`) 계산과 테스트
+- `templates/compare.html` — 원본 표 섹션은 가로 표(헤더=열, 항목=행)로, 최대값보다 낮은 칸에 `▼n` 표시, 빼기 버튼을 상단 항목 목록으로 이동
+- `static/style.css` — 가로/세로 비교 표 스타일
+- `context-notes-compare.md` — 가로 표·차이 표시 결정 기록
+
+## 2026-11-01 | 7266635
+
+- `compare.py`, `test_compare.py` (신규) — 여러 항목의 속성/표를 비교 섹션·행으로 합치는 순수 함수와 테스트 (한 행짜리 표는 헤더별로 펼침, 숫자 행 최대값 표시)
+- `dho_webapp.py` — `/compare` 비교 페이지, `/compare/search` 이름 검색 JSON
+- `templates/compare.html`, `static/compare.js` (신규) — 비교 표, 검색으로 추가, 빼기/모두 비우기, localStorage 비교 목록
+- `templates/base.html` — 상단 "비교 (n)" 링크, compare.js 로드
+- `templates/item.html` — 상세 페이지 "비교에 담기/빼기" 버튼
+- `static/style.css` — 비교 표 첫 열 고정
+- `Dockerfile` — `compare.py` 복사
+- `plan-compare.md`, `checklist-compare.md`, `context-notes-compare.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-10-31 | 44656b8
+
+- `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` — NAS 배포·nginx `sub_filter` 적용 기록
+
+## 2026-10-31 | ce0a42d
+
+- `static/wiki_paste_image.js` (신규) — Wiki.js 편집기에서 클립보드 이미지 붙여넣기: 문서 경로별 에셋 폴더 생성/조회, `/u` 업로드, 자리 표시 → 이미지 링크 교체 (NAS nginx `sub_filter`로 `/e/` 페이지에 주입 예정)
+- `plan-wiki-paste-image.md`, `checklist-wiki-paste-image.md`, `context-notes-wiki-paste-image.md` (신규) — 계획/체크리스트/결정 기록
+
+## 2026-10-31 | 245bb4c
+
+- `wiki_refine.py` — 지시문 재작성: "~한다"체 통일, 섹션별 문서 유형(절차형/정보 정리형/설명·팁형) 판단 후 유형별 구조 적용. 절차형은 개요 안내 상자·시작 전 확인 체크리스트·놓치기 쉬운 점 주의 상자·"**장소** — 할 일" 진행 순서, 같은 내용 반복 금지. 분류가 문맥과 안 맞는 링크 금지
+- `dho_webapp.py` — `/wiki/refine`을 스트리밍 응답으로 변경: 즉시 응답을 시작하고 10초마다 공백을 보내 Cloudflare(100초)·nginx(60초) 제한에 걸리지 않게 함. 오류는 200 + `{"error"}`
+- `context-notes-wiki-ai-refine.md` — 지시문 개선과 타임아웃 대응 기록
+
+## 2026-10-31 | 44ef91f
+
+- `wiki_refine.py` — 자유 문서는 `<!-- dho:user-content -->` 표식을 무시하고 전체를 다듬음 (guides 본문의 설명 문구 속 표식을 진짜 표식으로 오인하던 문제)
+- `test_wiki_refine.py` — 자유 문서 표식 무시 테스트 추가
+- `checklist-wiki-ai-refine.md`, `context-notes-wiki-ai-refine.md` — NAS 배포·실사이트 확인 기록
+
+## 2026-10-31 | a5f03ea
+
+- `wiki_refine.py` (신규) — Wiki.js 문서 AI 다듬기 로직: DB 항목 이름으로 링크 후보 추출, DeepSeek 호출, 후보에 없는 `/dho/` 링크 제거, 자동 생성 문서는 `<!-- dho:user-content -->` 아래만 다듬기
+- `dho_webapp.py` — `POST /wiki/refine` 엔드포인트(Wiki.js JWT로 로그인 사용자 확인, `WIKIJS_PUBLIC_URL` origin만 CORS 허용)
+- `static/wiki_refine.js` (신규) — Wiki.js 보기 페이지에 "AI 다듬기" 버튼(쓰기 권한자만), 원문/결과 비교 모달, 사용자 JWT로 저장(기존 제목/공개/태그/스크립트 유지)
+- `install_wiki_refine.py` (신규) — Wiki.js Body HTML 주입에 스크립트 태그 설치(표식 블록 교체, 멱등)
+- `Dockerfile` — `wiki_refine.py` 포함, gunicorn `--timeout 200`(DeepSeek 응답 대기)
+- `.env.example` — `WEBAPP_PUBLIC_URL` 추가
+- `test_wiki_refine.py` (신규) — 링크 후보/링크 검증/구역 분리 단위 테스트 13건
+- `plan-wiki-ai-refine.md`, `checklist-wiki-ai-refine.md`, `context-notes-wiki-ai-refine.md` (신규) — 기능 계획/체크리스트/결정 기록
+
+## 2026-10-31 | 22174aa
+
+- `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 제작 횟수 자동 채움 NAS 배포·실사이트 확인 기록
+
+## 2026-10-31 | e26086a
+
+- `templates/produce.html` — 보유량·계산 체크·조달을 바꾸면 제작 횟수를 창고 최대값으로 다시 채움(fill=1)
+
+## 2026-10-31 | efe070d
+
+- `checklist-recipe-produce.md`, `context-notes-recipe-produce.md` — 창고 적재 수정 NAS 배포·실사이트 확인 기록
+
+## 2026-10-31 | bd7a29c
+
+- `dho_webapp.py` — 생산 페이지 창고 계산을 구매할 교역품(하위 재료 포함, 보유량 뺀 부족분) 기준으로 변경. 최대 제작 횟수는 횟수별 구매 목록을 다시 만들어 탐색, 슬롯 적재량은 용량을 넘지 않게 분배. 재료별 조회 cache.
+- `templates/produce.html` — 슬롯 입력 시 `fill=1` 제출로 서버가 제작 횟수를 최대값으로, 창고 적재 안내 문구.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | 835cd06
+
+- `checklist/context-notes-recipe-produce.md`, `context-notes-recipe-planner.md`/세션 로그 — 경유지 최소화·창고 슬롯·교역품 한정 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | 90e9ea3
+
+- `dho_webapp.py` — 생산 페이지 창고 계산을 교역품만으로(`is_storage_material`). 선박재료·추가장갑 등은 제외 안내.
+- `templates/produce.html` — 창고 적재 안내에 교역품 기준·제외 재료 표시.
+- `templates/item.html` — 레시피 계획 섹션 창고 슬롯 계산을 교역품만으로 수정, 교역품 없으면 창고 입력칸 숨김.
+- `plan/checklist/context-notes-recipe-planner.md`, `…-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | dc0091d
+
+- `dho_webapp.py` — 생산 페이지에 창고 슬롯 4칸 계산 추가(`plan_storage_slots`, 직접 재료 기준, 레시피 계획과 같은 규칙).
+- `templates/produce.html` — 창고 수량 입력(입력 시 제작 횟수 최대로), 창고 적재 표.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | 43a58f5
+
+- `dho_webapp.py` — 생산 동선을 정류지 수 1순위·거리 2순위로 변경. 같은 재료 묶음을 파는 도시를 그룹으로 묶어 최소 도시 조합(set cover)을 찾고, 순서/도시를 바꿔 생산·도착까지 이은 동선 중 가장 좋은 것을 고름(예전 탐욕법도 후보).
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | f1aadec
+
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 보유량 기능 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | ff0b7c0
+
+- `dho_webapp.py` — 생산 페이지에 재료 보유량(`have_`) 추가. 부족분(필요량 − 보유량) 기준으로 중간재 제작 횟수와 구매량 계산.
+- `templates/produce.html` — 재료 표에 보유량 입력, 부족분 컬럼.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | cfa719f
+
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 도착 도시·저장 기능 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | e0357fc
+
+- `dho_webapp.py` — 생산 페이지에 도착 도시(`end`) 추가. 마지막 NPC 생산 장소를 도착 도시까지 거리 포함해 고르고 도착 도시로 끝냄. 출발/도착 도시를 쿠키에 저장해 다음 방문 때 복원.
+- `templates/produce.html` — 도착 도시 select, 도착 배지, 저장 안내.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | 65876b9
+
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — NPC 생산 동선 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | 11e5fbb
+
+- `dho_webapp.py` — 생산 페이지 동선에 NPC 생산 정류지 추가(레시피 "NPC" 표 = 레시피 책 생산 NPC). 하위 재료부터 가장 가까운 생산 NPC로 이동. 내륙 도시는 입구 도시 좌표, 개인 농장은 해역 좌표 사용. 레시피 책 목록은 레시피 책 생산만.
+- `templates/produce.html` — 생산 방식(NPC/레시피 책) 표시, 동선에 생산 정류지와 입구 기준 표기.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록(판매처로 본 이전 판단 정정).
+
+## 2026-10-31 | eb1171a
+
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 체크박스 기능 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | ce4a6c3
+
+- `dho_webapp.py` — 생산 페이지에 `skip` 파라미터 추가. 제외한 재료는 펼치지 않고 구매 목록/동선에서 뺌.
+- `templates/produce.html` — 재료 표 맨 앞에 계산 포함 체크박스(해제 = 이미 있는 재료), 제외 행 표시.
+- `plan/checklist/context-notes-recipe-produce.md`/세션 로그 — 결정 기록.
+
+## 2026-10-31 | 7dbdfd7
+
+- `checklist/context-notes-recipe-produce.md`/세션 로그 — 생산 페이지 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-31 | d3e3ed0
+
+- `dho_webapp.py` — `/recipe/<id>/produce` 생산 페이지 추가. 재료를 하위 재료까지 재귀 전개(재료별 구매/제작
+  레시피 선택), 구매 목록 집계, 도시 좌표 기반 방문 순서(동선) 계산.
+- `templates/produce.html` — 생산 페이지 템플릿(재료 트리, 구매 목록, 동선, 필요한 레시피 책).
+- `templates/item.html` — 레시피 상세 헤더 "수정" 옆에 "생산" 버튼.
+- `plan/checklist/context-notes-recipe-produce.md` — 설계/결정 기록.
+- `claude_logs/레시피-생산-동선-페이지.md` — 세션 로그.
+
+## 2026-10-23 | e37382c
+
+- `checklist-recipe-planner.md`/세션 로그 — 창고 슬롯 기능 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-23 | f2fb638
+
+- `templates/item.html` — 레시피 계획 섹션의 창고 수량 입력을 슬롯 4칸으로 변경. 슬롯마다
+  ⌊용량 ÷ 1회 재료 합계⌋회분을 세트로 섞어 싣는 기준으로 슬롯별 재료 적재량 표와 최대 제작
+  횟수(슬롯별 합) 계산 추가.
+- `plan/checklist/context-notes-recipe-planner.md` — 슬롯 설계/결정 기록.
+- `claude_logs/미커밋-정리-커밋-및-신규-브랜치.md` — 세션 로그.
+
+## 2026-10-23 | 938320f
+
+- `checklist-recipe-planner.md`/세션 로그 — 창고 수량 기능 NAS 배포 및 실사이트 확인 기록.
+
+## 2026-10-23 | 284578f
+
+- `templates/item.html` — 레시피 계획 섹션에 "창고 수량" 입력 추가. 재료 총량 기준 최대 제작
+  횟수를 계산해 제작 횟수에 자동으로 채우고, 재료 표 열을 "구매 수량"으로 변경. 창고 초과 시
+  경고색, 수량 미상 재료 제외 안내.
+- `plan/checklist/context-notes-recipe-planner.md` — 창고 수량 설계/결정 기록.
+- `claude_logs/미커밋-정리-커밋-및-신규-브랜치.md` — 세션 로그.
+
+## 2026-10-23 | 08bfbf7
+
+- `templates/base.html` — 사이드바에 `flex-shrink-0` 추가. 홈 화면처럼 본문이 넓으면 flex 축소로 240px 사이드바가 찌그러져 메뉴명이 세로로 줄바꿈되던 문제 수정.
+
+## 2026-10-23 | cb3fff5
+
+- `context-notes-recipe-planner.md`/세션 로그 — NAS 배포 및 실사이트 확인 결과 기록.
+
+## 2026-10-23 | d5e1e93
+
+- `dho_webapp.py` — `parse_recipe_materials()`/`parse_recipe_yield()`/`build_recipe_plan()` 추가,
+  `item_detail()`이 recipe의 "필요" 표에 계획 데이터(재료별 1회 수량·링크, 생산품 수량) 부착.
+- `templates/item.html` — 레시피 "필요" 표 아래 "계획" 섹션 추가. 제작 횟수를 입력하면
+  재료별 총 필요량과 생산품 예상 생산량을 즉시 계산(수량이 없는 재료는 "수량 미상").
+- `plan/checklist/context-notes-recipe-planner.md` — 설계 문서.
+- `claude_logs/미커밋-정리-커밋-및-신규-브랜치.md` — 세션 로그.
+
+## 2026-10-23 | 46eba67
+
+- `무역_교역로_정리.md`/`w2884618981.xlsx` — 지역별 무역 교역로 정리 문서와 원본 스프레드시트 추가.
+
+## 2026-10-23 | 4df3150
+
+- `plan-data-sync.md`/`checklist-data-sync.md`/`context-notes-data-sync.md` — 원본 사이트
+  주기적 동기화(신규/변경 항목 감지) 설계 문서 신규 작성. 목록 페이지 `.data` 엔드포인트
+  (turbo-stream)로 상세 페이지 전수 스캔 없이 항목별 `updated_at`을 얻을 수 있음을 확인,
+  기존 `/import`(overwrite) + `backfill_hidden_tabs.py` 배치 패턴 재사용 설계 정리.
+- `turbo_stream.py` 신규 — dho-archive.vercel.app `.data` 엔드포인트(React Router 7
+  single-fetch) 응답 디코더.
+- `sync_check.py` 신규 — 카테고리 자동 발견 + `.data` 전수 스캔으로 신규/변경 항목 diff 산출,
+  로컬 `sync_state.sqlite3`에 상태 기록.
+- `sync_apply.py` 신규 — diff 목록을 webapp `/import`(overwrite)로 반영, 건수에 따라
+  light_pipeline 분기 + 배치 종료 시 전체 파이프라인 자동 트리거.
+- `sync_scheduler.py` 신규 — 컨테이너 상시 루프로 UTC 요일/시각 체크해서 주 2회 자동 실행.
+- `dho_webapp.py` — `POST /admin/run-full-pipeline`(ADMIN_TOKEN 인증) 추가, 파이프라인
+  워커에 `FINALIZE_SENTINEL` 분기(임베딩/Wiki.js `--all`/wiki_chunks 3단계만 실행) 추가.
+- `Dockerfile.sync`/`requirements-sync.txt` 신규, `docker-compose.yml`에 `sync` 서비스
+  + `sync_data` 볼륨 추가(webapp에 `ADMIN_TOKEN` 환경변수도 추가), `.env.example`에
+  `ADMIN_TOKEN`/`SYNC_WEEKDAYS`/`SYNC_HOUR` 추가.
+- `deploy.sh` — `sync` 서비스 단독 배포 타겟 추가.
+- NAS 실배포 완료 + 배포 중 발견한 버그 3건 수정: (1) `Dockerfile.sync` CMD에 `-u`
+  추가(파이썬 출력 버퍼링 때문에 `docker logs`가 비어보이던 문제), (2) `dho_webapp.py`에
+  `GET /admin/known-items` 신규 추가 + `sync_check.py` diff 판정 로직 수정(bootstrap이
+  원본-운영DB 간 기존 격차 53건을 못 잡던 설계 버그), (3) 로컬 `.env`에
+  `ADMIN_TOKEN`/`SYNC_WEEKDAYS`/`SYNC_HOUR` 반영(NAS `.env`에 SSH로 직접 넣었던 값이
+  배포 시 로컬 `.env`로 덮어써지던 문제). 상세: `context-notes-data-sync.md`.
+
+## 2026-10-23 | 91c5bd8
+
+- `plan-recent-items.md`/`checklist-recent-items.md`/`context-notes-recent-items.md`
+  신규 — 홈 화면 최근 업데이트 문서 노출 설계 문서.
+- `dho_webapp.py` — `get_recent_items()` 추가, `index()` 라우트가 `updated_at`
+  기준 최근 수정 항목 상위 20건을 `recent_items`로 템플릿에 전달.
+- `templates/index.html` — 카테고리 목록 위에 "최근 업데이트된 문서" 카드 추가
+  (항목이 없으면 섹션 숨김). 세로 1줄1항목 목록이 공간을 너무 차지해서 카테고리
+  그리드와 같은 방식(한 줄에 "제목 - 카테고리 - 날짜", 4열 그리드)으로 수정.
+
+## 2026-08-19 | 7a55ef5
+
+- (문서만) 숨은 탭 데이터 백필 전체 완료 기록 — NAS 백필 3,365/3,365건(오류 0),
+  `build_embeddings.py`/`build_wikijs_pages.py --all`/`build_wiki_chunks.py`(전체
+  강제 재동기화, 33,586 페이지·청크 133,605건) 전부 실행 완료. 코드 변경 없음,
+  체크리스트/컨텍스트 노트 마무리만.
+
+## 2026-08-19 | 7a5b281
+
+- `build_wiki_chunks.py` — Windows 콘솔 인코딩(cp949) 크래시 수정
+  (`sys.stdout.reconfigure(encoding="utf-8")`, 다른 스크립트와 동일 패턴)
+
+## 2026-08-19 | 98178d4
+
+- `dho_webapp.py` — `/import`에 `overwrite`(기존 항목도 원본으로 덮어쓰기)와
+  `light_pipeline`(임베딩/Wiki.js 문서·청크 생성을 건너뛰고 파생 테이블만 갱신) 옵션 추가
+- `dho_webapp.py` — `run_pipeline_async`를 큐 기반(프로세스당 전용 워커 스레드 1개)으로
+  재작성. 이전엔 저장 요청마다 스레드를 새로 만들어 즉시 DB 커넥션을 열고 advisory
+  lock을 기다렸는데, 저장이 짧은 시간에 몰리면(배치 백필) 대기 스레드마다 커넥션을
+  붙든 채 쌓여 Postgres max_connections를 초과해 사이트 전체가 500 에러를 내는 사고가
+  실제로 발생함(2026-08-20) — 큐로 바꿔서 동시 대기 커넥션을 gunicorn 워커 수로 묶음
+- `backfill_hidden_tabs.py` — 신규. 탭 UI 뒤에 숨은 표/속성이 빠진 기존 항목(3,365건)을
+  `/import`(overwrite+light_pipeline)로 재등록해 보완하는 백필 스크립트. 진행 상황은
+  `dho_structured.sqlite3`의 `import_backfill_progress` 테이블에 기록해 재실행 시 이어감
+
+## 2026-08-19 | 275f9b0
+
+- `dho_webapp.py` — `/import`가 탭 UI 뒤에 숨은 표/속성(예: equippedEffect의 검/곤봉/
+  지팡이... 8탭)을 Playwright로 마저 수집해서 합치도록 `_merge_hidden_tabs()` 추가.
+  숨은 탭 마커(`scrape_hidden_tabs.INACTIVE_MARKER`) 감지 시에만 동작하고 일반
+  페이지는 기존처럼 빠르게 처리됨
+- `requirements.txt` — `playwright==1.61.0` 추가
+- `Dockerfile` — Chromium 설치 단계(`playwright install --with-deps chromium`) +
+  `scrape_hidden_tabs.py` 이미지 COPY 추가 (이미지 크기 약 1.9GB로 증가)
+
+## 2026-08-19 | b3c64bc
+
+- `dho_webapp.py` — 카테고리 목록 기본 정렬을 최근 등록/수정순(내림차순)으로 변경.
+  `items_core.updated_at` 컬럼을 기동 시 idempotent하게 추가하고 `_save_item()`이
+  저장할 때마다 채우도록 함. 명시적으로 이름/속성 컬럼을 클릭해 정렬하면 기존처럼
+  오름차순 기본을 유지. 원본 크롤링 데이터(updated_at NULL)는 항상 뒤로 정렬됨
+  (NULLS LAST)
+
+## 2026-08-19 | d4f40a9
+
+- `chat/app/api/chat/route.ts` — EXECUTION_SYSTEM_PROMPT에 지침 추가: 질문에 정식
+  명칭인지 커뮤니티 은어인지 뜻이 불명확한 용어(예: "부스터")가 있으면 다른 도구보다
+  먼저 semantic_search_wiki로 위키 용어집을 찾아보고, grounded_item으로 실제 아이템/
+  스킬 이름을 확인한 뒤 그 이름으로 이어서 검색하도록 함
+
+## 2026-08-19 | 87a2a29
+
+- `dho_webapp.py` — 항목 저장(`item_new`/`item_edit`/`item_import`) 시
+  `items_core`/`raw_attrs`/`raw_tables` 저장까지만 동기로 끝내고, 파생 테이블 8종 +
+  임베딩 + Wiki.js 문서 생성/청크 임베딩을 백그라운드 스레드(`run_pipeline_async`)로
+  자동 실행하도록 변경. 저장 요청이 겹쳐도 Postgres advisory lock으로 직렬화
+- `build_embeddings.py` — 매번 전체 재생성하던 방식을 증분(새/변경 항목만 재임베딩,
+  사라진 항목은 삭제)으로 바꾸고, 기존 전체 재생성은 `--full` 플래그로 유지
+- `docker-compose.yml` — webapp 서비스에 Wiki.js 스크립트용 컨테이너 네트워크 주소
+  (`WIKIJS_URL`/`WIKI_DATABASE_URL`) 추가
+- `Dockerfile` — webapp 이미지에 `build_wikijs_pages.py`/`build_wiki_chunks.py` 추가
+- `README.md` — 데이터 파이프라인 절을 동기/비동기 구분 + 임베딩 증분/Wiki.js 자동화
+  반영해서 갱신
+
+## 2026-08-19 | e2a48bb
+
+- `Dockerfile` — webapp 이미지에 `build_structured_db.py`가 안 담겨서 `import
+  build_structured_db`(직전 커밋의 `/import` 라우트가 씀)가 컨테이너 시작 시점에
+  `ModuleNotFoundError`로 실패, NAS의 모든 요청이 500이 되던 버그 수정 (COPY 목록에 추가)
+- `requirements.txt` — `build_structured_db.py`가 쓰는 `beautifulsoup4`가 webapp
+  의존성 목록에 누락돼 있던 것도 같은 원인으로 함께 발견, 추가
+
+## 2026-08-19 | feb0663
+
+- `dho_webapp.py` — 원본 사이트 상세 페이지 링크를 붙여넣으면 즉석에서 fetch/파싱해
+  등록하는 `/import` 라우트 추가 (`build_structured_db.extract_detail()` 재사용, 이미
+  등록된 항목은 덮어쓰지 않음). `_save_item()`이 attrs의 links/images를 옵션으로 받도록 확장
+- `templates/item_import.html` — 링크 등록 폼 신규 작성
+- `templates/base.html` — nav bar에 "링크로 등록"(🔗) 버튼 추가
+
 ## 2026-08-17 | e52d493
 
 - `README.md` — webapp/PostgreSQL/챗봇/Wiki.js/Docker 구성 전체를 반영해 갱신 (구성 표에

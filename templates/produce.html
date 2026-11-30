@@ -1,0 +1,89 @@
+{# 레시피 생산 계획 페이지 — 하위 재료 전개 트리, 구매 목록, 도시 방문 순서 #}
+{% extends "base.html" %}
+{% from "_produce_macros.html" import recalc_button, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
+{% block title %}{{ recipe.name }} 생산 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
+  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category='recipe') }}">{{ category_label }}</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category='recipe', item_id=recipe.item_id) }}">{{ recipe.name }}</a></li>
+  <li class="breadcrumb-item active" aria-current="page">생산</li>
+{% endblock %}
+{% block content %}
+  <form method="get" data-produce-form>
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <h1 class="h5 mb-0 flex-grow-1">{{ recipe.name }} 생산</h1>
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category='recipe', item_id=recipe.item_id) }}">레시피</a>
+      </div>
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <label for="produce-count" class="small">제작 횟수</label>
+          <input type="number" id="produce-count" name="count" class="form-control form-control-sm" style="width: 7rem;" min="1" step="1" value="{{ count }}" data-count>
+          {{ end_city_selects(start, end, start_options) }}
+          {{ recalc_button() }}
+          <span class="small text-body-secondary" data-input-hint>입력을 바꾼 뒤 재계산을 누르세요. 출발/도착 도시는 {{ '계정' if current_user else '이 브라우저' }}에 저장됩니다.</span>
+        </div>
+        {% if has_storage_goods %}
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <span class="small">창고 수량</span>
+            {% for cap in slot_caps %}
+              {# 슬롯을 바꾸면 재계산 때 fill=1로 제출해서 서버가 제작 횟수를 슬롯에 들어가는 최대값으로 채운다 #}
+              <input type="number" name="slot{{ loop.index }}" class="form-control form-control-sm produce-slot" style="width: 6rem;" min="0" step="1"
+                     value="{{ cap if cap is not none else '' }}" placeholder="슬롯 {{ loop.index }}" aria-label="창고 슬롯 {{ loop.index }} 수량" data-fill-on-change>
+            {% endfor %}
+            {{ recalc_button() }}
+          </div>
+        {% endif %}
+        <p class="small text-body-secondary mb-2">
+          {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
+          {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳{% set eras = recipe.npcs | map(attribute='era') | reject('none') | unique | list %}{% if eras %}, 시대 {{ eras | join(' / ') }}{% endif %} — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
+          재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 보유량을 적으면 부족분만 구매/제작하고, 체크를 해제하면 그 재료는 계산에서 빠집니다.
+        </p>
+
+        <h2 class="h6 mt-3 d-flex align-items-center gap-2">재료 {{ recalc_button() }}</h2>
+        {{ tree_table(tree) }}
+        {# 재료(보유량·체크·조달)나 슬롯을 바꾸면 재계산 때 fill=1로 제출해서 서버가 제작 횟수를 창고 최대값으로 채운다(슬롯 없으면 무시).
+           제작 횟수를 직접 고쳤으면 그 값을 쓴다 #}
+        <input type="hidden" id="produce-fill" name="fill" value="1" disabled>
+        {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
+
+        {% if storage %}
+          <h2 class="h6 mt-4">창고 적재 <span class="small fw-normal text-body-secondary">(구매할 교역품 기준, 하위 재료 포함)</span></h2>
+          <p class="small mb-2 {{ 'text-danger' if storage.left else 'text-body-secondary' }}">
+            {% if storage.max is not none %}최대 {{ '{:,}'.format(storage.max) }}회 · {% endif %}1회 교역품 {{ '{:,}'.format(storage.per_craft) }}개 · 창고 {{ '{:,}'.format(storage.cap_sum) }}
+            {%- if storage.left %} — {{ '{:,}'.format(storage.left) }}회분은 창고에 안 들어감{% endif %}
+            {%- if storage.unknown %} — 수량 미상 재료 제외{% endif %}
+            {%- if storage.excluded %} — 교역품이 아니라 창고 계산에서 제외: {{ storage.excluded | map(attribute='name') | join(', ') }}{% endif %}
+          </p>
+          <div class="table-responsive">
+            <table class="table table-bordered table-sm mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>슬롯</th><th class="text-end">용량</th><th class="text-end">제작 횟수</th>
+                  {% for m in storage.materials %}<th class="text-end">{{ m.name }}</th>{% endfor %}
+                  <th class="text-end">적재 합계</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for r in storage.rows %}
+                  <tr>
+                    <td>슬롯 {{ r.no }}</td>
+                    <td class="text-end">{{ '{:,}'.format(r.cap) }}</td>
+                    <td class="text-end">{{ '{:,}'.format(r.crafts) }}</td>
+                    {% for v in r.loads %}<td class="text-end">{{ '{:,}'.format(v) }}</td>{% endfor %}
+                    <td class="text-end fw-semibold">{{ '{:,}'.format(r.total) }} / {{ '{:,}'.format(r.cap) }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+
+        {{ purchases_table(purchases, route) }}
+        {{ productions_table(route) }}
+        {{ route_section(route, stop_penalty) }}
+        {{ books_list(books) }}
+      </div>
+    </div>
+  </form>
+{% endblock %}

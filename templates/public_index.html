@@ -1,0 +1,44 @@
+{# 외부 공개 페이지(/public) 첫 화면 — 비교·생산·퀘스트 공략·레시피 기능 안내 #}
+{% extends "base.html" %}
+{% block title %}생산·비교 도우미 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb_bar %}{% endblock %}
+{% block content %}
+  <h1 class="h4 mb-3">대항해시대 온라인 생산·비교 도우미</h1>
+  <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3">
+    <div class="col">
+      <a class="card h-100 text-decoration-none link-body-emphasis hover-bg" href="{{ url_for('compare_page') }}">
+        <div class="card-body">
+          <h2 class="h5">비교</h2>
+          <p class="card-text text-body-secondary mb-0">선박·장비 등 여러 항목을 검색해 담고 수치를 나란히 비교합니다. 선박은 기본 재질을 바꿔 내구도·돛을 환산할 수 있습니다.</p>
+        </div>
+      </a>
+    </div>
+    <div class="col">
+      <a class="card h-100 text-decoration-none link-body-emphasis hover-bg" href="{{ url_for('produce_cart') }}">
+        <div class="card-body">
+          <h2 class="h5">생산</h2>
+          <p class="card-text text-body-secondary mb-0">여러 레시피를 담아 필요한 재료·구매 목록과 도시 방문 동선을 한 번에 계산합니다.</p>
+        </div>
+      </a>
+    </div>
+    <div class="col">
+      <a class="card h-100 text-decoration-none link-body-emphasis hover-bg" href="{{ url_for('quest_combo') }}">
+        <div class="card-body">
+          <h2 class="h5">퀘스트 공략</h2>
+          <p class="card-text text-body-secondary mb-0">퀘스트를 검색해 담으면 공략 정류지와 항로 지도, 준비 아이템 구입처를 보여줍니다. 두 퀘스트를 담으면 같이 진행하는 동선을 만듭니다.</p>
+        </div>
+      </a>
+    </div>
+    <div class="col">
+      <a class="card h-100 text-decoration-none link-body-emphasis hover-bg" href="{{ url_for('category_list', category='recipe') }}">
+        <div class="card-body">
+          <h2 class="h5">레시피</h2>
+          <p class="card-text text-body-secondary mb-0">레시피 재료와 결과물을 보고, 제작 횟수에 맞춘 생산 계획을 세웁니다.</p>
+        </div>
+      </a>
+    </div>
+  </div>
+  {% if login_enabled and not current_user %}
+    <p class="small text-body-secondary mt-3">Google 계정으로 로그인하면 계산 결과를 저장 목록에 남겨 두고 다른 기기에서도 다시 볼 수 있습니다.</p>
+  {% endif %}
+{% endblock %}

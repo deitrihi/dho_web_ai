@@ -12,3 +12,7 @@ dho_structured.sqlite3
 
 # 로컬 Claude Code 설정 (개인 권한 allowlist 등, 프로젝트 공용 아님)
 .claude/
+
+# sell_price_app 개인 설정·캡처
+sell_price_app/settings.json
+sell_price_app/captures/

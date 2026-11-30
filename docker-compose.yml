@@ -2,8 +2,9 @@
 # - postgres: 구조화 데이터(원래 dho_structured.sqlite3) + pgvector 임베딩을 담는 서빙 DB.
 #   webapp/chat 둘 다 이 하나의 DB만 바라본다. pgvector/pg_trgm 확장은 ./postgres/init.sql이
 #   최초 기동 시 자동 생성한다.
-# - webapp: dho_webapp.py 조회/편집용 Flask 웹앱 (gunicorn). 항목 저장 시 파생 테이블
-#   재생성 스크립트를 서브프로세스로 실행하므로 postgres에 쓰기 권한이 필요하다.
+# - webapp: dho_webapp.py 조회/편집용 Flask 웹앱 (gunicorn). 항목 저장 후 파생 테이블
+#   재생성/임베딩/Wiki.js 문서 생성 스크립트를 백그라운드 스레드에서 서브프로세스로
+#   실행하므로 postgres/wikijs 양쪽에 접속 권한이 필요하다.
 # - chat: Vercel AI SDK 기반 Text-to-SQL + 시맨틱 검색 챗봇 프론트(chat/). postgres를
 #   읽기 전용으로 조회한다. API 키/URL은 .env 파일(OPENAI_* 변수, git에는 커밋하지 말 것)에서
 #   읽어온다. 서버 에러는 named volume(chat_logs)에 JSONL로 기록되고 /chat/logs 페이지에서
@@ -11,6 +12,11 @@
 # - wikijs: DHO 데이터를 문서화하는 위키(requarks/wiki 2.x). postgres 안 별도 DB(wikidb)를
 #   쓴다(DHO 구조화 데이터와 스키마 분리). ADMIN_EMAIL/ADMIN_PASS로 최초 기동 시 설치
 #   마법사 없이 관리자 계정을 자동 생성한다(Wiki.js 공식 지원 env var).
+# - sync: 원본 사이트(dho-archive.vercel.app)를 주기적으로 스캔해서 신규/변경 항목을
+#   webapp의 /import(overwrite)로 반영하는 스케쥴러(plan-data-sync.md). Postgres에는
+#   직접 접근하지 않고 webapp에 HTTP로만 반영한다(같은 네트워크 안이라 컨테이너 이름
+#   http://webapp:5050으로 접근). 컨테이너 안 파이썬 루프가 UTC 요일/시각을 체크해서
+#   주 2회(기본 월/목 03:00 UTC) 실행한다.
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -44,6 +50,13 @@ services:
       - "5050:5050"
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      # 항목 저장 후 백그라운드로 자동 실행되는 build_wikijs_pages.py/build_wiki_chunks.py가
+      # 쓰는 접속 주소 — .env의 기본값(localhost:3001/5434)은 호스트에서 수동 실행할 때
+      # 쓰는 값이라 컨테이너 안에서는 컨테이너 네트워크 주소로 오버라이드해야 한다.
+      - WIKIJS_URL=http://wikijs:3000
+      - WIKI_DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${WIKI_DB_NAME}
+      # /admin/run-full-pipeline 인증 토큰 (sync 서비스가 씀) — 미설정 시 해당 엔드포인트는 항상 403
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
     env_file:
       - .env
 
@@ -70,6 +83,8 @@ services:
       - DEEPSEEK_MODEL=${DEEPSEEK_MODEL}
       - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       - DHO_CHAT_LOG_PATH=/data/logs/errors.jsonl
+      # chat/proxy.ts가 접근 권한(허용 이메일)을 확인할 webapp 내부 주소. 로그인 안내 링크는 .env의 WEBAPP_PUBLIC_URL
+      - WEBAPP_INTERNAL_URL=http://webapp:5050
     env_file:
       - .env
 
@@ -94,6 +109,27 @@ services:
     env_file:
       - .env
 
+  sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.sync
+    container_name: dho-sync
+    restart: unless-stopped
+    depends_on:
+      - webapp
+    volumes:
+      - sync_data:/data
+    environment:
+      # webapp과 같은 도커 네트워크 안이라 컨테이너 이름으로 바로 접근 가능 (wikijs 서비스가
+      # WIKIJS_URL=http://wikijs:3000을 쓰는 것과 동일 패턴) — 외부 IP/SSH 불필요
+      - WEBAPP_URL=http://webapp:5050
+      - ADMIN_TOKEN=${ADMIN_TOKEN}
+      - SYNC_WEEKDAYS=${SYNC_WEEKDAYS:-0,3}
+      - SYNC_HOUR=${SYNC_HOUR:-3}
+    env_file:
+      - .env
+
 volumes:
   chat_logs:
   postgres_data:
+  sync_data:
