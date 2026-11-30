@@ -1773,6 +1773,95 @@ def prereq_refs(conds: list | None) -> list[dict]:
     return out
 
 
+# 선행 원문의 퀘스트 한 줄 시작 '모험 | ' — 머리가 '[퀘스트] 모험 | …'이면 두 번째 시작부터 연계 퀘스트
+PREREQ_QUEST_START = re.compile(r"[^\s|<>\[\]]+ \| ")
+PREREQ_LINE = re.compile(r"[^\n]+")
+
+
+def _prereq_head_end(text: str, s: int, e: int) -> int:
+    """항목 머리 끝 — '[분류] 이름 < … >'면 '>' 다음, '[퀘스트] 모험 | …'면 다음 '종류 | ' 앞."""
+    lt = text.find("<", s, e)
+    if lt >= 0:
+        gt = text.find(">", lt, e)
+        return gt + 1 if gt >= 0 else e
+    bar = text.find(" | ", s, e)
+    if bar >= 0 and (m := PREREQ_QUEST_START.search(text, bar + 3, e)):
+        return m.start()
+    return e
+
+
+def prereq_layout(text: str) -> tuple[bool, list[dict]]:
+    """선행 발견/퀘스트 원문 → (택일, [{head: [(시작, 끝)], chain: [(시작, 끝)]}]) — 원문 위치 범위.
+    원본 사이트도 평탄한 텍스트라 규칙으로 나눈다: 줄 첫머리 '[' = 새 항목, 바로 뒤 '<'로 시작하는 줄 = 머리의 다른 발견 퀘스트,
+    머리 뒤 같은 줄 나머지와 이어지는 줄 = 그 항목까지 순서대로 하는 연계 퀘스트."""
+    def trim(s: int, e: int):
+        while s < e and text[s].isspace():
+            s += 1
+        while e > s and text[e - 1].isspace():
+            e -= 1
+        return (s, e) if s < e else None
+
+    pos, choose = 0, False
+    if m := re.match(r"택일\s*,\s*", text):
+        pos, choose = m.end(), True
+    entries: list[dict] = []
+    for line in PREREQ_LINE.finditer(text, pos):
+        if not (sp := trim(*line.span())):
+            continue
+        s, e = sp
+        more_head = text[s] == "<" and entries and not entries[-1]["chain"]
+        if text[s] == "[" or not entries or more_head:
+            cut = _prereq_head_end(text, s, e)
+            head = trim(s, cut)
+            if more_head:
+                entries[-1]["head"].append(head)
+            else:
+                entries.append({"head": [head], "chain": []})
+            if rest := trim(cut, e):
+                entries[-1]["chain"].append(rest)
+        else:
+            entries[-1]["chain"].append((s, e))
+    return choose, entries
+
+
+def _prereq_plain(t: str) -> Markup:
+    """링크 사이 글자 — 랭크·난이도 숫자는 ★N, 괄호 안쪽 공백 정리('[ 해양생물 ] 2' → '[해양생물] ★2')."""
+    t = re.sub(r"\]\s*(\d+)(?=\s)", r"] ★\1", t)
+    t = re.sub(r"\(\s*(\d+)(?=\s|\)|$)", r"(★\1", t)
+    for pat, rep in ((r"\[\s+", "["), (r"\s+\]", "]"), (r"<\s+", "<"), (r"\s+>", ">"), (r"\(\s+", "("), (r"\s+\)", ")")):
+        t = re.sub(pat, rep, t)
+    return escape(t)
+
+
+def prereq_html(text: str, targets: list[dict] | None) -> Markup:
+    """선행 발견/퀘스트를 원본 구조대로 — 항목 머리 줄 + 연계 퀘스트 번호 목록. 링크는 대상(문서 순서)을 원문에서 차례로 찾아 붙인다."""
+    links, pos = [], 0
+    for t in targets or []:
+        name = t.get("name") or ""
+        i = text.find(name, pos) if name else -1
+        if i >= 0:
+            links.append((i, i + len(name), t))
+            pos = i + len(name)
+
+    def piece(s: int, e: int) -> Markup:
+        out, cur = [], s
+        for a, b, t in links:
+            if s <= a and b <= e:
+                out += [_prereq_plain(text[cur:a]), refined_json(t)]
+                cur = b
+        out.append(_prereq_plain(text[cur:e]))
+        return Markup("").join(out)
+
+    choose, entries = prereq_layout(text)
+    parts = [Markup('<div class="text-body-secondary small">택일 — 하나만 하면 됩니다</div>')] if choose else []
+    for en in entries:
+        parts.append(Markup("<div>{}</div>").format(Markup("<br>").join(piece(*h) for h in en["head"])))
+        if en["chain"]:
+            items = Markup("").join(Markup("<li>{}</li>").format(piece(*c)) for c in en["chain"])
+            parts.append(Markup('<ol class="mb-1 ps-4">{}</ol>').format(items))
+    return Markup("").join(parts)
+
+
 def refined_category_list(db, category: str, meta: dict, q: str, name_filter: str, filter_params: list, total: int):
     """카테고리 목록(정제 칸). 이름 검색·페이지·정렬은 원본 목록과 같은 방식."""
     hide, show = REFINED_LIST_HIDE.get(category, set()), REFINED_LIST_SHOW.get(category, set())
@@ -3756,7 +3845,9 @@ def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict
                     if i["empty"]:
                         continue
                     if sub in ("그 외",) and isinstance(i["value"], list):
-                        body += [[escape(d.get("종류") or ""), refined_json(d["대상"]) if d.get("대상") else escape(d.get("내용") or "")]
+                        body += [[escape(d.get("종류") or ""),
+                                  prereq_html(d["내용"], d.get("대상")) if d.get("종류") == PREREQ_LABEL and d.get("내용")
+                                  else refined_json(d["대상"]) if d.get("대상") else escape(d.get("내용") or "")]
                                  for d in i["value"]]
                     else:
                         body.append([escape(i["f"]["name"] if sub in body_labels(subs, label) else sub),

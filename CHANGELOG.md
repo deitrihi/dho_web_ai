@@ -2,9 +2,17 @@
 
 ## [미커밋]
 
+- `dho_webapp.py` — 정제 상세 '선행 발견/퀘스트'를 원본 구조대로(항목 머리 줄 + 연계 퀘스트 번호 목록, 택일 표시, 랭크·난이도 ★N), 앞 줄에 붙은 첫 연계 퀘스트 분리
+- `test_quest_list.py` — 선행 원문 나누기·링크·★ 표시 테스트
+- `plan-prereq-display.md`, `checklist-prereq-display.md`, `context-notes-prereq-display.md` — 계획·체크리스트·결정 노트
+
+## 2026-11-30 | 079a2e3
+
 - `goal_guide.py`, `dho_webapp.py` — 목표 공략: 획득 방법 표에 없어도 퀘스트 '보상 아이템'으로 주는 아이템이면 그 퀘스트를 출처로(권리서), 획득 정보가 없는 선택지(막힘)는 자동 선택에서 뒤로
 - `static/goal_guide.js` — 필요 스킬이 없을 때 '없음' 줄이 표 칸에서 어긋나던 표시 수정
 - `test_goal_guide.py` — 보상 퀘스트·막힌 선택지 테스트
+
+## 2026-11-30 | 411dad5
 
 - `goal_guide.py` — 목표 항목까지의 선행 발견물·퀘스트 그래프, 하나만 하면 되는 곳 자동 선택(사용자 선택 > 원문 힌트 > 최소 단계), 순서·요약
 - `dho_webapp.py` — `/<category>/<id>/guide` 목표 공략 페이지, 항목 상세 '목표 공략' 버튼, 완료 기록(`dho-goal-done`) 계정 동기화
