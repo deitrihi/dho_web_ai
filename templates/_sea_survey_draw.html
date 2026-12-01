@@ -1,0 +1,35 @@
+{# 내 지도에 해역조사 경로 그리기 UI(입력·미리보기) — 전체 사이트 전역 팝업(base.html)과 공개 페이지(sea_survey_draw.html)가 같이 쓴다.
+   고른 이미지는 서버로 보내지 않고 브라우저(canvas)에서 그려 PNG로 저장(static/sea_survey_draw.js). 저장 버튼은 쓰는 쪽에 둔다 #}
+<div data-ssd data-url="{{ url_for('public.sea_survey_draw_json') }}">
+  <div class="row g-2 align-items-end small mb-2">
+    <div class="col-12 col-md-5">
+      <label class="form-label mb-1" for="ssd-file">지도 이미지</label>
+      <input class="form-control form-control-sm" type="file" id="ssd-file" accept="image/*">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label mb-1" for="ssd-dx">X 이동 (px)</label>
+      <input class="form-control form-control-sm" type="number" id="ssd-dx" value="0" step="1" data-ssd-adjust>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label mb-1" for="ssd-dy">Y 이동 (px)</label>
+      <input class="form-control form-control-sm" type="number" id="ssd-dy" value="0" step="1" data-ssd-adjust>
+    </div>
+    <div class="col-6 col-md-1">
+      <label class="form-label mb-1" for="ssd-sx">가로 배율 (%)</label>
+      <input class="form-control form-control-sm" type="number" id="ssd-sx" value="100" step="0.1" min="1" data-ssd-adjust>
+    </div>
+    <div class="col-6 col-md-1">
+      <label class="form-label mb-1" for="ssd-sy">세로 배율 (%)</label>
+      <input class="form-control form-control-sm" type="number" id="ssd-sy" value="100" step="0.1" min="1" data-ssd-adjust>
+    </div>
+    <div class="col-12 col-md-1 d-flex gap-1">
+      <button type="button" class="btn btn-sm btn-secondary" id="ssd-reset">초기화</button>
+    </div>
+  </div>
+  <p class="small text-body-secondary mb-2">
+    기본은 이미지 전체를 세계 지도(가로 = 게임 X 0~16384, 세로 = 게임 Y 0~8192)로 보고 비율대로 그립니다.
+    범례·여백이 있는 지도는 이동·배율로 맞추세요. 이미지는 서버로 보내지 않습니다.
+  </p>
+  <div class="text-center text-body-secondary small border rounded p-4" id="ssd-empty">지도 이미지를 고르면 여기에 미리보기가 나옵니다.</div>
+  <canvas id="ssd-canvas" class="d-none border rounded" style="max-width: 100%; height: auto;"></canvas>
+</div>

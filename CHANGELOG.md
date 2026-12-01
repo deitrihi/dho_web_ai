@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/_sea_survey_draw.html` — 내 지도에 그리기 UI 조각(전역 팝업·공개 페이지 공용)
+- `templates/base.html` — 좌측 메뉴 '교역품 매각 단가' 위 '내 지도에 해역조사 그리기' 버튼 + 전역 팝업, 공개 상단 메뉴 '해역조사'
+- `templates/category.html` — 해역 목록 전용 그리기 팝업 제거(버튼은 전역 팝업을 연다)
+- `templates/public_index.html`, `templates/sea_survey_draw.html` — 공개 첫 화면 '해역조사 지도 그리기' 카드와 페이지(/public/sea-survey/draw)
+- `dho_webapp.py` — 공개 `/public/sea-survey/draw`·`draw.json`, `sea_survey_draw_data()`, 해역별 조사 점 조회 공용 함수
+- `static/sea_survey_draw.js` — 경로 데이터를 이미지 고를 때 받아 오기(지연 로딩), 팝업·페이지 공용
+- `test_sea_survey.py` — 공개 JSON·좌측 버튼·공개 카드/페이지 테스트
+- `plan-sea-survey.md`, `checklist-sea-survey.md`, `context-notes-sea-survey.md` — 추가 범위 기록
+
 ## 2026-12-01 | db1e686
 
 - `dho_webapp.py` — `sea_survey_overview()`: 해역 목록용 해역조사 전체 지도·그리기 데이터, 조사 점 배치·선 공용 함수로 분리

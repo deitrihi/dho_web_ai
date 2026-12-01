@@ -1,18 +1,29 @@
-// 해역 목록 '내 지도에 그리기' 팝업 — 고른 지도 이미지 위에 해역조사 경로를 canvas로 그려 PNG로 저장(이미지는 서버로 안 보냄)
-// 경로 좌표는 지도 픽셀(map_w × map_h = 4096 × 2048, 게임 좌표 ÷ 4). 해역마다 [x, y, 앞 점 번호(-1 = 시작점)] 목록이고
-// 점 번호 = 목록 위치(순서 0부터). 기본 맞춤은 이미지 전체를 세계 지도로 보고 비율대로, 이동·배율로 미세 조정한다.
+// 내 지도에 해역조사 경로 그리기 — 고른 지도 이미지 위에 조사 경로를 canvas로 그려 PNG로 저장(이미지는 서버로 안 보냄)
+// 전체 사이트는 전역 팝업(base.html), 공개 사이트는 페이지(sea_survey_draw.html)에서 같은 UI(_sea_survey_draw.html)를 쓴다.
+// 경로 데이터([data-ssd] data-url의 JSON)는 처음 이미지를 고를 때 한 번 받아 온다. 좌표는 지도 픽셀(map_w × map_h = 4096 × 2048,
+// 게임 좌표 ÷ 4), 해역마다 [x, y, 앞 점 번호(-1 = 시작점)] 목록이고 점 번호 = 목록 위치. 기본 맞춤은 이미지 전체를 세계 지도로 보고
+// 비율대로, 이동·배율로 미세 조정한다.
 (function () {
+  var root = document.querySelector('[data-ssd]');
+  if (!root) return;
   var modal = document.getElementById('sea-survey-draw-modal');
-  var dataEl = document.getElementById('ssd-data');
-  if (!modal || !dataEl) return;
-  document.body.appendChild(modal);  // 카드 안에 두면 쌓임 순서가 꼬일 수 있어 body로 옮긴다
-  var data = JSON.parse(dataEl.textContent);
+  if (modal) document.body.appendChild(modal);  // 카드·폼 안에 두면 쌓임 순서가 꼬일 수 있어 body로 옮긴다
   var fileInput = document.getElementById('ssd-file');
   var canvas = document.getElementById('ssd-canvas');
   var empty = document.getElementById('ssd-empty');
   var saveBtn = document.getElementById('ssd-save');
   var adjust = { dx: 'ssd-dx', dy: 'ssd-dy', sx: 'ssd-sx', sy: 'ssd-sy' };
-  var img = null, baseName = 'map';
+  var img = null, data = null, loading = null, baseName = 'map';
+
+  function loadData() {
+    if (!loading) {
+      loading = fetch(root.dataset.url, { credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (d) { data = d; return d; })
+        .catch(function (e) { loading = null; throw e; });  // 실패하면 다음에 다시 받는다
+    }
+    return loading;
+  }
 
   function val(key) {
     var v = parseFloat(document.getElementById(adjust[key]).value);
@@ -20,7 +31,7 @@
   }
 
   function draw() {
-    if (!img) return;
+    if (!img || !data) return;
     var W = img.naturalWidth, H = img.naturalHeight;
     canvas.width = W;
     canvas.height = H;
@@ -67,22 +78,24 @@
     baseName = file.name.replace(/\.[^.]+$/, '') || 'map';
     var url = URL.createObjectURL(file);
     var next = new Image();
-    next.onload = function () {
+    var loaded = new Promise(function (resolve, reject) { next.onload = resolve; next.onerror = reject; });
+    next.src = url;
+    Promise.all([loaded, loadData()]).then(function () {
       URL.revokeObjectURL(url);
       img = next;
       empty.classList.add('d-none');
       canvas.classList.remove('d-none');
       saveBtn.disabled = false;
       draw();
-    };
-    next.onerror = function () {
+    }, function (e) {
       URL.revokeObjectURL(url);
-      alert('이미지를 읽지 못했습니다. PNG·JPG 같은 이미지 파일을 골라 주세요.');
-    };
-    next.src = url;
+      alert(e && e.type === 'error'
+        ? '이미지를 읽지 못했습니다. PNG·JPG 같은 이미지 파일을 골라 주세요.'
+        : '해역조사 경로 데이터를 받지 못했습니다. 잠시 뒤 다시 골라 주세요.');
+    });
   });
 
-  modal.querySelectorAll('[data-ssd-adjust]').forEach(function (el) { el.addEventListener('input', draw); });
+  root.querySelectorAll('[data-ssd-adjust]').forEach(function (el) { el.addEventListener('input', draw); });
   document.getElementById('ssd-reset').addEventListener('click', function () {
     document.getElementById('ssd-dx').value = 0;
     document.getElementById('ssd-dy').value = 0;

@@ -2946,11 +2946,10 @@ def _survey_lines(points: list[dict], pos: dict) -> list[str]:
             for p in points if p["앞 순서"] is not None]
 
 
-def sea_survey_overview(db: psycopg.Connection) -> dict | None:
-    """해역 목록의 해역조사 전체 지도 — 해역마다 경로 선과 시작점(해역 이름)을 모은 동선 보기 지도(route_map_modal)와,
-    '내 지도에 그리기'용 해역별 점 목록(지도 픽셀, 앞 점 번호)."""
+def _survey_by_sea(db: psycopg.Connection) -> list[list[dict]]:
+    """해역조사 점 전체를 해역별 목록(순서 순, 해역 이름 포함)으로. 테이블이 없으면 빈 목록."""
     if not _refined_table_exists(db, "sea_survey"):
-        return None
+        return []
     rows = db.execute(
         'SELECT v."해역", s.name, v."순서", v."종류", v."앞 순서", v."X", v."Y" FROM refined.sea_survey v '
         'JOIN refined.sea s ON s.item_id = v."해역" ORDER BY v."해역", v."순서"'
@@ -2958,15 +2957,30 @@ def sea_survey_overview(db: psycopg.Connection) -> dict | None:
     seas: dict[int, list[dict]] = {}
     for r in rows:
         seas.setdefault(r["해역"], []).append(r)
-    marks, lines, draw = [], [], []
-    for points in seas.values():
+    return list(seas.values())
+
+
+def sea_survey_overview(db: psycopg.Connection) -> dict | None:
+    """해역 목록의 해역조사 전체 지도 — 해역마다 경로 선과 시작점(해역 이름)을 모은 동선 보기 지도(route_map_modal)."""
+    seas = _survey_by_sea(db)
+    marks, lines = [], []
+    for points in seas:
         pos = _survey_positions(points)
         x, y = pos[points[0]["순서"]]
         marks.append({"x": x, "y": y, "label": "", "name": points[0]["name"], "color": "#e03131", "r": 4})
         lines += _survey_lines(points, pos)
-        draw.append([[pos[p["순서"]][0], pos[p["순서"]][1], p["앞 순서"] if p["앞 순서"] is not None else -1]
+    return {"map": _map_frame(marks, lines), "count": len(seas)} if seas else None
+
+
+def sea_survey_draw_data(db: psycopg.Connection) -> dict:
+    """'내 지도에 그리기'(sea_survey_draw.js)용 — 해역마다 [x, y, 앞 점 번호(-1 = 시작점)] 목록(지도 픽셀).
+    순서가 0부터 빈틈없이 이어져 목록 위치 = 순서."""
+    seas = []
+    for points in _survey_by_sea(db):
+        pos = _survey_positions(points)
+        seas.append([[pos[p["순서"]][0], pos[p["순서"]][1], p["앞 순서"] if p["앞 순서"] is not None else -1]
                      for p in points])
-    return {"map": _map_frame(marks, lines), "draw": draw, "count": len(seas)} if seas else None
+    return {"map_w": MAP_W, "map_h": MAP_H, "seas": seas}
 
 
 POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)
@@ -5848,6 +5862,18 @@ public_bp = Blueprint("public", __name__, url_prefix="/public")
 @public_bp.route("/")
 def index():
     return render_template("public_index.html")
+
+
+@public_bp.route("/sea-survey/draw")
+def sea_survey_draw():
+    """내 지도에 해역조사 경로 그리기 — 공개 사이트는 페이지로(전체 사이트는 base.html 전역 팝업)."""
+    return render_template("sea_survey_draw.html")
+
+
+@public_bp.route("/sea-survey/draw.json")
+def sea_survey_draw_json():
+    """그리기 경로 데이터 — 공개 페이지와 전체 사이트 팝업이 같이 쓴다(이미지를 고를 때 한 번 받아 감)."""
+    return sea_survey_draw_data(get_db())
 
 
 for _rule, _endpoint, _view, _methods, _defaults in [

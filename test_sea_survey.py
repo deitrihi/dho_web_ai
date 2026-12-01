@@ -76,33 +76,56 @@ class SeaSurveyPageTest(unittest.TestCase):
         self.assertIn("worldmap_route.png", html)
         self.assertEqual(html.count("<polyline"), 2)  # 점 3개 → 선 2개
 
-    def test_overview_has_every_sea_and_valid_parents(self):
+    def test_overview_has_every_sea(self):
         with dho_webapp.app.app_context():
             o = dho_webapp.sea_survey_overview(dho_webapp.get_db())
         self.assertEqual(o["count"], 125)
         self.assertEqual(len(o["map"]["marks"]), 125)
         self.assertEqual(len(o["map"]["lines"]), 419 - 125)  # 시작점 빼고 점마다 앞 점과 선 하나
-        for pts in o["draw"]:
+
+    def test_draw_json_is_public_with_valid_parents(self):
+        r = dho_webapp.app.test_client().get("/public/sea-survey/draw.json", base_url=BASE)  # 로그인 없이
+        self.assertEqual(r.status_code, 200)
+        d = r.get_json()
+        self.assertEqual((d["map_w"], d["map_h"]), (4096, 2048))
+        self.assertEqual(len(d["seas"]), 125)
+        self.assertEqual(sum(len(pts) for pts in d["seas"]), 419)
+        for pts in d["seas"]:
             self.assertEqual(pts[0][2], -1)  # 첫 점이 시작점
             self.assertTrue(all(0 <= p[2] < i for i, p in enumerate(pts) if i))  # 앞 점은 목록 안의 앞쪽 점
 
-    def list_html(self, category):
+    def page_html(self, path, login=True):
         c = dho_webapp.app.test_client()
-        with c.session_transaction(base_url=BASE) as sess:
-            sess["user_id"] = self.uid
-        return c.get(f"/{category}", base_url=BASE).get_data(as_text=True)
+        if login:
+            with c.session_transaction(base_url=BASE) as sess:
+                sess["user_id"] = self.uid
+        r = c.get(path, base_url=BASE)
+        self.assertEqual(r.status_code, 200)
+        return r.get_data(as_text=True)
 
     def test_sea_list_has_overview_and_draw_buttons(self):
-        html = self.list_html("sea")
+        html = self.page_html("/sea")
         self.assertIn("해역조사 전체 지도", html)
-        self.assertIn('id="sea-survey-draw-modal"', html)
-        self.assertIn("sea_survey_draw.js", html)
+        self.assertIn('data-bs-target="#sea-survey-draw-modal">내 지도에 그리기', html)
+        self.assertEqual(html.count('id="sea-survey-draw-modal"'), 1)  # 전역 팝업 하나만
         self.assertEqual(html.count("<polyline"), 419 - 125)
 
-    def test_other_list_has_no_survey_buttons(self):
-        html = self.list_html("city")
+    def test_any_page_has_sidebar_draw_popup(self):
+        html = self.page_html("/city")
         self.assertNotIn("해역조사 전체 지도", html)
-        self.assertNotIn("sea_survey_draw.js", html)
+        self.assertIn("내 지도에 해역조사 그리기</button>", html)
+        self.assertLess(html.index("내 지도에 해역조사 그리기"), html.index("교역품 매각 단가"))  # 매각 단가 위
+        self.assertEqual(html.count('id="sea-survey-draw-modal"'), 1)
+        self.assertIn("/public/sea-survey/draw.json", html)
+
+    def test_public_index_card_and_draw_page(self):
+        index = self.page_html("/public/", login=False)
+        self.assertIn("해역조사 지도 그리기", index)
+        self.assertIn('href="/public/sea-survey/draw"', index)
+        page = self.page_html("/public/sea-survey/draw", login=False)
+        self.assertIn('id="ssd-save"', page)
+        self.assertIn("sea_survey_draw.js", page)
+        self.assertNotIn('id="sea-survey-draw-modal"', page)  # 공개는 팝업이 아니라 페이지
 
     def test_other_category_has_no_survey(self):
         with dho_webapp.app.test_request_context(base_url=BASE):  # 도시 판매 표가 url_for로 링크를 만든다
