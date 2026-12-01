@@ -18,7 +18,7 @@ from pathlib import Path
 from pg_conn import connect
 
 CSV_PATH = Path(__file__).parent / "sea_survey" / "links.csv"
-KIND = {"start": "시작", "waypoint": "경유"}
+KIND = {"start": "시작", "waypoint": "경유지"}  # 편집 화면에서 '예비'도 고를 수 있다(dho_webapp.SURVEY_KINDS)
 
 
 def load_points(path: Path = CSV_PATH) -> list[dict]:
@@ -43,6 +43,9 @@ def main(reset: bool = False) -> None:
     points = load_points()
     with connect() as db:
         if not reset and db.execute("SELECT to_regclass('refined.sea_survey') IS NOT NULL").fetchone()[0]:
+            renamed = db.execute("UPDATE refined.sea_survey SET \"종류\" = '경유지' WHERE \"종류\" = '경유'").rowcount
+            if renamed:  # 예전 종류 이름(2026-12-01 '경유' → '경유지')
+                print(f"refined.sea_survey: 종류 '경유' → '경유지' {renamed}개")
             print("refined.sea_survey: 이미 있음, 사이트에서 고친 내용을 지키려고 건너뜀(CSV로 다시 만들려면 --reset)")
             return
         sea_ids = {name.replace(" ", ""): item_id for item_id, name in db.execute("SELECT item_id, name FROM refined.sea")}

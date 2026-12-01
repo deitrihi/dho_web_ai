@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `build_sea_survey.py` — 종류 이름 '경유' → '경유지'(CSV 적재, 이미 있는 테이블은 UPDATE)
+- `dho_webapp.py` — 해역조사 종류 `시작/경유지/예비`(SURVEY_KINDS), 저장 API를 [{x, y, kind}] 한 줄 경로로(시작은 0번 하나, 앞 순서 = 순서 − 1)
+- `static/sea_survey_edit.js`, `templates/sea_survey_edit.html` — 종류 선택(시작으로 바꾸면 맨 위로·원래 시작은 경유지), 손잡이로 행 끌어 순서 바꾸기, 앞 점 열 제거, 예비 색, 새 점은 선택한 점 바로 뒤
+- `templates/item.html` — 해역 상세 지도에 예비 점 노란색
+- `test_sea_survey.py` — 종류 변경·예비·시작 규칙 테스트
+
 ## 2026-12-01 | db64146
 
 - `build_sea_survey.py` — 테이블이 이미 있으면 CSV로 덮어쓰지 않음(DB가 원본), `--reset`으로 CSV 재적재

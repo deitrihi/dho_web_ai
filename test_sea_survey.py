@@ -129,8 +129,12 @@ class SeaSurveyPageTest(unittest.TestCase):
 
     def test_loader_keeps_existing_table(self):
         before = self.survey(BALTIC)["points"]
-        build_sea_survey.main()  # --reset 없으면 사이트에서 고친 DB를 덮어쓰지 않는다
-        self.assertEqual(self.survey(BALTIC)["points"], before)
+        build_sea_survey.main()  # --reset 없으면 사이트에서 고친 DB를 덮어쓰지 않는다(예전 종류 '경유'만 '경유지'로)
+        self.assertEqual([{**p, "종류": p["종류"].replace("경유지", "경유")} for p in self.survey(BALTIC)["points"]],
+                         [{**p, "종류": p["종류"].replace("경유지", "경유")} for p in before])
+        with dho_webapp.app.app_context():
+            kinds = {r["종류"] for r in dho_webapp.get_db().execute('SELECT DISTINCT "종류" FROM refined.sea_survey')}
+        self.assertLessEqual(kinds, set(dho_webapp.SURVEY_KINDS))
 
     def put(self, points, login=True, sea=BALTIC):
         c = dho_webapp.app.test_client()
@@ -140,18 +144,22 @@ class SeaSurveyPageTest(unittest.TestCase):
         return c.put(f"/sea/{sea}/survey", json={"points": points}, base_url=BASE)
 
     def test_save_replaces_points_and_renumbers(self):
-        orig = [{"x": p["X"], "y": p["Y"], "parent": p["앞 순서"]} for p in self.survey(BALTIC)["points"]]
+        orig = [{"x": p["X"], "y": p["Y"], "kind": p["종류"].replace("경유지", "경유").replace("경유", "경유지")}
+                for p in self.survey(BALTIC)["points"]]  # 예전 이름 '경유'가 남아 있어도 되돌릴 수 있게
         link = lambda: dho_webapp.get_db().execute(  # noqa: E731
             'SELECT DISTINCT "링크 번호" FROM refined.sea_survey WHERE "해역" = %s', (BALTIC,)).fetchall()
         with dho_webapp.app.app_context():
             link_before = link()
         try:
-            added = orig + [{"x": 16000, "y": 1000, "parent": 1}]
-            self.assertEqual(self.put(added).status_code, 200)
+            # 끝에서 둘째 점을 시작으로(원래 시작은 경유지), 끝에 예비 점 추가
+            moved = [{**orig[1], "kind": "시작"}, {**orig[0], "kind": "경유지"}] + orig[2:] + [{"x": 16000, "y": 1000, "kind": "예비"}]
+            self.assertEqual(self.put(moved).status_code, 200)
             pts = self.survey(BALTIC)["points"]
             self.assertEqual([p["순서"] for p in pts], list(range(len(orig) + 1)))
-            self.assertEqual((pts[-1]["X"], pts[-1]["Y"], pts[-1]["앞 순서"], pts[-1]["종류"]), (16000, 1000, 1, "경유"))
-            self.assertEqual(pts[0]["종류"], "시작")
+            self.assertEqual([p["앞 순서"] for p in pts], [None] + list(range(len(orig))))  # 한 줄 경로
+            self.assertEqual([p["종류"] for p in pts], ["시작", "경유지"] + ["경유지"] * (len(orig) - 2) + ["예비"])
+            self.assertEqual((pts[0]["X"], pts[-1]["X"]), (orig[1]["x"], 16000))
+            self.assertEqual([m["spare"] for m in self.survey(BALTIC)["map"]["marks"]][-1], True)
             with dho_webapp.app.app_context():
                 self.assertEqual(link(), link_before)  # 링크 번호 유지
         finally:
@@ -161,10 +169,11 @@ class SeaSurveyPageTest(unittest.TestCase):
     def test_save_rejects_bad_points_without_change(self):
         before = self.survey(BALTIC)["points"]
         bad = [
-            [{"x": 1, "y": 1, "parent": None}, {"x": 2, "y": 2, "parent": 1}],  # 자기 자신이 앞 점
-            [{"x": 1, "y": 1, "parent": 0}],  # 시작점에 앞 점
-            [{"x": 16384, "y": 1, "parent": None}],  # 지도 밖
-            [{"x": 1.5, "y": 1, "parent": None}],  # 정수 아님
+            [{"x": 1, "y": 1, "kind": "시작"}, {"x": 2, "y": 2, "kind": "시작"}],  # 시작이 둘
+            [{"x": 1, "y": 1, "kind": "경유지"}],  # 0번이 시작이 아님
+            [{"x": 1, "y": 1, "kind": "시작"}, {"x": 2, "y": 2, "kind": "경유"}],  # 없는 종류
+            [{"x": 16384, "y": 1, "kind": "시작"}],  # 지도 밖
+            [{"x": 1.5, "y": 1, "kind": "시작"}],  # 정수 아님
         ]
         for pts in bad:
             r = self.put(pts)
