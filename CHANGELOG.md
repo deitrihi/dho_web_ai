@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-01 | db64146
 
 - `build_sea_survey.py` — 테이블이 이미 있으면 CSV로 덮어쓰지 않음(DB가 원본), `--reset`으로 CSV 재적재
 - `dho_webapp.py` — 해역조사 경로 편집 화면 `/sea/<id>/survey/edit`과 저장 API(PUT `/sea/<id>/survey`, 검증·통째 교체·순서 재부여)
