@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-01 | b37d803
 
 - `templates/_sea_survey_draw.html` — 내 지도에 그리기 UI 조각(전역 팝업·공개 페이지 공용)
 - `templates/base.html` — 좌측 메뉴 '교역품 매각 단가' 위 '내 지도에 해역조사 그리기' 버튼 + 전역 팝업, 공개 상단 메뉴 '해역조사'
