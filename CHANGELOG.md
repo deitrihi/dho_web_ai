@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-01 | e7a8a3e
 
 - `build_sea_survey.py` — 종류 이름 '경유' → '경유지'(CSV 적재, 이미 있는 테이블은 UPDATE)
 - `dho_webapp.py` — 해역조사 종류 `시작/경유지/예비`(SURVEY_KINDS), 저장 API를 [{x, y, kind}] 한 줄 경로로(시작은 0번 하나, 앞 순서 = 순서 − 1)
