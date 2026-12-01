@@ -2983,6 +2983,57 @@ def sea_survey_draw_data(db: psycopg.Connection) -> dict:
     return {"map_w": MAP_W, "map_h": MAP_H, "seas": seas}
 
 
+SURVEY_MAX_POINTS = 100  # 해역 한 곳 점 수 상한(지금 가장 많은 해역도 십여 개)
+
+
+def sea_survey_editor_data(db: psycopg.Connection, sea_id: int, bound: dict | None) -> dict:
+    """경로 편집 화면(static/sea_survey_edit.js) 초기 데이터 — 점 [x, y, 앞 점 번호(-1 = 시작점)](지도 픽셀,
+    시작점과 가까운 쪽 장)과 해역 경계 사각형(지도 픽셀, 점들과 같은 장). 점이 없으면 경계 중심을 보여 준다."""
+    points = db.execute(
+        'SELECT "순서", "앞 순서", "X", "Y" FROM refined.sea_survey WHERE "해역" = %s ORDER BY "순서"', (sea_id,)
+    ).fetchall() if _refined_table_exists(db, "sea_survey") else []
+    pos = _survey_positions(points) if points else {}
+    pts = [[pos[p["순서"]][0], pos[p["순서"]][1], -1 if p["앞 순서"] is None else p["앞 순서"]] for p in points]
+    rect = None
+    if bound and all(isinstance(bound.get(k), (int, float)) for k in ("동", "서", "남", "북")):
+        west, east = bound["서"], bound["동"] + (WORLD_WIDTH if bound["서"] > bound["동"] else 0)
+        x0, w = west / MAP_SCALE, (east - west) / MAP_SCALE
+        if pts:  # 점들이 있는 장으로 옮긴다
+            x0 += MAP_W * round((pts[0][0] - (x0 + w / 2)) / MAP_W)
+        rect = [round(x0, 1), round(bound["북"] / MAP_SCALE, 1), round(w, 1), round((bound["남"] - bound["북"]) / MAP_SCALE, 1)]
+    return {"map_w": MAP_W, "map_h": MAP_H, "scale": MAP_SCALE, "points": pts, "bound": rect}
+
+
+def save_sea_survey(wdb: psycopg.Connection, sea_id: int, points) -> str | None:
+    """편집 화면이 보낸 해역 한 곳의 점 목록 [{x, y, parent}](게임 좌표, parent = 앞 점의 목록 위치, 시작점은 null)으로
+    그 해역 행을 통째로 바꾼다. 순서 = 목록 위치(시작점 0) — sea_survey_draw_data의 '목록 위치 = 순서' 가정을 지킨다.
+    앞 점은 자기보다 앞 위치만 허용해서 경로가 끊기거나 고리가 생기지 않는다. 잘못된 입력이면 오류 문구를 돌려준다."""
+    if not isinstance(points, list) or len(points) > SURVEY_MAX_POINTS:
+        return f"점 목록이 없거나 {SURVEY_MAX_POINTS}개를 넘습니다."
+    rows = []
+    for i, p in enumerate(points):
+        x, y, parent = (p.get("x"), p.get("y"), p.get("parent")) if isinstance(p, dict) else (None, None, None)
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y)):
+            return f"{i}번 점 좌표가 정수가 아닙니다."
+        if not (0 <= x < WORLD_WIDTH and 0 <= y < MAP_H * MAP_SCALE):
+            return f"{i}번 점 좌표가 지도 밖입니다."
+        if i == 0 and parent is not None:
+            return "0번 점은 시작점이라 앞 점이 없어야 합니다."
+        if i and not (isinstance(parent, int) and not isinstance(parent, bool) and 0 <= parent < i):
+            return f"{i}번 점의 앞 점은 0~{i - 1}번 중 하나여야 합니다."
+        rows.append((sea_id, i, "시작" if i == 0 else "경유", parent, x, y))
+    if not wdb.execute("SELECT to_regclass('refined.sea_survey') IS NOT NULL").fetchone()[0]:  # wdb는 dict_row가 아니다
+        return "refined.sea_survey 테이블이 없습니다(build_sea_survey.py 먼저 실행)."
+    link = wdb.execute('SELECT MIN("링크 번호") FROM refined.sea_survey WHERE "해역" = %s', (sea_id,)).fetchone()[0]
+    if link is None:  # 경로가 없던 해역 — 새 링크 번호
+        link = wdb.execute('SELECT COALESCE(MAX("링크 번호"), 0) + 1 FROM refined.sea_survey').fetchone()[0]
+    wdb.execute('DELETE FROM refined.sea_survey WHERE "해역" = %s', (sea_id,))
+    with wdb.cursor() as cur:
+        cur.executemany("INSERT INTO refined.sea_survey VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                        [r + (link,) for r in rows])
+    return None
+
+
 POINT_MAP_W, POINT_MAP_H = 300, 180  # 공략 좌표 주변 지도 범위(지도 픽셀 — 게임 좌표 1200 × 720)
 
 
@@ -5400,6 +5451,36 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
         gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
     )
+
+
+@app.route("/sea/<int:item_id>/survey/edit")
+@allowed_required
+def sea_survey_edit(item_id):
+    """해역조사 경로 편집 화면 — 지도에서 점 추가·이동·삭제 후 통째로 저장(sea_survey_save)."""
+    db = get_db()
+    sea = db.execute('SELECT item_id, name, "경계" FROM refined.sea WHERE item_id = %s', (item_id,)).fetchone()
+    if sea is None:
+        abort(404)
+    return render_template("sea_survey_edit.html", sea=sea, data=sea_survey_editor_data(db, item_id, sea["경계"]))
+
+
+@app.route("/sea/<int:item_id>/survey", methods=["PUT"])
+@allowed_required
+def sea_survey_save(item_id):
+    """편집 화면이 보낸 점 목록으로 해역 한 곳의 refined.sea_survey 행을 바꾼다(DB가 원본 — build_sea_survey.py)."""
+    if get_db().execute("SELECT 1 FROM refined.sea WHERE item_id = %s", (item_id,)).fetchone() is None:
+        abort(404)
+    body = request.get_json(silent=True)
+    wdb = get_write_db()
+    try:
+        error = save_sea_survey(wdb, item_id, body.get("points") if isinstance(body, dict) else None)
+        if error:
+            wdb.rollback()
+            return {"error": error}, 400
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"ok": True}
 
 
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])

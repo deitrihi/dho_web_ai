@@ -1,0 +1,47 @@
+{# 해역조사 경로 편집 화면 — 지도에서 점 추가·이동·삭제, 표에서 좌표·앞 점 수정 후 해역 한 곳을 통째로 저장(static/sea_survey_edit.js) #}
+{% extends "base.html" %}
+{% block title %}{{ sea['name'] }} 해역조사 경로 수정 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category='sea') }}">해역</a></li>
+  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category='sea', item_id=sea['item_id']) }}">{{ sea['name'] }}</a></li>
+  <li class="breadcrumb-item active" aria-current="page">해역조사 경로 수정</li>
+{% endblock %}
+{% block content %}
+  <div class="card" id="sse" data-save-url="{{ url_for('sea_survey_save', item_id=sea['item_id']) }}"
+       data-back-url="{{ url_for('item_detail', category='sea', item_id=sea['item_id']) }}"
+       data-bg="{{ url_for('static', filename='worldmap_route.png') }}">
+    <script type="application/json" id="sse-data">{{ data | tojson }}</script>
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+      <h1 class="h5 mb-0 flex-grow-1">{{ sea['name'] }} 해역조사 경로 수정</h1>
+      <span class="small text-body-secondary" id="sse-status"></span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="sse-revert">되돌리기</button>
+      <button type="button" class="btn btn-sm btn-primary" id="sse-save">저장</button>
+    </div>
+    <div class="card-body">
+      <p class="small text-body-secondary mb-2">
+        지도의 빈 곳을 누르면 <b>선택한 점</b>에 이어 새 점을 만듭니다(점이 없으면 시작점). 점을 누르면 선택, 끌면 이동합니다.
+        휠로 확대·축소, 빈 곳을 끌면 지도를 옮깁니다. 점선 사각형은 해역 경계입니다.
+      </p>
+      <div class="d-flex flex-wrap gap-3 align-items-start">
+        <div class="flex-grow-1" style="min-width: 320px; max-width: 900px;">
+          <svg id="sse-map" class="d-block rounded border w-100" style="aspect-ratio: 16 / 10; background: #b7d3e9; touch-action: none; cursor: crosshair; user-select: none;"
+               role="img" aria-label="{{ sea['name'] }} 해역조사 경로 편집 지도"></svg>
+          <div class="d-flex gap-2 mt-2 small">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-sse-zoom="0.8">확대 +</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-sse-zoom="1.25">축소 −</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="sse-fit">경로에 맞추기</button>
+          </div>
+        </div>
+        <div>
+          <table class="table table-bordered table-sm mb-2 align-middle small w-auto">
+            <thead class="table-light"><tr><th class="text-end">순서</th><th>앞 점</th><th>X</th><th>Y</th><th></th></tr></thead>
+            <tbody id="sse-rows"></tbody>
+          </table>
+          <p class="small text-body-secondary mb-0">좌표는 게임 좌표(X 0~16383, Y 0~8191)입니다.<br>
+            점을 지우면 거기 이어진 점은 지운 점의 앞 점에 다시 이어집니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='sea_survey_edit.js') }}"></script>
+{% endblock %}

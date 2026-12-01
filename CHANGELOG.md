@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `build_sea_survey.py` — 테이블이 이미 있으면 CSV로 덮어쓰지 않음(DB가 원본), `--reset`으로 CSV 재적재
+- `dho_webapp.py` — 해역조사 경로 편집 화면 `/sea/<id>/survey/edit`과 저장 API(PUT `/sea/<id>/survey`, 검증·통째 교체·순서 재부여)
+- `templates/sea_survey_edit.html`, `static/sea_survey_edit.js` — 지도에서 점 추가·이동·삭제, 표에서 좌표·앞 점 수정, 해역 경계 표시
+- `templates/item.html` — 해역 상세 '경로 수정' 링크, 경로 없는 해역은 '경로 추가' 링크
+- `test_sea_survey.py` — 저장·검증 실패·권한·재적재 건너뜀·편집 화면 테스트
+
 ## 2026-12-01 | b37d803
 
 - `templates/_sea_survey_draw.html` — 내 지도에 그리기 UI 조각(전역 팝업·공개 페이지 공용)

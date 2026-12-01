@@ -159,7 +159,8 @@
           {% endif %}
           {% if refined.sea_survey %}{% set sv = refined.sea_survey %}{% set m = sv.map %}{% set u = m.view[2] / 120 %}
             {# 해역조사 경로(refined.sea_survey) — 동선 지도와 같은 배경에 시작점(빨강)·경유점(흰색)과 잇는 선 #}
-            <h3 class="h6 mt-3 border-top pt-2">해역조사 경로 <span class="text-body-secondary fw-normal small">(점 {{ sv.points | length }}개 · 0번이 시작점)</span></h3>
+            <h3 class="h6 mt-3 border-top pt-2">해역조사 경로 <span class="text-body-secondary fw-normal small">(점 {{ sv.points | length }}개 · 0번이 시작점)</span>
+              {% if user_allowed and not public %}<a class="small fw-normal ms-2" href="{{ url_for('sea_survey_edit', item_id=item['item_id']) }}">경로 수정</a>{% endif %}</h3>
             <div class="d-flex flex-wrap gap-3 align-items-start">
               <svg class="d-block rounded border" style="width: 100%; max-width: 420px; background: #b7d3e9;"
                    viewBox="{{ m.view | join(' ') }}" role="img" aria-label="{{ item['name'] }} 해역조사 경로 지도">
@@ -183,6 +184,9 @@
                 </tbody>
               </table>
             </div>
+          {% elif item['category'] == 'sea' and user_allowed and not public %}
+            <p class="small text-body-secondary mt-3 border-top pt-2 mb-0">해역조사 경로가 없습니다.
+              <a href="{{ url_for('sea_survey_edit', item_id=item['item_id']) }}">경로 추가</a></p>
           {% endif %}
         </section>
         {% if not hide_raw %}

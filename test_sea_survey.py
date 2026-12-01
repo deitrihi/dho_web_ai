@@ -127,6 +127,68 @@ class SeaSurveyPageTest(unittest.TestCase):
         self.assertIn("sea_survey_draw.js", page)
         self.assertNotIn('id="sea-survey-draw-modal"', page)  # 공개는 팝업이 아니라 페이지
 
+    def test_loader_keeps_existing_table(self):
+        before = self.survey(BALTIC)["points"]
+        build_sea_survey.main()  # --reset 없으면 사이트에서 고친 DB를 덮어쓰지 않는다
+        self.assertEqual(self.survey(BALTIC)["points"], before)
+
+    def put(self, points, login=True, sea=BALTIC):
+        c = dho_webapp.app.test_client()
+        if login:
+            with c.session_transaction(base_url=BASE) as sess:
+                sess["user_id"] = self.uid
+        return c.put(f"/sea/{sea}/survey", json={"points": points}, base_url=BASE)
+
+    def test_save_replaces_points_and_renumbers(self):
+        orig = [{"x": p["X"], "y": p["Y"], "parent": p["앞 순서"]} for p in self.survey(BALTIC)["points"]]
+        link = lambda: dho_webapp.get_db().execute(  # noqa: E731
+            'SELECT DISTINCT "링크 번호" FROM refined.sea_survey WHERE "해역" = %s', (BALTIC,)).fetchall()
+        with dho_webapp.app.app_context():
+            link_before = link()
+        try:
+            added = orig + [{"x": 16000, "y": 1000, "parent": 1}]
+            self.assertEqual(self.put(added).status_code, 200)
+            pts = self.survey(BALTIC)["points"]
+            self.assertEqual([p["순서"] for p in pts], list(range(len(orig) + 1)))
+            self.assertEqual((pts[-1]["X"], pts[-1]["Y"], pts[-1]["앞 순서"], pts[-1]["종류"]), (16000, 1000, 1, "경유"))
+            self.assertEqual(pts[0]["종류"], "시작")
+            with dho_webapp.app.app_context():
+                self.assertEqual(link(), link_before)  # 링크 번호 유지
+        finally:
+            self.assertEqual(self.put(orig).status_code, 200)
+        self.assertEqual(len(self.survey(BALTIC)["points"]), len(orig))
+
+    def test_save_rejects_bad_points_without_change(self):
+        before = self.survey(BALTIC)["points"]
+        bad = [
+            [{"x": 1, "y": 1, "parent": None}, {"x": 2, "y": 2, "parent": 1}],  # 자기 자신이 앞 점
+            [{"x": 1, "y": 1, "parent": 0}],  # 시작점에 앞 점
+            [{"x": 16384, "y": 1, "parent": None}],  # 지도 밖
+            [{"x": 1.5, "y": 1, "parent": None}],  # 정수 아님
+        ]
+        for pts in bad:
+            r = self.put(pts)
+            self.assertEqual(r.status_code, 400, pts)
+            self.assertIn("error", r.get_json())
+        self.assertEqual(self.survey(BALTIC)["points"], before)
+
+    def test_save_needs_allowed_user(self):
+        self.assertEqual(self.put([], login=False).status_code, 403)
+
+    def test_edit_page_and_detail_links(self):
+        page = self.page_html(f"/sea/{BALTIC}/survey/edit")
+        self.assertIn('id="sse-data"', page)
+        self.assertIn("sea_survey_edit.js", page)
+        self.assertIn(f"/sea/{BALTIC}/survey/edit", self.page_html(f"/sea/{BALTIC}"))  # 경로 수정 링크
+        with dho_webapp.app.app_context():
+            empty = dho_webapp.get_db().execute(
+                'SELECT item_id FROM refined.sea WHERE item_id NOT IN (SELECT "해역" FROM refined.sea_survey) LIMIT 1'
+            ).fetchone()["item_id"]
+            data = dho_webapp.sea_survey_editor_data(dho_webapp.get_db(), empty, {"동": 1280, "서": 768, "남": 2560, "북": 1536})
+        self.assertEqual(data["points"], [])
+        self.assertEqual(data["bound"], [192.0, 384.0, 128.0, 256.0])
+        self.assertIn("경로 추가", self.page_html(f"/sea/{empty}"))
+
     def test_other_category_has_no_survey(self):
         with dho_webapp.app.test_request_context(base_url=BASE):  # 도시 판매 표가 url_for로 링크를 만든다
             db = dho_webapp.get_db()
