@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-02 | f23790e
 
 - `dho_webapp.py` — 화면 캡처 좌표 읽기 글자 샘플 테이블 `sea_survey_glyphs`와 API `GET/POST /sea/survey/glyphs`
 - `static/sea_survey_capture.js` — 창만 허용·원본 해상도 캡처·1:1 표시, 원본 해상도 글자 나누기 → 숫자 샘플로 읽기(없으면 OCR), 적용 시 샘플 학습
