@@ -14,4 +14,8 @@
 - 테스트 246개 통과(Docker Desktop이 꺼져 있어 켬). Playwright로 가짜 화면 공유 흐름 확인: "12345, 3456" 읽어 적용, 두 번째는 창 선택 없이
 
 ### 미해결
-- 실제 게임 화면의 좌표 표시 형식·글꼴로 인식률 확인 필요(사용자), NAS 배포 전
+- 실제 게임 화면의 좌표 표시 형식·글꼴로 인식률 확인 필요(사용자)
+
+### NAS 배포
+- `./deploy.sh webapp` 배포, 컨테이너 기동 로그 정상, 실사이트에서 `sea_survey_capture.js`(200)와 새 `sea_survey_edit.js` 제공 확인
+- 작업 브랜치를 main에 fast-forward 병합
