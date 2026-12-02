@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-02 | a0e3153
 
 - `static/sea_survey_capture.js` — 캡처 팝업을 닫으면(적용·닫기) 화면 공유 종료, 초당 5장 제한, 첫 프레임 대기 1초 제한
 - `templates/sea_survey_edit.html` — 안내 문구(팝업을 닫으면 공유도 끝남)
