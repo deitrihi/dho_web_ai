@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/sea_survey_capture.js` — 캡처 팝업을 닫으면(적용·닫기) 화면 공유 종료, 초당 5장 제한, 첫 프레임 대기 1초 제한
+- `templates/sea_survey_edit.html` — 안내 문구(팝업을 닫으면 공유도 끝남)
+
 ## 2026-12-02 | f23790e
 
 - `dho_webapp.py` — 화면 캡처 좌표 읽기 글자 샘플 테이블 `sea_survey_glyphs`와 API `GET/POST /sea/survey/glyphs`

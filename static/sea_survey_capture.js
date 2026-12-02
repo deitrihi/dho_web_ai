@@ -1,5 +1,6 @@
 // 해역조사 편집 — 게임 창을 화면 공유로 원본 해상도 캡처하고, 드래그한 줄의 좌표를 글자 샘플(없으면 Tesseract.js)로 읽어 X·Y를 돌려주는 팝업
-// 화면 공유는 이 페이지에 있는 동안 유지해 두 번째부터는 창을 다시 고르지 않는다(창만 허용). 이미지는 서버로 보내지 않는다.
+// 화면 공유는 팝업이 열려 있는 동안만(닫으면 바로 끈다, 초당 5장) — 팝업 안 '다시 찍기'는 창을 다시 고르지 않는다(창만 허용).
+// 이미지는 서버로 보내지 않는다.
 // 글자 샘플: '적용'한 X·Y로 줄의 글자 모양(원본 해상도 이진 비트맵)에 라벨을 붙여 서버(/sea/survey/glyphs)에 쌓고,
 // 다음부터는 쉼표 양쪽 글자를 샘플과 맞춰 읽는다. 모르는 글자가 끼면 Tesseract.js로 넘어간다.
 // 사용: seaSurveyCapture.open(function (x, y) { ... })  — '적용'을 누르면 게임 좌표 정수 두 개로 부른다.
@@ -28,7 +29,7 @@ window.seaSurveyCapture = (function () {
     var md = navigator.mediaDevices;
     if (!md || !md.getDisplayMedia) return Promise.reject(new Error('이 브라우저에서는 화면 캡처를 쓸 수 없습니다. PC의 Chrome·Edge(https)에서 사용하세요.'));
     var opts = {
-      video: { displaySurface: 'window', resizeMode: 'none', width: { max: 7680 }, height: { max: 4320 } },
+      video: { displaySurface: 'window', resizeMode: 'none', width: { max: 7680 }, height: { max: 4320 }, frameRate: { max: 5 } },
       audio: false, selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude'
     };
     var cc = window.CaptureController ? new CaptureController() : null;
@@ -51,7 +52,10 @@ window.seaSurveyCapture = (function () {
       video.srcObject = s;
       return video.play();
     }).then(function () {
-      if (video.requestVideoFrameCallback) return new Promise(function (ok) { video.requestVideoFrameCallback(function () { ok(); }); });
+      if (video.requestVideoFrameCallback) return new Promise(function (ok) {  // 첫 프레임(안 오면 1초 뒤 그대로 진행)
+        video.requestVideoFrameCallback(function () { ok(); });
+        setTimeout(ok, 1000);
+      });
     });
   }
 
@@ -377,6 +381,8 @@ window.seaSurveyCapture = (function () {
   }
 
   document.getElementById('ssc-retake').addEventListener('click', function () { grab().catch(fail); });
+  modalEl.addEventListener('hidden.bs.modal', stop);  // 적용·닫기로 팝업이 사라지면 공유 끝
+
   document.getElementById('ssc-switch').addEventListener('click', function () {
     stop();
     grab().catch(fail);
