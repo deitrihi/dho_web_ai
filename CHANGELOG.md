@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 해역조사 예비 점 색(보라, `SURVEY_SPARE_COLOR`)과 예비에 닿는 선 점선(`_survey_lines` → 실선·점선), 전체 지도에 예비 점, 그리기 데이터에 예비 여부
+- `templates/item.html` — 해역 상세 지도 예비 점 보라·예비 선 점선(나머지 선은 실선)
+- `static/sea_survey_edit.js`, `templates/sea_survey_edit.html` — 편집 지도 예비 점 보라·예비 선 점선, 범례
+- `templates/category.html` — 해역조사 전체 지도 범례에 예비
+- `static/sea_survey_draw.js` — 내 지도에 그리기 예비 점 보라·예비 선 점선
+- `test_sea_survey.py` — 예비 점선·그리기 데이터 예비 여부 테스트
+
 ## 2026-12-02 | a0e3153
 
 - `static/sea_survey_capture.js` — 캡처 팝업을 닫으면(적용·닫기) 화면 공유 종료, 초당 5장 제한, 첫 프레임 대기 1초 제한

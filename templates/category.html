@@ -126,7 +126,7 @@
   </div>
   {% if survey %}
     {% call route_map_modal(survey.map, '해역조사 전체 지도') %}
-      해역조사 경로 {{ survey.count }}곳 — <span style="color: #e03131;">●</span> 시작점(해역 이름), 선은 조사 경로.
+      해역조사 경로 {{ survey.count }}곳 — <span style="color: #e03131;">●</span> 시작점(해역 이름), <span style="color: #be4bdb;">●</span> 예비, 선은 조사 경로(예비로 가는 선은 점선).
     {% endcall %}
   {% endif %}
 {% endblock %}

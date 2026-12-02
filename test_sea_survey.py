@@ -80,8 +80,9 @@ class SeaSurveyPageTest(unittest.TestCase):
         with dho_webapp.app.app_context():
             o = dho_webapp.sea_survey_overview(dho_webapp.get_db())
         self.assertEqual(o["count"], 125)
-        self.assertEqual(len(o["map"]["marks"]), 125)
-        self.assertEqual(len(o["map"]["lines"]), 419 - 125)  # 시작점 빼고 점마다 앞 점과 선 하나
+        spares = sum(m["color"] == dho_webapp.SURVEY_SPARE_COLOR for m in o["map"]["marks"])
+        self.assertEqual(len(o["map"]["marks"]), 125 + spares)  # 시작점 + 예비 점
+        self.assertEqual(len(o["map"]["lines"]) + len(o["map"]["dashes"]), 419 - 125)  # 시작점 빼고 점마다 앞 점과 선 하나
 
     def test_draw_json_is_public_with_valid_parents(self):
         r = dho_webapp.app.test_client().get("/public/sea-survey/draw.json", base_url=BASE)  # 로그인 없이
@@ -93,6 +94,7 @@ class SeaSurveyPageTest(unittest.TestCase):
         for pts in d["seas"]:
             self.assertEqual(pts[0][2], -1)  # 첫 점이 시작점
             self.assertTrue(all(0 <= p[2] < i for i, p in enumerate(pts) if i))  # 앞 점은 목록 안의 앞쪽 점
+            self.assertTrue(all(p[3] in (0, 1) for p in pts))  # 예비 여부
 
     def page_html(self, path, login=True):
         c = dho_webapp.app.test_client()
@@ -159,7 +161,12 @@ class SeaSurveyPageTest(unittest.TestCase):
             self.assertEqual([p["앞 순서"] for p in pts], [None] + list(range(len(orig))))  # 한 줄 경로
             self.assertEqual([p["종류"] for p in pts], ["시작", "경유지"] + ["경유지"] * (len(orig) - 2) + ["예비"])
             self.assertEqual((pts[0]["X"], pts[-1]["X"]), (orig[1]["x"], 16000))
-            self.assertEqual([m["spare"] for m in self.survey(BALTIC)["map"]["marks"]][-1], True)
+            m = self.survey(BALTIC)["map"]
+            self.assertEqual([k["spare"] for k in m["marks"]][-1], True)
+            self.assertEqual((len(m["lines"]), len(m["dashes"])), (len(orig) - 1, 1))  # 예비로 가는 선만 점선
+            o = dho_webapp.app.test_client().get("/public/sea-survey/draw.json", base_url=BASE).get_json()
+            self.assertTrue(any(p[3] for pts in o["seas"] for p in pts))  # 그리기 데이터에도 예비 표시
+
             with dho_webapp.app.app_context():
                 self.assertEqual(link(), link_before)  # 링크 번호 유지
         finally:

@@ -41,3 +41,19 @@
 - 행동: `sea_survey_capture.js` hidden.bs.modal에서 공유 종료, 초당 5장 제한, 첫 프레임 대기 1초 제한. 템플릿 안내 문구 수정
 - 확인: Playwright — 열린 동안 live, 다시 찍기는 같은 공유, 적용·닫기 후 ended, 숨은 video 제거. 해역조사 테스트 18개 통과
 - NAS 배포 완료(실사이트 새 JS 확인), main 병합
+
+## 2026-12-03 | 해역조사 예비 점·점선 표시
+
+### 요청
+- 예비 점을 모든 해역조사 지도에 시작·경유지와 다른 색으로, 예비로 가는 선은 점선
+
+### 행동
+- `dho_webapp.py`: `SURVEY_SPARE_COLOR`(보라), `_survey_lines`가 (실선, 점선) 반환, 전체 지도에 예비 점·점선, 그리기 JSON에 예비 여부
+- `item.html`·`sea_survey_edit.js`/`.html`·`category.html`·`sea_survey_draw.js` 반영, 테스트 보강
+- 전체 테스트 248 OK, Playwright로 네 화면(상세·편집·전체 지도·그리기) 확인
+
+### 결정
+- 예비 색은 노랑 → 보라(그리기 선이 노랑이라 겹침), 예비에 닿는 선은 양 끝 기준 점선, 상세 지도 일반 선은 실선으로
+
+### 미해결
+- NAS 배포는 요청 시

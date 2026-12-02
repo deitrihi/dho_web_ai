@@ -2935,7 +2935,7 @@ def sea_survey(db: psycopg.Connection, sea_id: int) -> dict | None:
     marks = [{"x": pos[p["순서"]][0], "y": pos[p["순서"]][1], "label": str(p["순서"]), "start": p["종류"] == "시작",
               "spare": p["종류"] == "예비"}
              for p in points]
-    return {"points": points, "map": _map_frame(marks, _survey_lines(points, pos))}
+    return {"points": points, "map": _map_frame(marks, *_survey_lines(points, pos)), "spare_color": SURVEY_SPARE_COLOR}
 
 
 def _survey_positions(points: list[dict]) -> dict[int, tuple[float, float]]:
@@ -2948,9 +2948,20 @@ def _survey_positions(points: list[dict]) -> dict[int, tuple[float, float]]:
     return pos
 
 
-def _survey_lines(points: list[dict], pos: dict) -> list[str]:
-    return [f'{pos[p["앞 순서"]][0]},{pos[p["앞 순서"]][1]} {pos[p["순서"]][0]},{pos[p["순서"]][1]}'
-            for p in points if p["앞 순서"] is not None]
+SURVEY_SPARE_COLOR = "#be4bdb"  # 예비 점 색(시작 빨강·경유지 흰색과 다르게, 모든 해역조사 지도 공통)
+
+
+def _survey_lines(points: list[dict], pos: dict) -> tuple[list[str], list[str]]:
+    """점을 잇는 선 → (실선, 점선). 예비 점에 닿는 선은 점선."""
+    kind = {p["순서"]: p["종류"] for p in points}
+    lines, dashes = [], []
+    for p in points:
+        if p["앞 순서"] is None:
+            continue
+        a, b = pos[p["앞 순서"]], pos[p["순서"]]
+        spare = "예비" in (kind[p["앞 순서"]], p["종류"])
+        (dashes if spare else lines).append(f"{a[0]},{a[1]} {b[0]},{b[1]}")
+    return lines, dashes
 
 
 def _survey_by_sea(db: psycopg.Connection) -> list[list[dict]]:
@@ -2970,23 +2981,27 @@ def _survey_by_sea(db: psycopg.Connection) -> list[list[dict]]:
 def sea_survey_overview(db: psycopg.Connection) -> dict | None:
     """해역 목록의 해역조사 전체 지도 — 해역마다 경로 선과 시작점(해역 이름)을 모은 동선 보기 지도(route_map_modal)."""
     seas = _survey_by_sea(db)
-    marks, lines = [], []
+    marks, lines, dashes = [], [], []
     for points in seas:
         pos = _survey_positions(points)
         x, y = pos[points[0]["순서"]]
+        marks += [{"x": pos[p["순서"]][0], "y": pos[p["순서"]][1], "label": "", "name": "",
+                   "color": SURVEY_SPARE_COLOR, "r": 3} for p in points if p["종류"] == "예비"]
         marks.append({"x": x, "y": y, "label": "", "name": points[0]["name"], "color": "#e03131", "r": 4})
-        lines += _survey_lines(points, pos)
-    return {"map": _map_frame(marks, lines), "count": len(seas)} if seas else None
+        solid, dashed = _survey_lines(points, pos)
+        lines += solid
+        dashes += dashed
+    return {"map": _map_frame(marks, lines, dashes), "count": len(seas)} if seas else None
 
 
 def sea_survey_draw_data(db: psycopg.Connection) -> dict:
-    """'내 지도에 그리기'(sea_survey_draw.js)용 — 해역마다 [x, y, 앞 점 번호(-1 = 시작점)] 목록(지도 픽셀).
+    """'내 지도에 그리기'(sea_survey_draw.js)용 — 해역마다 [x, y, 앞 점 번호(-1 = 시작점), 예비 여부(1/0)] 목록(지도 픽셀).
     순서가 0부터 빈틈없이 이어져 목록 위치 = 순서."""
     seas = []
     for points in _survey_by_sea(db):
         pos = _survey_positions(points)
-        seas.append([[pos[p["순서"]][0], pos[p["순서"]][1], p["앞 순서"] if p["앞 순서"] is not None else -1]
-                     for p in points])
+        seas.append([[pos[p["순서"]][0], pos[p["순서"]][1], p["앞 순서"] if p["앞 순서"] is not None else -1,
+                      int(p["종류"] == "예비")] for p in points])
     return {"map_w": MAP_W, "map_h": MAP_H, "seas": seas}
 
 
@@ -3009,7 +3024,8 @@ def sea_survey_editor_data(db: psycopg.Connection, sea_id: int, bound: dict | No
         if pts:  # 점들이 있는 장으로 옮긴다
             x0 += MAP_W * round((pts[0][0] - (x0 + w / 2)) / MAP_W)
         rect = [round(x0, 1), round(bound["북"] / MAP_SCALE, 1), round(w, 1), round((bound["남"] - bound["북"]) / MAP_SCALE, 1)]
-    return {"map_w": MAP_W, "map_h": MAP_H, "scale": MAP_SCALE, "points": pts, "bound": rect, "kinds": SURVEY_KINDS}
+    return {"map_w": MAP_W, "map_h": MAP_H, "scale": MAP_SCALE, "points": pts, "bound": rect, "kinds": SURVEY_KINDS,
+            "spare_color": SURVEY_SPARE_COLOR}
 
 
 def save_sea_survey(wdb: psycopg.Connection, sea_id: int, points) -> str | None:

@@ -13,7 +13,7 @@
   var W = data.map_w, H = data.map_h, S = data.scale;
   var MONITOR = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 2.5A1.5 1.5 0 0 1 1.5 1h13A1.5 1.5 0 0 1 16 2.5v8a1.5 1.5 0 0 1-1.5 1.5H10v2h1.5a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1H6v-2H1.5A1.5 1.5 0 0 1 0 10.5zm1.5-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-8a.5.5 0 0 0-.5-.5z"/></svg>';
   var START = data.kinds[0], VIA = data.kinds[1], SPARE = data.kinds[2];
-  var FILL = {}; FILL[START] = '#e03131'; FILL[VIA] = '#fff'; FILL[SPARE] = '#ffd43b';
+  var FILL = {}; FILL[START] = '#e03131'; FILL[VIA] = '#fff'; FILL[SPARE] = data.spare_color;
   var pts, sel, dirty = false, view;
 
   function reset() {
@@ -75,7 +75,9 @@
         'stroke-width': u * 0.4, 'stroke-dasharray': u * 1.5 + ' ' + u }));
     }
     for (var i = 1; i < pts.length; i++) {
-      svg.appendChild(el('line', { x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], stroke: '#f08c00', 'stroke-width': u * 0.8 }));
+      var line = el('line', { x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], stroke: '#f08c00', 'stroke-width': u * 0.8 });
+      if (pts[i - 1][2] === SPARE || pts[i][2] === SPARE) line.setAttribute('stroke-dasharray', u * 2 + ' ' + u * 1.5);  // 예비에 닿는 선은 점선
+      svg.appendChild(line);
     }
     pts.forEach(function (p, i) {
       var g = el('g', { 'data-i': i, style: 'cursor: move' });
