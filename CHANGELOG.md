@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/sea_survey_capture.js` — 좌표 인식 개선: 가장 어두운 채널 Otsu 이진화(청록 배경 흰 글자), 괄호 허용·'X, Y' 모양 우선 해석, 한 줄 모드, 새로 읽을 때 이전 X·Y 지움
+
 ## 2026-12-02 | 405e727
 
 - `static/sea_survey_capture.js` — 게임 창 화면 공유(처음 한 번만 선택, 유지)로 스샷 → 영역 드래그 → Tesseract.js로 좌표 숫자 읽기 팝업
