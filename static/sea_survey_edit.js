@@ -1,4 +1,4 @@
-// 해역조사 경로 편집 화면 — SVG 지도에서 점 추가·선택·이동·삭제, 표에서 종류·좌표 수정과 행을 끌어 순서 바꾸기, 해역 한 곳을 통째로 PUT 저장
+// 해역조사 경로 편집 화면 — SVG 지도에서 점 추가·선택·이동·삭제, 표에서 종류·좌표 수정(게임 화면 캡처 OCR: sea_survey_capture.js)과 행을 끌어 순서 바꾸기, 해역 한 곳을 통째로 PUT 저장
 // 경로는 분기 없는 한 줄: 목록 순서 = 경로 순서(0번 = 시작점, 이후 점은 바로 앞 점에 이어짐). 점은 [x, y, 종류] 지도 픽셀
 // (시작점과 가까운 쪽 장, 가로 순환이라 지도 밖 x도 그대로 둔다) — 저장할 때 게임 좌표(× scale, x는 세계 폭으로 감음)로 바꾼다.
 // 시작은 해역당 하나이고 항상 0번 — 다른 점을 '시작'으로 바꾸면 그 점이 맨 위로 가고 원래 시작점은 '경유지'가 된다.
@@ -11,6 +11,7 @@
   var rowsEl = document.getElementById('sse-rows');
   var statusEl = document.getElementById('sse-status');
   var W = data.map_w, H = data.map_h, S = data.scale;
+  var MONITOR = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M0 2.5A1.5 1.5 0 0 1 1.5 1h13A1.5 1.5 0 0 1 16 2.5v8a1.5 1.5 0 0 1-1.5 1.5H10v2h1.5a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1H6v-2H1.5A1.5 1.5 0 0 1 0 10.5zm1.5-.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5v-8a.5.5 0 0 0-.5-.5z"/></svg>';
   var START = data.kinds[0], VIA = data.kinds[1], SPARE = data.kinds[2];
   var FILL = {}; FILL[START] = '#e03131'; FILL[VIA] = '#fff'; FILL[SPARE] = '#ffd43b';
   var pts, sel, dirty = false, view;
@@ -94,7 +95,7 @@
   function gameY(py) { return Math.min(Math.max(Math.round(py * S), 0), H * S - 1); }
 
   function renderRows() {
-    rowsEl.innerHTML = pts.length ? '' : '<tr><td colspan="6" class="text-body-secondary">점이 없습니다. 지도를 눌러 시작점을 만드세요.</td></tr>';
+    rowsEl.innerHTML = pts.length ? '' : '<tr><td colspan="7" class="text-body-secondary">점이 없습니다. 지도를 눌러 시작점을 만드세요.</td></tr>';
     pts.forEach(function (p, i) {
       var tr = document.createElement('tr');
       if (i === sel) tr.className = 'table-primary';
@@ -107,6 +108,7 @@
       tr.innerHTML = handle + '<td class="text-end"><a href="#" data-f="select">' + i + '</a></td><td>' + kind + '</td>' +
         '<td><input type="number" class="form-control form-control-sm" style="width: 6.5rem" data-f="x" min="0" max="' + (W * S - 1) + '" value="' + gameX(p[0]) + '" aria-label="' + i + '번 X"></td>' +
         '<td><input type="number" class="form-control form-control-sm" style="width: 6rem" data-f="y" min="0" max="' + (H * S - 1) + '" value="' + gameY(p[1]) + '" aria-label="' + i + '번 Y"></td>' +
+        (window.seaSurveyCapture ? '<td><button type="button" class="btn btn-sm btn-outline-secondary" data-f="capture" title="게임 화면에서 좌표 읽기" aria-label="' + i + '번 좌표를 게임 화면에서 읽기">' + MONITOR + '</button></td>' : '<td></td>') +
         '<td><button type="button" class="btn btn-sm btn-outline-danger" data-f="delete">삭제</button></td>';
       tr.dataset.i = i;
       rowsEl.appendChild(tr);
@@ -134,22 +136,39 @@
     }
     var v = parseInt(e.target.value, 10);
     if (isNaN(v)) { renderRows(); return; }
-    if (f === 'x') {  // 지금 보이는 장 근처에 둔다
-      var x = Math.min(Math.max(v, 0), W * S - 1) / S;
-      p[0] = x + W * Math.round((p[0] - x) / W);
-    }
-    if (f === 'y') p[1] = Math.min(Math.max(v, 0), H * S - 1) / S;
+    if (f === 'x') setX(p, v);
+    if (f === 'y') setY(p, v);
     sel = i;
     touch();
     refresh();
   });
 
+  function setX(p, v) {  // 지금 보이는 장 근처에 둔다
+    var x = Math.min(Math.max(v, 0), W * S - 1) / S;
+    p[0] = x + W * Math.round((p[0] - x) / W);
+  }
+  function setY(p, v) { p[1] = Math.min(Math.max(v, 0), H * S - 1) / S; }
+
   rowsEl.addEventListener('click', function (e) {
-    var f = e.target.dataset.f;
-    if (f !== 'select' && f !== 'delete') return;
+    var b = e.target.closest('[data-f]'), f = b && b.dataset.f;
+    if (f !== 'select' && f !== 'delete' && f !== 'capture') return;
     e.preventDefault();
-    var i = +e.target.closest('tr').dataset.i;
+    var i = +b.closest('tr').dataset.i;
     if (f === 'select') { sel = i; refresh(); return; }
+    if (f === 'capture') {
+      sel = i;
+      refresh();
+      window.seaSurveyCapture.open(function (x, y) {
+        var p = pts[i];
+        if (!p) return;
+        setX(p, x);
+        setY(p, y);
+        sel = i;
+        touch();
+        refresh();
+      });
+      return;
+    }
     if (i === 0 && pts.length > 1) { alert('시작점은 다른 점이 남아 있으면 지울 수 없습니다. 다른 점의 종류를 시작으로 바꾼 뒤 지우세요.'); return; }
     pts.splice(i, 1);
     sel = Math.min(sel > i ? sel - 1 : sel, pts.length - 1);

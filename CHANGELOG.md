@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/sea_survey_capture.js` — 게임 창 화면 공유(처음 한 번만 선택, 유지)로 스샷 → 영역 드래그 → Tesseract.js로 좌표 숫자 읽기 팝업
+- `static/sea_survey_edit.js`, `templates/sea_survey_edit.html` — 경로 표 행마다 화면 버튼, 읽은 X·Y를 그 점에 적용
+
 ## 2026-12-01 | e7a8a3e
 
 - `build_sea_survey.py` — 종류 이름 '경유' → '경유지'(CSV 적재, 이미 있는 테이블은 UPDATE)

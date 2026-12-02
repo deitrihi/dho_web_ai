@@ -1,4 +1,4 @@
-{# 해역조사 경로 편집 화면 — 지도에서 점 추가·이동·삭제, 표에서 종류·좌표 수정과 행 끌어 순서 바꾸기 후 해역 한 곳을 통째로 저장(static/sea_survey_edit.js) #}
+{# 해역조사 경로 편집 화면 — 지도에서 점 추가·이동·삭제, 표에서 종류·좌표 수정(게임 화면 캡처 OCR 포함)과 행 끌어 순서 바꾸기 후 해역 한 곳을 통째로 저장(static/sea_survey_edit.js, sea_survey_capture.js) #}
 {% extends "base.html" %}
 {% block title %}{{ sea['name'] }} 해역조사 경로 수정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -34,16 +34,51 @@
         </div>
         <div>
           <table class="table table-bordered table-sm mb-2 align-middle small w-auto">
-            <thead class="table-light"><tr><th></th><th class="text-end">순서</th><th>종류</th><th>X</th><th>Y</th><th></th></tr></thead>
+            <thead class="table-light"><tr><th></th><th class="text-end">순서</th><th>종류</th><th>X</th><th>Y</th><th></th><th></th></tr></thead>
             <tbody id="sse-rows"></tbody>
           </table>
           <p class="small text-body-secondary mb-0">경로는 표 순서대로 이어집니다. 왼쪽 <b>⠿</b>를 잡고 끌어 순서를 바꿉니다.<br>
             시작점은 하나만, 항상 맨 위입니다. 다른 점을 '시작'으로 바꾸면 원래 시작점은 경유지가 됩니다.<br>
             <span style="color: #e03131;">●</span> 시작 · <span class="text-body-tertiary">○</span> 경유지 · <span style="color: #f2b700;">●</span> 예비 ·
-            좌표는 게임 좌표(X 0~16383, Y 0~8191)입니다.</p>
+            좌표는 게임 좌표(X 0~16383, Y 0~8191)입니다.<br>
+            화면 버튼: 게임 창을 캡처해 좌표 글자 부분을 드래그하면 숫자를 읽어 넣습니다(처음 한 번만 게임 창 선택).</p>
         </div>
       </div>
     </div>
   </div>
+  <div class="modal fade" id="ssc-modal" tabindex="-1" aria-labelledby="ssc-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header py-2">
+          <h2 class="modal-title h6 mb-0" id="ssc-title">게임 화면에서 좌표 읽기</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-body-secondary mb-2">좌표 숫자가 보이는 부분을 드래그하세요. 놓으면 바로 읽습니다.</p>
+          <div style="max-height: 65vh; overflow: auto;">
+            <canvas id="ssc-shot" class="d-block border" style="max-width: 100%; cursor: crosshair; touch-action: none;"></canvas>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small">
+            <canvas id="ssc-crop" class="border bg-white" style="max-height: 3rem; max-width: 16rem;" hidden></canvas>
+            <span id="ssc-status" class="text-body-secondary"></span>
+          </div>
+        </div>
+        <div class="modal-footer py-2 justify-content-between">
+          <div class="d-flex gap-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ssc-retake">다시 찍기</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="ssc-switch">게임 창 바꾸기</button>
+          </div>
+          <form class="d-flex align-items-center gap-2" id="ssc-form">
+            <label class="small" for="ssc-x">X</label>
+            <input type="number" class="form-control form-control-sm" style="width: 6.5rem" id="ssc-x" min="0" max="16383" required>
+            <label class="small" for="ssc-y">Y</label>
+            <input type="number" class="form-control form-control-sm" style="width: 6rem" id="ssc-y" min="0" max="8191" required>
+            <button type="submit" class="btn btn-sm btn-primary">적용</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='sea_survey_capture.js') }}"></script>
   <script src="{{ url_for('static', filename='sea_survey_edit.js') }}"></script>
 {% endblock %}
