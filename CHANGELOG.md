@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-02 | 5a8eeec
 
 - `static/sea_survey_capture.js` — 좌표 인식 개선: 가장 어두운 채널 Otsu 이진화(청록 배경 흰 글자), 괄호 허용·'X, Y' 모양 우선 해석, 한 줄 모드, 새로 읽을 때 이전 X·Y 지움
 
