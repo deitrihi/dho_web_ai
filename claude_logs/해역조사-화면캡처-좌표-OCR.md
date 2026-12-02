@@ -32,4 +32,5 @@
 - 결정: 웹은 창 이름 고정 불가 → 사용자 선택으로 브라우저 공유 유지(창만 허용), 샘플은 서버 DB
 - 행동: `dho_webapp.py` sea_survey_glyphs 테이블·`/sea/survey/glyphs` API, `sea_survey_capture.js` 재작성(창만·원본·1:1·글자 나누기·샘플 읽기·학습),
   템플릿 전체 화면 팝업, `test_sea_survey.py` 테스트 2개. 전체 248개 통과. Playwright: 상세 줄 학습 후 '숫자 샘플로 읽음: 15488, 3216'
-- 미해결: NAS 배포, 실제 게임 원본 해상도에서 강조 줄 학습 확인
+- NAS 배포 완료(새 JS·샘플 API·sea_survey_glyphs 테이블 확인), main 병합
+- 미해결: 실제 게임 원본 해상도에서 강조 줄 학습 확인
