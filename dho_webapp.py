@@ -193,6 +193,12 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (city_id, goods_id))"
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS trade_sell_prices_culture_idx ON trade_sell_prices (culture_id, goods_id)")
+    # 해역조사 편집의 화면 캡처 좌표 읽기용 글자 샘플(sea_survey_capture.js) — 원본 해상도 글자 모양 → 글자('0'~'9', '(', ')').
+    # 사용자가 적용한 좌표로 라벨을 붙여 쌓고, 같은 모양은 마지막 확인 값으로 덮어쓴다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS sea_survey_glyphs ("
+        "shape TEXT PRIMARY KEY, ch TEXT NOT NULL, updated_by TEXT, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
     # 외부 개발자용 JSON API 키(plan-public-api.md). 원문 키는 발급 때 한 번만 보여주고 sha256 해시만 둔다.
     _init_conn.execute(
         "CREATE TABLE IF NOT EXISTS api_keys ("
@@ -5483,6 +5489,51 @@ def sea_survey_save(item_id):
     finally:
         wdb.close()
     return {"ok": True}
+
+
+GLYPH_CHARS = set("0123456789()")
+GLYPH_SHAPE = re.compile(r"^([1-9]\d?)x([1-9]\d?):([0-9a-f]+)$")
+
+
+def valid_glyph(sample) -> tuple[str, str] | None:
+    """글자 샘플 {"shape": "<w>x<h>:<행 우선 비트 hex>", "ch": 글자} 검사 — 크기 1~64, hex 길이 = ceil(w·h/4)."""
+    if not isinstance(sample, dict):
+        return None
+    shape, ch = sample.get("shape"), sample.get("ch")
+    m = GLYPH_SHAPE.match(shape) if isinstance(shape, str) else None
+    if m is None or ch not in GLYPH_CHARS:
+        return None
+    w, h = int(m[1]), int(m[2])
+    if w > 64 or h > 64 or len(m[3]) != -(-w * h // 4):
+        return None
+    return shape, ch
+
+
+@app.route("/sea/survey/glyphs", methods=["GET", "POST"])
+@allowed_required
+def sea_survey_glyphs():
+    """화면 캡처 좌표 읽기 글자 샘플 — GET은 전체 [[shape, ch]], POST {"samples": [{shape, ch}]}는 넣거나 덮어쓴다."""
+    if request.method == "GET":
+        rows = get_db().execute("SELECT shape, ch FROM sea_survey_glyphs ORDER BY shape").fetchall()
+        return {"samples": [[r["shape"], r["ch"]] for r in rows]}
+    body = request.get_json(silent=True)
+    samples = body.get("samples") if isinstance(body, dict) else None
+    if not isinstance(samples, list) or not 0 < len(samples) <= 64:
+        return {"error": "samples는 1~64개 목록이어야 합니다."}, 400
+    rows = [valid_glyph(x) for x in samples]
+    if None in rows:
+        return {"error": "잘못된 글자 샘플이 있습니다."}, 400
+    wdb = get_write_db()
+    try:
+        with wdb.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO sea_survey_glyphs (shape, ch, updated_by) VALUES (%s, %s, %s) "
+                "ON CONFLICT (shape) DO UPDATE SET ch = EXCLUDED.ch, updated_by = EXCLUDED.updated_by, updated_at = now()",
+                [(shape, ch, current_user()["email"]) for shape, ch in dict(rows).items()])
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"saved": len(dict(rows))}
 
 
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])

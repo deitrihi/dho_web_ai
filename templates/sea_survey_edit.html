@@ -41,22 +41,24 @@
             시작점은 하나만, 항상 맨 위입니다. 다른 점을 '시작'으로 바꾸면 원래 시작점은 경유지가 됩니다.<br>
             <span style="color: #e03131;">●</span> 시작 · <span class="text-body-tertiary">○</span> 경유지 · <span style="color: #f2b700;">●</span> 예비 ·
             좌표는 게임 좌표(X 0~16383, Y 0~8191)입니다.<br>
-            화면 버튼: 게임 창을 캡처해 좌표 글자 부분을 드래그하면 숫자를 읽어 넣습니다(처음 한 번만 게임 창 선택).</p>
+            화면 버튼: '대항해시대 온라인' 창을 캡처해 좌표 줄을 드래그하면 숫자를 읽어 넣습니다(처음 한 번만 창 선택).</p>
         </div>
       </div>
     </div>
   </div>
-  <div class="modal fade" id="ssc-modal" tabindex="-1" aria-labelledby="ssc-title" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
+  <div class="modal fade" id="ssc-modal" tabindex="-1" aria-labelledby="ssc-title" aria-hidden="true"
+       data-glyphs-url="{{ url_for('sea_survey_glyphs') }}">
+    <div class="modal-dialog modal-fullscreen">
       <div class="modal-content">
         <div class="modal-header py-2">
           <h2 class="modal-title h6 mb-0" id="ssc-title">게임 화면에서 좌표 읽기</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
         </div>
         <div class="modal-body">
-          <p class="small text-body-secondary mb-2">좌표 숫자가 보이는 부분을 드래그하세요. 놓으면 바로 읽습니다.</p>
-          <div style="max-height: 65vh; overflow: auto;">
-            <canvas id="ssc-shot" class="d-block border" style="max-width: 100%; cursor: crosshair; touch-action: none;"></canvas>
+          <p class="small text-body-secondary mb-2">원본 크기 그대로입니다(스크롤로 이동). 좌표가 있는 <b>한 줄</b>을 괄호까지 드래그하세요. 놓으면 바로 읽습니다.
+            적용하면 그 글자 모양을 숫자 샘플로 저장해 다음부터 더 정확히 읽습니다.</p>
+          <div style="max-height: calc(100vh - 13rem); overflow: auto;">
+            <canvas id="ssc-shot" class="d-block border" style="cursor: crosshair; touch-action: none;"></canvas>
           </div>
           <div class="d-flex flex-wrap align-items-center gap-2 mt-2 small">
             <canvas id="ssc-crop" class="border bg-white" style="max-height: 3rem; max-width: 16rem;" hidden></canvas>

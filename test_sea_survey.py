@@ -204,6 +204,30 @@ class SeaSurveyPageTest(unittest.TestCase):
             city = db.execute("SELECT item_id FROM refined.city LIMIT 1").fetchone()["item_id"]
             self.assertIsNone(dho_webapp.refined_detail(db, "city", city, [])["sea_survey"])
 
+    def test_glyph_samples_save_and_validate(self):
+        c = dho_webapp.app.test_client()
+        url = "/sea/survey/glyphs"
+        self.assertNotEqual(c.get(url, base_url=BASE).status_code, 200)  # 비로그인 거부
+        with c.session_transaction(base_url=BASE) as sess:
+            sess["user_id"] = self.uid
+        shape = "3x2:fc"  # 3×2 = 6비트 → hex 2자리
+        try:
+            self.assertEqual(c.post(url, json={"samples": [{"shape": shape, "ch": "7"}]}, base_url=BASE).get_json(), {"saved": 1})
+            self.assertEqual(c.post(url, json={"samples": [{"shape": shape, "ch": "("}]}, base_url=BASE).status_code, 200)  # 덮어쓰기
+            self.assertIn([shape, "("], c.get(url, base_url=BASE).get_json()["samples"])
+            for bad in ([], [{"shape": shape, "ch": "a"}], [{"shape": "3x2:f", "ch": "1"}], [{"shape": "65x1:" + "f" * 17, "ch": "1"}],
+                        [{"shape": "0x2:f", "ch": "1"}], ["x"]):
+                self.assertEqual(c.post(url, json={"samples": bad}, base_url=BASE).status_code, 400, bad)
+        finally:
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DELETE FROM sea_survey_glyphs WHERE shape = %s", (shape,))
+
+    def test_edit_page_has_capture_popup(self):
+        page = self.page_html(f"/sea/{BALTIC}/survey/edit")
+        self.assertIn('id="ssc-modal"', page)
+        self.assertIn('data-glyphs-url="/sea/survey/glyphs"', page)
+        self.assertIn("sea_survey_capture.js", page)
+
 
 if __name__ == "__main__":
     unittest.main()

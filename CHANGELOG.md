@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 화면 캡처 좌표 읽기 글자 샘플 테이블 `sea_survey_glyphs`와 API `GET/POST /sea/survey/glyphs`
+- `static/sea_survey_capture.js` — 창만 허용·원본 해상도 캡처·1:1 표시, 원본 해상도 글자 나누기 → 숫자 샘플로 읽기(없으면 OCR), 적용 시 샘플 학습
+- `templates/sea_survey_edit.html` — 캡처 팝업 전체 화면·안내 문구·샘플 API 주소
+- `test_sea_survey.py` — 글자 샘플 API·캡처 팝업 테스트
+
 ## 2026-12-02 | 5a8eeec
 
 - `static/sea_survey_capture.js` — 좌표 인식 개선: 가장 어두운 채널 Otsu 이진화(청록 배경 흰 글자), 괄호 허용·'X, Y' 모양 우선 해석, 한 줄 모드, 새로 읽을 때 이전 X·Y 지움
