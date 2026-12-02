@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-03 | 07bf750
 
 - `dho_webapp.py` — 해역조사 예비 점 색(보라, `SURVEY_SPARE_COLOR`)과 예비에 닿는 선 점선(`_survey_lines` → 실선·점선), 전체 지도에 예비 점, 그리기 데이터에 예비 여부
 - `templates/item.html` — 해역 상세 지도 예비 점 보라·예비 선 점선(나머지 선은 실선)
