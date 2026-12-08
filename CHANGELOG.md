@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-09 | 82349b8
+
+- `draft_item_schema.py`, `draft_person_schema.py` — 장비효과·스킬 → 장비 역방향 목록 정렬에서 수치 없는 장비를 뒤로(NAS 재적재 TypeError)
+- `test_linked_amounts.py` — 수치 없는 장비가 섞인 역방향 목록 정렬 테스트
+
 ## 2026-12-09 | 112925b
 
 - `draft_item_schema.py` — `linked_amounts`가 원본에 수치가 없으면 수치 None으로 링크를 남김(보이저 재킷 (육지 이동속도) 장비효과 파싱 실패)
