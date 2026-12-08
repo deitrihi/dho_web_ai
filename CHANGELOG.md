@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-09 | 112925b
+
+- `draft_item_schema.py` — `linked_amounts`가 원본에 수치가 없으면 수치 None으로 링크를 남김(보이저 재킷 (육지 이동속도) 장비효과 파싱 실패)
+- `test_linked_amounts.py` — 수치 있는/없는 장비효과 테스트
+
 ## 2026-12-09 | 3d20c55
 
 - `draft_adventure_schema.py` — 선행 퀘스트 제외 체인에 항해자 양성학교 군인과정 추가
