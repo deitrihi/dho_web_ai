@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-09 | 3d20c55
 
 - `draft_adventure_schema.py` — 선행 퀘스트 제외 체인에 항해자 양성학교 군인과정 추가
 - `test_quest_chain.py` — 군인과정 체인 제외 테스트
