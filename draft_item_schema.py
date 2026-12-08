@@ -677,7 +677,7 @@ def load_effect_equips(db) -> None:
             EFFECT_EQUIPS.setdefault(x["효과"]["item_id"], []).append(
                 {"장비": {"category": "equipment", "item_id": eq.item_id, "name": eq.name}, "수치": x["수치"]})
     for rows in EFFECT_EQUIPS.values():
-        rows.sort(key=lambda r: (-r["수치"], r["장비"]["name"]))
+        rows.sort(key=lambda r: (r["수치"] is None, -(r["수치"] or 0), r["장비"]["name"]))  # 수치 없는 장비는 뒤로
 
 
 def main() -> None:
