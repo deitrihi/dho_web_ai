@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `draft_adventure_schema.py` — 선행 퀘스트 제외 체인에 항해자 양성학교 군인과정 추가
+- `test_quest_chain.py` — 군인과정 체인 제외 테스트
+
 ## 2026-12-09 | 871ef1b
 
 - `draft_adventure_schema.py` — 퀘스트 `연속 퀘스트`를 원문 줄 순서대로(자기 자신 포함), 바로 앞 단계를 `필요 조건` `선행 퀘스트`로 추가(항해자 양성학교 모험과정 체인 제외)

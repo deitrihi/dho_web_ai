@@ -45,6 +45,9 @@ class QuestChainTest(unittest.TestCase):
         text = "공통 | 위험해역에 대해서 ( 1 ) - 피사\n모험 | 항해자 양성학교 모험과정졸업시험 ( 7 ) - 제노바"
         it = quest(5, "항해자 양성학교 모험과정졸업시험", text, [link("quest", 4, "위험해역에 대해서")])
         self.assertIsNone(d.chain_prev(it))
+        text = "해양 | 대해전이란 ( 1 ) - 피사\n해양 | 항해자 양성학교 해군과정 졸업시험 ( 3 ) - 피사"
+        it = quest(6, "항해자 양성학교 해군과정 졸업시험", text, [link("quest", 7, "대해전이란")])
+        self.assertIsNone(d.chain_prev(it))
         # 앞 단계가 이미 선행 발견/퀘스트에 있으면 선행 퀘스트를 또 넣지 않는다
         need = [[{"text": "선행 발견/퀘스트"}, {"text": "[퀘스트] 상인 | 선배의 가르침", "links": [TWO_LINKS[0]]}]]
         it = quest(16298, "전하고 싶은 것", TWO, TWO_LINKS, need)
