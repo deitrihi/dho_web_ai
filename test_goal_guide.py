@@ -154,6 +154,17 @@ class GoalGuideTest(unittest.TestCase):
         self.assertEqual(steps["job:1"]["conds"], [{"kind": "레벨", "text": "교역 48, 합계 116"},
                                                    {"kind": "전직 비용", "text": "240,000 두캇"}])
 
+    def test_chain_prereq_quest_followed(self):
+        # 연속 퀘스트 앞 단계('선행 퀘스트')도 선행으로 따라간다 — 앞의 앞 단계까지 순서대로
+        data = {
+            ("quest", 3): {"name": "Q3", "필요 조건": [{"종류": "선행 퀘스트", "내용": "Q2", "대상": [r("quest", 2, "Q2")]}]},
+            ("quest", 2): {"name": "Q2", "필요 조건": [{"종류": "선행 퀘스트", "내용": "Q1", "대상": [r("quest", 1, "Q1")]}]},
+            ("quest", 1): {"name": "Q1"},
+        }
+        plan = goal_guide.build(lambda c, i: data.get((c, i)), "quest:3")
+        self.assertEqual(self.keys(plan), ["quest:1", "quest:2", "quest:3"])
+        self.assertEqual({s["key"]: s["conds"] for s in plan["steps"]}["quest:3"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

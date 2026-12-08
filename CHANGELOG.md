@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `draft_adventure_schema.py` — 퀘스트 `연속 퀘스트`를 원문 줄 순서대로(자기 자신 포함), 바로 앞 단계를 `필요 조건` `선행 퀘스트`로 추가(항해자 양성학교 모험과정 체인 제외)
+- `goal_guide.py` — 목표 공략이 `선행 퀘스트`도 선행으로 따라감
+- `dho_webapp.py` — 퀘스트 목록 선행 칸에 `선행 퀘스트` 포함
+- `test_quest_chain.py`, `test_goal_guide.py` — 연속 퀘스트 순서·앞 단계·같은 이름·제외 체인, 목표 공략 선행 퀘스트 테스트
+- `plan/checklist/context-notes-quest-chain.md` — 연속 퀘스트 선행 계획·결정 노트
+
 ## 2026-12-03 | 07bf750
 
 - `dho_webapp.py` — 해역조사 예비 점 색(보라, `SURVEY_SPARE_COLOR`)과 예비에 닿는 선 점선(`_survey_lines` → 실선·점선), 전체 지도에 예비 점, 그리기 데이터에 예비 여부

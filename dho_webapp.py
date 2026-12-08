@@ -1763,13 +1763,14 @@ REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보�
 REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}}
 # 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
 PREREQ_LABEL = "선행 발견/퀘스트"
+CHAIN_PREREQ_LABEL = "선행 퀘스트"  # 연속 퀘스트 바로 앞 단계(draft_adventure_schema.quest_needs)
 
 
 def prereq_refs(conds: list | None) -> list[dict]:
-    """필요 조건 중 '선행 발견/퀘스트'의 발견물·퀘스트 링크(중복 제거). 대상에 섞인 도시 링크는 뺀다."""
+    """필요 조건 중 '선행 발견/퀘스트'·'선행 퀘스트'의 발견물·퀘스트 링크(중복 제거). 대상에 섞인 도시 링크는 뺀다."""
     out, seen = [], set()
     for c in conds or []:
-        if c.get("종류") != PREREQ_LABEL:
+        if c.get("종류") not in (PREREQ_LABEL, CHAIN_PREREQ_LABEL):
             continue
         for t in c.get("대상") or []:
             key = (t["category"], t["item_id"])

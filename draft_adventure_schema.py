@@ -38,6 +38,8 @@ DECISIONS = [
     "(사용자 확인). 참조가 없는 퀘스트는 비움.",
     "퀘스트 특징은 쉼표 목록(한 번만 가능/협회 스킬/희귀/에피소드). 발견물 분류는 대분류 + 소분류, 논전콤보 분류는 효과 종류 + 효과.",
     "보물지도 '지역/필드' 획득처는 '필드 탐색'으로 따로 둔다(채집/조달과 합치지 않음, 사용자 확인).",
+    "연속 퀘스트는 앞 단계를 해야 다음 단계가 뜬다 — 자기 자신도 순서대로 두고, 바로 앞 단계를 필요 조건 '선행 퀘스트'로 넣는다"
+    "(없어진 항해자 양성학교 모험과정 체인은 제외, 사용자 확인).",
 ]
 OPEN_QUESTIONS: list[str] = []
 
@@ -135,6 +137,58 @@ def need_others(item: Item):
             if kind == "시대":
                 row["시대"] = eras(row["내용"])
             out.append(row)
+    return out or None
+
+
+# 연속 퀘스트 바로 앞 단계를 필요 조건에 넣을 때의 종류(원본 '선행 발견/퀘스트'와 구분)
+CHAIN_PREREQ_KIND = "선행 퀘스트"
+# 선행 퀘스트를 만들지 않는 체인 — 이 이름이 체인 원문에 있으면 건너뛴다(없어진 항해자 양성학교 모험과정, 사용자 확인)
+CHAIN_PREREQ_SKIP = ("항해자 양성학교 모험과정졸업시험",)
+
+
+def chain_slots(item: Item):
+    """'연속 퀘스트' 원문 → 줄 순서대로 퀘스트 참조, 자기 자신 줄은 자기 참조. 원문이 없으면 None.
+    자기 줄은 이름이 아니라 '퀘스트 링크가 없는 줄'로 찾는다(같은 이름의 퀘스트가 여럿 있어서)."""
+    text = item.text("연속 퀘스트")
+    if text is None:
+        return None
+    starts = [0] + [m.end() for m in re.finditer("\n", text)]
+    slots: list[dict | None] = [None] * len(starts)
+    pos = 0
+    for l in item.links("연속 퀘스트", "quest"):
+        i = text.find(l.get("text") or "", pos)
+        if i < 0:
+            raise ParseError(f"연속 퀘스트 링크 위치 못 찾음: {l!r}")
+        pos = i + len(l["text"])
+        slots[sum(1 for s in starts if s <= i) - 1] = ref(l)
+    lines = text.split("\n")
+    empty = [n for n, s in enumerate(slots) if s is None and lines[n].strip()]
+    if len(empty) != 1:
+        raise ParseError(f"연속 퀘스트 자기 줄이 {len(empty)}개: {text!r}")
+    slots[empty[0]] = {"category": "quest", "item_id": item.item_id, "name": item.name}
+    return [s for s in slots if s is not None]
+
+
+def chain_prev(item: Item):
+    """연속 퀘스트에서 바로 앞 단계 퀘스트 참조. 첫 단계·제외 체인·해석 실패면 None."""
+    text = item.text("연속 퀘스트")
+    if text is None or any(name in text for name in CHAIN_PREREQ_SKIP):
+        return None
+    try:
+        slots = chain_slots(item)
+    except ParseError:
+        return None
+    i = next(n for n, s in enumerate(slots) if s["item_id"] == item.item_id)
+    return slots[i - 1] if i > 0 else None
+
+
+def quest_needs(item: Item):
+    """퀘스트 필요 조건 = '필요' 표의 스킬 외 행 + 연속 퀘스트 바로 앞 단계(이미 선행 발견/퀘스트에 있으면 빼고)."""
+    out = need_others(item) or []
+    prev = chain_prev(item)
+    if prev and not any(t.get("item_id") == prev["item_id"] and t.get("category") == "quest"
+                        for c in out if c["종류"] == "선행 발견/퀘스트" for t in c["대상"]):
+        out.append({"종류": CHAIN_PREREQ_KIND, "내용": prev["name"] or "", "대상": [prev]})
     return out or None
 
 
@@ -269,7 +323,8 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("특징", "text[]", "특징", "쉼표 목록(툴팁 '?' 제거)", flags),
             Field("준비 아이템", "아이템×수량[]", "준비 아이템", "'밀가루 10' → [아이템, 수량]", lambda i: attr_amounts(i, "준비 아이템")),
             Field("필요 스킬", "→skill×레벨[]", "필요 표 · 스킬", "[스킬, 레벨]", need_skills_table),
-            Field("필요 조건", "조건[]", "필요 표 · 그 외", "선행 발견/퀘스트·명성·입항허가·국적 … [종류, 내용, 대상[]]", need_others),
+            Field("필요 조건", "조건[]", "필요 표 · 그 외 + 연속 퀘스트",
+                  "선행 발견/퀘스트·명성·입항허가·국적 … [종류, 내용, 대상[]] + 연속 퀘스트 바로 앞 단계(선행 퀘스트)", quest_needs),
             Field("보상금", "두캇", "보상 표 · 두캇", "'보상금 : 56,000 두캇' → 56000", reward_part("보상금")),
             Field("선금", "두캇", "보상 표 · 두캇", "', 선금 : 50,000 두캇' → 50000", reward_part("선금")),
             Field("보고 경험치", "int", "보상 표 · 경험치", "'보고시 경험치 : 60' → 60", reward_part("보고 경험치")),
@@ -280,7 +335,7 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("이민자", "text", "보상 표 · 이민자", "원문('농산, 사회')", reward_part("이민자")),
             Field("연결 지도/퀘스트", "→quest|treasureMap[]", "연결 지도/퀘스트", "참조 표기에서 퀘스트·보물지도 링크만",
                   lambda i: refs_of(i, "연결 지도/퀘스트", QUEST_REFS)),
-            Field("연속 퀘스트", "→quest[]", "연속 퀘스트", "순서대로 퀘스트 링크만", lambda i: refs_of(i, "연속 퀘스트", {"quest"})),
+            Field("연속 퀘스트", "→quest[]", "연속 퀘스트", "순서대로 퀘스트 링크, 자기 자신도 제자리에", chain_slots),
             Field("공략", "text", "공략", "원문", lambda i: i.text("공략")),
             Field("진행", "text", "진행", "원문(대사·진행 서술)", lambda i: i.text("진행")),
         ],

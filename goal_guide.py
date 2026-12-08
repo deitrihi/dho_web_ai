@@ -7,7 +7,7 @@ DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 No
 - 직업: 추천장(면허장) → 추천장 아이템, 필요 레벨·전직 비용은 기타 조건
 - 아이템(정제 '획득처' 칸이 있는 카테고리): 퀘스트·보물지도·아이템 사용 획득처는 그 출처를, 나머지(판매NPC·레시피 생산 …)는 끝 단계로.
   획득 방법 표에 없어도 퀘스트 '보상 아이템'에 있으면 그 퀘스트도 출처로(rewarders, 권리서처럼 퀘스트 보상으로만 적힌 아이템)
-- 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'의 발견물·퀘스트, 퀘스트 '준비 아이템'(수량은 amounts에)
+- 퀘스트·보물지도: 필요 조건 '선행 발견/퀘스트'·'선행 퀘스트'의 발견물·퀘스트, 퀘스트 '준비 아이템'(수량은 amounts에)
 - 발견물: 발견 방법 출처(퀘스트·보물지도, 하나만 하면 됨)
 - 아이템 획득처 '레시피 생산' → 레시피 → 레시피 책(아이템이라 다시 획득처를 따라감). 재료는 단계로 펼치지 않는다(생산 계획 페이지 몫)
 
@@ -18,7 +18,7 @@ DB 접근 없이 fetch(category, item_id) → 정제 레코드 dict(없으면 No
 """
 from typing import Callable
 
-PREREQ_KIND = "선행 발견/퀘스트"
+PREREQ_KINDS = ("선행 발견/퀘스트", "선행 퀘스트")  # 선행 퀘스트 = 연속 퀘스트 바로 앞 단계(draft_adventure_schema)
 # 출처를 더 따라가는 획득처 종류 → 출처로 인정할 카테고리
 FOLLOW_ACQ = {"퀘스트": {"quest"}, "보물지도": {"treasureMap"}, "아이템 사용": None, "레시피 생산": {"recipe"}}
 MAX_NODES = 400  # 데이터가 꼬여 끝없이 커지는 경우 대비
@@ -162,7 +162,7 @@ class Planner:
         for c in rec.get("필요 조건") or []:
             if not isinstance(c, dict):
                 continue
-            if c.get("종류") != PREREQ_KIND:
+            if c.get("종류") not in PREREQ_KINDS:
                 conds.append({"kind": c.get("종류") or "조건", "text": c.get("내용") or ""})
                 continue
             targets = [t for t in _refs(c.get("대상")) if t["category"] in ("discovery", "quest", "treasureMap")]
