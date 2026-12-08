@@ -44,7 +44,7 @@ NUM_AFTER = re.compile(r"\s*\+?\s*(-?[\d,]+)")
 
 def linked_amounts(item: Item, label: str, category: str, key: str, value: str):
     """'사교 +3, 항해기술 +1' / '항해 속도 상승 8' / '물자 감소 억제 + 1 PT' → [{key: 참조, value: 수치}].
-    링크 표시 텍스트 바로 뒤의 숫자를 그 링크의 수치로 본다."""
+    링크 표시 텍스트 바로 뒤의 숫자를 그 링크의 수치로 본다. 원본에 수치가 없으면(보이저 재킷 (육지 이동속도)) 수치는 None."""
     t = item.text(label)
     if t is None:
         return None
@@ -54,11 +54,12 @@ def linked_amounts(item: Item, label: str, category: str, key: str, value: str):
     out, pos = [], 0
     for l in found:
         idx = t.find(l.get("text") or "", pos)
-        m = NUM_AFTER.match(t, idx + len(l.get("text") or "")) if idx >= 0 else None
-        if not m:
-            raise ParseError(f"'{l.get('text')}' 뒤에 수치 없음: {t!r}")
-        out.append({key: ref(l), value: int(m.group(1).replace(",", ""))})
-        pos = m.end()
+        if idx < 0:
+            raise ParseError(f"'{l.get('text')}' 위치 못 찾음: {t!r}")
+        end = idx + len(l.get("text") or "")
+        m = NUM_AFTER.match(t, end)
+        out.append({key: ref(l), value: int(m.group(1).replace(",", "")) if m else None})
+        pos = m.end() if m else end
     return out
 
 
