@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-10 | b315f56
 
 - `checklist/context-notes-actions-deploy.md` — UGOS SSH 차단을 `tailscale serve`로 해결한 과정 기록
 
