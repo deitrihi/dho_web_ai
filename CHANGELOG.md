@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `CLAUDE.md` — claude.ai 등 다른 환경에서도 쓰는 작업 규칙
+- `checklist-actions-deploy.md` — 시험 배포 완료 표시
+
 ## 2026-12-10 | a3a25b7
 
 - `.github/workflows/deploy.yml` — GitHub Actions에서 Tailscale로 NAS에 배포하는 수동 실행 워크플로
