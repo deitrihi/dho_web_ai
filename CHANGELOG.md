@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-10 | 13320d8
 
 - `CLAUDE.md` — claude.ai 등 다른 환경에서도 쓰는 작업 규칙
 - `checklist-actions-deploy.md` — 시험 배포 완료 표시
