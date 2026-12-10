@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-10 | e266034
 
 - `compare.py`, `templates/compare.html` — 비교 페이지 선박 스킬을 스킬마다 한 행으로 맞추고 칸에는 재료만 표시
 - `test_compare.py` — 스킬 행 맞춤·고친 정제 값 재료 분리 테스트
