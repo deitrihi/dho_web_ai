@@ -13,3 +13,9 @@
 - [x] 테스트 실행 (23건 통과)
 - [x] 커밋
 - [x] NAS 배포 (`./deploy.sh webapp`, 실사이트 Playwright 확인)
+
+## 선박 스킬 행 맞춤 (2026-12-10)
+- [x] 시안을 사용자에게 보여주고 확인
+- [x] `compare.py`, `templates/compare.html` 반영, API 문서 설명
+- [x] 테스트 258건 통과, 선박 3척 PC·모바일 화면 확인
+- [ ] NAS 배포

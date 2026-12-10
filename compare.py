@@ -53,13 +53,36 @@ def _mark_max(row: dict) -> dict:
     return row
 
 
+SKILL_TABLE = "선박 스킬"
+
+
+def _skill_rows(per_item: list[list[dict]]) -> list[dict]:
+    """선박 스킬 표(첫 칸 스킬, 나머지 칸 재료)를 스킬마다 한 행으로. 칸은 그 선박에서 필요한 재료 한 줄,
+    재료가 없으면 '기본 보유'. 첫 항목의 스킬 순서대로 놓고, 뒤 항목에만 있는 스킬은 아래에 붙인다."""
+    rows: dict[str, dict] = {}
+    for i, tables in enumerate(per_item):
+        for r in (r for t in tables for r in t["rows"]):
+            skill, materials = r[0], []
+            for c in r[1:]:
+                if (c.get("text") or "").strip() in ("", "–"):
+                    continue
+                # 사용자가 고친 정제 값은 재료가 한 칸에 모여 있다 → 재료마다 조각 하나로
+                materials += ([{"text": link["text"], "links": [link]} for link in c["links"]]
+                              if len(c["links"]) > 1 else [c])
+            row = rows.setdefault(skill["text"], {"label": skill["text"], "links": skill["links"],
+                                                  "cells": [None] * len(per_item), "max": set(), "below": {}})
+            row["cells"][i] = [materials or [{"text": "기본 보유", "links": []}]]
+    return list(rows.values())
+
+
 def build_compare_sections(items: list[dict]) -> list[dict]:
     """[{"title": 표 이름 또는 None, "rows": [{"label", "cells", "max", "below"}]}] 를 돌려준다.
 
     - 속성은 label 하나가 한 행.
     - 표는 비교 대상 전부에서 행이 1개 이하면 헤더마다 한 행으로 펼쳐 제목 있는 섹션이 된다
-      (예: 선박 기본 성능 › 내구도). 어느 항목에서든 행이 여럿이면(획득 방법, 선박 스킬 등)
+      (예: 선박 기본 성능 › 내구도). 어느 항목에서든 행이 여럿이면(획득 방법 등)
       표 전체가 한 행이 되고 칸 안에 표의 행을 한 줄씩 나열한다.
+    - 선박 스킬 표는 스킬마다 한 행인 제목 있는 섹션(행에 스킬 "links"도 있음)이 된다.
     - 펼치지 않은 행들은 연속된 것끼리 제목 없는 섹션으로 묶는다.
     """
     sequences = []
@@ -92,6 +115,9 @@ def build_compare_sections(items: list[dict]) -> list[dict]:
             continue
 
         per_item = [tables_of(it, label) for it in items]
+        if label == SKILL_TABLE:
+            sections.append({"title": label, "rows": _skill_rows(per_item)})
+            continue
         flat = all(len(ts) <= 1 and sum(len(t["rows"]) for t in ts) <= 1 for ts in per_item)
         if flat:
             headers = _merge_order([ts[0]["headers"] for ts in per_item if ts])

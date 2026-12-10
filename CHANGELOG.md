@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `compare.py`, `templates/compare.html` — 비교 페이지 선박 스킬을 스킬마다 한 행으로 맞추고 칸에는 재료만 표시
+- `test_compare.py` — 스킬 행 맞춤·고친 정제 값 재료 분리 테스트
+- `templates/api_docs.html` — 비교 API의 선박 스킬 구조 설명
+- `plan/checklist/context-notes-compare.md` — 선박 스킬 행 맞춤 계획·결정 노트
+
 ## 2026-12-09 | 82349b8
 
 - `draft_item_schema.py`, `draft_person_schema.py` — 장비효과·스킬 → 장비 역방향 목록 정렬에서 수치 없는 장비를 뒤로(NAS 재적재 TypeError)

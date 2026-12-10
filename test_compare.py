@@ -67,17 +67,38 @@ class BuildCompareSectionsTest(unittest.TestCase):
         self.assertEqual(rows[1]["below"], {1: "▼0.5"})
 
     def test_multi_row_table_becomes_one_row_of_lines(self):
-        secs = build_compare_sections([SHIP_A, SHIP_B])
-        rows = [r for s in secs if s["title"] is None for r in s["rows"]]
-        skill = next(r for r in rows if r["label"] == "선박 스킬")
-        self.assertEqual(text_of(skill["cells"][0]), [["고층 감시대"], ["급가속"]])
-        self.assertEqual(text_of(skill["cells"][1]), [["대 마스트"]])
+        a = {"attrs": [], "tables": [table("획득 방법", ["장소"], [["런던"], ["리스본"]], 0)]}
+        b = {"attrs": [], "tables": [table("획득 방법", ["장소"], [["세비야"]], 0)]}
+        row = build_compare_sections([a, b])[0]["rows"][0]
+        self.assertEqual(row["label"], "획득 방법")
+        self.assertEqual([text_of(c) for c in row["cells"]], [[["런던"], ["리스본"]], [["세비야"]]])
+
+    def test_ship_skill_one_row_per_skill(self):
+        a = {"attrs": [], "tables": [table("선박 스킬", ["돛", "선박 재료 2", "c5"], [
+            ["강화포문", "화약고", "제독실"], ["배수펌프", "수리도구 셋트", "특수 선창"]], 0)]}
+        b = {"attrs": [], "tables": [table("선박 스킬", ["돛", "선박 재료 1", "선박 재료 2", "c5"], [
+            ["갑판 장벽", "", "", ""], ["강화포문", "개량 중형 포문", "화약고", "제독실"]], 0)]}
+        sec = build_compare_sections([a, b])[0]
+        self.assertEqual(sec["title"], "선박 스킬")
+        self.assertEqual([(r["label"], [text_of(c) for c in r["cells"]]) for r in sec["rows"]], [
+            ("강화포문", [[["화약고", "제독실"]], [["개량 중형 포문", "화약고", "제독실"]]]),
+            ("배수펌프", [[["수리도구 셋트", "특수 선창"]], None]),
+            ("갑판 장벽", [None, [["기본 보유"]]]),
+        ])
+
+    def test_ship_skill_edited_value_splits_materials(self):
+        links = [{"category": "shipMaterial", "item_id": n, "text": t} for n, t in ((1, "화약고"), (2, "제독실"))]
+        rows = [[cell("강화포문"), cell("화약고, 제독실", links)], [cell("급가속"), cell("–")]]
+        it = {"attrs": [], "tables": [{"label": "선박 스킬", "headers": ["스킬", "필요 재료"], "rows": rows, "position": 0}]}
+        sec = build_compare_sections([it])[0]
+        self.assertEqual([text_of(r["cells"][0]) for r in sec["rows"]], [[["화약고", "제독실"]], [["기본 보유"]]])
 
     def test_order_follows_positions_and_groups_attrs(self):
         secs = build_compare_sections([SHIP_A, SHIP_B])
         self.assertEqual(
             [(s["title"], [r["label"] for r in s["rows"]]) for s in secs],
-            [(None, ["분류", "강화 횟수"]), ("기본 성능", ["내구도", "선회"]), (None, ["선박 스킬", "기본 재질"])],
+            [(None, ["분류", "강화 횟수"]), ("기본 성능", ["내구도", "선회"]),
+             ("선박 스킬", ["고층 감시대", "급가속", "대 마스트"]), (None, ["기본 재질"])],
         )
 
     def test_missing_values_are_none_across_categories(self):
@@ -89,10 +110,10 @@ class BuildCompareSectionsTest(unittest.TestCase):
         self.assertEqual(text_of(rows["분류"]["cells"][1]), [["대포"]])
 
     def test_union_of_differing_headers(self):
-        a = {"attrs": [], "tables": [table("선박 스킬", ["돛", "c5"], [["A", "B"]], 0)]}
-        b = {"attrs": [], "tables": [table("선박 스킬", ["돛", "포문", "c5"], [["C", "", "D"]], 0)]}
+        a = {"attrs": [], "tables": [table("적재", ["창고", "포실"], [["A", "B"]], 0)]}
+        b = {"attrs": [], "tables": [table("적재", ["창고", "선원", "포실"], [["C", "", "D"]], 0)]}
         sec = build_compare_sections([a, b])[0]
-        self.assertEqual([r["label"] for r in sec["rows"]], ["돛", "포문", "c5"])
+        self.assertEqual([r["label"] for r in sec["rows"]], ["창고", "선원", "포실"])
         self.assertEqual([text_of(c) for c in sec["rows"][1]["cells"]], [None, None])
 
     def test_new_key_inserted_after_its_predecessor(self):

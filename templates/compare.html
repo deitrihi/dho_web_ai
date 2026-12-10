@@ -4,14 +4,14 @@
   <li class="breadcrumb-item active" aria-current="page">항목 비교</li>
 {% endblock %}
 {# 칸 하나: 줄마다 div, 최대값은 굵게, 최대값보다 낮으면 차이(▼n)를 붙임 #}
-{% macro value_cell(r, i) %}
+{% macro value_cell(r, i, sep=" · ") %}
   {% set c = r.cells[i] %}
   {% if c is none %}
     <td class="text-body-secondary">—</td>
   {% else %}
     <td{% if i in r.max %} class="fw-bold"{% endif %}>
       {% for line in c %}
-        <div class="value-text">{% for p in line %}{% if not loop.first %} · {% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-primary fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
+        <div class="value-text">{% for p in line %}{% if not loop.first %}{{ sep }}{% endif %}{{ p.text | with_links(p.links) }}{% if p.orig %} <span class="small text-body-secondary fw-normal" title="원래 재질 기준">(원래 {{ p.orig }})</span>{% endif %}{% endfor %}{% if i in r.below %} <span class="small text-primary fw-normal">{{ r.below[i] }}</span>{% endif %}</div>
       {% endfor %}
     </td>
   {% endif %}
@@ -60,7 +60,8 @@
   </div>
 
   {% for s in sections %}
-    {% if s.title %}
+    {% set is_skill = s.title == "선박 스킬" %}
+    {% if s.title and not is_skill %}
       {# 원본 표에서 온 섹션 — 원본처럼 헤더가 열, 항목이 행인 가로 표. 이 표가 없는 항목은 행을 생략 #}
       <h2 class="h6 mt-3">{{ s.title }}</h2>
       <div class="table-responsive">
@@ -85,20 +86,21 @@
         </table>
       </div>
     {% else %}
-      {# 속성/여러 행짜리 표 — 항목이 열인 세로 표. 고정 폭이라 여러 블록의 열이 맞춰진다 #}
+      {# 속성/여러 행짜리 표 — 항목이 열인 세로 표. 고정 폭이라 여러 블록의 열이 맞춰진다.
+         선박 스킬은 스킬이 행 이름이고 칸에는 재료만 #}
       <div class="table-responsive mt-3">
         <table class="table table-bordered table-sm compare-table compare-vertical" style="min-width: {{ 8 + items | length * 12 }}rem;">
           <thead class="table-light">
             <tr>
-              <th class="compare-label">항목</th>
+              <th class="compare-label">{{ s.title if is_skill else "항목" }}</th>
               {% for it in items %}<th>{{ item_name(it) }}</th>{% endfor %}
             </tr>
           </thead>
           <tbody>
             {% for r in s.rows %}
               <tr>
-                <th class="compare-label fw-normal">{{ r.label }}</th>
-                {% for c in r.cells %}{{ value_cell(r, loop.index0) }}{% endfor %}
+                <th class="compare-label fw-normal">{{ r.label | with_links(r.links) if is_skill else r.label }}</th>
+                {% for c in r.cells %}{{ value_cell(r, loop.index0, " + " if is_skill else " · ") }}{% endfor %}
               </tr>
             {% endfor %}
           </tbody>
