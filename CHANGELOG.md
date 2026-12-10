@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-10 | e92d80b
 
 - `plan/checklist/context-notes-actions-deploy.md` — GitHub Actions 외부 배포 계획·진행 상황·결정 노트
 
