@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `plan/checklist/context-notes-actions-deploy.md` — GitHub Actions 외부 배포 계획·진행 상황·결정 노트
+
 ## 2026-12-10 | e266034
 
 - `compare.py`, `templates/compare.html` — 비교 페이지 선박 스킬을 스킬마다 한 행으로 맞추고 칸에는 재료만 표시
