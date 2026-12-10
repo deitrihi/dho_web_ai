@@ -10,9 +10,12 @@
 - NAS 인증 키 파일 권한을 본인 전용(600)으로 변경, Tailscale 컨테이너 기동
 - `tag:nas`, 재시작 후 로그인 유지, 기존 서비스 정상 확인
 
+- UGOS 방화벽 규칙은 효과가 없어 원래대로 끄고, `tailscale serve`로 SSH 전달 설정(2222번 임시 시험 성공, 재시작 후 유지)
+
 ### 결정
 - context-notes-actions-deploy.md 참고
 
 ### 미해결
-- UGOS 방화벽이 Tailscale 대역의 SSH를 차단 — 해결 방법 사용자 확인 필요
+- 22번은 다른 Tailscale 기기에서 접속 확인 필요(시험 배포 때)
+- NAS의 SSH 차단 규칙에 약 1만 건 누적 — 공유기 22번 포트포워드·DMZ 확인 권유
 - SSH 키·Secrets·OIDC·워크플로는 아직 안 함
