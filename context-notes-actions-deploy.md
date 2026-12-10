@@ -8,3 +8,8 @@
 - UGOS 방화벽 화면의 규칙은 `UG_INPUT`에 들어가 `UG_SSH_INPUT`의 DROP보다 늦게 적용된다. SSH에는 효과가 없어 원래대로 껐다. SSH 차단은 이 스위치와 무관하게 항상 작동한다.
 - `tailscale serve --bg --tcp=22 tcp://<NAS 내부 IP>:22`로 해결한다. 127.0.0.1은 방화벽 허용 목록에 없어 내부 IP로 넘긴다. 설정은 state 폴더에 남아 재시작해도 유지된다. 끄는 명령은 `tailscale serve --tcp=22 off`.
 - NAS 안에서 자기 Tailscale 주소의 22번은 sshd와 포트가 겹쳐 시험할 수 없다(로그의 `address already in use`도 이 때문). 2222번으로 임시 시험해 전달과 호스트 키 일치를 확인하고 지웠다.
+- Secrets는 저장소 전체가 아니라 `nas` 환경에 두고 main만 허용한다. 작업 브랜치에서 워크플로를 바꿔도 NAS 키를 쓸 수 없다.
+- NAS의 Actions 키는 `restrict` 옵션으로 등록했다(포트 전달·터미널 금지). 폐기할 때는 `authorized_keys`의 `dho-actions-deploy` 줄을 지운다. 로컬 사본은 남기지 않았다.
+- 이 저장소의 OIDC subject는 숫자 ID가 들어간 형식이다. `repo:deitrihi@20063636/dho_web_ai@1321852034:environment:nas`
+- NAS 배포 폴더에는 git에 없는 파일(로그, 예전 DB, 노션 동기화 스크립트)이 있어 전체 삭제 동기화를 하지 않는다. 폴더째 이미지에 들어가는 `templates static chat/app chat/lib chat/public`만 비우고 푼다. 그 밖의 위치에서 git에서 지운 파일은 NAS에 남는다.
+- Tailscale 액션은 Secrets를 다루므로 태그가 아닌 커밋 SHA로 고정했다.

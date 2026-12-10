@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `.github/workflows/deploy.yml` — GitHub Actions에서 Tailscale로 NAS에 배포하는 수동 실행 워크플로
+- `README.md` — 집 밖에서 배포하는 방법
+- `checklist/context-notes-actions-deploy.md` — SSH 키·환경·전송 방식 결정 기록
+
 ## 2026-12-10 | b315f56
 
 - `checklist/context-notes-actions-deploy.md` — UGOS SSH 차단을 `tailscale serve`로 해결한 과정 기록

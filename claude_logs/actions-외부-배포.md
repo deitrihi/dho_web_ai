@@ -11,6 +11,7 @@
 - `tag:nas`, 재시작 후 로그인 유지, 기존 서비스 정상 확인
 
 - UGOS 방화벽 규칙은 효과가 없어 원래대로 끄고, `tailscale serve`로 SSH 전달 설정(2222번 임시 시험 성공, 재시작 후 유지)
+- Actions 전용 SSH 키를 NAS와 GitHub `nas` 환경(main만 허용)에 등록, `.github/workflows/deploy.yml` 작성·검사
 
 ### 결정
 - context-notes-actions-deploy.md 참고
@@ -18,4 +19,4 @@
 ### 미해결
 - 22번은 다른 Tailscale 기기에서 접속 확인 필요(시험 배포 때)
 - NAS의 SSH 차단 규칙에 약 1만 건 누적 — 공유기 22번 포트포워드·DMZ 확인 권유
-- SSH 키·Secrets·OIDC·워크플로는 아직 안 함
+- Tailscale OIDC 자격 등록(사용자), main 병합, 시험 배포

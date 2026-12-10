@@ -42,6 +42,9 @@ docker compose up -d --build wikijs   # Wiki.js만
 NAS 등 원격 서버로 배포하려면 `./deploy.sh` 참고 (`cp deploy.config.example deploy.config`로
 접속 정보 먼저 채워야 함 — 로컬에서 먼저 빌드 검증 후 서버로 전송 + 원격 빌드까지 자동화됨).
 
+집 밖에서는 main에 병합한 뒤 GitHub Actions의 "NAS 배포"를 수동 실행한다
+(`.github/workflows/deploy.yml`). `.env`는 보내지 않으므로 환경변수 변경은 `./deploy.sh`로 배포한다.
+
 ## 로컬에서 직접 실행 (Docker 없이)
 
 ```bash

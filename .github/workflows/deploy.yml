@@ -1,0 +1,80 @@
+# main 코드를 Tailscale로 NAS에 보내 배포하는 수동 실행 워크플로
+name: NAS 배포
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: 배포할 서비스
+        type: choice
+        options: [webapp, chat, sync]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # Tailscale OIDC 로그인
+
+concurrency:
+  group: nas-deploy
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: nas # Secrets는 이 환경에 있고 main에서만 쓸 수 있다
+    defaults:
+      run:
+        shell: bash # pipefail 적용 — 소스 전송이 중간에 실패하면 멈춘다
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Tailscale 연결
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          ping: ${{ secrets.NAS_HOST }}
+
+      - name: SSH 준비
+        env:
+          NAS_SSH_KEY: ${{ secrets.NAS_SSH_KEY }}
+          NAS_KNOWN_HOSTS: ${{ secrets.NAS_KNOWN_HOSTS }}
+          NAS_HOST: ${{ secrets.NAS_HOST }}
+          NAS_USER: ${{ secrets.NAS_USER }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$NAS_SSH_KEY" > ~/.ssh/nas_key
+          printf '%s\n' "$NAS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONF
+          Host nas
+            HostName $NAS_HOST
+            User $NAS_USER
+            IdentityFile ~/.ssh/nas_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+          CONF
+          ssh nas true
+
+      # git에 있는 파일만 보낸다. NAS의 .env와 git에 없는 파일은 건드리지 않는다.
+      # 폴더째 이미지에 들어가는 소스 폴더만 먼저 비워서 git에서 지운 파일이 남지 않게 한다.
+      - name: 소스 전송
+        env:
+          NAS_PATH: ${{ secrets.NAS_PATH }}
+        run: |
+          git archive --format=tar.gz HEAD -- . ':!claude_logs' |
+            ssh nas "cd '$NAS_PATH' && test -f .env && rm -rf templates static chat/app chat/lib chat/public && tar xzf -"
+
+      - name: 빌드 및 기동
+        env:
+          NAS_PATH: ${{ secrets.NAS_PATH }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          ssh nas "cd '$NAS_PATH' && docker compose up -d --build '$SERVICE' && sleep 10 && docker compose ps '$SERVICE'"
