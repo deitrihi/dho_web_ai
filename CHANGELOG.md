@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-10 | a3a25b7
 
 - `.github/workflows/deploy.yml` — GitHub Actions에서 Tailscale로 NAS에 배포하는 수동 실행 워크플로
 - `README.md` — 집 밖에서 배포하는 방법
