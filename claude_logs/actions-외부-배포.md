@@ -19,4 +19,7 @@
 ### 미해결
 - 22번은 다른 Tailscale 기기에서 접속 확인 필요(시험 배포 때)
 - NAS의 SSH 차단 규칙에 약 1만 건 누적 — 공유기 22번 포트포워드·DMZ 확인 권유
-- Tailscale OIDC 자격 등록(사용자), main 병합, 시험 배포
+- 시험 배포 결과는 옵시디언 로그에 기록
+
+### 병합
+- Tailscale OIDC 등록 완료(사용자), main 병합·push 후 Actions로 webapp 시험 배포
