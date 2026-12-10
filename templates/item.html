@@ -86,14 +86,19 @@
                     {% endif %}
                   </dd>
                 {% elif d.type == 'raw' %}
+                  {# 레시피 책의 레시피 표에는 레시피마다 생산 페이지로 바로 가는 칸을 붙인다 #}
+                  {% set produce_col = item['category'] == 'recipeBook' and d.row.label == '레시피' %}
                   <dt class="col-12 border-top py-2">{{ d.row.heading }}</dt>
                   <dd class="col-12 mb-0">
                     <div class="table-responsive">
                       <table class="table table-bordered table-sm mb-0">
-                        <thead class="table-light"><tr>{% for h in d.row.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+                        <thead class="table-light"><tr>{% for h in d.row.headers %}<th>{{ h }}</th>{% endfor %}{% if produce_col %}<th>생산</th>{% endif %}</tr></thead>
                         <tbody>
                           {% for row in d.row.rows %}
-                            <tr>{% for cell in row %}<td class="value-text">{{ cell.text | with_links(cell.links) }}</td>{% endfor %}</tr>
+                            <tr>{% for cell in row %}<td class="value-text">{{ cell.text | with_links(cell.links) }}</td>{% endfor %}
+                              {%- if produce_col %}{% set rl = ((row[0].links if row else None) or []) | selectattr('category', 'equalto', 'recipe') | first %}
+                                <td>{% if rl %}<a class="btn btn-sm btn-primary py-0" href="{{ url_for('recipe_produce', item_id=rl.item_id) }}">생산</a>{% endif %}</td>
+                              {%- endif %}</tr>
                           {% endfor %}
                         </tbody>
                       </table>
