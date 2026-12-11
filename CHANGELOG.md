@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | 50b8d6f
 
 - `templates/base.html` — 좌측 메뉴 아래에 '선박 빌더' 버튼 추가
 - `dho_webapp.py`, `ship_builder.py`, `templates/ship_builder.html` — `/ship-builder` 화면, 맨 위에 정제 선박을 크기별로 묶은 선택 목록
