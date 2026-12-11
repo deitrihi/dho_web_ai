@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | 1674b0b
 
 - `ship_builder.py`, `templates/ship_builder.html`, `static/ship_builder.js` — 선박 빌더 강화에서 재강화 줄을 빼고 '강화 추가' 버튼(추가 줄 지우기, 주소에 add 유지) 추가
 - `test_ship_builder.py` — 강화 줄 테스트 갱신
