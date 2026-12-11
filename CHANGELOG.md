@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | c5a5dc8
 
 - `ship_builder.py`, `templates/ship_builder.html` — 선박 빌더 기본 스펙을 [분류·조타 숙련도·필요 레벨], [기본 재질·강화 횟수] 두 줄로 배치
 - `test_ship_builder.py` — 줄 배치 테스트
