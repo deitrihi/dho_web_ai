@@ -137,6 +137,8 @@
            href="{{ url_for('sell_prices_page') }}">교역품 매각 단가</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('ship_builder_page') %}active{% endif %}"
+           href="{{ url_for('ship_builder_page') }}">선박 빌더</a>
       </div>
     </div>
     {% endif %}

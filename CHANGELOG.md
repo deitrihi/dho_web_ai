@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html` — 좌측 메뉴 아래에 '선박 빌더' 버튼 추가
+- `dho_webapp.py`, `ship_builder.py`, `templates/ship_builder.html` — `/ship-builder` 화면, 맨 위에 정제 선박을 크기별로 묶은 선택 목록
+- `test_ship_builder.py` — 선박 목록 묶음·정렬 테스트
+- `Dockerfile` — `ship_builder.py` 복사
+- `plan/checklist/context-notes-ship-builder.md` — 선박 빌더 계획·진행·결정 노트
+
 ## 2026-12-10 | 12069cd
 
 - `templates/item.html` — 레시피 책의 레시피 표에 레시피별 생산 페이지로 바로 가는 '생산' 칸 추가

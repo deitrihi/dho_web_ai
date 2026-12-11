@@ -57,6 +57,7 @@ from compare import (
     parse_material_choices, parse_number, ship_material_id,
 )
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
+from ship_builder import group_ships
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -5218,6 +5219,18 @@ def sell_prices_page():
     total = db.execute("SELECT COUNT(*) AS n FROM trade_sell_prices").fetchone()["n"]
     return render_template("sell_prices.html", rows=rows, cities=cities, cultures=cultures, total=total,
                            city_id=city_id, culture_id=culture_id, goods=goods)
+
+
+@app.route("/ship-builder")
+def ship_builder_page():
+    """선박 빌더(plan-ship-builder.md) — 맨 위에서 정제 선박(refined.ship)을 고른다. 고른 배는 ?ship=<item_id>로 유지."""
+    db = get_db()
+    groups = []
+    if _refined_table_exists(db, "ship"):
+        groups = group_ships(db.execute('SELECT item_id, name, "선박 크기", "용도" FROM refined.ship').fetchall())
+    ship_id = request.args.get("ship", "")
+    selected = next((s for g in groups for s in g["ships"] if str(s["item_id"]) == ship_id), None)
+    return render_template("ship_builder.html", groups=groups, selected=selected)
 
 
 def _wiki_cors(resp):
