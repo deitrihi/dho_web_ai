@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | d2a1b6d
 
 - `ship_builder.py`, `dho_webapp.py`, `templates/ship_builder.html`, `static/ship_builder.js` — 선박 빌더에 강화 결과 섹션 추가(넣은 재료 기대값 합, 강화 상한 표시·초과 표시, 사용한 재료 개수)
 - `test_ship_builder.py` — 재료 기대값·강화 결과 칸 테스트
