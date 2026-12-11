@@ -28,8 +28,9 @@ def _num(v) -> str:
 
 
 def ship_spec(rec: dict, material_name: str | None = None) -> dict:
-    """정제 선박 행(refined.ship) → 기본 스펙 표시 값. 원본 상세 화면 순서: 분류, 최대 조타 숙련도, 필요 레벨, 기본 재질,
-    강화 횟수, 기본 성능 표, 적재 표. 기본 재질은 {item_id, name}(링크는 화면에서), 값이 없는 칸은 None."""
+    """정제 선박 행(refined.ship) → 기본 스펙 표시 값. attr_rows는 한 줄에 놓을 속성 묶음(사용자 지정 배치):
+    [분류, 조타 숙련도, 필요 레벨], [기본 재질, 강화 횟수]. 그 아래 기본 성능 표, 적재 표.
+    기본 재질은 {item_id, name}(링크는 화면에서), 값이 없는 칸은 None."""
     kind = ", ".join(x for x in (rec.get("선박 크기"), rec.get("추진 방식")) if x)
     cls = (rec.get("용도") or "") + (f" ({kind})" if kind else "")
     levels = rec.get("필요 레벨") or {}
@@ -37,13 +38,13 @@ def ship_spec(rec: dict, material_name: str | None = None) -> dict:
     level_text = ", ".join(f"{k} {levels[k]}" for k in sorted(levels, key=lambda k: rank.get(k, len(rank))))
     helm, up, mat = rec.get("최대 조타 숙련도"), rec.get("강화 횟수"), rec.get("기본 재질")
     return {
-        "attrs": [
-            ("분류", cls.strip() or None),
-            ("최대 조타 숙련도", None if helm is None else _num(helm)),
-            ("필요 레벨", level_text or None),
-            ("기본 재질", None if mat is None else {"item_id": mat, "name": material_name or str(mat)}),
-            ("강화 횟수", None if up is None else
-             f"{up} (기본 강화 : {_num(rec.get('기본 강화'))}, 재강화 : {_num(rec.get('재강화'))})"),
+        "attr_rows": [
+            [("분류", cls.strip() or None),
+             ("조타 숙련도", None if helm is None else _num(helm)),  # 정제 칸 '최대 조타 숙련도' — 빌더에서는 짧게
+             ("필요 레벨", level_text or None)],
+            [("기본 재질", None if mat is None else {"item_id": mat, "name": material_name or str(mat)}),
+             ("강화 횟수", None if up is None else
+              f"{up} (기본 강화 : {_num(rec.get('기본 강화'))}, 재강화 : {_num(rec.get('재강화'))})")],
         ],
         "tables": [("기본 성능", list(SHIP_STATS), [_num(rec.get(s)) for s in SHIP_STATS]),
                    ("적재", list(SHIP_LOAD), [_num(rec.get(s)) for s in SHIP_LOAD])],

@@ -39,9 +39,11 @@ SPEC_REC = {
 
 
 class ShipSpecTest(unittest.TestCase):
-    def test_attrs_follow_detail_order(self):
-        attrs = dict(ship_spec(SPEC_REC, "참나무")["attrs"])
-        self.assertEqual(list(attrs), ["분류", "최대 조타 숙련도", "필요 레벨", "기본 재질", "강화 횟수"])
+    def test_attr_rows_layout(self):
+        rows = ship_spec(SPEC_REC, "참나무")["attr_rows"]
+        self.assertEqual([[k for k, _ in r] for r in rows], [["분류", "조타 숙련도", "필요 레벨"], ["기본 재질", "강화 횟수"]])
+        attrs = dict(a for r in rows for a in r)
+        self.assertEqual(attrs["조타 숙련도"], "200")
         self.assertEqual(attrs["분류"], "전투용 (대형2, 범선)")
         self.assertEqual(attrs["필요 레벨"], "모험 15, 교역 15, 전투 30")
         self.assertEqual(attrs["기본 재질"], {"item_id": 42, "name": "참나무"})
@@ -58,11 +60,11 @@ class ShipSpecTest(unittest.TestCase):
 
     def test_missing_values(self):
         spec = ship_spec({"item_id": 1, "name": "개조 유송형 대만선"})
-        self.assertTrue(all(v is None for _, v in spec["attrs"]))
+        self.assertTrue(all(v is None for r in spec["attr_rows"] for _, v in r))
         self.assertEqual(set(spec["tables"][0][2]), {"–"})
 
     def test_material_name_falls_back_to_id(self):
-        self.assertEqual(dict(ship_spec({"기본 재질": 7})["attrs"])["기본 재질"], {"item_id": 7, "name": "7"})
+        self.assertEqual(dict(ship_spec({"기본 재질": 7})["attr_rows"][1])["기본 재질"], {"item_id": 7, "name": "7"})
 
 
 if __name__ == "__main__":

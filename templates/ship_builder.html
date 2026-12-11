@@ -33,15 +33,22 @@
     {% if spec %}
     <div class="card-body">
       <h2 class="h6">기본 스펙</h2>
+      {# 속성은 묶음마다 한 줄(좁은 화면에서는 한 칸씩 아래로) #}
+      {% for attrs in spec.attr_rows %}
+        <div class="row g-0 border-top">
+          {% for label, value in attrs %}
+            <div class="col-md py-2 pe-3 d-flex gap-2">
+              <span class="fw-bold text-nowrap">{{ label }}</span>
+              <span class="value-text">
+                {%- if value is none %}<span class="text-body-secondary">–</span>
+                {%- elif value is mapping %}<a href="{{ url_for('item_detail', category='shipBaseMaterial', item_id=value.item_id) }}">{{ value.name }}</a>
+                {%- else %}{{ value }}{% endif -%}
+              </span>
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
       <dl class="row mb-0">
-        {% for label, value in spec.attrs %}
-          <dt class="col-sm-3 col-lg-2 border-top py-2">{{ label }}</dt>
-          <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0"><div class="value-text">
-            {%- if value is none %}<span class="text-body-secondary">–</span>
-            {%- elif value is mapping %}<a href="{{ url_for('item_detail', category='shipBaseMaterial', item_id=value.item_id) }}">{{ value.name }}</a>
-            {%- else %}{{ value }}{% endif -%}
-          </div></dd>
-        {% endfor %}
         {% for heading, headers, row in spec.tables %}
           <dt class="col-12 border-top py-2">{{ heading }}</dt>
           <dd class="col-12 mb-0">

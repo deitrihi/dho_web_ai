@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_builder.py`, `templates/ship_builder.html` — 선박 빌더 기본 스펙을 [분류·조타 숙련도·필요 레벨], [기본 재질·강화 횟수] 두 줄로 배치
+- `test_ship_builder.py` — 줄 배치 테스트
+- `plan/checklist/context-notes-ship-builder.md` — 배치 기록
+
 ## 2026-12-11 | 6c77e95
 
 - `ship_builder.py`, `dho_webapp.py`, `templates/ship_builder.html` — 선박 빌더에서 고른 배의 기본 스펙(분류·레벨·기본 재질·강화 횟수, 기본 성능·적재 표) 표시
