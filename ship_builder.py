@@ -93,11 +93,10 @@ def slot_materials(rows, ship: dict) -> dict[str, list[dict]]:
     return out
 
 
-def enhance_rows(rec: dict) -> list[dict]:
-    """강화 줄 — 기본 강화 횟수만큼 열린 줄, 이어서 재강화 횟수만큼 잠긴 줄. 줄마다 슬롯 4칸(SLOT_KINDS)."""
-    base, re_ = rec.get("기본 강화") or 0, rec.get("재강화") or 0
-    return ([{"label": f"강화 {n}", "open": True} for n in range(1, base + 1)]
-            + [{"label": f"재강화 {n}", "open": False} for n in range(1, re_ + 1)])
+def enhance_rows(rec: dict) -> list[str]:
+    """처음 열리는 강화 줄 이름 — 기본 강화 횟수만큼(재강화는 빌더에서 다루지 않는다, 사용자 요청).
+    줄마다 슬롯 4칸(SLOT_KINDS). 그 뒤 줄은 화면의 '강화 추가' 버튼으로 더한다."""
+    return [f"강화 {n}" for n in range(1, (rec.get("기본 강화") or 0) + 1)]
 
 
 BONUS_CLASSES = ("기본 성능", "옵션 스킬", "보조 성능", "선박 부품")  # gradeBonus '분류' 표시 순서(정제 규칙의 순서)

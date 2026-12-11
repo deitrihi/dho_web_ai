@@ -114,10 +114,8 @@ class SlotMaterialsTest(unittest.TestCase):
 
 
 class EnhanceRowsTest(unittest.TestCase):
-    def test_base_open_then_reinforce_locked(self):
-        rows = enhance_rows({"기본 강화": 2, "재강화": 1})
-        self.assertEqual(rows, [{"label": "강화 1", "open": True}, {"label": "강화 2", "open": True},
-                                {"label": "재강화 1", "open": False}])
+    def test_only_base_rows(self):
+        self.assertEqual(enhance_rows({"기본 강화": 2, "재강화": 1}), ["강화 1", "강화 2"])
 
     def test_missing_counts(self):
         self.assertEqual(enhance_rows({}), [])

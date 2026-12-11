@@ -1,5 +1,5 @@
 {# 선박 빌더 — 맨 위 선박 선택 목록(정제 선박, 크기별 묶음). 고르면 ?ship=<item_id>로 다시 열고 아래에 기본 스펙(상세 화면과 같은 배치),
-   그레이드(최종 그레이드 + 1·3·6G 보너스)와 강화(줄마다 슬롯 4칸) 입력 — 고르기는 static/ship_builder.js #}
+   그레이드(최종 그레이드 + 1·3·6G 보너스)와 강화(기본 강화 줄 + '강화 추가' 줄, 줄마다 슬롯 4칸) 입력 — 고르기는 static/ship_builder.js #}
 {% extends "base.html" %}
 {% block title %}선박 빌더 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -88,33 +88,25 @@
       <p class="small text-body-secondary mt-2 mb-0">보너스는 {{ bonus_grade_list | join('·') }}그레이드에서 고르고, 나머지 그레이드는 수치만 올라갑니다.</p>
 
       <h2 class="h6 mt-4">강화</h2>
-      {% if spec.enhance_rows %}
+      {% set slot_cells %}{% for label, kinds in slot_kinds %}
+                  <td><button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start" data-slot
+                              data-kinds="{{ kinds | join(',') }}" data-label="{{ label }}">{{ label }} 선택</button></td>{% endfor %}{% endset %}
       <div class="table-responsive">
         <table class="table table-bordered table-sm mb-0 align-middle">
-          <thead class="table-light"><tr><th></th>{% for label, kinds in slot_kinds %}<th>{{ label }}</th>{% endfor %}</tr></thead>
-          <tbody>
-            {% for row in spec.enhance_rows %}
-              <tr {% if not row.open %}class="text-body-secondary"{% endif %}>
-                <th class="text-nowrap fw-normal">{{ row.label }}</th>
-                {% for label, kinds in slot_kinds %}
-                  <td>
-                    {% if row.open %}
-                      <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start" data-slot
-                              data-kinds="{{ kinds | join(',') }}" data-label="{{ label }}">{{ label }} 선택</button>
-                    {% else %}
-                      <span class="small">잠김</span>
-                    {% endif %}
-                  </td>
-                {% endfor %}
-              </tr>
+          <thead class="table-light"><tr><th></th>{% for label, kinds in slot_kinds %}<th>{{ label }}</th>{% endfor %}<th></th></tr></thead>
+          <tbody data-enhance-rows data-base="{{ spec.enhance_rows | length }}">
+            {% for label in spec.enhance_rows %}
+              <tr><th class="text-nowrap fw-normal" data-row-label>{{ label }}</th>{{ slot_cells }}<td></td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
-      <p class="small text-body-secondary mt-2 mb-0">기본 강화 횟수만큼 줄이 열려 있고, 재강화 줄은 잠겨 있습니다. 슬롯을 누르면 그 칸에 넣을 수 있는 이 배의 재료만 보입니다.</p>
-      {% else %}
-      <p class="small text-body-secondary mb-0">이 배는 강화 횟수 정보가 없습니다.</p>
-      {% endif %}
+      {# '강화 추가'로 붙이는 줄의 틀 — 추가한 줄만 지울 수 있다 #}
+      <template data-enhance-template>
+        <tr><th class="text-nowrap fw-normal" data-row-label></th>{{ slot_cells }}<td><button type="button" class="btn btn-sm btn-outline-danger" data-row-remove aria-label="이 강화 줄 지우기">×</button></td></tr>
+      </template>
+      <button type="button" class="btn btn-sm btn-secondary mt-2" data-enhance-add>강화 추가</button>
+      <p class="small text-body-secondary mt-2 mb-0">기본 강화 {{ spec.enhance_rows | length }}회만큼 줄이 열려 있고, '강화 추가'로 줄을 더할 수 있습니다. 슬롯을 누르면 그 칸에 넣을 수 있는 이 배의 재료만 보입니다.</p>
 
       {# 강화 슬롯 재료 고르기 팝업 — 이 배에 맞는 재료 전체, 슬롯 종류로 거른다 #}
       <div class="modal fade" id="sb-material-modal" tabindex="-1" aria-labelledby="sb-material-title" aria-hidden="true">
