@@ -57,7 +57,9 @@ from compare import (
     parse_material_choices, parse_number, ship_material_id,
 )
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
-from ship_builder import group_ships, ship_spec
+from ship_builder import (
+    BONUS_GRADES, MAX_GRADE, SLOT_KINDS, enhance_rows, group_bonuses, group_ships, ship_spec, slot_materials,
+)
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -5237,7 +5239,15 @@ def ship_builder_page():
         mat = rec["기본 재질"]
         names = _item_names(db, [("shipBaseMaterial", mat)]) if mat is not None else {}
         spec = ship_spec(rec, names.get(("shipBaseMaterial", mat)))
-    return render_template("ship_builder.html", groups=groups, selected=selected, spec=spec)
+        # 그레이드 보너스·강화 슬롯 고르기(입력만, 최종 수치 계산은 아직 없음) — 고른 값은 static/ship_builder.js가 주소에 남긴다
+        spec["bonus_groups"] = group_bonuses(db.execute(
+            'SELECT item_id, name, "분류" FROM refined."gradeBonus"').fetchall()) if _refined_table_exists(db, "gradeBonus") else []
+        spec["materials"] = slot_materials(db.execute(
+            'SELECT item_id, name, "재료 종류", "장착 선박 크기", "장착 추진 방식", "성능 범위" FROM refined."shipMaterial"'
+        ).fetchall(), rec) if _refined_table_exists(db, "shipMaterial") else {}
+        spec["enhance_rows"] = enhance_rows(rec)
+    return render_template("ship_builder.html", groups=groups, selected=selected, spec=spec,
+                           max_grade=MAX_GRADE, bonus_grade_list=BONUS_GRADES, slot_kinds=SLOT_KINDS)
 
 
 def _wiki_cors(resp):

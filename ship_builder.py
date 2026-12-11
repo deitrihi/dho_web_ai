@@ -49,3 +49,65 @@ def ship_spec(rec: dict, material_name: str | None = None) -> dict:
         "tables": [("기본 성능", list(SHIP_STATS), [_num(rec.get(s)) for s in SHIP_STATS]),
                    ("적재", list(SHIP_LOAD), [_num(rec.get(s)) for s in SHIP_LOAD])],
     }
+
+
+# 그레이드(plan-ship-builder.md 4단계) — 최종 그레이드 1~8(gradePerformance 범위), 보너스는 1·3·6 그레이드에서만 고른다(사용자 설명)
+MAX_GRADE = 8
+BONUS_GRADES = (1, 3, 6)
+
+# 강화 슬롯 — 한 번 강화에 4칸: 돛, 포문, 일반·재질 2칸(선박 스킬 표의 돛·포문·선박 재료 1·2와 같은 순서)
+SLOT_KINDS = (("돛", ("돛",)), ("포문", ("포문",)), ("일반·재질", ("일반", "재질")), ("일반·재질", ("일반", "재질")))
+MATERIAL_STATS = ("내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "포실", "창고")
+
+
+def bonus_grades(grade: int | None) -> list[int]:
+    """최종 그레이드까지 보너스를 고르는 그레이드 — 3G → [1, 3], 6G 이상 → [1, 3, 6]."""
+    return [g for g in BONUS_GRADES if grade and g <= grade]
+
+
+def _range_text(ranges) -> str:
+    """성능 범위 {성능: {최소, 최대}} → '세로돛 0~10, 선회 -2~0' (게임 성능 순서)."""
+    ranges = ranges or {}
+    order = [s for s in MATERIAL_STATS if s in ranges] + [s for s in ranges if s not in MATERIAL_STATS]
+    return ", ".join(f"{s} {ranges[s]['최소']}~{ranges[s]['최대']}" for s in order)
+
+
+def fits_ship(mat: dict, ship: dict) -> bool:
+    """선박 재료의 장착 조건(선박 크기 소형/중형/대형, 추진 방식)이 배와 맞는지. 조건이 비었으면 모든 배."""
+    size, drive = mat.get("장착 선박 크기"), mat.get("장착 추진 방식")
+    ship_size = (ship.get("선박 크기") or "").rstrip("12")  # 소형1·소형2 → 소형, 대형1·대형2 → 대형
+    return (not size or size == ship_size) and (not drive or drive == ship.get("추진 방식"))
+
+
+def slot_materials(rows, ship: dict) -> dict[str, list[dict]]:
+    """refined.shipMaterial 행 → 재료 종류별(돛·포문·일반·재질) 이 배에 맞는 재료 [{item_id, name, 종류, 성능}], 이름 순.
+    선체 재료는 강화 슬롯에 들어가지 않아 뺀다."""
+    kinds = {k for _, ks in SLOT_KINDS for k in ks}
+    out: dict[str, list[dict]] = {k: [] for k in ("돛", "포문", "일반", "재질")}
+    for r in rows:
+        if r["재료 종류"] in kinds and fits_ship(r, ship):
+            out[r["재료 종류"]].append({"item_id": r["item_id"], "name": r["name"], "종류": r["재료 종류"],
+                                     "성능": _range_text(r.get("성능 범위"))})
+    for v in out.values():
+        v.sort(key=lambda x: (x["name"] or "", x["item_id"]))
+    return out
+
+
+def enhance_rows(rec: dict) -> list[dict]:
+    """강화 줄 — 기본 강화 횟수만큼 열린 줄, 이어서 재강화 횟수만큼 잠긴 줄. 줄마다 슬롯 4칸(SLOT_KINDS)."""
+    base, re_ = rec.get("기본 강화") or 0, rec.get("재강화") or 0
+    return ([{"label": f"강화 {n}", "open": True} for n in range(1, base + 1)]
+            + [{"label": f"재강화 {n}", "open": False} for n in range(1, re_ + 1)])
+
+
+BONUS_CLASSES = ("기본 성능", "옵션 스킬", "보조 성능", "선박 부품")  # gradeBonus '분류' 표시 순서(정제 규칙의 순서)
+
+
+def group_bonuses(rows) -> list[dict]:
+    """refined.gradeBonus 행(item_id, name, 분류) → [{분류, bonuses: [{item_id, name}]}], 분류는 BONUS_CLASSES 순서(모르면 뒤), 안은 이름 순."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        groups.setdefault(r["분류"] or "기타", []).append({"item_id": r["item_id"], "name": r["name"]})
+    rank = {c: n for n, c in enumerate(BONUS_CLASSES)}
+    return [{"분류": c, "bonuses": sorted(v, key=lambda x: (x["name"] or "", x["item_id"]))}
+            for c, v in sorted(groups.items(), key=lambda kv: (rank.get(kv[0], len(rank)), kv[0]))]

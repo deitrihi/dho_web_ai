@@ -1,4 +1,5 @@
-{# 선박 빌더 — 맨 위 선박 선택 목록(정제 선박, 크기별 묶음). 고르면 ?ship=<item_id>로 다시 열고 아래에 기본 스펙(상세 화면과 같은 배치) #}
+{# 선박 빌더 — 맨 위 선박 선택 목록(정제 선박, 크기별 묶음). 고르면 ?ship=<item_id>로 다시 열고 아래에 기본 스펙(상세 화면과 같은 배치),
+   그레이드(최종 그레이드 + 1·3·6G 보너스)와 강화(줄마다 슬롯 4칸) 입력 — 고르기는 static/ship_builder.js #}
 {% extends "base.html" %}
 {% block title %}선박 빌더 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -60,6 +61,88 @@
         {% endfor %}
       </dl>
     </div>
+    <div class="card-body border-top" data-ship-builder>
+      <h2 class="h6">그레이드</h2>
+      <div class="d-flex flex-wrap gap-3 align-items-end">
+        <div>
+          <label class="form-label small mb-1" for="sb-grade">최종 그레이드</label>
+          <select class="form-select form-select-sm w-auto" id="sb-grade" data-grade>
+            <option value="">없음</option>
+            {% for g in range(1, max_grade + 1) %}<option value="{{ g }}">{{ g }}</option>{% endfor %}
+          </select>
+        </div>
+        {% for g in bonus_grade_list %}
+        <div data-bonus-grade="{{ g }}" hidden>
+          <label class="form-label small mb-1" for="sb-bonus-{{ g }}">{{ g }}그레이드 보너스</label>
+          <select class="form-select form-select-sm w-auto" id="sb-bonus-{{ g }}" data-bonus>
+            <option value="">고르세요</option>
+            {% for bg in spec.bonus_groups %}
+              <optgroup label="{{ bg['분류'] }}">
+                {% for b in bg.bonuses %}<option value="{{ b.item_id }}">{{ b.name }}</option>{% endfor %}
+              </optgroup>
+            {% endfor %}
+          </select>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="small text-body-secondary mt-2 mb-0">보너스는 {{ bonus_grade_list | join('·') }}그레이드에서 고르고, 나머지 그레이드는 수치만 올라갑니다.</p>
+
+      <h2 class="h6 mt-4">강화</h2>
+      {% if spec.enhance_rows %}
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm mb-0 align-middle">
+          <thead class="table-light"><tr><th></th>{% for label, kinds in slot_kinds %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            {% for row in spec.enhance_rows %}
+              <tr {% if not row.open %}class="text-body-secondary"{% endif %}>
+                <th class="text-nowrap fw-normal">{{ row.label }}</th>
+                {% for label, kinds in slot_kinds %}
+                  <td>
+                    {% if row.open %}
+                      <button type="button" class="btn btn-sm btn-outline-secondary w-100 text-start" data-slot
+                              data-kinds="{{ kinds | join(',') }}" data-label="{{ label }}">{{ label }} 선택</button>
+                    {% else %}
+                      <span class="small">잠김</span>
+                    {% endif %}
+                  </td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-body-secondary mt-2 mb-0">기본 강화 횟수만큼 줄이 열려 있고, 재강화 줄은 잠겨 있습니다. 슬롯을 누르면 그 칸에 넣을 수 있는 이 배의 재료만 보입니다.</p>
+      {% else %}
+      <p class="small text-body-secondary mb-0">이 배는 강화 횟수 정보가 없습니다.</p>
+      {% endif %}
+
+      {# 강화 슬롯 재료 고르기 팝업 — 이 배에 맞는 재료 전체, 슬롯 종류로 거른다 #}
+      <div class="modal fade" id="sb-material-modal" tabindex="-1" aria-labelledby="sb-material-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable">
+          <div class="modal-content">
+            <div class="modal-header py-2">
+              <h3 class="modal-title h6" id="sb-material-title" data-material-title>재료 선택</h3>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+            </div>
+            <div class="modal-body">
+              <input class="form-control form-control-sm mb-2" type="search" placeholder="재료 이름" aria-label="재료 이름" data-material-search>
+              <button type="button" class="btn btn-sm btn-outline-danger mb-2" data-material-clear>비우기</button>
+              <div class="list-group">
+                {% for kind, mats in spec.materials.items() %}{% for m in mats %}
+                  <button type="button" class="list-group-item list-group-item-action" data-material="{{ m.item_id }}"
+                          data-kind="{{ kind }}" data-name="{{ m.name }}" data-perf="{{ m['성능'] }}">
+                    {{ m.name }} <span class="badge text-bg-light border">{{ kind }}</span>
+                    {% if m['성능'] %}<div class="small text-body-secondary">{{ m['성능'] }}</div>{% endif %}
+                  </button>
+                {% endfor %}{% endfor %}
+              </div>
+              <p class="small text-body-secondary mb-0" data-material-empty hidden>넣을 수 있는 재료가 없습니다.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script src="{{ url_for('static', filename='ship_builder.js') }}"></script>
     {% endif %}
   </div>
 {% endblock %}
