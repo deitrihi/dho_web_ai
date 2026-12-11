@@ -1,6 +1,9 @@
-// 선박 빌더의 그레이드 보너스·강화 슬롯 고르기 — 최종 그레이드에 맞춰 보너스 칸을 보이고, '강화 추가'로 줄을 더하고, 슬롯마다 넣을 수 있는 재료만 팝업에 보인다. 고른 값은 주소(grade·bonus·add·slots)에 남긴다
+// 선박 빌더의 그레이드 보너스·강화 슬롯 고르기 — 최종 그레이드에 맞춰 보너스 칸을 보이고, '강화 추가'로 줄을 더하고, 슬롯마다 넣을 수 있는 재료만 팝업에 보인다. 넣은 재료로 강화 결과(기대값 합·재료 개수)를 바로 고친다. 고른 값은 주소(grade·bonus·add·slots)에 남긴다
 (function () {
-  function init() {
+  // 소수 한 자리까지, 천 단위 쉼표(기대값은 중간값이라 .5가 나온다)
+  function fmt(n) { return (Math.round(n * 10) / 10).toLocaleString('ko-KR', { maximumFractionDigits: 1 }); }
+
+  function init(query) {
     var root = document.querySelector('[data-ship-builder]');
     if (!root) return;
     var grade = root.querySelector('[data-grade]');
@@ -56,10 +59,44 @@
       sl.some(Boolean) ? p.set('slots', sl.join(',').replace(/,+$/, '')) : p.delete('slots');
       var q = p.toString().replace(/%2C/g, ',');  // 쉼표는 읽기 쉽게 그대로
       try { history.replaceState(null, '', location.pathname + (q ? '?' + q : '')); } catch (e) { /* 미리보기 등 */ }
+      update();
     }
 
+    // 강화 결과: 성능마다 넣은 재료의 기대값을 더하고(상한을 넘으면 빨갛게, 자르지 않음), 재료는 처음 넣은 순서로 개수를 센다
+    function update() {
+      var gain = {}, counts = [], seen = {};
+      slots().forEach(function (b) {
+        var m = b.dataset.value && byId[b.dataset.value];
+        if (!m) return;
+        var exp = JSON.parse(m.dataset.expect || '{}');
+        Object.keys(exp).forEach(function (k) { gain[k] = (gain[k] || 0) + exp[k]; });
+        if (!(m.dataset.material in seen)) { seen[m.dataset.material] = counts.length; counts.push([m.dataset.name, 0]); }
+        counts[seen[m.dataset.material]][1]++;
+      });
+      root.querySelectorAll('[data-gain]').forEach(function (td) {
+        var g = gain[td.dataset.gain] || 0;
+        var over = td.dataset.cap !== '' && g > parseFloat(td.dataset.cap);
+        td.textContent = (g > 0 ? '+' : '') + fmt(g);
+        td.classList.toggle('text-danger', over);
+        td.classList.toggle('fw-bold', over);
+        td.title = over ? '강화 상한 ' + fmt(parseFloat(td.dataset.cap)) + '을 넘음' : '';
+      });
+      root.querySelectorAll('[data-total]').forEach(function (td) {
+        td.textContent = td.dataset.base === '' ? '–' : fmt(parseFloat(td.dataset.base) + (gain[td.dataset.total] || 0));
+      });
+      var list = root.querySelector('[data-material-counts]');
+      list.innerHTML = '';
+      counts.forEach(function (c) {
+        var li = document.createElement('li');
+        li.textContent = c[0] + ' × ' + c[1];
+        list.appendChild(li);
+      });
+      root.querySelector('[data-material-counts-empty]').hidden = counts.length > 0;
+    }
+
+    // query: 주소 대신 쓸 쿼리 문자열(미리보기용). 없으면 지금 주소
     function restore() {
-      var p = new URLSearchParams(location.search);
+      var p = new URLSearchParams(typeof query === 'string' ? query : location.search);
       if (p.get('grade') && grade.querySelector('option[value="' + p.get('grade') + '"]')) grade.value = p.get('grade');
       showBonuses();
       (p.get('bonus') || '').split(',').forEach(function (v, i) {
@@ -73,6 +110,7 @@
         var m = byId[sl[i]];
         setSlot(b, m && b.dataset.kinds.split(',').indexOf(m.dataset.kind) !== -1 ? sl[i] : '');
       });
+      update();
     }
 
     function filter() {

@@ -1,5 +1,5 @@
 {# 선박 빌더 — 맨 위 선박 선택 목록(정제 선박, 크기별 묶음). 고르면 ?ship=<item_id>로 다시 열고 아래에 기본 스펙(상세 화면과 같은 배치),
-   그레이드(최종 그레이드 + 1·3·6G 보너스)와 강화(기본 강화 줄 + '강화 추가' 줄, 줄마다 슬롯 4칸) 입력 — 고르기는 static/ship_builder.js #}
+   그레이드(최종 그레이드 + 1·3·6G 보너스)와 강화(기본 강화 줄 + '강화 추가' 줄, 줄마다 슬롯 4칸) 입력, 강화 결과(재료 기대값 합·사용 재료 개수) — 고르기는 static/ship_builder.js #}
 {% extends "base.html" %}
 {% block title %}선박 빌더 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -108,6 +108,24 @@
       <button type="button" class="btn btn-sm btn-secondary mt-2" data-enhance-add>강화 추가</button>
       <p class="small text-body-secondary mt-2 mb-0">기본 강화 {{ spec.enhance_rows | length }}회만큼 줄이 열려 있고, '강화 추가'로 줄을 더할 수 있습니다. 슬롯을 누르면 그 칸에 넣을 수 있는 이 배의 재료만 보입니다.</p>
 
+      {# 강화 결과 — 슬롯에 넣은 재료의 기대값(최소~최대의 중간값)을 성능마다 더한다. 그레이드 수치는 넣지 않는다. 값은 static/ship_builder.js가 채운다 #}
+      <h2 class="h6 mt-4">강화 결과</h2>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm mb-0" data-enhance-result>
+          <thead class="table-light"><tr><th></th>{% for s in spec.result_stats %}<th>{{ s['성능'] }}</th>{% endfor %}</tr></thead>
+          <tbody>
+            <tr><th class="text-nowrap fw-normal">기본</th>{% for s in spec.result_stats %}<td class="value-text">{{ '–' if s['기본'] is none else '{:,}'.format(s['기본']) }}</td>{% endfor %}</tr>
+            <tr><th class="text-nowrap fw-normal">강화 기대값</th>{% for s in spec.result_stats %}<td class="value-text" data-gain="{{ s['성능'] }}" data-cap="{{ '' if s['상한'] is none else s['상한'] }}">0</td>{% endfor %}</tr>
+            <tr><th class="text-nowrap fw-normal">강화 상한</th>{% for s in spec.result_stats %}<td class="value-text">{{ '–' if s['상한'] is none else '{:,}'.format(s['상한']) }}</td>{% endfor %}</tr>
+            <tr><th class="text-nowrap">기대 결과</th>{% for s in spec.result_stats %}<td class="value-text fw-bold" data-total="{{ s['성능'] }}" data-base="{{ '' if s['기본'] is none else s['기본'] }}">{{ '–' if s['기본'] is none else '{:,}'.format(s['기본']) }}</td>{% endfor %}</tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="small text-body-secondary mt-2 mb-0">강화 기대값은 넣은 재료마다 성능 범위의 중간값을 더한 값이고, 그레이드 수치는 아직 넣지 않았습니다. 빨간 값은 강화 상한을 넘은 값입니다(상한으로 자르지 않음).</p>
+      <h3 class="h6 mt-3">사용한 재료</h3>
+      <ul class="mb-0" data-material-counts></ul>
+      <p class="small text-body-secondary mb-0" data-material-counts-empty>아직 넣은 재료가 없습니다.</p>
+
       {# 강화 슬롯 재료 고르기 팝업 — 이 배에 맞는 재료 전체, 슬롯 종류로 거른다 #}
       <div class="modal fade" id="sb-material-modal" tabindex="-1" aria-labelledby="sb-material-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-scrollable">
@@ -122,7 +140,7 @@
               <div class="list-group">
                 {% for kind, mats in spec.materials.items() %}{% for m in mats %}
                   <button type="button" class="list-group-item list-group-item-action" data-material="{{ m.item_id }}"
-                          data-kind="{{ kind }}" data-name="{{ m.name }}" data-perf="{{ m['성능'] }}">
+                          data-kind="{{ kind }}" data-name="{{ m.name }}" data-perf="{{ m['성능'] }}" data-expect='{{ m['기대'] | tojson }}'>
                     {{ m.name }} <span class="badge text-bg-light border">{{ kind }}</span>
                     {% if m['성능'] %}<div class="small text-body-secondary">{{ m['성능'] }}</div>{% endif %}
                   </button>

@@ -72,6 +72,27 @@ def _range_text(ranges) -> str:
     return ", ".join(f"{s} {ranges[s]['최소']}~{ranges[s]['최대']}" for s in order)
 
 
+def material_expect(ranges) -> dict:
+    """성능 범위 {성능: {최소, 최대, 기대}} → 한 번 넣었을 때의 기대값 {성능: 기대}.
+    기대는 정제 값(최소~최대의 중간값, 사용자 확인)을 쓰고, 없으면 (최소+최대)/2로 채운다."""
+    out = {}
+    for stat, r in (ranges or {}).items():
+        v = r.get("기대")
+        if v is None and r.get("최소") is not None and r.get("최대") is not None:
+            v = (r["최소"] + r["최대"]) / 2
+        if v is not None:
+            out[stat] = int(v) if v == int(v) else v
+    return out
+
+
+def result_stats(rec: dict) -> list[dict]:
+    """강화 결과 표의 칸 — 재료가 올리는 성능(MATERIAL_STATS)마다 {성능, 기본, 상한}.
+    상한은 정제 칸 '강화 상한'({성능: 상한}, 강화로 오르는 양의 한도). 값이 없으면 None.
+    기대값 합(재료마다 기대값을 더한 값)은 슬롯을 바꿀 때마다 화면(static/ship_builder.js)에서 더한다."""
+    caps = rec.get("강화 상한") or {}
+    return [{"성능": s, "기본": rec.get(s), "상한": caps.get(s)} for s in MATERIAL_STATS]
+
+
 def fits_ship(mat: dict, ship: dict) -> bool:
     """선박 재료의 장착 조건(선박 크기 소형/중형/대형, 추진 방식)이 배와 맞는지. 조건이 비었으면 모든 배."""
     size, drive = mat.get("장착 선박 크기"), mat.get("장착 추진 방식")
@@ -87,7 +108,8 @@ def slot_materials(rows, ship: dict) -> dict[str, list[dict]]:
     for r in rows:
         if r["재료 종류"] in kinds and fits_ship(r, ship):
             out[r["재료 종류"]].append({"item_id": r["item_id"], "name": r["name"], "종류": r["재료 종류"],
-                                     "성능": _range_text(r.get("성능 범위"))})
+                                     "성능": _range_text(r.get("성능 범위")),
+                                     "기대": material_expect(r.get("성능 범위"))})
     for v in out.values():
         v.sort(key=lambda x: (x["name"] or "", x["item_id"]))
     return out

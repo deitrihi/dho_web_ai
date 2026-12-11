@@ -1,7 +1,9 @@
 # ship_builder.py의 선박 선택 목록 묶음·정렬 테스트
 import unittest
 
-from ship_builder import bonus_grades, enhance_rows, group_bonuses, group_ships, ship_spec, slot_materials
+from ship_builder import (
+    bonus_grades, enhance_rows, group_bonuses, group_ships, material_expect, result_stats, ship_spec, slot_materials,
+)
 
 
 def ship(item_id, name, size, kind="전투용"):
@@ -111,6 +113,30 @@ class SlotMaterialsTest(unittest.TestCase):
         out = slot_materials(self.ROWS, {"선박 크기": "대형1", "추진 방식": "범선"})
         self.assertEqual(out["일반"][0]["성능"], "내구도 40~60, 선회 -2~0")
         self.assertEqual(out["돛"][0]["성능"], "세로돛 0~10")
+
+    def test_expect_attached(self):
+        out = slot_materials(self.ROWS, {"선박 크기": "대형1", "추진 방식": "범선"})
+        self.assertEqual(out["돛"][0]["기대"], {"세로돛": 5})
+
+
+class EnhanceResultTest(unittest.TestCase):
+    def test_expect_uses_refined_value(self):
+        self.assertEqual(material_expect({"세로돛": {"최소": 10, "최대": 25, "기대": 17.5}}), {"세로돛": 17.5})
+
+    def test_expect_falls_back_to_midpoint(self):
+        self.assertEqual(material_expect({"선회": {"최소": -2, "최대": 0}, "내구도": {"최소": 5, "최대": 10}}),
+                         {"선회": -1, "내구도": 7.5})
+        self.assertEqual(material_expect({"선회": {"최소": None, "최대": 3}}), {})
+        self.assertEqual(material_expect(None), {})
+
+    def test_result_stats_base_and_cap(self):
+        rows = result_stats({"내구도": 620, "세로돛": 150, "강화 상한": {"내구도": 120, "조력": 0}})
+        self.assertEqual([r["성능"] for r in rows],
+                         ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "포실", "창고"])
+        self.assertEqual(rows[0], {"성능": "내구도", "기본": 620, "상한": 120})
+        self.assertEqual(rows[1]["상한"], None)
+        self.assertEqual(rows[2]["기본"], None)
+        self.assertEqual(rows[3]["상한"], 0)
 
 
 class EnhanceRowsTest(unittest.TestCase):

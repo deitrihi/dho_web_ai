@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_builder.py`, `dho_webapp.py`, `templates/ship_builder.html`, `static/ship_builder.js` — 선박 빌더에 강화 결과 섹션 추가(넣은 재료 기대값 합, 강화 상한 표시·초과 표시, 사용한 재료 개수)
+- `test_ship_builder.py` — 재료 기대값·강화 결과 칸 테스트
+- `plan/checklist/context-notes-ship-builder.md` — 강화 결과 단계 기록
+
 ## 2026-12-11 | 1674b0b
 
 - `ship_builder.py`, `templates/ship_builder.html`, `static/ship_builder.js` — 선박 빌더 강화에서 재강화 줄을 빼고 '강화 추가' 버튼(추가 줄 지우기, 주소에 add 유지) 추가
