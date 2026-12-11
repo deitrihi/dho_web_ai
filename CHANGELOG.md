@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | 71ce464
 
 - `context-notes-ship-builder.md`, `claude_logs/선박-빌더.md` — 선체 재료 제외와 빌더 범위(이미 만든 배의 그레이드·강화) 확인 기록
 
