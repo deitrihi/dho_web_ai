@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_builder.py`, `dho_webapp.py`, `templates/ship_builder.html` — 선박 빌더에서 고른 배의 기본 스펙(분류·레벨·기본 재질·강화 횟수, 기본 성능·적재 표) 표시
+- `test_ship_builder.py` — 기본 스펙 값 테스트
+- `plan/checklist/context-notes-ship-builder.md` — 기본 스펙 단계 기록
+
 ## 2026-12-11 | 50b8d6f
 
 - `templates/base.html` — 좌측 메뉴 아래에 '선박 빌더' 버튼 추가

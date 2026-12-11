@@ -57,7 +57,7 @@ from compare import (
     parse_material_choices, parse_number, ship_material_id,
 )
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
-from ship_builder import group_ships
+from ship_builder import group_ships, ship_spec
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
 ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
@@ -5223,14 +5223,21 @@ def sell_prices_page():
 
 @app.route("/ship-builder")
 def ship_builder_page():
-    """선박 빌더(plan-ship-builder.md) — 맨 위에서 정제 선박(refined.ship)을 고른다. 고른 배는 ?ship=<item_id>로 유지."""
+    """선박 빌더(plan-ship-builder.md) — 맨 위에서 정제 선박(refined.ship)을 고르고, 고른 배의 기본 스펙을 아래에 보인다.
+    고른 배는 ?ship=<item_id>로 유지."""
     db = get_db()
     groups = []
     if _refined_table_exists(db, "ship"):
         groups = group_ships(db.execute('SELECT item_id, name, "선박 크기", "용도" FROM refined.ship').fetchall())
     ship_id = request.args.get("ship", "")
     selected = next((s for g in groups for s in g["ships"] if str(s["item_id"]) == ship_id), None)
-    return render_template("ship_builder.html", groups=groups, selected=selected)
+    spec = None
+    if selected:  # 고른 배의 기본 스펙(정제 선박 행)
+        rec = db.execute("SELECT * FROM refined.ship WHERE item_id = %s", (selected["item_id"],)).fetchone()
+        mat = rec["기본 재질"]
+        names = _item_names(db, [("shipBaseMaterial", mat)]) if mat is not None else {}
+        spec = ship_spec(rec, names.get(("shipBaseMaterial", mat)))
+    return render_template("ship_builder.html", groups=groups, selected=selected, spec=spec)
 
 
 def _wiki_cors(resp):
