@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-11 | ef5fc40
 
 - `ship_builder.py`, `dho_webapp.py`, `templates/ship_builder.html`, `static/ship_builder.js` — 선박 빌더 그레이드 입력(최종 그레이드, 1·3·6G 보너스)과 강화 입력(줄마다 슬롯 4칸, 슬롯 종류에 맞는 재료 고르기, 주소에 선택 유지)
 - `test_ship_builder.py` — 보너스 그레이드, 보너스 묶음, 슬롯 재료 거르기, 강화 줄 테스트
