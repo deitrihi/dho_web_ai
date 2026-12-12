@@ -922,9 +922,20 @@ def chat_ai():
     return render_template("chat.html", chat_url=CHAT_URL)
 
 
+SHIP_SIZE_ORDER = ["소형1", "소형2", "중형", "대형1", "대형2"]  # draft_ship_schema.SIZE_HELM 순서
+
+
 @app.route("/ship-build")
 def ship_build():
-    return render_template("ship_build.html")
+    """선박 빌드. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다."""
+    ships = get_db().execute(
+        'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."세로돛", s."가로돛", '
+        's."선회", s."내파", s."창고" FROM refined.ship s '
+        "JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = s.item_id ORDER BY ic.name").fetchall()
+    sizes = {s["선박 크기"] for s in ships if s["선박 크기"]}
+    sizes = sorted(sizes, key=lambda v: (SHIP_SIZE_ORDER.index(v) if v in SHIP_SIZE_ORDER else len(SHIP_SIZE_ORDER), v))
+    drives = sorted({s["추진 방식"] for s in ships if s["추진 방식"]})
+    return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당

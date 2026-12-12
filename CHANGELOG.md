@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 선박 빌드 라우트에서 정제 선박 목록(`refined.ship`)과 크기·추진 방식 선택지 전달
+- `templates/ship_build.html` — "선박 선택" 버튼과 검색 팝업(크기·추진 방식·선박명 AND, 결과 목록) 추가
+- `plan-ship-build.md`, `checklist-ship-build.md`, `context-notes-ship-build.md` — 선박 빌드 작업 기록
+
 ## 2026-12-12 | 137f0bb
 
 - `dho_webapp.py`, `templates/ship_build.html` — 선박 빌드 페이지(`/ship-build`) 뼈대 추가

@@ -1,14 +1,81 @@
-{# 선박 빌드 페이지(내용은 아직 없음) #}
+{# 선박 빌드 페이지 — '선박 선택' 팝업에서 크기·추진 방식·이름으로 선박을 거른다 #}
 {% extends "base.html" %}
 {% block title %}선박 빌드 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">선박 빌드</li>
 {% endblock %}
 {% block content %}
-  <div class="card">
-    <div class="card-header">
-      <h1 class="h5 mb-0">선박 빌드</h1>
+  <button type="button" class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#ship-select-modal">선박 선택</button>
+
+  <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="ship-select-title">선박 선택</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex flex-wrap gap-2 mb-3">
+            <select class="form-select form-select-sm w-auto" id="ship-filter-size" aria-label="선박 크기">
+              <option value="">선박 크기 전체</option>
+              {% for v in sizes %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+            </select>
+            <select class="form-select form-select-sm w-auto" id="ship-filter-drive" aria-label="추진 방식">
+              <option value="">추진 방식 전체</option>
+              {% for v in drives %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+            </select>
+            <input type="search" class="form-control form-control-sm w-auto" id="ship-filter-name" placeholder="선박명" aria-label="선박명">
+            <span class="small text-body-secondary align-self-center" id="ship-filter-count"></span>
+          </div>
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead>
+              <tr>
+                <th>선박명</th><th>용도</th><th>추진 방식</th>
+                <th class="text-end">세로돛</th><th class="text-end">가로돛</th>
+                <th class="text-end">선회</th><th class="text-end">내파</th><th class="text-end">창고</th>
+              </tr>
+            </thead>
+            <tbody id="ship-filter-rows"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
-    <div class="card-body text-body-secondary">준비 중입니다.</div>
   </div>
+
+  <script id="ship-data" type="application/json">{{ ships | tojson }}</script>
+  <script>
+    (() => {
+      const ships = JSON.parse(document.getElementById("ship-data").textContent);
+      const size = document.getElementById("ship-filter-size");
+      const drive = document.getElementById("ship-filter-drive");
+      const name = document.getElementById("ship-filter-name");
+      const body = document.getElementById("ship-filter-rows");
+      const count = document.getElementById("ship-filter-count");
+      const norm = (s) => (s || "").replace(/\s/g, "").toLowerCase();
+      const cell = (v, end) => {
+        const td = document.createElement("td");
+        td.textContent = v ?? "";
+        if (end) td.className = "text-end";
+        return td;
+      };
+      function render() {
+        const q = norm(name.value);
+        const rows = ships.filter((s) =>
+          (!size.value || s["선박 크기"] === size.value) &&
+          (!drive.value || s["추진 방식"] === drive.value) &&
+          (!q || norm(s.name).includes(q)));
+        body.replaceChildren(...rows.map((s) => {
+          const tr = document.createElement("tr");
+          tr.append(cell(s.name), cell(s["용도"]), cell(s["추진 방식"]),
+                    ...["세로돛", "가로돛", "선회", "내파", "창고"].map((k) => cell(s[k], true)));
+          return tr;
+        }));
+        count.textContent = `${rows.length}척`;
+      }
+      size.addEventListener("change", render);
+      drive.addEventListener("change", render);
+      name.addEventListener("input", render);
+      render();
+    })();
+  </script>
 {% endblock %}
