@@ -70,7 +70,7 @@
           </div>
         </div>
       </div>
-      {# 선실·포실 개조: 기본 수치의 50%~150%(선실은 필요 선원 아래로 못 내림), 늘고 준 만큼 창고에서 가져오고 돌려준다 #}
+      {# 선실·포실 개조: 기본 수치의 50%~150%(선실은 필요 선원의 120% 아래로 못 내림), 늘고 준 만큼 창고에서 가져오고 돌려준다 #}
       {% for key, label in [("cabin", "선실 개조"), ("gun", "포실 개조")] %}
         <div class="row g-2 mt-2">
           <label class="col-auto col-form-label col-form-label-sm load-label" for="ship-{{ key }}-value">{{ label }}</label>
@@ -371,10 +371,10 @@
       }
       let capPct = 100;  // 용량 %(소수점 버림)
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
-      // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
+      // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원의 120%(내림) 이상(단, 기본 선실보다 높이진 않음). 창고 = 적재량 − 선실 − 포실(0 미만 불가)
       function renderRooms(total) {
         const c0 = selected["선실"] || 0, g0 = selected["포실"] || 0;
-        const cMin = Math.max(Math.floor(c0 / 2), selected["필요 선원"] || 0), cMax = Math.floor(c0 * 3 / 2);
+        const cMin = Math.min(c0, Math.max(Math.floor(c0 / 2), Math.floor((selected["필요 선원"] || 0) * 12 / 10))), cMax = Math.floor(c0 * 3 / 2);
         const gMin = Math.floor(g0 / 2), gMax = Math.floor(g0 * 3 / 2);
         const cabin = clamp(cabinInput.value, cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
         const gun = clamp(gunInput.value, gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
