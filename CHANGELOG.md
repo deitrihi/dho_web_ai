@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | 64de136
 
 - `templates/ship_build.html` — 적재량 증감 %·페널티가 없을 때 빈 줄이 남던 문제 수정
 
