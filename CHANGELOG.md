@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 3c7c6e2
 
 - `templates/public_index.html` — 공개 첫 화면에 선박 빌드 카드 추가
 
