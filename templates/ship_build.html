@@ -79,6 +79,14 @@
         if (end) td.className = "text-end";
         return td;
       };
+      // '철 (내구도 140%, 돛 95%)' — 세 배율이 같으면 '너도밤나무 (100%)'처럼 하나로
+      function materialLabel(s) {
+        const d = s["내구도(%)"], v = s["세로돛(%)"], h = s["가로돛(%)"];
+        if (!s["기본 재질"] || d == null) return s["기본 재질"];
+        if (d === v && v === h) return `${s["기본 재질"]} (${d}%)`;
+        const sail = v === h ? `돛 ${v}%` : `세로돛 ${v}%, 가로돛 ${h}%`;
+        return `${s["기본 재질"]} (내구도 ${d}%, ${sail})`;
+      }
       // 목록에서 고른 선박을 페이지 카드에 표시하고 팝업을 닫는다
       function select(s) {
         const link = document.getElementById("ship-selected-name");
@@ -91,7 +99,7 @@
           th.textContent = k;
           return th;
         }));
-        document.getElementById("ship-selected-values").replaceChildren(cell(s["기본 재질"]), ...STATS.map((k) => cell(s[k])));
+        document.getElementById("ship-selected-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => cell(s[k])));
         // 둘째 줄: 재질 배율(내구도·세로돛·가로돛 %)을 걷어내 100% 재질(너도밤나무) 기준으로 되돌린 값
         const beech = document.getElementById("ship-selected-beech");
         beech.replaceChildren(cell("너도밤나무 (100%)"), ...STATS.map((k) => {
