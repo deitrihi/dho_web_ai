@@ -39,6 +39,8 @@
            href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록">레시피</a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.sea_survey_draw') %}active{% endif %}"
            href="{{ url_for('public.sea_survey_draw') }}" title="내 지도에 해역조사 경로 그리기">해역조사</a>
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('ship_build')) %}active{% endif %}"
+           href="{{ url_for('ship_build') }}" title="선박 빌드 목록·공개 빌드">선박 빌드</a>
         {% if current_user %}
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('saved_list')) %}active{% endif %}"
            href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
@@ -135,7 +137,7 @@
         <button type="button" class="btn btn-sm btn-secondary mt-2" data-bs-toggle="modal" data-bs-target="#sea-survey-draw-modal">내 지도에 해역조사 그리기</button>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('sell_prices_page') %}active{% endif %}"
            href="{{ url_for('sell_prices_page') }}">교역품 매각 단가</a>
-        <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('ship_build') %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('ship_build')) %}active{% endif %}"
            href="{{ url_for('ship_build') }}">선박 빌드</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>

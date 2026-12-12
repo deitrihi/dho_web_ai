@@ -206,6 +206,16 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
         "last_used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)"
     )
+    # 선박 빌드 저장(plan-ship-build-save.md) — data는 화면 입력 상태(JSON), 계산 결과는 열 때 다시 계산한다.
+    # is_public이면 공개 사이트에서 누구나 보고 복사할 수 있다. ship_id는 items_core item_id(재크롤링에도 유지).
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS ship_builds ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "name TEXT NOT NULL, ship_id INTEGER NOT NULL, data JSONB NOT NULL, is_public BOOLEAN NOT NULL DEFAULT false, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS ship_builds_user_idx ON ship_builds (user_id, updated_at DESC)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS ship_builds_public_idx ON ship_builds (updated_at DESC) WHERE is_public")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -245,6 +255,7 @@ PUBLIC_MIRRORED = {
     "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
+    "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
 }
 
 
@@ -925,9 +936,128 @@ def chat_ai():
 SHIP_SIZE_ORDER = ["소형1", "소형2", "중형", "대형1", "대형2"]  # draft_ship_schema.SIZE_HELM 순서
 
 
+SHIP_BUILDS_PER_PAGE = 20
+
+
 @app.route("/ship-build")
 def ship_build():
-    """선박 빌드. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다."""
+    """선박 빌드 목록 — 내 빌드 / 공개 빌드 탭, 최근 수정순 페이징. 비로그인은 공개 빌드만."""
+    user = current_user()
+    tab = request.args.get("tab") or ("mine" if user else "public")
+    if tab not in ("mine", "public"):
+        tab = "public"
+    page = max(1, request.args.get("page", 1, type=int))
+    rows, total = [], 0
+    if tab == "public" or user:
+        where, params = ("b.is_public", []) if tab == "public" else ("b.user_id = %s", [user["id"]])
+        db = get_db()
+        total = db.execute(f"SELECT COUNT(*) AS n FROM ship_builds b WHERE {where}", params).fetchone()["n"]
+        rows = db.execute(
+            "SELECT b.id, b.name, b.is_public, b.updated_at, b.user_id, ic.name AS ship_name, "
+            "COALESCE(u.name, '익명') AS author FROM ship_builds b JOIN users u ON u.id = b.user_id "
+            "LEFT JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = b.ship_id "
+            f"WHERE {where} ORDER BY b.updated_at DESC, b.id DESC LIMIT %s OFFSET %s",
+            [*params, SHIP_BUILDS_PER_PAGE, (page - 1) * SHIP_BUILDS_PER_PAGE]).fetchall()
+    total_pages = max(1, (total + SHIP_BUILDS_PER_PAGE - 1) // SHIP_BUILDS_PER_PAGE)
+    return render_template("ship_build_list.html", rows=rows, tab=tab, page=page, total_pages=total_pages, total=total)
+
+
+def _visible_ship_build(build_id: int) -> dict:
+    """본인 빌드이거나 공개 빌드만. 그 밖은 있는지도 알리지 않고 404."""
+    user = current_user()
+    row = get_db().execute(
+        "SELECT id, user_id, name, ship_id, data, is_public FROM ship_builds "
+        "WHERE id = %s AND (is_public OR user_id = %s)", (build_id, user["id"] if user else None)).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+@app.route("/ship-build/new")
+def ship_build_new():
+    return ship_build_editor(None)
+
+
+@app.route("/ship-build/<int:build_id>")
+def ship_build_view(build_id):
+    return ship_build_editor(_visible_ship_build(build_id))
+
+
+@app.route("/ship-build/save", methods=["POST"])
+def ship_build_save():
+    """빌드 저장 — id가 없으면 새로 만들고, 있으면 본인 빌드만 덮어쓴다. {id, url}을 돌려준다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    data, build_id = body.get("data"), body.get("id")
+    if (not isinstance(data, dict) or len(json.dumps(data)) > 20_000
+            or not isinstance(data.get("ship_id"), int) or isinstance(data.get("ship_id"), bool)
+            or (build_id is not None and (not isinstance(build_id, int) or isinstance(build_id, bool)))):
+        abort(400)
+    db = get_db()
+    ship = db.execute("SELECT name FROM items_core WHERE category = 'ship' AND item_id = %s", (data["ship_id"],)).fetchone()
+    if ship is None:
+        abort(400)
+    name = str(body.get("name") or "").strip()[:100] or ship["name"]
+    is_public = body.get("is_public") is True
+    wdb = get_write_db()
+    try:
+        if build_id is None:
+            build_id = wdb.execute(
+                "INSERT INTO ship_builds (user_id, name, ship_id, data, is_public) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (user["id"], name, data["ship_id"], json.dumps(data, ensure_ascii=False), is_public)).fetchone()[0]
+        elif wdb.execute(
+                "UPDATE ship_builds SET name = %s, ship_id = %s, data = %s, is_public = %s, updated_at = now() "
+                "WHERE id = %s AND user_id = %s",
+                (name, data["ship_id"], json.dumps(data, ensure_ascii=False), is_public, build_id, user["id"])).rowcount == 0:
+            abort(404)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"id": build_id, "url": url_for("ship_build_view", build_id=build_id)}
+
+
+@app.route("/ship-build/<int:build_id>/copy", methods=["POST"])
+def ship_build_copy(build_id):
+    """보이는 빌드(본인 또는 공개)를 내 비공개 빌드로 복사하고 복사본을 연다."""
+    user = current_user()
+    if user is None:
+        if not LOGIN_ENABLED:
+            abort(403)
+        return redirect(url_for("login", next=url_for("ship_build_view", build_id=build_id)))
+    src = _visible_ship_build(build_id)
+    wdb = get_write_db()
+    try:
+        new_id = wdb.execute(
+            "INSERT INTO ship_builds (user_id, name, ship_id, data) VALUES (%s, %s, %s, %s) RETURNING id",
+            (user["id"], (src["name"] + " (복사)")[:100], src["ship_id"], json.dumps(src["data"], ensure_ascii=False)),
+        ).fetchone()[0]
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("ship_build_view", build_id=new_id))
+
+
+@app.route("/ship-build/<int:build_id>/delete", methods=["POST"])
+def ship_build_delete(build_id):
+    user = current_user()
+    if user is None:
+        abort(403)
+    wdb = get_write_db()
+    try:
+        deleted = wdb.execute("DELETE FROM ship_builds WHERE id = %s AND user_id = %s", (build_id, user["id"])).rowcount
+        wdb.commit()
+    finally:
+        wdb.close()
+    if not deleted:
+        abort(404)
+    return redirect(url_for("ship_build", tab="mine"))
+
+
+def ship_build_editor(build: dict | None):
+    """선박 빌드 화면. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다.
+    build가 있으면 저장된 입력 상태를 복원하고, 본인 빌드가 아니면 읽기 전용(복사만)."""
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
         's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", '
@@ -962,8 +1092,11 @@ def ship_build():
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
+    user = current_user()
+    owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
-                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials)
+                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
+                           build=build, readonly=build is not None and not owner)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당
@@ -6090,6 +6223,12 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/saved/<int:saved_id>/route-done", "saved_route_done", saved_route_done, ["PUT"], None),
     ("/share", "share_create", share_create, ["POST"], None),
     ("/s/<token>", "share_view", share_view, None, None),
+    ("/ship-build", "ship_build", ship_build, None, None),
+    ("/ship-build/new", "ship_build_new", ship_build_new, None, None),
+    ("/ship-build/<int:build_id>", "ship_build_view", ship_build_view, None, None),
+    ("/ship-build/save", "ship_build_save", ship_build_save, ["POST"], None),
+    ("/ship-build/<int:build_id>/copy", "ship_build_copy", ship_build_copy, ["POST"], None),
+    ("/ship-build/<int:build_id>/delete", "ship_build_delete", ship_build_delete, ["POST"], None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)

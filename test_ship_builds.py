@@ -1,0 +1,140 @@
+# 선박 빌드 저장·수정·공개·복사·삭제 테스트 (DATABASE_URL의 Postgres 필요)
+import json
+import os
+import re
+import unittest
+
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("ALLOWED_EMAILS", "Editor@Example.com")
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+
+import psycopg
+
+import dho_webapp
+
+BASE = "https://dho.test"
+LINK_RE = re.compile(r'(?:href|action|data-[a-z-]*url)="(/[^"]*)"')
+
+
+def make_user(sub):
+    with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+        return conn.execute(
+            "INSERT INTO users (google_sub, email, name) VALUES (%s, %s, %s) "
+            "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email RETURNING id",
+            (sub, f"{sub}@example.com", sub),
+        ).fetchone()[0]
+
+
+def q(sql, args=()):
+    with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+        return conn.execute(sql, args).fetchall()
+
+
+class ShipBuildTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.a = make_user("test-sub-shipbuild-a")  # 허용 계정
+        cls.b = make_user("test-sub-shipbuild-b")  # 공개 사이트만 쓰는 로그인 사용자
+        dho_webapp.ALLOWED_EMAILS.add("test-sub-shipbuild-a@example.com")
+        cls.ship, cls.ship_name = q("SELECT s.item_id, ic.name FROM refined.ship s JOIN items_core ic "
+                                    "ON ic.category = 'ship' AND ic.item_id = s.item_id ORDER BY s.item_id LIMIT 1")[0]
+
+    @classmethod
+    def tearDownClass(cls):
+        dho_webapp.ALLOWED_EMAILS.discard("test-sub-shipbuild-a@example.com")
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-shipbuild-%'")  # ship_builds는 CASCADE
+
+    def client(self, user_id=None):
+        c = dho_webapp.app.test_client()
+        if user_id:
+            with c.session_transaction(base_url=BASE) as s:
+                s["user_id"] = user_id
+        return c
+
+    def save(self, user_id, prefix="", **body):
+        body.setdefault("data", {"ship_id": self.ship, "rank": 20, "enh": [["", "", "", ""]]})
+        return self.client(user_id).post(f"{prefix}/ship-build/save", json=body, base_url=BASE)
+
+    def test_save_requires_login_and_valid_ship(self):
+        self.assertEqual(self.save(None, "/public").status_code, 401)
+        self.assertEqual(self.save(self.b, "/public", data={"ship_id": -1}).status_code, 400)
+        self.assertEqual(self.save(self.b, "/public", data="x").status_code, 400)
+
+    def test_create_update_and_name_default(self):
+        r = self.save(self.a)
+        self.assertEqual(r.status_code, 200)
+        bid = r.get_json()["id"]
+        self.assertEqual(r.get_json()["url"], f"/ship-build/{bid}")
+        self.assertEqual(q("SELECT name, is_public FROM ship_builds WHERE id = %s", (bid,))[0], (self.ship_name, False))
+        # 본인은 덮어쓰기, 남은 404
+        self.assertEqual(self.save(self.a, id=bid, name="내 빌드", is_public=True).status_code, 200)
+        self.assertEqual(self.save(self.b, "/public", id=bid, name="남의 것").status_code, 404)
+        self.assertEqual(q("SELECT name, is_public FROM ship_builds WHERE id = %s", (bid,))[0], ("내 빌드", True))
+
+    def test_visibility_readonly_and_copy(self):
+        private = self.save(self.a, name="비공개").get_json()["id"]
+        public = self.save(self.a, name="공개", is_public=True).get_json()["id"]
+        # 비공개는 본인만, 공개는 비로그인도
+        self.assertEqual(self.client(self.b).get(f"/public/ship-build/{private}", base_url=BASE).status_code, 404)
+        self.assertEqual(self.client(self.a).get(f"/ship-build/{private}", base_url=BASE).status_code, 200)
+        html = self.client().get(f"/public/ship-build/{public}", base_url=BASE).get_data(as_text=True)
+        self.assertIn("fieldset id=\"ship-build-form\" disabled", html)
+        self.assertNotIn('id="ship-save"', html)
+        self.assertIn("로그인</a>하면 내 빌드로 복사", html)
+        self.assertNotIn("/ship/", html)  # 공개 사이트에는 선박 상세 링크 없음
+        # 로그인한 남은 복사 → 내 비공개 빌드로
+        html = self.client(self.b).get(f"/public/ship-build/{public}", base_url=BASE).get_data(as_text=True)
+        self.assertIn(f'action="/public/ship-build/{public}/copy"', html)
+        r = self.client(self.b).post(f"/public/ship-build/{public}/copy", base_url=BASE)
+        self.assertEqual(r.status_code, 302)
+        copy_id = int(r.headers["Location"].rsplit("/", 1)[1])
+        row = q("SELECT user_id, name, is_public, data FROM ship_builds WHERE id = %s", (copy_id,))[0]
+        self.assertEqual(row[:3], (self.b, "공개 (복사)", False))
+        self.assertEqual(row[3]["ship_id"], self.ship)
+        html = self.client(self.b).get(f"/public/ship-build/{copy_id}", base_url=BASE).get_data(as_text=True)
+        self.assertIn('id="ship-save"', html)
+        self.assertNotIn("disabled>", html.split('id="ship-build-form"')[1][:20])
+        # 비공개는 복사 불가
+        self.assertEqual(self.client(self.b).post(f"/public/ship-build/{private}/copy", base_url=BASE).status_code, 404)
+
+    def test_delete_owner_only(self):
+        bid = self.save(self.a, is_public=True).get_json()["id"]
+        self.assertEqual(self.client(self.b).post(f"/public/ship-build/{bid}/delete", base_url=BASE).status_code, 404)
+        r = self.client(self.a).post(f"/ship-build/{bid}/delete", base_url=BASE)
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/ship-build?tab=mine"))
+        self.assertEqual(q("SELECT COUNT(*) FROM ship_builds WHERE id = %s", (bid,))[0][0], 0)
+
+    def test_list_tabs_and_paging(self):
+        mine = [self.save(self.b, "/public", name=f"목록{i}", is_public=(i == 0)).get_json()["id"] for i in range(3)]
+        html = self.client(self.b).get("/public/ship-build", base_url=BASE).get_data(as_text=True)  # 기본 = 내 빌드
+        for bid in mine:
+            self.assertIn(f'href="/public/ship-build/{bid}"', html)
+        self.assertEqual(html.count('href="/public/ship-build/new"'), 2)  # 상·하단 새 빌드
+        leaks = {h for h in LINK_RE.findall(html) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+        self.assertEqual(leaks, set())
+        # 비로그인: 공개 탭 기본, 공개 빌드만, 내 빌드 탭은 로그인 안내
+        anon = self.client().get("/public/ship-build", base_url=BASE).get_data(as_text=True)
+        self.assertIn(f'href="/public/ship-build/{mine[0]}"', anon)
+        self.assertNotIn(f'href="/public/ship-build/{mine[1]}"', anon)
+        self.assertIn("로그인</a>하면 내 빌드를", self.client().get("/public/ship-build?tab=mine", base_url=BASE).get_data(as_text=True))
+        # 페이징
+        old = dho_webapp.SHIP_BUILDS_PER_PAGE
+        dho_webapp.SHIP_BUILDS_PER_PAGE = 2
+        try:
+            p2 = self.client(self.b).get("/public/ship-build?tab=mine&page=2", base_url=BASE).get_data(as_text=True)
+        finally:
+            dho_webapp.SHIP_BUILDS_PER_PAGE = old
+        self.assertIn("2 / 2", p2)
+        self.assertIn(f'href="/public/ship-build/{mine[0]}"', p2)  # 가장 오래된 것이 2쪽
+
+    def test_full_site_still_gated(self):
+        r = self.client(self.b).get("/ship-build", base_url=BASE)
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.client(self.a).get("/ship-build/new", base_url=BASE).status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

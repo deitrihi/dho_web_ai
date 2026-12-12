@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — `ship_builds` 테이블, 선박 빌드 목록(내 빌드/공개 빌드 탭·페이징)·새 빌드·열기·저장·복사·삭제 라우트, 공개 사이트(/public/ship-build)에도 등록
+- `templates/ship_build_list.html` — 선박 빌드 목록(상·하단 새 빌드 버튼) 신규
+- `templates/ship_build.html` — 하단 저장 막대(이름·공개하기·저장·삭제 / 남의 빌드는 복사), 저장된 입력 상태 복원, 남의 빌드 읽기 전용, 공개 사이트에선 선박 상세 링크 없음
+- `templates/base.html` — 공개 사이트 메뉴에 선박 빌드 추가, 좌측 메뉴 선박 빌드가 하위 주소에서도 활성
+- `test_ship_builds.py` — 저장·수정·공개·복사·삭제·목록 테스트 신규
+- `plan-ship-build-save.md`, `checklist-ship-build-save.md`, `context-notes-ship-build-save.md` — 계획·결정 기록
+
 ## 2026-12-13 | 081d62a
 
 - `templates/ship_build.html` — 선박 선택 팝업 위에 최근 선택한 선박 5척 버튼(브라우저 localStorage, 누르면 바로 선택)

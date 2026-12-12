@@ -1,0 +1,61 @@
+{# 선박 빌드 목록 — 내 빌드 / 공개 빌드 탭, 페이징, 상·하단 새 빌드 버튼 #}
+{% extends "base.html" %}
+{% block title %}선박 빌드 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">선박 빌드</li>
+{% endblock %}
+{% block content %}
+  {% macro new_build() %}<a class="btn btn-primary" href="{{ url_for('ship_build_new') }}">새 빌드</a>{% endmacro %}
+  {% macro pager() %}
+    {% if total_pages > 1 %}
+      <div class="d-flex gap-3 align-items-center small">
+        {% if page > 1 %}<a href="{{ url_for('ship_build', tab=tab, page=page - 1) }}">« 이전</a>{% endif %}
+        <span>{{ page }} / {{ total_pages }}</span>
+        {% if page < total_pages %}<a href="{{ url_for('ship_build', tab=tab, page=page + 1) }}">다음 »</a>{% endif %}
+      </div>
+    {% endif %}
+  {% endmacro %}
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">{{ new_build() }}<span class="ms-auto">{{ pager() }}</span></div>
+  <div class="card">
+    <div class="card-header">
+      <ul class="nav nav-tabs card-header-tabs">
+        <li class="nav-item"><a class="nav-link {% if tab == 'mine' %}active{% endif %}" href="{{ url_for('ship_build', tab='mine') }}">내 빌드</a></li>
+        <li class="nav-item"><a class="nav-link {% if tab == 'public' %}active{% endif %}" href="{{ url_for('ship_build', tab='public') }}">공개 빌드</a></li>
+      </ul>
+    </div>
+    {% if tab == 'mine' and not current_user %}
+      <div class="card-body">
+        <p class="text-body-secondary mb-0">
+          {% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 내 빌드를 저장하고 볼 수 있습니다.{% else %}로그인하면 내 빌드를 저장하고 볼 수 있습니다.{% endif %}
+        </p>
+      </div>
+    {% elif rows %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr><th>빌드 이름</th><th>선박</th>{% if tab == 'public' %}<th>작성자</th>{% else %}<th>공개</th>{% endif %}<th class="text-end">수정</th></tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td><a href="{{ url_for('ship_build_view', build_id=r['id']) }}">{{ r['name'] }}</a></td>
+                <td>{{ r['ship_name'] or '' }}</td>
+                {% if tab == 'public' %}
+                  <td>{{ r['author'] }}{% if current_user and r['user_id'] == current_user['id'] %} <span class="badge text-bg-secondary">나</span>{% endif %}</td>
+                {% else %}
+                  <td>{% if r['is_public'] %}<span class="badge text-bg-primary">공개</span>{% else %}<span class="text-body-secondary small">비공개</span>{% endif %}</td>
+                {% endif %}
+                <td class="text-end small text-body-secondary text-nowrap">{{ r['updated_at'] | kst }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body">
+        <p class="text-body-secondary mb-0">{% if tab == 'mine' %}저장한 빌드가 없습니다. "새 빌드"로 만들어 저장하세요.{% else %}공개된 빌드가 없습니다.{% endif %}</p>
+      </div>
+    {% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center mt-3">{{ new_build() }}<span class="ms-auto">{{ pager() }}</span></div>
+{% endblock %}

@@ -2,10 +2,15 @@
 {% extends "base.html" %}
 {% block title %}선박 빌드 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
-  <li class="breadcrumb-item active" aria-current="page">선박 빌드</li>
+  <li class="breadcrumb-item"><a href="{{ url_for('ship_build') }}">선박 빌드</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ build['name'] if build else '새 빌드' }}</li>
 {% endblock %}
 {% block content %}
+  {# 남의 빌드는 읽기 전용 — 복사해서 내 빌드로 만든 뒤 수정한다 #}
+  <fieldset id="ship-build-form" {% if readonly %}disabled{% endif %}>
+  {% if not readonly %}
   <button type="button" class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#ship-select-modal">선박 선택</button>
+  {% endif %}
 
   <div class="card d-none" id="ship-selected">
     <div class="card-header">
@@ -140,6 +145,38 @@
       <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="ship-enh-add" aria-label="강화 추가">+</button>
     </div>
   </div>
+  </fieldset>
+
+  {# 저장 막대 — 본인 빌드·새 빌드는 이름·공개하기·저장(본인 빌드는 삭제도), 남의 빌드는 복사, 비로그인은 로그인 안내 #}
+  <div class="d-flex flex-wrap gap-2 align-items-center mt-3 d-none" id="ship-save-bar">
+    {% if readonly %}
+      {% if current_user %}
+        <form method="post" action="{{ url_for('ship_build_copy', build_id=build['id']) }}">
+          <button type="submit" class="btn btn-primary">복사</button>
+        </form>
+        <span class="small text-body-secondary">내 빌드로 복사한 뒤 수정할 수 있습니다.</span>
+      {% else %}
+        <span class="small text-body-secondary">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 내 빌드로 복사할 수 있습니다.{% else %}로그인하면 내 빌드로 복사할 수 있습니다.{% endif %}</span>
+      {% endif %}
+    {% elif current_user %}
+      <input type="text" class="form-control w-auto" id="ship-save-name" maxlength="100" placeholder="빌드 이름(비우면 선박명)"
+             aria-label="빌드 이름" value="{{ build['name'] if build else '' }}">
+      <div class="form-check mb-0">
+        <input class="form-check-input" type="checkbox" id="ship-save-public" {% if build and build['is_public'] %}checked{% endif %}>
+        <label class="form-check-label" for="ship-save-public">공개하기</label>
+      </div>
+      <button type="button" class="btn btn-primary" id="ship-save">저장</button>
+      <span class="small" id="ship-save-msg"></span>
+      {% if build %}
+        <form method="post" action="{{ url_for('ship_build_delete', build_id=build['id']) }}" class="ms-auto"
+              onsubmit="return confirm('이 빌드를 삭제할까요?')">
+          <button type="submit" class="btn btn-outline-danger">삭제</button>
+        </form>
+      {% endif %}
+    {% else %}
+      <span class="small text-body-secondary">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 빌드를 저장할 수 있습니다.{% else %}로그인하면 빌드를 저장할 수 있습니다.{% endif %}</span>
+    {% endif %}
+  </div>
 
   <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -187,12 +224,16 @@
     #ship-load input[type=number] { -moz-appearance: textfield; }
     #ship-load input[type=number]::-webkit-inner-spin-button,
     #ship-load input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    /* 읽기 전용 빌드: 범위 숫자 링크도 눌리지 않게 */
+    #ship-build-form:disabled #ship-load a { pointer-events: none; }
   </style>
+  {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
   <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
-  <script id="ship-data" type="application/json" data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}">{{ ships | tojson }}</script>
+  <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
+          {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script>
     (() => {
       const dataEl = document.getElementById("ship-data");
@@ -219,10 +260,12 @@
         return `${s["기본 재질"]} (내구도 ${d}%, ${sail})`;
       }
       // 목록에서 고른 선박을 페이지 카드에 표시하고 팝업을 닫는다
-      function select(s) {
+      function select(s, restoring) {
         const link = document.getElementById("ship-selected-name");
         link.textContent = s.name;
-        link.href = dataEl.dataset.itemUrl.replace(/\/0$/, "/" + s.item_id);
+        // 공개 사이트에는 선박 상세가 없어 이름만 보인다
+        if (dataEl.dataset.itemUrl) link.href = dataEl.dataset.itemUrl.replace(/\/0$/, "/" + s.item_id);
+        else link.removeAttribute("href");
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
         const head = () => ["기본 재질", ...STATS].map((k) => {
@@ -247,8 +290,10 @@
         resetEnh();
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
-        bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
-        saveRecent(s);
+        // 저장된 빌드 복원은 Bootstrap(base.html 끝에서 로드)보다 먼저 돌아서 없을 수 있다
+        window.bootstrap?.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
+        document.getElementById("ship-save-bar").classList.remove("d-none");
+        if (!restoring) saveRecent(s);
       }
       // 최근 선택: 선박 item_id를 최신순으로 5개까지 저장하고 팝업 위에 버튼으로 보여준다
       const RECENT_KEY = "shipBuildRecent";
@@ -574,6 +619,60 @@
       name.addEventListener("input", render);
       render();
       renderRecent();
+      // 저장할 입력 상태 — 계산 결과는 저장하지 않고 열 때 다시 계산한다
+      function buildState() {
+        return {
+          ship_id: selected.item_id, rank: Number(rankSel.value), load: Number(loadInput.value),
+          cabin: Number(cabinInput.value), gun: Number(gunInput.value),
+          grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
+          enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
+        };
+      }
+      // 저장된 빌드 복원 — 지금 데이터에 없는 재료·보너스는 select에 없는 값이라 '선택 없음'으로 남는다
+      function restore(d) {
+        const s = shipById.get(d.ship_id);
+        if (!s) return;
+        select(s, true);
+        formSel.value = d.grade_form || "";
+        fillLevels();
+        levelSel.value = d.grade_level || "";
+        updateBonusSlots();
+        bonusSels.forEach((sel, i) => { if (!sel.disabled) sel.value = (d.bonuses || [])[i] || ""; });
+        enhList.replaceChildren();
+        for (const ids of d.enh || []) {
+          addEnh();
+          enhList.lastElementChild.querySelectorAll(".enh-select").forEach((sel, i) => { sel.value = ids[i] || ""; });
+        }
+        rankSel.value = d.rank || 20;
+        loadInput.value = d.load ?? "";
+        cabinInput.value = d.cabin ?? "";
+        gunInput.value = d.gun ?? "";
+        renderLoad();
+      }
+      const savedEl = document.getElementById("ship-build-saved");
+      let buildId = savedEl ? Number(savedEl.dataset.id) : null;
+      if (savedEl) restore(JSON.parse(savedEl.textContent));
+      document.getElementById("ship-save")?.addEventListener("click", async () => {
+        const msg = document.getElementById("ship-save-msg");
+        msg.textContent = "저장 중…";
+        msg.className = "small text-body-secondary";
+        try {
+          const res = await fetch(dataEl.dataset.saveUrl, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({id: buildId, name: document.getElementById("ship-save-name").value,
+                                  is_public: document.getElementById("ship-save-public").checked, data: buildState()}),
+          });
+          if (!res.ok) throw new Error(res.status);
+          const out = await res.json();
+          // 새 빌드는 저장한 빌드 주소로 옮겨 이후 저장이 같은 빌드를 고치게 한다
+          if (buildId === null) { location.href = out.url; return; }
+          msg.textContent = "저장했습니다.";
+          msg.className = "small text-success";
+        } catch (e) {
+          msg.textContent = `저장하지 못했습니다(${e.message}).`;
+          msg.className = "small text-danger";
+        }
+      });
     })();
   </script>
 {% endblock %}
