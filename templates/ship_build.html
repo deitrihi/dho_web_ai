@@ -283,7 +283,7 @@
         return out;
       }
       // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치,
-      // 선실·포실·창고는 적재 변경 뒤의 값에서 시작한다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
+      // 선실·포실·창고는 적재 변경 뒤의 값에서 시작하고, 적재 페널티(세로돛·가로돛·내파)를 뺀다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
       // 늘어난 만큼을 '+ N'으로 따로 붙인다
       function renderFinal() {
         const s = selected, bonus = gradeBonus(), extra = extraBonus();
@@ -294,7 +294,7 @@
           if (s[k] == null) return cell(s[k]);
           const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
           const start = k in rooms ? rooms[k] : Math.round(base * applied / 100);
-          const value = start + (bonus[k] || 0);
+          const value = start + (bonus[k] || 0) - (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
           // 기본 정보 첫 줄(선박 원래 값)보다 달라진 만큼 '1000(▲100)'처럼 붙인다
           const td = cell(value), diff = value - s[k];
           if (diff) {
@@ -348,6 +348,9 @@
         }));
       }
       let rooms = {};  // 적재 변경 뒤 {선실, 포실, 창고} — 최종 결과가 쓴다
+      // 적재 페널티 1단계당 줄어드는 수치 — 최종 결과의 강화 수치(앞 숫자·▲▼)에서 뺀다
+      const PENALTY_PER_LEVEL = {"세로돛": 5, "가로돛": 5, "내파": 1};
+      let penaltyLevel = 0;
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
       function renderRooms(total) {
@@ -380,6 +383,7 @@
         let level = 0;
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
+        penaltyLevel = level;
         renderRooms(v);
         renderFinal();
       }
