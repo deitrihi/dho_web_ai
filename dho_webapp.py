@@ -947,7 +947,13 @@ def ship_build():
         grades.setdefault(r["선박 크기"], {}).setdefault(r["선박 형식"], {})[r["그레이드"]] = r["누적 수치"] or {}
     # tojson이 키를 정렬하므로 형식 순서를 지키려고 [[형식, {그레이드: 누적 수치}], …]로 넘긴다
     grades = {size: list(forms.items()) for size, forms in grades.items()}
-    return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades)
+    # 그레이드 보너스 — 성능 강화 {성능: {선박 크기(소형1…대형2): 값}}가 있는 것만 수치에 반영된다
+    bonuses = get_db().execute('SELECT item_id, name, "분류", "성능 강화" FROM refined."gradeBonus" ORDER BY item_id').fetchall()
+    bonus_groups: dict = {}
+    for b in bonuses:
+        bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
+    return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
+                           bonus_groups=bonus_groups)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당
