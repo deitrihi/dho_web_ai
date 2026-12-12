@@ -50,8 +50,8 @@
     </div>
     <div class="card-body">
       <div class="row g-2 align-items-center mb-3">
-        <label class="col-4 col-form-label col-form-label-sm" for="ship-load-rank">조선 랭크</label>
-        <div class="col-8">
+        <label class="col-auto col-form-label col-form-label-sm load-label" for="ship-load-rank">조선 랭크</label>
+        <div class="col">
           <select class="form-select form-select-sm w-auto" id="ship-load-rank">
             {% for r in range(1, 21) %}<option value="{{ r }}" {% if r == 20 %}selected{% endif %}>{{ r }}</option>{% endfor %}
           </select>
@@ -59,39 +59,39 @@
       </div>
       {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(페널티 1~5단계) #}
       <div class="row g-2">
-        <label class="col-4 col-form-label col-form-label-sm" for="ship-load-value">적재량</label>
-        <div class="col-8">
-          <div class="d-flex align-items-center gap-2">
+        <label class="col-auto col-form-label col-form-label-sm load-label" for="ship-load-value">적재량</label>
+        <div class="col">
+          <div class="d-flex flex-wrap align-items-center column-gap-1 row-gap-1">
             <div class="input-group input-group-sm w-auto">
               <button class="btn btn-outline-secondary" type="button" id="ship-load-minus" aria-label="적재량 줄이기">−</button>
-              <input type="number" class="form-control text-center" id="ship-load-value" style="width: 6rem;">
+              <input type="number" class="form-control text-center" id="ship-load-value" style="width: 3.75rem;">
               <button class="btn btn-outline-secondary" type="button" id="ship-load-plus" aria-label="적재량 늘리기">+</button>
             </div>
             <span class="small" id="ship-load-pct"></span>
+            <span class="small text-body-secondary text-nowrap" id="ship-load-range"></span>
           </div>
-          <div class="small text-body-secondary mt-1" id="ship-load-range"></div>
           <div class="small mt-1" id="ship-load-penalty" style="color: #dc3545;"></div>
         </div>
       </div>
       {# 선실·포실 개조: 기본 수치의 50%~150%(선실은 필요 선원 아래로 못 내림), 늘고 준 만큼 창고에서 가져오고 돌려준다 #}
       {% for key, label in [("cabin", "선실 개조"), ("gun", "포실 개조")] %}
         <div class="row g-2 mt-2">
-          <label class="col-4 col-form-label col-form-label-sm" for="ship-{{ key }}-value">{{ label }}</label>
-          <div class="col-8">
-            <div class="d-flex">
+          <label class="col-auto col-form-label col-form-label-sm load-label" for="ship-{{ key }}-value">{{ label }}</label>
+          <div class="col">
+            <div class="d-flex flex-wrap align-items-center column-gap-1 row-gap-1">
               <div class="input-group input-group-sm w-auto">
                 <button class="btn btn-outline-secondary" type="button" id="ship-{{ key }}-minus" aria-label="{{ label }} 줄이기">−</button>
-                <input type="number" class="form-control text-center" id="ship-{{ key }}-value" style="width: 6rem;">
+                <input type="number" class="form-control text-center" id="ship-{{ key }}-value" style="width: 3.75rem;">
                 <button class="btn btn-outline-secondary" type="button" id="ship-{{ key }}-plus" aria-label="{{ label }} 늘리기">+</button>
               </div>
+              <span class="small text-body-secondary text-nowrap" id="ship-{{ key }}-range"></span>
             </div>
-            <div class="small text-body-secondary mt-1" id="ship-{{ key }}-range"></div>
           </div>
         </div>
       {% endfor %}
       <div class="row g-2 mt-2 align-items-center">
-        <div class="col-4 small">창고</div>
-        <div class="col-8 fw-bold" id="ship-hold-value"></div>
+        <div class="col-auto small load-label">창고</div>
+        <div class="col fw-bold" id="ship-hold-value"></div>
       </div>
     </div>
   </div>
@@ -171,7 +171,14 @@
     </div>
   </div>
 
-  <style>.ship-pick-table tbody tr { cursor: pointer; }</style>
+  <style>
+    .ship-pick-table tbody tr { cursor: pointer; }
+    #ship-load .load-label { width: 4.75rem; }
+    /* −/+ 버튼이 있으니 숫자 칸의 브라우저 기본 화살표는 숨긴다 */
+    #ship-load input[type=number] { -moz-appearance: textfield; }
+    #ship-load input[type=number]::-webkit-inner-spin-button,
+    #ship-load input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
   <script id="ship-data" type="application/json" data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}">{{ ships | tojson }}</script>
@@ -329,6 +336,23 @@
         gunInput.value = selected["포실"] || 0;
         renderLoad();
       }
+      // 범위 숫자: 숫자는 누르면 그 값을 넣는 링크, 기호는 글자. 지금 값과 같은 숫자는 굵게
+      function renderMarks(id, input, parts) {
+        document.getElementById(id).replaceChildren(...parts.map((p) => {
+          if (typeof p !== "number") {
+            const sep = document.createElement("span");
+            sep.className = "mx-1";
+            sep.textContent = p;
+            return sep;
+          }
+          const a = document.createElement("a");
+          a.href = "#";
+          a.className = "link-secondary" + (String(p) === input.value ? " fw-bold" : "");
+          a.textContent = p;
+          a.addEventListener("click", (ev) => { ev.preventDefault(); input.value = p; renderLoad(); });
+          return a;
+        }));
+      }
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
       function renderRooms(total) {
@@ -339,8 +363,8 @@
         const gun = clamp(gunInput.value, gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
         cabinInput.value = cabin;
         gunInput.value = gun;
-        document.getElementById("ship-cabin-range").textContent = `${cMin} › ${c0} ‹ ${cMax}`;
-        document.getElementById("ship-gun-range").textContent = `${gMin} › ${g0} ‹ ${gMax}`;
+        renderMarks("ship-cabin-range", cabinInput, [cMin, "›", c0, "‹", cMax]);
+        renderMarks("ship-gun-range", gunInput, [gMin, "›", g0, "‹", gMax]);
         document.getElementById("ship-hold-value").textContent = total - cabin - gun;
       }
       function renderLoad() {
@@ -355,7 +379,7 @@
         const shown = Math.trunc(pct * 10 + Math.sign(pct) * 1e-9) / 10;
         pctEl.textContent = v === L ? "" : `${pct > 0 ? "+" : ""}${shown}%`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
-        document.getElementById("ship-load-range").textContent = `${min} › ${safeMin} › ${L} ‹ ${safeMax} ‹ ${max}`;
+        renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
         // 랭크 범위를 넘은 정도: 0% 이상 1% 미만 페널티 없음, 1% 이상 2% 미만 1단계 … 5% 이상 5단계.
         // 소수 오차 없이 비교하려고 |변경량|×100 ≥ L×(랭크+k)를 정수로 센다
         let level = 0;
