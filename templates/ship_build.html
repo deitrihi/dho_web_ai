@@ -41,16 +41,29 @@
     </div>
   </div>
 
-  <div class="card mt-3 d-none" id="ship-grade">
+  {# 적재 변경(1) : 선박 그레이드(2) 한 줄. 좁은 화면에선 세로로 쌓인다 #}
+  <div class="row g-3 mt-0 d-none" id="ship-build-row">
+  <div class="col-lg-4">
+  <div class="card h-100" id="ship-load">
+    <div class="card-header">
+      <h2 class="h5 mb-0">적재 변경</h2>
+    </div>
+    <div class="card-body"></div>
+  </div>
+  </div>
+  <div class="col-lg-8">
+  <div class="card h-100 d-none" id="ship-grade">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
-      <div class="me-auto">
+      <div style="flex: 1 1 0; min-width: 12rem;">
         <h2 class="h5 mb-0">선박 그레이드</h2>
         <div class="small text-body-secondary" id="ship-grade-bonus"></div>
       </div>
-      <label class="small text-body-secondary" for="ship-grade-form">선박 형식</label>
-      <select class="form-select form-select-sm w-auto" id="ship-grade-form"></select>
-      <label class="small text-body-secondary ms-2" for="ship-grade-level">그레이드</label>
-      <select class="form-select form-select-sm w-auto" id="ship-grade-level"></select>
+      <div class="d-flex gap-2 align-items-center text-nowrap">
+        <label class="small text-body-secondary" for="ship-grade-form">선박 형식</label>
+        <select class="form-select form-select-sm w-auto" id="ship-grade-form"></select>
+        <label class="small text-body-secondary ms-2" for="ship-grade-level">그레이드</label>
+        <select class="form-select form-select-sm w-auto" id="ship-grade-level"></select>
+      </div>
     </div>
     <div class="card-body">
       {# 그레이드 보너스: 1G 1개, 3G 2개, 6G 3개(7·8G는 더 늘지 않음) #}
@@ -74,6 +87,8 @@
         {% endfor %}
       </div>
     </div>
+  </div>
+  </div>
   </div>
 
   <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
@@ -166,6 +181,7 @@
         document.getElementById("ship-final-head").replaceChildren(...head());
         renderFinal();
         document.getElementById("ship-final").classList.remove("d-none");
+        document.getElementById("ship-build-row").classList.remove("d-none");
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
       }
