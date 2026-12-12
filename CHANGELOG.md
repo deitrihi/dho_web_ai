@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | b6461a4
 
 - `templates/ship_build.html` — 강화 재료 선택 후 아래에 나오던 적용 수치 줄 제거
 
