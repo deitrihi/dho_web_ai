@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 선박 빌드에 강화 재료(돛·포문·일반·재질), 기본 재질 배율, 선박의 기본 강화·강화 상한 전달
+- `templates/ship_build.html` — 강화 섹션 추가(1회 = 돛 1·포문 1·일반 2, 기본 강화 수만큼 + 추가), 재료 강화와 그레이드 보너스를 합쳐 강화 상한까지 `+ N`, 마지막 재질 재료로 기본 재질 변경
+- `plan-ship-build.md`, `checklist-ship-build.md`, `context-notes-ship-build.md` — 강화 섹션 계획·결정 기록
+
 ## 2026-12-12 | b8bd7a4
 
 - `templates/ship_build.html` — 선실 최소값을 필요 선원의 120%(내림)로 변경, 기본 선실보다 높아지면 기본 선실로 제한

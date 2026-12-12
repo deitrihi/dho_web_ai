@@ -930,7 +930,7 @@ def ship_build():
     """선박 빌드. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다."""
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
-        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", '
+        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", '
         'mi.name AS "기본 재질", m."내구도(%)", m."세로돛(%)", m."가로돛(%)" FROM refined.ship s '
         "JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = s.item_id "
         'LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = s."기본 재질" '
@@ -952,8 +952,15 @@ def ship_build():
     bonus_groups: dict = {}
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
+    # 강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀). 재질 재료는 기본 재질을 바꾼다
+    materials = get_db().execute(
+        'SELECT item_id, name, "재료 종류", "장착 선박 크기", "장착 추진 방식", "성능 범위", "선박 기본 재질" '
+        'FROM refined."shipMaterial" WHERE "재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY name').fetchall()
+    base_materials = get_db().execute(
+        'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
+        "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
-                           bonus_groups=bonus_groups)
+                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당

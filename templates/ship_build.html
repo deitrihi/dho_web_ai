@@ -129,6 +129,18 @@
   </div>
   </div>
 
+  {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
+  <div class="card mt-3 d-none" id="ship-enh">
+    <div class="card-header">
+      <h2 class="h5 mb-0">강화</h2>
+      <div class="small text-body-secondary" id="ship-enh-sum"></div>
+    </div>
+    <div class="card-body">
+      <div id="ship-enh-list"></div>
+      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="ship-enh-add" aria-label="강화 추가">+</button>
+    </div>
+  </div>
+
   <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
       <div class="modal-content">
@@ -174,6 +186,8 @@
   </style>
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
+  <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
+  <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-data" type="application/json" data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}">{{ ships | tojson }}</script>
   <script>
     (() => {
@@ -226,6 +240,7 @@
         document.getElementById("ship-final-head").replaceChildren(...head());
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
+        resetEnh();
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
@@ -286,13 +301,24 @@
       // 선실·포실·창고는 적재 변경 뒤의 값, 선회는 용량 %로 바뀐 값에서 시작하고, 적재 페널티(세로돛·가로돛·조력·내파)를 뺀다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
       // 늘어난 만큼을 '+ N'으로 따로 붙인다
       function renderFinal() {
-        const s = selected, bonus = gradeBonus(), extra = extraBonus();
+        const s = selected, bonus = gradeBonus(), enh = enhancement();
+        // + N = 그레이드 보너스 + 강화 재료, 합쳐서 선박의 강화 상한까지
+        const limit = s["강화 상한"] || {}, gradeExtra = extraBonus(), extra = {};
+        for (const k of STATS) {
+          const sum = (gradeExtra[k] || 0) + (enh.sum[k] || 0);
+          extra[k] = limit[k] != null ? Math.min(sum, limit[k]) : sum;
+        }
+        document.getElementById("ship-enh-sum").textContent = STATS.filter((k) => extra[k])
+          .map((k) => `${k} ${extra[k]}${limit[k] != null ? ` / ${limit[k]}` : ""}`).join(", ");
         document.getElementById("ship-grade-bonus").textContent =
           STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
-        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => {
+        // 재질 재료를 넣었으면 마지막 것의 기본 재질 배율을 적용한다
+        const mat = enh.mat ? {"기본 재질": enh.mat.name, "내구도(%)": enh.mat["내구도(%)"],
+                               "세로돛(%)": enh.mat["세로돛(%)"], "가로돛(%)": enh.mat["가로돛(%)"]} : s;
+        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(mat)), ...STATS.map((k) => {
           const pct = s[k + "(%)"];
           if (s[k] == null) return cell(s[k]);
-          const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
+          const base = pct ? s[k] * 100 / pct : s[k], applied = mat[k + "(%)"] || pct || 100;
           const start = k in rooms ? rooms[k]
             : k === "선회" ? s[k] + turnDelta(s[k], capPct)
             : Math.round(base * applied / 100);
@@ -315,6 +341,103 @@
           return td;
         }));
       }
+      // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만.
+      // 성능 값은 기대값으로 시작하고 최소~최대 안에서 고친다
+      const materials = JSON.parse(document.getElementById("ship-materials").textContent);
+      const matById = new Map(materials.map((m) => [String(m.item_id), m]));
+      const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
+        .map((b) => [b.item_id, b]));
+      const ENH_SLOTS = [["돛", ["돛"]], ["포문", ["포문"]], ["일반 1", ["일반", "재질"]], ["일반 2", ["일반", "재질"]]];
+      const enhList = document.getElementById("ship-enh-list");
+      const fits = (m) => (!m["장착 선박 크기"] || m["장착 선박 크기"] === (selected["선박 크기"] || "").replace(/\d+$/, ""))
+        && (!m["장착 추진 방식"] || m["장착 추진 방식"] === selected["추진 방식"]);
+      function enhSlot(label, kinds) {
+        const box = document.createElement("div");
+        box.className = "col-6 col-md-3";
+        const sel = document.createElement("select");
+        sel.className = "form-select form-select-sm enh-select";
+        sel.setAttribute("aria-label", label);
+        sel.append(option("", `${label} - 선택 없음 -`));
+        for (const kind of kinds) {
+          const group = document.createElement("optgroup");
+          group.label = kind;
+          group.append(...materials.filter((m) => m["재료 종류"] === kind && fits(m)).map((m) => option(m.item_id, m.name)));
+          if (group.children.length) sel.append(group);
+        }
+        const stats = document.createElement("div");
+        stats.className = "small mt-1";
+        sel.addEventListener("change", () => { renderEnhStats(stats, matById.get(sel.value)); renderFinal(); });
+        box.append(sel, stats);
+        return box;
+      }
+      // 재료의 성능별 값 입력: [값] 최소 › 기대 ‹ 최대 (숫자를 누르면 그 값)
+      function renderEnhStats(el, m) {
+        const ranges = (m && m["성능 범위"]) || {};
+        const order = (k) => (STATS.includes(k) ? STATS.indexOf(k) : STATS.length);  // 표의 성능 순서대로
+        el.replaceChildren(...Object.keys(ranges).sort((a, b) => order(a) - order(b)).map((k) => [k, ranges[k]]).map(([k, r]) => {
+          const line = document.createElement("div");
+          line.className = "d-flex align-items-center gap-1 mt-1";
+          const name = document.createElement("span");
+          name.className = "text-body-secondary";
+          name.style.width = "3rem";
+          name.textContent = k;
+          const input = document.createElement("input");
+          input.type = "number";
+          input.className = "form-control form-control-sm text-center enh-val";
+          input.style.width = "4rem";
+          input.dataset.stat = k;
+          input.value = r["기대"];
+          const fix = () => { input.value = clamp(input.value, r["최소"], r["최대"]); renderFinal(); };
+          input.addEventListener("change", fix);
+          const marks = document.createElement("span");
+          marks.className = "text-nowrap";
+          marks.append(...[r["최소"], "›", r["기대"], "‹", r["최대"]].map((p) => {
+            if (typeof p !== "number") {
+              const sep = document.createElement("span");
+              sep.className = "mx-1 text-body-secondary";
+              sep.textContent = p;
+              return sep;
+            }
+            const a = document.createElement("a");
+            a.href = "#";
+            a.className = "link-secondary";
+            a.textContent = p;
+            a.addEventListener("click", (ev) => { ev.preventDefault(); input.value = p; fix(); });
+            return a;
+          }));
+          line.append(name, input, marks);
+          return line;
+        }));
+      }
+      function addEnh() {
+        const row = document.createElement("div");
+        row.className = "row g-2 align-items-start mb-2";
+        const title = document.createElement("div");
+        title.className = "col-12 small fw-semibold";
+        title.textContent = `강화 ${enhList.children.length + 1}`;
+        row.append(title, ...ENH_SLOTS.map(([label, kinds]) => enhSlot(label, kinds)));
+        enhList.append(row);
+      }
+      function resetEnh() {
+        enhList.replaceChildren();
+        for (let i = 0; i < (selected["기본 강화"] || 0); i++) addEnh();
+        document.getElementById("ship-enh").classList.remove("d-none");
+      }
+      // 강화 재료 합 {성능: 값}과 마지막 재질 재료의 기본 재질(화면 순서상 마지막)
+      function enhancement() {
+        const sum = {};
+        let mat = null;
+        for (const sel of enhList.querySelectorAll(".enh-select")) {
+          const m = matById.get(sel.value);
+          if (!m) continue;
+          if (m["선박 기본 재질"] != null) mat = baseMatById.get(m["선박 기본 재질"]) || mat;
+          for (const input of sel.parentElement.querySelectorAll(".enh-val")) {
+            sum[input.dataset.stat] = (sum[input.dataset.stat] || 0) + Number(input.value);
+          }
+        }
+        return {sum, mat};
+      }
+      document.getElementById("ship-enh-add").addEventListener("click", addEnh);
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
       // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(1% 미만은 없음, 1% 이상 2% 미만 1단계 …). 경계 값은 내림
       const rankSel = document.getElementById("ship-load-rank");
