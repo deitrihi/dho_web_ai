@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재량 증감 %를 라벨 옆 `적재량(+24.9%)`으로, 페널티를 범위 숫자 뒤 `(4단계)`로 줄여 표시
+
 ## 2026-12-12 | 64de136
 
 - `templates/ship_build.html` — 적재량 증감 %·페널티가 없을 때 빈 줄이 남던 문제 수정

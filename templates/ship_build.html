@@ -57,7 +57,7 @@
     <div class="card-body">
       {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(페널티 1~5단계) #}
       <div class="row g-2">
-        <label class="col-auto col-form-label col-form-label-sm load-label" for="ship-load-value">적재량</label>
+        <label class="col-auto col-form-label col-form-label-sm load-label text-nowrap" for="ship-load-value">적재량<span id="ship-load-pct"></span></label>
         <div class="col">
           <div class="d-flex flex-wrap align-items-center column-gap-1 row-gap-1">
             <div class="input-group input-group-sm w-auto">
@@ -66,10 +66,7 @@
               <button class="btn btn-outline-secondary" type="button" id="ship-load-plus" aria-label="적재량 늘리기">+</button>
             </div>
             <span class="small text-body-secondary text-nowrap" id="ship-load-range"></span>
-          </div>
-          <div class="small mt-1" id="ship-load-note">
-            <span id="ship-load-pct"></span>
-            <span class="ms-1" id="ship-load-penalty" style="color: #dc3545;"></span>
+            <span class="small text-nowrap" id="ship-load-penalty" style="color: #dc3545;"></span>
           </div>
         </div>
       </div>
@@ -169,7 +166,7 @@
 
   <style>
     .ship-pick-table tbody tr { cursor: pointer; }
-    #ship-load .load-label { width: 4.75rem; }
+    #ship-load .load-label { width: 6.25rem; }
     /* −/+ 버튼이 있으니 숫자 칸의 브라우저 기본 화살표는 숨긴다 */
     #ship-load input[type=number] { -moz-appearance: textfield; }
     #ship-load input[type=number]::-webkit-inner-spin-button,
@@ -371,16 +368,14 @@
         const pctEl = document.getElementById("ship-load-pct");
         // 소수 첫째 자리에서 0 쪽으로 버림 — 반올림하면 -20.98%가 -21%로 보여 페널티 단계와 어긋난다
         const shown = Math.trunc(pct * 10 + Math.sign(pct) * 1e-9) / 10;
-        pctEl.textContent = v === L ? "" : `${pct > 0 ? "+" : ""}${shown}%`;
+        pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
         // 랭크 범위를 넘은 정도: 0% 이상 1% 미만 페널티 없음, 1% 이상 2% 미만 1단계 … 5% 이상 5단계.
         // 소수 오차 없이 비교하려고 |변경량|×100 ≥ L×(랭크+k)를 정수로 센다
         let level = 0;
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
-        document.getElementById("ship-load-penalty").textContent = level ? `적재 페널티 ${level}단계` : "";
-        // %·페널티가 둘 다 없으면 빈 줄이 남지 않게 숨긴다
-        document.getElementById("ship-load-note").classList.toggle("d-none", v === L && !level);
+        document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         renderRooms(v);
       }
       // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
