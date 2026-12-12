@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 최종 결과 섹션을 기본 정보 바로 아래로 옮기고, 달라진 수치를 `409(▲10)`처럼 표시
+
 ## 2026-12-12 | fedbcbc
 
 - `dho_webapp.py` — 선박 빌드에 선박 그레이드 누적 수치(`refined.gradePerformance`)를 크기·형식·그레이드별로 전달
