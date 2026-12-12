@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 12ac78b
 
 - `dho_webapp.py` — `ship_builds` 테이블, 선박 빌드 목록(내 빌드/공개 빌드 탭·페이징)·새 빌드·열기·저장·복사·삭제 라우트, 공개 사이트(/public/ship-build)에도 등록
 - `templates/ship_build_list.html` — 선박 빌드 목록(상·하단 새 빌드 버튼) 신규
