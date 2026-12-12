@@ -41,9 +41,9 @@
     </div>
   </div>
 
-  {# 적재 변경(1) : 선박 그레이드(2) 한 줄. 좁은 화면에선 세로로 쌓인다 #}
+  {# 적재 변경(5) : 선박 그레이드(7) 한 줄. 좁은 화면에선 세로로 쌓인다 #}
   <div class="row g-3 mt-0 d-none" id="ship-build-row">
-  <div class="col-lg-4">
+  <div class="col-lg-5">
   <div class="card h-100" id="ship-load">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
       <h2 class="h5 mb-0 me-auto">적재 변경</h2>
@@ -89,7 +89,7 @@
     </div>
   </div>
   </div>
-  <div class="col-lg-8">
+  <div class="col-lg-7">
   <div class="card h-100 d-none" id="ship-grade">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
       <div style="flex: 1 1 0; min-width: 12rem;">
@@ -224,7 +224,6 @@
         selected = s;
         fillForms();
         document.getElementById("ship-final-head").replaceChildren(...head());
-        renderFinal();
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
         resetLoad();
@@ -284,7 +283,8 @@
         return out;
       }
       // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치,
-      // 그 뒤에 그레이드 보너스(나중에 선박 재료도)로 늘어난 만큼을 '+ N'으로 따로 붙인다
+      // 선실·포실·창고는 적재 변경 뒤의 값에서 시작한다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
+      // 늘어난 만큼을 '+ N'으로 따로 붙인다
       function renderFinal() {
         const s = selected, bonus = gradeBonus(), extra = extraBonus();
         document.getElementById("ship-grade-bonus").textContent =
@@ -293,7 +293,8 @@
           const pct = s[k + "(%)"];
           if (s[k] == null) return cell(s[k]);
           const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
-          const value = Math.round(base * applied / 100) + (bonus[k] || 0);
+          const start = k in rooms ? rooms[k] : Math.round(base * applied / 100);
+          const value = start + (bonus[k] || 0);
           // 기본 정보 첫 줄(선박 원래 값)보다 달라진 만큼 '1000(▲100)'처럼 붙인다
           const td = cell(value), diff = value - s[k];
           if (diff) {
@@ -346,6 +347,7 @@
           return a;
         }));
       }
+      let rooms = {};  // 적재 변경 뒤 {선실, 포실, 창고} — 최종 결과가 쓴다
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
       function renderRooms(total) {
@@ -357,7 +359,9 @@
         cabinInput.value = cabin;
         gunInput.value = gun;
         renderMarks("ship-cabin-range", cabinInput, [cMin, "›", c0, "‹", cMax]);
-        renderMarks("ship-gun-range", gunInput, [gMin, "›", g0, "‹", gMax]);      }
+        renderMarks("ship-gun-range", gunInput, [gMin, "›", g0, "‹", gMax]);
+        rooms = {"선실": cabin, "포실": gun, "창고": total - cabin - gun};
+      }
       function renderLoad() {
         const {L, r, min, safeMin, safeMax, max} = loadBounds();
         const v = clamp(loadInput.value === "" ? L : loadInput.value, min, max);
@@ -377,6 +381,7 @@
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         renderRooms(v);
+        renderFinal();
       }
       // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
       for (const [key, input] of [["load", loadInput], ["cabin", cabinInput], ["gun", gunInput]]) {
