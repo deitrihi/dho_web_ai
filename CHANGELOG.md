@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재량 증감 %·페널티가 없을 때 빈 줄이 남던 문제 수정
+
 ## 2026-12-12 | 1e28147
 
 - `templates/ship_build.html` — 적재 변경에서 창고 표시 제거, 조선 랭크를 머리글로 이동, 적재량 증감 %를 페널티 줄로 옮김

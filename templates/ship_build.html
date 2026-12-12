@@ -67,7 +67,7 @@
             </div>
             <span class="small text-body-secondary text-nowrap" id="ship-load-range"></span>
           </div>
-          <div class="small mt-1">
+          <div class="small mt-1" id="ship-load-note">
             <span id="ship-load-pct"></span>
             <span class="ms-1" id="ship-load-penalty" style="color: #dc3545;"></span>
           </div>
@@ -379,6 +379,8 @@
         let level = 0;
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `적재 페널티 ${level}단계` : "";
+        // %·페널티가 둘 다 없으면 빈 줄이 남지 않게 숨긴다
+        document.getElementById("ship-load-note").classList.toggle("d-none", v === L && !level);
         renderRooms(v);
       }
       // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
