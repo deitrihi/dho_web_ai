@@ -48,7 +48,32 @@
     <div class="card-header">
       <h2 class="h5 mb-0">적재 변경</h2>
     </div>
-    <div class="card-body"></div>
+    <div class="card-body">
+      <div class="row g-2 align-items-center mb-3">
+        <label class="col-4 col-form-label col-form-label-sm" for="ship-load-rank">조선 랭크</label>
+        <div class="col-8">
+          <select class="form-select form-select-sm w-auto" id="ship-load-rank">
+            {% for r in range(1, 21) %}<option value="{{ r }}" {% if r == 20 %}selected{% endif %}>{{ r }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(페널티 1~5단계) #}
+      <div class="row g-2">
+        <label class="col-4 col-form-label col-form-label-sm" for="ship-load-value">적재량</label>
+        <div class="col-8">
+          <div class="d-flex align-items-center gap-2">
+            <div class="input-group input-group-sm w-auto">
+              <button class="btn btn-outline-secondary" type="button" id="ship-load-minus" aria-label="적재량 줄이기">−</button>
+              <input type="number" class="form-control text-center" id="ship-load-value" style="width: 6rem;">
+              <button class="btn btn-outline-secondary" type="button" id="ship-load-plus" aria-label="적재량 늘리기">+</button>
+            </div>
+            <span class="small" id="ship-load-pct"></span>
+          </div>
+          <div class="small text-body-secondary mt-1" id="ship-load-range"></div>
+          <div class="small mt-1" id="ship-load-penalty" style="color: #dc3545;"></div>
+        </div>
+      </div>
+    </div>
   </div>
   </div>
   <div class="col-lg-8">
@@ -182,6 +207,7 @@
         renderFinal();
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
+        resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
       }
@@ -265,6 +291,40 @@
           return td;
         }));
       }
+      // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
+      // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(0% 초과 1% 이하 1단계 … 4% 초과 5단계). 경계 값은 내림
+      const rankSel = document.getElementById("ship-load-rank");
+      const loadInput = document.getElementById("ship-load-value");
+      const loadBase = () => ["선실", "포실", "창고"].reduce((sum, k) => sum + (selected[k] || 0), 0);
+      function loadBounds() {
+        const L = loadBase(), r = Number(rankSel.value);
+        return {L, r, min: Math.floor(L * (100 - r - 5) / 100), safeMin: Math.floor(L * (100 - r) / 100),
+                safeMax: Math.floor(L * (100 + r) / 100), max: Math.floor(L * (100 + r + 5) / 100)};
+      }
+      function resetLoad() {
+        loadInput.value = loadBase();
+        renderLoad();
+      }
+      function renderLoad() {
+        const {L, r, min, safeMin, safeMax, max} = loadBounds();
+        const v = Math.min(max, Math.max(min, Math.round(Number(loadInput.value) || L)));
+        loadInput.value = v;
+        loadInput.min = min;
+        loadInput.max = max;
+        const pct = L ? (v - L) * 100 / L : 0;
+        const pctEl = document.getElementById("ship-load-pct");
+        pctEl.textContent = v === L ? "" : `${pct > 0 ? "+" : ""}${Math.round(pct * 10) / 10}%`;
+        pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
+        document.getElementById("ship-load-range").textContent = `${min} › ${safeMin} › ${L} ‹ ${safeMax} ‹ ${max}`;
+        // k단계 경계 = 랭크+k% 범위(경계 값 내림) — 이 범위 안에 드는 가장 작은 k가 페널티 단계
+        let level = 0;
+        while (level < 5 && !(Math.floor(L * (100 - r - level) / 100) <= v && v <= Math.floor(L * (100 + r + level) / 100))) level++;
+        document.getElementById("ship-load-penalty").textContent = level ? `적재 페널티 ${level}단계` : "";
+      }
+      document.getElementById("ship-load-minus").addEventListener("click", () => { loadInput.value = Number(loadInput.value) - 1; renderLoad(); });
+      document.getElementById("ship-load-plus").addEventListener("click", () => { loadInput.value = Number(loadInput.value) + 1; renderLoad(); });
+      loadInput.addEventListener("change", renderLoad);
+      rankSel.addEventListener("change", renderLoad);
       formSel.addEventListener("change", () => { fillLevels(); renderFinal(); });
       levelSel.addEventListener("change", () => { updateBonusSlots(); renderFinal(); });
       bonusSels.forEach((sel) => sel.addEventListener("change", renderFinal));
