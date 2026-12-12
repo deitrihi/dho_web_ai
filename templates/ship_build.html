@@ -149,6 +149,10 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
         </div>
         <div class="modal-body">
+          {# 최근 선택한 선박(최대 5척, 브라우저 localStorage) — 누르면 바로 선택 #}
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-3 d-none" id="ship-recent">
+            <span class="small text-body-secondary">최근 선택</span>
+          </div>
           <div class="d-flex flex-wrap gap-2 mb-3">
             <select class="form-select form-select-sm w-auto" id="ship-filter-size" aria-label="선박 크기">
               <option value="">선박 크기 전체</option>
@@ -244,6 +248,31 @@
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
+        saveRecent(s);
+      }
+      // 최근 선택: 선박 item_id를 최신순으로 5개까지 저장하고 팝업 위에 버튼으로 보여준다
+      const RECENT_KEY = "shipBuildRecent";
+      const shipById = new Map(ships.map((s) => [s.item_id, s]));
+      const loadRecent = () => {
+        try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; }
+      };
+      function saveRecent(s) {
+        const ids = [s.item_id, ...loadRecent().filter((id) => id !== s.item_id)].slice(0, 5);
+        try { localStorage.setItem(RECENT_KEY, JSON.stringify(ids)); } catch {}
+        renderRecent();
+      }
+      function renderRecent() {
+        const box = document.getElementById("ship-recent");
+        const recent = loadRecent().map((id) => shipById.get(id)).filter(Boolean);
+        box.replaceChildren(box.firstElementChild, ...recent.map((s) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "btn btn-sm btn-outline-primary";
+          b.textContent = s.name;
+          b.addEventListener("click", () => select(s));
+          return b;
+        }));
+        box.classList.toggle("d-none", recent.length === 0);
       }
       // 선박 그레이드: 선박 크기(소형2 → 소형)에 맞는 형식·그레이드 목록, 고른 그레이드의 누적 수치
       const grades = JSON.parse(document.getElementById("ship-grades").textContent);
@@ -544,6 +573,7 @@
       drive.addEventListener("change", render);
       name.addEventListener("input", render);
       render();
+      renderRecent();
     })();
   </script>
 {% endblock %}
