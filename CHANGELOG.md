@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | 137f0bb
 
 - `dho_webapp.py`, `templates/ship_build.html` — 선박 빌드 페이지(`/ship-build`) 뼈대 추가
 - `templates/base.html` — 사이드바 chat.ai 위에 "선박 빌드" 버튼 추가
