@@ -73,6 +73,26 @@
           <div class="small mt-1" id="ship-load-penalty" style="color: #dc3545;"></div>
         </div>
       </div>
+      {# 선실·포실 개조: 기본 수치의 50%~150%(선실은 필요 선원 아래로 못 내림), 늘고 준 만큼 창고에서 가져오고 돌려준다 #}
+      {% for key, label in [("cabin", "선실 개조"), ("gun", "포실 개조")] %}
+        <div class="row g-2 mt-2">
+          <label class="col-4 col-form-label col-form-label-sm" for="ship-{{ key }}-value">{{ label }}</label>
+          <div class="col-8">
+            <div class="d-flex">
+              <div class="input-group input-group-sm w-auto">
+                <button class="btn btn-outline-secondary" type="button" id="ship-{{ key }}-minus" aria-label="{{ label }} 줄이기">−</button>
+                <input type="number" class="form-control text-center" id="ship-{{ key }}-value" style="width: 6rem;">
+                <button class="btn btn-outline-secondary" type="button" id="ship-{{ key }}-plus" aria-label="{{ label }} 늘리기">+</button>
+              </div>
+            </div>
+            <div class="small text-body-secondary mt-1" id="ship-{{ key }}-range"></div>
+          </div>
+        </div>
+      {% endfor %}
+      <div class="row g-2 mt-2 align-items-center">
+        <div class="col-4 small">창고</div>
+        <div class="col-8 fw-bold" id="ship-hold-value"></div>
+      </div>
     </div>
   </div>
   </div>
@@ -301,13 +321,31 @@
         return {L, r, min: Math.floor(L * (100 - r - 5) / 100), safeMin: Math.floor(L * (100 - r) / 100),
                 safeMax: Math.floor(L * (100 + r) / 100), max: Math.floor(L * (100 + r + 5) / 100)};
       }
+      const cabinInput = document.getElementById("ship-cabin-value");
+      const gunInput = document.getElementById("ship-gun-value");
       function resetLoad() {
         loadInput.value = loadBase();
+        cabinInput.value = selected["선실"] || 0;
+        gunInput.value = selected["포실"] || 0;
         renderLoad();
+      }
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
+      // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
+      function renderRooms(total) {
+        const c0 = selected["선실"] || 0, g0 = selected["포실"] || 0;
+        const cMin = Math.max(Math.floor(c0 / 2), selected["필요 선원"] || 0), cMax = Math.floor(c0 * 3 / 2);
+        const gMin = Math.floor(g0 / 2), gMax = Math.floor(g0 * 3 / 2);
+        const cabin = clamp(cabinInput.value, cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
+        const gun = clamp(gunInput.value, gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
+        cabinInput.value = cabin;
+        gunInput.value = gun;
+        document.getElementById("ship-cabin-range").textContent = `${cMin} › ${c0} ‹ ${cMax}`;
+        document.getElementById("ship-gun-range").textContent = `${gMin} › ${g0} ‹ ${gMax}`;
+        document.getElementById("ship-hold-value").textContent = total - cabin - gun;
       }
       function renderLoad() {
         const {L, r, min, safeMin, safeMax, max} = loadBounds();
-        const v = Math.min(max, Math.max(min, Math.round(Number(loadInput.value) || L)));
+        const v = clamp(loadInput.value === "" ? L : loadInput.value, min, max);
         loadInput.value = v;
         loadInput.min = min;
         loadInput.max = max;
@@ -323,10 +361,14 @@
         let level = 0;
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `적재 페널티 ${level}단계` : "";
+        renderRooms(v);
       }
-      document.getElementById("ship-load-minus").addEventListener("click", () => { loadInput.value = Number(loadInput.value) - 1; renderLoad(); });
-      document.getElementById("ship-load-plus").addEventListener("click", () => { loadInput.value = Number(loadInput.value) + 1; renderLoad(); });
-      loadInput.addEventListener("change", renderLoad);
+      // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
+      for (const [key, input] of [["load", loadInput], ["cabin", cabinInput], ["gun", gunInput]]) {
+        document.getElementById(`ship-${key}-minus`).addEventListener("click", () => { input.value = Number(input.value) - 1; renderLoad(); });
+        document.getElementById(`ship-${key}-plus`).addEventListener("click", () => { input.value = Number(input.value) + 1; renderLoad(); });
+        input.addEventListener("change", renderLoad);
+      }
       rankSel.addEventListener("change", renderLoad);
       formSel.addEventListener("change", () => { fillLevels(); renderFinal(); });
       levelSel.addEventListener("change", () => { updateBonusSlots(); renderFinal(); });
