@@ -952,10 +952,13 @@ def ship_build():
     bonus_groups: dict = {}
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
-    # 강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀). 재질 재료는 기본 재질을 바꾼다
+    # 강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀). 재질 재료는 기본 재질을 바꾼다.
+    # 획득처가 '아이템 사용'이면 캐시 재료, 그 밖(레시피 생산 등)은 일반 재료
     materials = get_db().execute(
-        'SELECT item_id, name, "재료 종류", "장착 선박 크기", "장착 추진 방식", "성능 범위", "선박 기본 재질" '
-        'FROM refined."shipMaterial" WHERE "재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY name').fetchall()
+        'SELECT m.item_id, m.name, m."재료 종류", m."장착 선박 크기", m."장착 추진 방식", m."성능 범위", m."선박 기본 재질", '
+        "EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
+        "AND a.item_id = m.item_id AND a.\"종류\" = '아이템 사용') AS cash "
+        'FROM refined."shipMaterial" m WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()

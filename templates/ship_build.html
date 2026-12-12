@@ -341,8 +341,7 @@
           return td;
         }));
       }
-      // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만.
-      // 성능 값은 기대값으로 시작하고 최소~최대 안에서 고친다
+      // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
       const materials = JSON.parse(document.getElementById("ship-materials").textContent);
       const matById = new Map(materials.map((m) => [String(m.item_id), m]));
       const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
@@ -351,6 +350,20 @@
       const enhList = document.getElementById("ship-enh-list");
       const fits = (m) => (!m["장착 선박 크기"] || m["장착 선박 크기"] === (selected["선박 크기"] || "").replace(/\d+$/, ""))
         && (!m["장착 추진 방식"] || m["장착 추진 방식"] === selected["추진 방식"]);
+      // 재료 성능 — 표의 성능 순서대로 [성능, {최소, 최대, 기대}]
+      const matStats = (m) => {
+        const ranges = (m && m["성능 범위"]) || {};
+        const order = (k) => (STATS.includes(k) ? STATS.indexOf(k) : STATS.length);
+        return Object.keys(ranges).sort((a, b) => order(a) - order(b)).map((k) => [k, ranges[k]]);
+      };
+      const shortStat = (k) => k.replace(/돛$/, "");  // 세로돛 → 세로, 가로돛 → 가로
+      // 드롭다운 글자: '강화 스톰 세일 (가로 25~35 · 내파 2~4)'
+      const matLabel = (m) => {
+        const stats = matStats(m).map(([k, r]) => `${shortStat(k)} ${r["최소"]}~${r["최대"]}`).join(" · ");
+        return stats ? `${m.name} (${stats})` : m.name;
+      };
+      // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다
+      const signed = (v) => (v > 0 ? `+${v}` : `${v}`);
       function enhSlot(label, kinds) {
         const box = document.createElement("div");
         box.className = "col-6 col-md-3";
@@ -358,56 +371,23 @@
         sel.className = "form-select form-select-sm enh-select";
         sel.setAttribute("aria-label", label);
         sel.append(option("", `${label} - 선택 없음 -`));
-        for (const kind of kinds) {
+        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 재료 종류 → 이름 순
+        const usable = materials.filter((m) => kinds.includes(m["재료 종류"]) && fits(m))
+          .sort((a, b) => kinds.indexOf(a["재료 종류"]) - kinds.indexOf(b["재료 종류"]));
+        for (const [title, cash] of [["일반 재료", false], ["캐시 재료", true]]) {
           const group = document.createElement("optgroup");
-          group.label = kind;
-          group.append(...materials.filter((m) => m["재료 종류"] === kind && fits(m)).map((m) => option(m.item_id, m.name)));
+          group.label = title;
+          group.append(...usable.filter((m) => m.cash === cash).map((m) => option(m.item_id, matLabel(m))));
           if (group.children.length) sel.append(group);
         }
-        const stats = document.createElement("div");
-        stats.className = "small mt-1";
-        sel.addEventListener("change", () => { renderEnhStats(stats, matById.get(sel.value)); renderFinal(); });
-        box.append(sel, stats);
+        const applied = document.createElement("div");
+        applied.className = "small text-body-secondary mt-1";
+        sel.addEventListener("change", () => {
+          applied.textContent = matStats(matById.get(sel.value)).map(([k, r]) => `${k} ${signed(r["기대"])}`).join(" · ");
+          renderFinal();
+        });
+        box.append(sel, applied);
         return box;
-      }
-      // 재료의 성능별 값 입력: [값] 최소 › 기대 ‹ 최대 (숫자를 누르면 그 값)
-      function renderEnhStats(el, m) {
-        const ranges = (m && m["성능 범위"]) || {};
-        const order = (k) => (STATS.includes(k) ? STATS.indexOf(k) : STATS.length);  // 표의 성능 순서대로
-        el.replaceChildren(...Object.keys(ranges).sort((a, b) => order(a) - order(b)).map((k) => [k, ranges[k]]).map(([k, r]) => {
-          const line = document.createElement("div");
-          line.className = "d-flex align-items-center gap-1 mt-1";
-          const name = document.createElement("span");
-          name.className = "text-body-secondary";
-          name.style.width = "3rem";
-          name.textContent = k;
-          const input = document.createElement("input");
-          input.type = "number";
-          input.className = "form-control form-control-sm text-center enh-val";
-          input.style.width = "4rem";
-          input.dataset.stat = k;
-          input.value = r["기대"];
-          const fix = () => { input.value = clamp(input.value, r["최소"], r["최대"]); renderFinal(); };
-          input.addEventListener("change", fix);
-          const marks = document.createElement("span");
-          marks.className = "text-nowrap";
-          marks.append(...[r["최소"], "›", r["기대"], "‹", r["최대"]].map((p) => {
-            if (typeof p !== "number") {
-              const sep = document.createElement("span");
-              sep.className = "mx-1 text-body-secondary";
-              sep.textContent = p;
-              return sep;
-            }
-            const a = document.createElement("a");
-            a.href = "#";
-            a.className = "link-secondary";
-            a.textContent = p;
-            a.addEventListener("click", (ev) => { ev.preventDefault(); input.value = p; fix(); });
-            return a;
-          }));
-          line.append(name, input, marks);
-          return line;
-        }));
       }
       function addEnh() {
         const row = document.createElement("div");
@@ -431,9 +411,7 @@
           const m = matById.get(sel.value);
           if (!m) continue;
           if (m["선박 기본 재질"] != null) mat = baseMatById.get(m["선박 기본 재질"]) || mat;
-          for (const input of sel.parentElement.querySelectorAll(".enh-val")) {
-            sum[input.dataset.stat] = (sum[input.dataset.stat] || 0) + Number(input.value);
-          }
+          for (const [k, r] of matStats(m)) sum[k] = (sum[k] || 0) + r["기대"];
         }
         return {sum, mat};
       }
