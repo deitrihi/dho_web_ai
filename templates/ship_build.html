@@ -25,6 +25,22 @@
     </div>
   </div>
 
+  <div class="card mt-3 d-none" id="ship-final">
+    <div class="card-header">
+      <h2 class="h5 mb-0">최종 결과</h2>
+    </div>
+    <div class="card-body">
+      <table class="table table-sm table-bordered text-center mb-0">
+        <thead>
+          <tr id="ship-final-head"></tr>
+        </thead>
+        <tbody>
+          <tr id="ship-final-values"></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
       <div class="modal-content">
@@ -94,11 +110,12 @@
         link.href = dataEl.dataset.itemUrl.replace(/\/0$/, "/" + s.item_id);
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
-        document.getElementById("ship-selected-head").replaceChildren(...["기본 재질", ...STATS].map((k) => {
+        const head = () => ["기본 재질", ...STATS].map((k) => {
           const th = document.createElement("th");
           th.textContent = k;
           return th;
-        }));
+        });
+        document.getElementById("ship-selected-head").replaceChildren(...head());
         document.getElementById("ship-selected-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => cell(s[k])));
         // 둘째 줄: 재질 배율(내구도·세로돛·가로돛 %)을 걷어내 100% 재질(너도밤나무) 기준으로 되돌린 값
         const beech = document.getElementById("ship-selected-beech");
@@ -107,6 +124,15 @@
           return cell(pct && s[k] != null ? Math.round(s[k] * 100 / pct) : s[k]);
         }));
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
+        // 최종 결과: 100% 기준 값 × 적용 재질 배율. 지금은 선박의 기본 재질을 그대로 적용한다
+        document.getElementById("ship-final-head").replaceChildren(...head());
+        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => {
+          const pct = s[k + "(%)"];
+          if (!pct || s[k] == null) return cell(s[k]);
+          const base = s[k] * 100 / pct, applied = pct;
+          return cell(Math.round(base * applied / 100));
+        }));
+        document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
       }
