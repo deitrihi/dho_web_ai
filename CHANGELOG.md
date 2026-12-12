@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_material_order.py` — 선박 빌드 강화 칸(돛·포문·일반)별 재료 순서 계산 모듈 신규(저장 순서 → 새 재료는 기본 순서로 뒤에)
+- `dho_webapp.py` — 설정 "선박 빌드 > 재료 정렬" 화면·저장 라우트(사이트 전체, `app_settings.ship_material_order`), 선박 빌드 화면에 칸별 순서 전달, 강화 재료 조회를 함수로 분리
+- `templates/settings.html` — 재료 정렬 메뉴·화면(칸별 탭, 일반/캐시 목록, 드래그·맨 위로·저장)
+- `templates/ship_build.html` — 강화 드롭다운을 설정한 칸별 순서로 표시(일반/캐시 묶음 유지)
+- `Dockerfile` — `ship_material_order.py` COPY
+- `test_ship_material_order.py` — 순서 계산·저장값 검증 단위 테스트 신규(DB 불필요)
+- `test_ship_builds.py` — 재료 정렬 저장·권한·화면 반영 테스트 추가
+- `CLAUDE.md` — DB 없이 되는 테스트 목록에 `test_ship_material_order` 추가
+- `plan-ship-material-order.md`, `checklist-ship-material-order.md`, `context-notes-ship-material-order.md` — 계획·결정 기록
+
 ## 2026-12-13 | 2dd447e
 
 - `templates/base.html`, `templates/public_index.html` — 공개 사이트 타이틀 "생산·비교 도우미" → "대항해시대 온라인 도우미"(상단 로고·첫 화면 제목·탭 제목)

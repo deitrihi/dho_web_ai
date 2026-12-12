@@ -49,6 +49,7 @@ import refined_edit
 import refined_index
 from quest_route import parse_route as parse_quest_route, place_index as quest_place_index
 import scrape_hidden_tabs
+import ship_material_order
 import wiki_comments
 import wiki_refine
 import goal_guide
@@ -1055,6 +1056,22 @@ def ship_build_delete(build_id):
     return redirect(url_for("ship_build", tab="mine"))
 
 
+def ship_build_materials(db: psycopg.Connection) -> list[dict]:
+    """강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀), 이름순. 재질 재료는 기본 재질을 바꾼다.
+    획득처가 '아이템 사용'이면 캐시 재료, 그 밖(레시피 생산 등)은 일반 재료."""
+    return db.execute(
+        'SELECT m.item_id, m.name, m."재료 종류", m."장착 선박 크기", m."장착 추진 방식", m."성능 범위", m."선박 기본 재질", '
+        "EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
+        "AND a.item_id = m.item_id AND a.\"종류\" = '아이템 사용') AS cash "
+        'FROM refined."shipMaterial" m WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
+
+
+def get_ship_material_order(db: psycopg.Connection) -> dict[str, list[int]]:
+    """/settings/ship-build에서 정한 강화 칸별 재료 순서(사이트 전체). 없으면 빈 dict(기본 순서)."""
+    row = db.execute("SELECT value FROM app_settings WHERE key = 'ship_material_order'").fetchone()
+    return ship_material_order.parse_saved(row["value"] if row else None)
+
+
 def ship_build_editor(build: dict | None):
     """선박 빌드 화면. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다.
     build가 있으면 저장된 입력 상태를 복원하고, 본인 빌드가 아니면 읽기 전용(복사만)."""
@@ -1082,13 +1099,7 @@ def ship_build_editor(build: dict | None):
     bonus_groups: dict = {}
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
-    # 강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀). 재질 재료는 기본 재질을 바꾼다.
-    # 획득처가 '아이템 사용'이면 캐시 재료, 그 밖(레시피 생산 등)은 일반 재료
-    materials = get_db().execute(
-        'SELECT m.item_id, m.name, m."재료 종류", m."장착 선박 크기", m."장착 추진 방식", m."성능 범위", m."선박 기본 재질", '
-        "EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
-        "AND a.item_id = m.item_id AND a.\"종류\" = '아이템 사용') AS cash "
-        'FROM refined."shipMaterial" m WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
+    materials = ship_build_materials(get_db())
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
@@ -1096,6 +1107,7 @@ def ship_build_editor(build: dict | None):
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
                            bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
+                           material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            build=build, readonly=build is not None and not owner)
 
 
@@ -1741,6 +1753,32 @@ def settings_search():
         ]
         groups.append({"title": title, "categories": categories, "customized": title in customized_groups})
     return render_template("settings.html", section="search", groups=groups)
+
+
+@app.route("/settings/ship-build")
+def settings_ship_build():
+    """선박 빌드 강화 칸(돛·포문·일반)별 재료 순서 — 사이트 전체 적용. 칸 안은 일반/캐시 재료로 나눠 보여준다."""
+    db = get_db()
+    materials = ship_build_materials(db)
+    by_id = {m["item_id"]: m for m in materials}
+    orders = ship_material_order.slot_orders(materials, get_ship_material_order(db))
+    slots = [{"name": slot, "groups": [(title, [by_id[i] for i in ids if by_id[i]["cash"] == cash])
+                                       for title, cash in (("일반 재료", False), ("캐시 재료", True))]}
+             for slot, ids in orders.items()]
+    return render_template("settings.html", section="ship_build", slots=slots, saved=request.args.get("saved"))
+
+
+@app.route("/settings/ship-build", methods=["POST"])
+def settings_ship_build_save():
+    """칸별 순서 JSON {칸: [item_id]}을 그대로 저장한다(형식이 틀린 칸은 버린다)."""
+    order = ship_material_order.parse_saved(request.form.get("order"))
+    if not order:
+        abort(400)
+    db = get_db()
+    db.execute("INSERT INTO app_settings (key, value) VALUES ('ship_material_order', %s) "
+               "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", (json.dumps(order, ensure_ascii=False),))
+    db.commit()
+    return redirect(url_for("settings_ship_build", saved=1))
 
 
 @app.route("/settings/produce-stop-penalty", methods=["POST"])

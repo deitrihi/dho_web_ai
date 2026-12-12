@@ -2,7 +2,7 @@
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
-  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'shares': '공유 링크', 'produce': '생산 동선', 'search': '검색 결과 정렬 순서'}[section] }}</li>
+  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'shares': '공유 링크', 'produce': '생산 동선', 'ship_build': '선박 빌드 재료 정렬', 'search': '검색 결과 정렬 순서'}[section] }}</li>
 {% endblock %}
 {% block sidebar_nav %}
   {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
@@ -12,6 +12,7 @@
                                       {"label": "API 키", "section": "api_keys", "endpoint": "settings_api_keys"},
                                       {"label": "공유 링크", "section": "shares", "endpoint": "settings_shares"}]},
     {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
+    {"title": "선박 빌드", "items": [{"label": "재료 정렬", "section": "ship_build", "endpoint": "settings_ship_build"}]},
     {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
   ] %}
   <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
@@ -307,6 +308,97 @@
       </form>
     </div>
   </div>
+  {% endif %}
+  {% if section == 'ship_build' %}
+  {# 강화 칸별 재료 순서(사이트 전체) — 드래그 또는 '맨 위로'로 옮기고 저장으로 한 번에 저장 #}
+  <div class="card">
+    <div class="card-header d-flex align-items-center gap-2">
+      <h2 class="h5 mb-0 flex-grow-1">선박 빌드 재료 정렬</h2>
+      <form method="post" action="{{ url_for('settings_ship_build_save') }}" id="mat-order-form">
+        <input type="hidden" name="order">
+        <button type="submit" class="btn btn-sm btn-primary">저장</button>
+      </form>
+    </div>
+    <div class="card-body">
+      {% if saved %}<div class="alert alert-success py-2">저장했습니다.</div>{% endif %}
+      <p class="text-body-secondary small">
+        선박 빌드 강화 드롭다운에 보일 재료 순서입니다. 모든 사용자에게 적용됩니다. 끌어서 옮기거나 ⤒ 버튼으로 맨 위로 올리고
+        <strong>저장</strong>을 누르세요. 일반 재료와 캐시 재료는 드롭다운에서도 따로 묶이므로 각 묶음 안에서만 옮길 수 있습니다.
+        새로 생긴 재료는 맨 뒤에 붙습니다.
+      </p>
+      <ul class="nav nav-tabs mb-3" role="tablist">
+        {% for slot in slots %}
+          <li class="nav-item" role="presentation">
+            <button class="nav-link {% if loop.first %}active{% endif %}" type="button" data-bs-toggle="tab"
+                    data-bs-target="#mat-slot-{{ loop.index }}" role="tab">{{ slot.name }}</button>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="tab-content">
+        {% for slot in slots %}
+          <div class="tab-pane {% if loop.first %}show active{% endif %}" id="mat-slot-{{ loop.index }}" role="tabpanel"
+               data-slot="{{ slot.name }}">
+            <div class="row g-3">
+              {% for title, items in slot.groups %}
+                <div class="col-lg-6">
+                  <h3 class="h6">{{ title }} <span class="badge text-bg-secondary rounded-pill">{{ items|length }}</span></h3>
+                  <ol class="list-group list-group-numbered mat-order-list">
+                    {% for m in items %}
+                      <li class="list-group-item d-flex align-items-center gap-2 py-1" draggable="true" data-id="{{ m.item_id }}">
+                        <span class="text-body-secondary" style="cursor: grab" aria-hidden="true">⠿</span>
+                        <span class="flex-grow-1">{{ m.name }}
+                          <span class="text-body-secondary small">{{ m['재료 종류'] }}{% if m['장착 선박 크기'] %} · {{ m['장착 선박 크기'] }}{% endif %}{% if m['장착 추진 방식'] %} · {{ m['장착 추진 방식'] }}{% endif %}</span>
+                        </span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 mat-top" title="맨 위로"
+                                aria-label="{{ m.name }} 맨 위로">⤒</button>
+                      </li>
+                    {% else %}
+                      <li class="list-group-item text-body-secondary small">재료가 없습니다.</li>
+                    {% endfor %}
+                  </ol>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      // 드래그: 같은 목록(묶음) 안에서만 옮긴다. 끌고 있는 줄을 마우스 위치의 줄 앞/뒤에 끼운다.
+      let dragging = null;
+      document.querySelectorAll(".mat-order-list").forEach((list) => {
+        list.addEventListener("dragstart", (e) => {
+          dragging = e.target.closest("li[data-id]");
+          if (!dragging) return;
+          e.dataTransfer.effectAllowed = "move";
+          dragging.classList.add("opacity-50");
+        });
+        list.addEventListener("dragend", () => { dragging?.classList.remove("opacity-50"); dragging = null; });
+        list.addEventListener("dragover", (e) => {
+          if (!dragging || dragging.parentElement !== list) return;
+          e.preventDefault();
+          const over = e.target.closest("li[data-id]");
+          if (!over || over === dragging) return;
+          const rect = over.getBoundingClientRect();
+          over.parentElement.insertBefore(dragging, e.clientY > rect.top + rect.height / 2 ? over.nextSibling : over);
+        });
+        list.addEventListener("click", (e) => {
+          const btn = e.target.closest(".mat-top");
+          if (btn) list.prepend(btn.closest("li"));
+        });
+      });
+      // 저장: {칸: [일반 재료 순서…, 캐시 재료 순서…]}
+      document.getElementById("mat-order-form").addEventListener("submit", (e) => {
+        const order = {};
+        document.querySelectorAll("[data-slot]").forEach((pane) => {
+          order[pane.dataset.slot] = [...pane.querySelectorAll("li[data-id]")].map((li) => Number(li.dataset.id));
+        });
+        e.target.elements.order.value = JSON.stringify(order);
+      });
+    })();
+  </script>
   {% endif %}
   {% if section == 'search' %}
   <div class="card">

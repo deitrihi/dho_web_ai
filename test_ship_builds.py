@@ -130,6 +130,29 @@ class ShipBuildTest(unittest.TestCase):
         self.assertIn("2 / 2", p2)
         self.assertIn(f'href="/public/ship-build/{mine[0]}"', p2)  # 가장 오래된 것이 2쪽
 
+    def test_material_order_setting(self):
+        # 사이트 전체 강화 재료 순서 — 저장하면 선박 빌드 화면의 칸별 순서 맨 앞에 온다
+        sails = [r[0] for r in q('SELECT item_id FROM refined."shipMaterial" WHERE "재료 종류" = \'돛\' ORDER BY name')]
+        if len(sails) < 2:
+            self.skipTest("돛 재료가 2개 미만")
+        before = q("SELECT value FROM app_settings WHERE key = 'ship_material_order'")
+        try:
+            self.assertEqual(self.client(self.b).post("/settings/ship-build", data={"order": "{}"}, base_url=BASE).status_code, 403)
+            self.assertEqual(self.client(self.a).post("/settings/ship-build", data={"order": "x"}, base_url=BASE).status_code, 400)
+            r = self.client(self.a).post("/settings/ship-build", data={"order": json.dumps({"돛": [sails[-1]]})}, base_url=BASE)
+            self.assertEqual((r.status_code, r.headers["Location"]), (302, "/settings/ship-build?saved=1"))
+            html = self.client(self.a).get("/settings/ship-build?saved=1", base_url=BASE).get_data(as_text=True)
+            self.assertIn("저장했습니다.", html)
+            html = self.client().get("/public/ship-build/new", base_url=BASE).get_data(as_text=True)
+            order = json.loads(re.search(r'id="ship-material-order"[^>]*>(.*?)</script>', html).group(1))
+            self.assertEqual(order["돛"][0], sails[-1])
+            self.assertEqual(sorted(order["돛"]), sorted(sails))
+        finally:
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DELETE FROM app_settings WHERE key = 'ship_material_order'")
+                if before:
+                    conn.execute("INSERT INTO app_settings (key, value) VALUES ('ship_material_order', %s)", (before[0][0],))
+
     def test_full_site_still_gated(self):
         r = self.client(self.b).get("/ship-build", base_url=BASE)
         self.assertEqual(r.status_code, 302)

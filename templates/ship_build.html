@@ -231,6 +231,7 @@
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
   <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
+  <script id="ship-material-order" type="application/json">{{ material_order | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
@@ -420,7 +421,9 @@
       const matById = new Map(materials.map((m) => [String(m.item_id), m]));
       const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
         .map((b) => [b.item_id, b]));
-      const ENH_SLOTS = [["돛", ["돛"]], ["포문", ["포문"]], ["일반 1", ["일반", "재질"]], ["일반 2", ["일반", "재질"]]];
+      // [칸 이름, 순서 목록 키] — 칸별 재료 순서는 설정(/settings/ship-build)에서 정한다(일반 칸은 일반·재질 재료)
+      const ENH_SLOTS = [["돛", "돛"], ["포문", "포문"], ["일반 1", "일반"], ["일반 2", "일반"]];
+      const materialOrder = JSON.parse(document.getElementById("ship-material-order").textContent);
       const enhList = document.getElementById("ship-enh-list");
       const fits = (m) => (!m["장착 선박 크기"] || m["장착 선박 크기"] === (selected["선박 크기"] || "").replace(/\d+$/, ""))
         && (!m["장착 추진 방식"] || m["장착 추진 방식"] === selected["추진 방식"]);
@@ -437,16 +440,15 @@
         return stats ? `${m.name} (${stats})` : m.name;
       };
       // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다(enhancement 참고)
-      function enhSlot(label, kinds) {
+      function enhSlot(label, slot) {
         const box = document.createElement("div");
         box.className = "col-6 col-md-3";
         const sel = document.createElement("select");
         sel.className = "form-select form-select-sm enh-select";
         sel.setAttribute("aria-label", label);
         sel.append(option("", `${label} - 선택 없음 -`));
-        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 재료 종류 → 이름 순
-        const usable = materials.filter((m) => kinds.includes(m["재료 종류"]) && fits(m))
-          .sort((a, b) => kinds.indexOf(a["재료 종류"]) - kinds.indexOf(b["재료 종류"]));
+        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 설정한 순서(기본: 재료 종류 → 이름)
+        const usable = materialOrder[slot].map((id) => matById.get(String(id))).filter(fits);
         for (const [title, cash] of [["일반 재료", false], ["캐시 재료", true]]) {
           const group = document.createElement("optgroup");
           group.label = title;
@@ -471,7 +473,7 @@
         remove.setAttribute("aria-label", "강화 줄 삭제");
         remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
         title.append(name, remove);
-        row.append(title, ...ENH_SLOTS.map(([label, kinds]) => enhSlot(label, kinds)));
+        row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)));
         enhList.append(row);
         numberEnh();
       }
