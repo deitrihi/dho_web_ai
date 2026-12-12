@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재 페널티로 최종 결과 수치가 0 아래로 내려가지 않게 함
+
 ## 2026-12-12 | fb7edc5
 
 - `templates/ship_build.html` — 적재 페널티 효과 반영(1단계당 세로돛·가로돛 -5, 내파 -1, 최종 결과의 앞 숫자·▲▼에서 뺌)

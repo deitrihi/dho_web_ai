@@ -294,7 +294,8 @@
           if (s[k] == null) return cell(s[k]);
           const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
           const start = k in rooms ? rooms[k] : Math.round(base * applied / 100);
-          const value = start + (bonus[k] || 0) - (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
+          // 페널티로 0 아래가 되면 0에서 멈춘다
+          const value = Math.max(0, start + (bonus[k] || 0) - (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel);
           // 기본 정보 첫 줄(선박 원래 값)보다 달라진 만큼 '1000(▲100)'처럼 붙인다
           const td = cell(value), diff = value - s[k];
           if (diff) {
