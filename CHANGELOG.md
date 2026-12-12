@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | c3b98fa
 
 - `dho_webapp.py` — 선박 빌드 라우트에서 정제 선박 목록(`refined.ship`)과 크기·추진 방식 선택지 전달
 - `templates/ship_build.html` — "선박 선택" 버튼과 검색 팝업(크기·추진 방식·선박명 AND, 결과 목록) 추가
