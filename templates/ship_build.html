@@ -283,7 +283,7 @@
         return out;
       }
       // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치,
-      // 선실·포실·창고는 적재 변경 뒤의 값, 선회는 적재량 변경 %로 바뀐 값에서 시작하고, 적재 페널티(세로돛·가로돛·조력·내파)를 뺀다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
+      // 선실·포실·창고는 적재 변경 뒤의 값, 선회는 용량 %로 바뀐 값에서 시작하고, 적재 페널티(세로돛·가로돛·조력·내파)를 뺀다. 그 뒤에 그레이드 보너스(나중에 선박 재료도)로
       // 늘어난 만큼을 '+ N'으로 따로 붙인다
       function renderFinal() {
         const s = selected, bonus = gradeBonus(), extra = extraBonus();
@@ -294,7 +294,7 @@
           if (s[k] == null) return cell(s[k]);
           const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
           const start = k in rooms ? rooms[k]
-            : k === "선회" ? s[k] + turnDelta(s[k], loadPct)
+            : k === "선회" ? s[k] + turnDelta(s[k], capPct)
             : Math.round(base * applied / 100);
           // 페널티로 0 아래가 되면 0에서 멈춘다
           const value = Math.max(0, start + (bonus[k] || 0) - (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel);
@@ -354,21 +354,22 @@
       // 적재 페널티 1단계당 줄어드는 수치 — 최종 결과의 강화 수치(앞 숫자·▲▼)에서 뺀다
       const PENALTY_PER_LEVEL = {"세로돛": 5, "가로돛": 5, "조력": 1, "내파": 1};
       let penaltyLevel = 0;
-      // 선회는 적재량 변경 %(소수점 버림)와 기본 선회로 따로 바뀐다 — 일본 공략 위키 조선 페이지의 표를
-      // 옮긴 것(기본 선회 5~15 기준, 범위 밖은 같은 규칙을 그대로 씀). 개량 개조 오스만 갤리온(선회 13)
-      // 실측(+3% -1, +19% -2, -14% +1)과 일치. [변경 % 범위, 기본 선회 이상이면 이만큼, …] 순서대로 처음 맞는 것
+      // 선회는 용량 %(바뀐 적재량 ÷ 기본 적재량, 소수점 버림)와 기본 선회로 따로 바뀐다 — 일본 공략 위키
+      // 조선 페이지 「容量の増減と旋回速度」 표를 옮긴 것(기본 선회 5~15 기준, 범위 밖은 같은 규칙을 그대로 씀).
+      // 125%·74% 줄은 표 추출이 깨져 124%·75%와 같다고 봄. 개량 개조 오스만 갤리온(선회 13) 실측과 일치.
+      // [용량 % 범위, [[이 기본 선회 이상이면, 이만큼 증감], …]] — 위에서부터 처음 맞는 것
       const TURN_TABLE = [
-        [25, 25, [[10, -2], [0, -1]]], [23, 24, [[11, -2], [0, -1]]], [21, 22, [[12, -2], [0, -1]]],
-        [19, 20, [[13, -2], [0, -1]]], [17, 18, [[14, -2], [0, -1]]], [3, 16, [[0, -1]]],
-        [-13, -12, [[14, 1]]], [-15, -14, [[12, 1]]], [-17, -16, [[11, 1]]], [-21, -18, [[9, 1]]],
-        [-23, -22, [[15, 2], [8, 1]]], [-25, -24, [[14, 2], [7, 1]]],
+        [124, 125, [[10, -2], [0, -1]]], [122, 123, [[11, -2], [0, -1]]], [120, 121, [[12, -2], [0, -1]]],
+        [118, 119, [[13, -2], [0, -1]]], [116, 117, [[14, -2], [0, -1]]], [102, 115, [[0, -1]]],
+        [86, 87, [[14, 1]]], [84, 85, [[12, 1]]], [82, 83, [[11, 1]]], [78, 81, [[9, 1]]],
+        [76, 77, [[15, 2], [8, 1]]], [74, 75, [[14, 2], [7, 1]]],
       ];
-      function turnDelta(base, pct) {
-        const row = TURN_TABLE.find(([lo, hi]) => Math.min(lo, hi) <= pct && pct <= Math.max(lo, hi));
+      function turnDelta(base, capPct) {
+        const row = TURN_TABLE.find(([lo, hi]) => lo <= capPct && capPct <= hi);
         const hit = row && row[2].find(([minBase]) => base >= minBase);
         return hit ? hit[1] : 0;
       }
-      let loadPct = 0;  // 적재량 변경 %(0 쪽으로 버림)
+      let capPct = 100;  // 용량 %(소수점 버림)
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원 이상. 창고 = 적재량 − 선실 − 포실(0 미만 불가)
       function renderRooms(total) {
@@ -402,7 +403,7 @@
         while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
-        loadPct = Math.trunc(pct + Math.sign(pct) * 1e-9);
+        capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;
         renderRooms(v);
         renderFinal();
       }
