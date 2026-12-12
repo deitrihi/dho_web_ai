@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 그레이드 섹션 배치 변경(머리글 오른쪽에 형식·그레이드, 보너스 3칸을 가로로 꽉 차는 상자로)
+
 ## 2026-12-12 | 38508e7
 
 - `dho_webapp.py` — 선박 빌드에 그레이드 보너스(`refined.gradeBonus`) 목록을 분류별로 전달
