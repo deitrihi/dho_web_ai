@@ -939,7 +939,15 @@ def ship_build():
     sizes = {s["선박 크기"] for s in ships if s["선박 크기"]}
     sizes = sorted(sizes, key=lambda v: (SHIP_SIZE_ORDER.index(v) if v in SHIP_SIZE_ORDER else len(SHIP_SIZE_ORDER), v))
     drives = sorted({s["추진 방식"] for s in ships if s["추진 방식"]})
-    return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives)
+    # 선박 그레이드 누적 수치 {크기(소형/중형/대형): {형식: {그레이드: {성능: 값}}}} — 형식은 원본 등록 순서
+    grades: dict = {}
+    for r in get_db().execute('SELECT "선박 크기", "선박 형식", "그레이드", "누적 수치" FROM refined."gradePerformance" '
+                              'WHERE "선박 크기" IS NOT NULL AND "선박 형식" IS NOT NULL AND "그레이드" IS NOT NULL '
+                              "ORDER BY item_id"):
+        grades.setdefault(r["선박 크기"], {}).setdefault(r["선박 형식"], {})[r["그레이드"]] = r["누적 수치"] or {}
+    # tojson이 키를 정렬하므로 형식 순서를 지키려고 [[형식, {그레이드: 누적 수치}], …]로 넘긴다
+    grades = {size: list(forms.items()) for size, forms in grades.items()}
+    return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당

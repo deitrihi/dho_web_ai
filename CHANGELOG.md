@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 선박 빌드에 선박 그레이드 누적 수치(`refined.gradePerformance`)를 크기·형식·그레이드별로 전달
+- `templates/ship_build.html` — "선박 그레이드" 섹션(형식·그레이드 드롭다운) 추가, 고른 그레이드 누적 수치를 최종 결과에 더함
+
 ## 2026-12-12 | 1fc0cb6
 
 - `templates/ship_build.html` — 선택 선박 아래 "최종 결과" 섹션 추가(100% 기준 값 × 적용 재질 배율, 지금은 기본 재질 적용)

@@ -25,6 +25,17 @@
     </div>
   </div>
 
+  <div class="card mt-3 d-none" id="ship-grade">
+    <div class="card-header">
+      <h2 class="h5 mb-0">선박 그레이드</h2>
+    </div>
+    <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+      <select class="form-select form-select-sm w-auto" id="ship-grade-form" aria-label="선박 형식"></select>
+      <select class="form-select form-select-sm w-auto" id="ship-grade-level" aria-label="그레이드"></select>
+      <span class="small text-body-secondary" id="ship-grade-bonus"></span>
+    </div>
+  </div>
+
   <div class="card mt-3 d-none" id="ship-final">
     <div class="card-header">
       <h2 class="h5 mb-0">최종 결과</h2>
@@ -77,6 +88,7 @@
   </div>
 
   <style>.ship-pick-table tbody tr { cursor: pointer; }</style>
+  <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-data" type="application/json" data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}">{{ ships | tojson }}</script>
   <script>
     (() => {
@@ -124,18 +136,55 @@
           return cell(pct && s[k] != null ? Math.round(s[k] * 100 / pct) : s[k]);
         }));
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
-        // 최종 결과: 100% 기준 값 × 적용 재질 배율. 지금은 선박의 기본 재질을 그대로 적용한다
+        selected = s;
+        fillForms();
         document.getElementById("ship-final-head").replaceChildren(...head());
-        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => {
-          const pct = s[k + "(%)"];
-          if (!pct || s[k] == null) return cell(s[k]);
-          const base = s[k] * 100 / pct, applied = pct;
-          return cell(Math.round(base * applied / 100));
-        }));
+        renderFinal();
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
       }
+      // 선박 그레이드: 선박 크기(소형2 → 소형)에 맞는 형식·그레이드 목록, 고른 그레이드의 누적 수치
+      const grades = JSON.parse(document.getElementById("ship-grades").textContent);
+      const formSel = document.getElementById("ship-grade-form");
+      const levelSel = document.getElementById("ship-grade-level");
+      let selected = null;
+      const option = (value, text) => {
+        const o = document.createElement("option");
+        o.value = value;
+        o.textContent = text;
+        return o;
+      };
+      const formsFor = (s) => new Map(grades[(s["선박 크기"] || "").replace(/\d+$/, "")] || []);
+      function fillForms() {
+        const forms = formsFor(selected);
+        formSel.replaceChildren(option("", "선박 형식 선택"), ...[...forms.keys()].map((f) => option(f, f)));
+        fillLevels();
+        document.getElementById("ship-grade").classList.toggle("d-none", forms.size === 0);
+      }
+      function fillLevels() {
+        const levels = formsFor(selected).get(formSel.value) || {};
+        levelSel.replaceChildren(option("", "그레이드 선택"),
+          ...Object.keys(levels).sort((a, b) => a - b).map((g) => option(g, `${g}G`)));
+        levelSel.disabled = !formSel.value;
+      }
+      function gradeBonus() {
+        return (formsFor(selected).get(formSel.value) || {})[levelSel.value] || {};
+      }
+      // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치
+      function renderFinal() {
+        const s = selected, bonus = gradeBonus();
+        document.getElementById("ship-grade-bonus").textContent =
+          STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
+        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(s)), ...STATS.map((k) => {
+          const pct = s[k + "(%)"];
+          if (s[k] == null) return cell(s[k]);
+          const base = pct ? s[k] * 100 / pct : s[k], applied = pct || 100;
+          return cell(Math.round(base * applied / 100) + (bonus[k] || 0));
+        }));
+      }
+      formSel.addEventListener("change", () => { fillLevels(); renderFinal(); });
+      levelSel.addEventListener("change", renderFinal);
       function render() {
         const q = norm(name.value);
         const rows = ships.filter((s) =>
