@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 강화 재료 선택 후 아래에 나오던 적용 수치 줄 제거
+
 ## 2026-12-12 | 13cd6d0
 
 - `dho_webapp.py` — 강화 재료에 캐시 여부(획득처가 아이템 사용) 추가

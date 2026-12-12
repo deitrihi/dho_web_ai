@@ -362,8 +362,7 @@
         const stats = matStats(m).map(([k, r]) => `${shortStat(k)} ${r["최소"]}~${r["최대"]}`).join(" · ");
         return stats ? `${m.name} (${stats})` : m.name;
       };
-      // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다
-      const signed = (v) => (v > 0 ? `+${v}` : `${v}`);
+      // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다(enhancement 참고)
       function enhSlot(label, kinds) {
         const box = document.createElement("div");
         box.className = "col-6 col-md-3";
@@ -380,13 +379,8 @@
           group.append(...usable.filter((m) => m.cash === cash).map((m) => option(m.item_id, matLabel(m))));
           if (group.children.length) sel.append(group);
         }
-        const applied = document.createElement("div");
-        applied.className = "small text-body-secondary mt-1";
-        sel.addEventListener("change", () => {
-          applied.textContent = matStats(matById.get(sel.value)).map(([k, r]) => `${k} ${signed(r["기대"])}`).join(" · ");
-          renderFinal();
-        });
-        box.append(sel, applied);
+        sel.addEventListener("change", renderFinal);
+        box.append(sel);
         return box;
       }
       function addEnh() {
