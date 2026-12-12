@@ -26,7 +26,7 @@
       {% if public %}
       {# 외부 공개 페이지(/public) 메뉴 — 링크는 DhoFlask.url_for가 /public 주소로 바꾼다 #}
       <a class="navbar-brand" href="{{ url_for('index') }}">
-        대항해시대 온라인 <small class="text-body-secondary fs-6">생산·비교 도우미</small>
+        대항해시대 온라인 <small class="text-body-secondary fs-6">도우미</small>
       </a>
       <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"

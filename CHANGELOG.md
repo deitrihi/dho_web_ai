@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html`, `templates/public_index.html` — 공개 사이트 타이틀 "생산·비교 도우미" → "대항해시대 온라인 도우미"(상단 로고·첫 화면 제목·탭 제목)
+
 ## 2026-12-13 | 3c7c6e2
 
 - `templates/public_index.html` — 공개 첫 화면에 선박 빌드 카드 추가
