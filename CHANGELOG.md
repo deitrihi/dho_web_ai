@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 081d62a
 
 - `templates/ship_build.html` — 선박 선택 팝업 위에 최근 선택한 선박 5척 버튼(브라우저 localStorage, 누르면 바로 선택)
 - `checklist-ship-build.md`, `context-notes-ship-build.md` — 최근 선택 항목·결정 기록
