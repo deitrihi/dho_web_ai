@@ -130,6 +130,10 @@
 - `dho_webapp.py`, `templates/ship_build.html` — 선박 빌드 페이지(`/ship-build`) 뼈대 추가
 - `templates/base.html` — 사이드바 chat.ai 위에 "선박 빌드" 버튼 추가
 
+## 2026-12-10 | 12069cd
+
+- `templates/item.html` — 레시피 책의 레시피 표에 레시피별 생산 페이지로 바로 가는 '생산' 칸 추가
+
 ## 2026-12-10 | 13320d8
 
 - `CLAUDE.md` — claude.ai 등 다른 환경에서도 쓰는 작업 규칙
@@ -1662,7 +1666,6 @@
   BY_PATH`에 `content` 필드 추가 + `extract_user_content()`). tarotCard/8611로 실제
   검증 완료 — 자동 생성 부분은 최신화되고 마커 뒤 사용자 텍스트는 그대로 보존됨.
   NAS엔 아직 미배포(다음 배포 시 반영).
-
 
 ## 2026-08-10 | 5953f6b
 
