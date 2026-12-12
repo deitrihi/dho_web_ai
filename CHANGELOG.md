@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 강화 줄 삭제 버튼(남은 줄 번호 다시 매김) 추가, 최종 결과 섹션을 스크롤해도 위에 붙어 있게(sticky)
+
 ## 2026-12-12 | b6461a4
 
 - `templates/ship_build.html` — 강화 재료 선택 후 아래에 나오던 적용 수치 줄 제거

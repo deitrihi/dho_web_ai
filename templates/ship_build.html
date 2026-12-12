@@ -25,7 +25,7 @@
     </div>
   </div>
 
-  <div class="card mt-3 d-none" id="ship-final">
+  <div class="card mt-3 d-none sticky-top shadow-sm" id="ship-final">
     <div class="card-header">
       <h2 class="h5 mb-0">최종 결과</h2>
     </div>
@@ -387,10 +387,23 @@
         const row = document.createElement("div");
         row.className = "row g-2 align-items-start mb-2";
         const title = document.createElement("div");
-        title.className = "col-12 small fw-semibold";
-        title.textContent = `강화 ${enhList.children.length + 1}`;
+        title.className = "col-12 small fw-semibold d-flex align-items-center gap-2";
+        const name = document.createElement("span");
+        name.className = "enh-title";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn-close";
+        remove.style.fontSize = "0.6rem";
+        remove.setAttribute("aria-label", "강화 줄 삭제");
+        remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
+        title.append(name, remove);
         row.append(title, ...ENH_SLOTS.map(([label, kinds]) => enhSlot(label, kinds)));
         enhList.append(row);
+        numberEnh();
+      }
+      // 줄을 지우면 남은 줄 번호를 다시 매긴다
+      function numberEnh() {
+        enhList.querySelectorAll(".enh-title").forEach((el, i) => { el.textContent = `강화 ${i + 1}`; });
       }
       function resetEnh() {
         enhList.replaceChildren();
