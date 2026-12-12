@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 최종 결과 증감 색을 상승 빨강, 하강 파랑으로 변경
+
 ## 2026-12-12 | 0be684b
 
 - `templates/ship_build.html` — 최종 결과 섹션을 기본 정보 바로 아래로 옮기고, 달라진 수치를 `409(▲10)`처럼 표시

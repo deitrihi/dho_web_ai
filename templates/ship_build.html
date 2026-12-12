@@ -185,7 +185,7 @@
           const td = cell(value), diff = value - s[k];
           if (diff) {
             const mark = document.createElement("span");
-            mark.className = diff > 0 ? "text-success" : "text-danger";
+            mark.style.color = diff > 0 ? "#dc3545" : "#0d6efd";  // 상승 빨강, 하강 파랑
             mark.textContent = `(${diff > 0 ? "▲" : "▼"}${Math.abs(diff)})`;
             td.append(mark);
           }
