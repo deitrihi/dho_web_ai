@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 2dd447e
 
 - `templates/base.html`, `templates/public_index.html` — 공개 사이트 타이틀 "생산·비교 도우미" → "대항해시대 온라인 도우미"(상단 로고·첫 화면 제목·탭 제목)
 
