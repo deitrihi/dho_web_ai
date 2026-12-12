@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/ship_build.html` — 선박 빌드 페이지(`/ship-build`) 뼈대 추가
+- `templates/base.html` — 사이드바 chat.ai 위에 "선박 빌드" 버튼 추가
+
 ## 2026-12-10 | 13320d8
 
 - `CLAUDE.md` — claude.ai 등 다른 환경에서도 쓰는 작업 규칙

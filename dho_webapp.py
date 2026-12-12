@@ -922,6 +922,11 @@ def chat_ai():
     return render_template("chat.html", chat_url=CHAT_URL)
 
 
+@app.route("/ship-build")
+def ship_build():
+    return render_template("ship_build.html")
+
+
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당
 # 수백 건씩 나올 수 있어 상위 N건만 보여주고 나머지는 개수만 표시
 
