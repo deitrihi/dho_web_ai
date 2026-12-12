@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | 38508e7
 
 - `dho_webapp.py` — 선박 빌드에 그레이드 보너스(`refined.gradeBonus`) 목록을 분류별로 전달
 - `templates/ship_build.html` — 그레이드 섹션에 보너스 드롭다운 3칸(1G·3G·6G부터 활성) 추가, 보너스 성능 강화를 선박 크기별로 최종 결과에 `+ N`으로 따로 표시
