@@ -7,6 +7,23 @@
 {% block content %}
   <button type="button" class="btn btn-primary mb-3" data-bs-toggle="modal" data-bs-target="#ship-select-modal">선박 선택</button>
 
+  <div class="card d-none" id="ship-selected">
+    <div class="card-header">
+      <h1 class="h5 mb-0"><a id="ship-selected-name" href="#"></a></h1>
+      <div class="small text-body-secondary" id="ship-selected-kind"></div>
+    </div>
+    <div class="card-body">
+      <table class="table table-sm table-bordered text-center mb-0">
+        <thead>
+          <tr id="ship-selected-head"></tr>
+        </thead>
+        <tbody>
+          <tr id="ship-selected-values"></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
   <div class="modal fade" id="ship-select-modal" tabindex="-1" aria-labelledby="ship-select-title" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
       <div class="modal-content">
@@ -27,7 +44,7 @@
             <input type="search" class="form-control form-control-sm w-auto" id="ship-filter-name" placeholder="선박명" aria-label="선박명">
             <span class="small text-body-secondary align-self-center" id="ship-filter-count"></span>
           </div>
-          <table class="table table-sm table-hover align-middle mb-0">
+          <table class="table table-sm table-hover align-middle mb-0 ship-pick-table">
             <thead>
               <tr>
                 <th>선박명</th><th>용도</th><th>추진 방식</th>
@@ -42,10 +59,13 @@
     </div>
   </div>
 
-  <script id="ship-data" type="application/json">{{ ships | tojson }}</script>
+  <style>.ship-pick-table tbody tr { cursor: pointer; }</style>
+  <script id="ship-data" type="application/json" data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}">{{ ships | tojson }}</script>
   <script>
     (() => {
-      const ships = JSON.parse(document.getElementById("ship-data").textContent);
+      const dataEl = document.getElementById("ship-data");
+      const ships = JSON.parse(dataEl.textContent);
+      const STATS = ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고"];
       const size = document.getElementById("ship-filter-size");
       const drive = document.getElementById("ship-filter-drive");
       const name = document.getElementById("ship-filter-name");
@@ -58,6 +78,22 @@
         if (end) td.className = "text-end";
         return td;
       };
+      // 목록에서 고른 선박을 페이지 카드에 표시하고 팝업을 닫는다
+      function select(s) {
+        const link = document.getElementById("ship-selected-name");
+        link.textContent = s.name;
+        link.href = dataEl.dataset.itemUrl.replace(/\/0$/, "/" + s.item_id);
+        document.getElementById("ship-selected-kind").textContent =
+          [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
+        document.getElementById("ship-selected-head").replaceChildren(...STATS.map((k) => {
+          const th = document.createElement("th");
+          th.textContent = k;
+          return th;
+        }));
+        document.getElementById("ship-selected-values").replaceChildren(...STATS.map((k) => cell(s[k])));
+        document.getElementById("ship-selected").classList.remove("d-none");
+        bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
+      }
       function render() {
         const q = norm(name.value);
         const rows = ships.filter((s) =>
@@ -68,6 +104,7 @@
           const tr = document.createElement("tr");
           tr.append(cell(s.name), cell(s["용도"]), cell(s["추진 방식"]),
                     ...["세로돛", "가로돛", "선회", "내파", "창고"].map((k) => cell(s[k], true)));
+          tr.addEventListener("click", () => select(s));
           return tr;
         }));
         count.textContent = `${rows.length}척`;

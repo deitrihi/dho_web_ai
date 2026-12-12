@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 선박 빌드 조회에 내구도·조력·장갑·선실·필요 선원·포실 추가
+- `templates/ship_build.html` — 목록에서 선박을 클릭하면 팝업을 닫고 페이지에 선택한 선박 정보 카드 표시
+
 ## 2026-12-12 | c3b98fa
 
 - `dho_webapp.py` — 선박 빌드 라우트에서 정제 선박 목록(`refined.ship`)과 크기·추진 방식 선택지 전달
