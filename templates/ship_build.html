@@ -447,7 +447,7 @@
         sel.className = "form-select form-select-sm enh-select";
         sel.setAttribute("aria-label", label);
         sel.append(option("", `${label} - 선택 없음 -`));
-        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 설정한 순서(기본: 재료 종류 → 이름)
+        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서)
         const usable = materialOrder[slot].map((id) => matById.get(String(id))).filter(fits);
         for (const [title, cash] of [["일반 재료", false], ["캐시 재료", true]]) {
           const group = document.createElement("optgroup");

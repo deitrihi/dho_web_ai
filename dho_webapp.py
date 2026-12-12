@@ -1757,14 +1757,21 @@ def settings_search():
 
 @app.route("/settings/ship-build")
 def settings_ship_build():
-    """선박 빌드 강화 칸(돛·포문·일반)별 재료 순서 — 사이트 전체 적용. 칸 안은 일반/캐시 재료로 나눠 보여준다."""
+    """선박 빌드 강화 칸(돛·포문·일반)별 재료 순서 — 사이트 전체 적용. 일반 칸은 세부 카테고리(선회·내파…·재질)로,
+    그 안은 일반/캐시 재료로 나눠 보여준다. 카테고리는 성능으로 정해지고 순서는 카테고리 안에서만 바꾼다."""
     db = get_db()
     materials = ship_build_materials(db)
     by_id = {m["item_id"]: m for m in materials}
     orders = ship_material_order.slot_orders(materials, get_ship_material_order(db))
-    slots = [{"name": slot, "groups": [(title, [by_id[i] for i in ids if by_id[i]["cash"] == cash])
-                                       for title, cash in (("일반 재료", False), ("캐시 재료", True))]}
-             for slot, ids in orders.items()]
+    slots = []
+    for slot, ids in orders.items():
+        cats = ship_material_order.GENERAL_CATEGORIES if slot == "일반" else [None]
+        sections = []
+        for cat in cats:
+            items = [by_id[i] for i in ids if cat is None or ship_material_order.general_category(by_id[i]) == cat]
+            sections.append((cat, [(title, [m for m in items if m["cash"] == cash])
+                                   for title, cash in (("일반 재료", False), ("캐시 재료", True))]))
+        slots.append({"name": slot, "sections": sections})
     return render_template("settings.html", section="ship_build", slots=slots, saved=request.args.get("saved"))
 
 

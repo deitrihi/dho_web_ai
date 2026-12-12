@@ -324,7 +324,9 @@
       <p class="text-body-secondary small">
         선박 빌드 강화 드롭다운에 보일 재료 순서입니다. 모든 사용자에게 적용됩니다. 끌어서 옮기거나 ⤒ 버튼으로 맨 위로 올리고
         <strong>저장</strong>을 누르세요. 일반 재료와 캐시 재료는 드롭다운에서도 따로 묶이므로 각 묶음 안에서만 옮길 수 있습니다.
-        새로 생긴 재료는 맨 뒤에 붙습니다.
+        일반 칸 재료는 성능에 따라 내구도 · 선회 · 내파 · 장갑 · 선실 · 창고 · 포실 · 돛 · 조력 · 재질 카테고리로 나뉘고, 이 순서로 보입니다.
+        성능이 여럿이면 이 순서에서 앞선 성능의 카테고리에 들어가고(내구도는 다른 성능이 없는 재료만), 선박 기본 재질이 있는 재료는 항상 재질입니다.
+        새로 생긴 재료는 그 묶음의 맨 뒤에 붙습니다.
       </p>
       <ul class="nav nav-tabs mb-3" role="tablist">
         {% for slot in slots %}
@@ -338,10 +340,13 @@
         {% for slot in slots %}
           <div class="tab-pane {% if loop.first %}show active{% endif %}" id="mat-slot-{{ loop.index }}" role="tabpanel"
                data-slot="{{ slot.name }}">
+            {% for cat, groups in slot.sections %}
+            {% if cat %}<h3 class="h6 border-bottom pb-1 {% if not loop.first %}mt-4{% endif %}">{{ cat }}</h3>{% endif %}
             <div class="row g-3">
-              {% for title, items in slot.groups %}
+              {% for title, items in groups %}
                 <div class="col-lg-6">
-                  <h3 class="h6">{{ title }} <span class="badge text-bg-secondary rounded-pill">{{ items|length }}</span></h3>
+                  <h4 class="h6 {% if cat %}small text-body-secondary{% endif %}">{{ title }} <span class="badge text-bg-secondary rounded-pill">{{ items|length }}</span></h4>
+                  {% if items %}
                   <ol class="list-group list-group-numbered mat-order-list">
                     {% for m in items %}
                       <li class="list-group-item d-flex align-items-center gap-2 py-1" draggable="true" data-id="{{ m.item_id }}">
@@ -352,13 +357,15 @@
                         <button type="button" class="btn btn-sm btn-outline-secondary py-0 mat-top" title="맨 위로"
                                 aria-label="{{ m.name }} 맨 위로">⤒</button>
                       </li>
-                    {% else %}
-                      <li class="list-group-item text-body-secondary small">재료가 없습니다.</li>
                     {% endfor %}
                   </ol>
+                  {% else %}
+                  <p class="text-body-secondary small mb-0">재료가 없습니다.</p>
+                  {% endif %}
                 </div>
               {% endfor %}
             </div>
+            {% endfor %}
           </div>
         {% endfor %}
       </div>
@@ -389,7 +396,7 @@
           if (btn) list.prepend(btn.closest("li"));
         });
       });
-      // 저장: {칸: [일반 재료 순서…, 캐시 재료 순서…]}
+      // 저장: {칸: 화면 순서(카테고리 → 일반 재료 → 캐시 재료)}
       document.getElementById("mat-order-form").addEventListener("submit", (e) => {
         const order = {};
         document.querySelectorAll("[data-slot]").forEach((pane) => {

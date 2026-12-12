@@ -1,15 +1,15 @@
 # 선박 빌드 재료 정렬(ship_material_order) 단위 테스트 — DB 없이 실행
 import unittest
 
-from ship_material_order import parse_saved, slot_orders
+from ship_material_order import general_category, parse_saved, slot_orders
 
-# 이름순으로 받는다(editor SQL의 ORDER BY m.name)
+# 이름순으로 받는다(editor SQL의 ORDER BY m.name). 일반 3·4는 같은 카테고리(선회)
 MATERIALS = [
-    {"item_id": 5, "name": "가 재질", "재료 종류": "재질"},
+    {"item_id": 5, "name": "가 재질", "재료 종류": "재질", "선박 기본 재질": 1},
     {"item_id": 1, "name": "나 돛", "재료 종류": "돛"},
-    {"item_id": 3, "name": "다 일반", "재료 종류": "일반"},
+    {"item_id": 3, "name": "다 일반", "재료 종류": "일반", "성능 범위": {"선회": {}}},
     {"item_id": 2, "name": "라 돛", "재료 종류": "돛"},
-    {"item_id": 4, "name": "마 일반", "재료 종류": "일반"},
+    {"item_id": 4, "name": "마 일반", "재료 종류": "일반", "성능 범위": {"선회": {}, "내구도": {}}},
     {"item_id": 6, "name": "바 선체", "재료 종류": "선체"},
 ]
 
@@ -19,14 +19,38 @@ class SlotOrdersTest(unittest.TestCase):
         self.assertEqual(slot_orders(MATERIALS, {}), {"돛": [1, 2], "포문": [], "일반": [3, 4, 5]})
 
     def test_saved_order_first_then_new_items_in_default_order(self):
-        # 4·5만 저장(재질이 일반보다 앞으로 섞임), 3은 새로 생긴 재료 → 뒤에 기본 순서로
+        # 4·5만 저장, 3은 새로 생긴 재료 → 같은 카테고리(선회) 안에서 뒤에. 재질(5)은 저장 순서와 상관없이 맨 아래
         got = slot_orders(MATERIALS, {"일반": [5, 4], "돛": [2, 1]})
-        self.assertEqual(got["일반"], [5, 4, 3])
+        self.assertEqual(got["일반"], [4, 3, 5])
         self.assertEqual(got["돛"], [2, 1])
 
     def test_unknown_and_other_slot_ids_are_dropped(self):
         got = slot_orders(MATERIALS, {"돛": [99, 3, 2, 2]})
         self.assertEqual(got["돛"], [2, 1])
+
+    def test_general_categories_come_first(self):
+        mats = [
+            {"item_id": 10, "name": "가", "재료 종류": "일반", "성능 범위": {"조력": {}}},
+            {"item_id": 11, "name": "나", "재료 종류": "재질", "선박 기본 재질": 1, "성능 범위": {"선회": {}}},
+            {"item_id": 12, "name": "다", "재료 종류": "일반", "성능 범위": {"내구도": {}}},
+            {"item_id": 13, "name": "라", "재료 종류": "일반", "성능 범위": {"가로돛": {}, "내파": {}}},
+        ]
+        # 저장 순서가 카테고리를 거슬러도 카테고리 순서(내구도 → … → 내파 → … → 조력 → 재질)가 먼저
+        self.assertEqual(slot_orders(mats, {"일반": [11, 10, 13, 12]})["일반"], [12, 13, 10, 11])
+
+
+class GeneralCategoryTest(unittest.TestCase):
+    def test_first_stat_in_priority_order(self):
+        cat = lambda *keys, base=None: general_category({"성능 범위": {k: {} for k in keys}, "선박 기본 재질": base})
+        self.assertEqual(cat("내파", "선회"), "선회")
+        self.assertEqual(cat("가로돛", "세로돛", "장갑"), "장갑")
+        self.assertEqual(cat("세로돛"), "돛")
+        self.assertEqual(cat("창고", "포실"), "창고")
+        self.assertEqual(cat("조력"), "조력")
+        self.assertEqual(cat("내구도", "선실"), "선실")
+        self.assertEqual(cat("내구도"), "내구도")
+        self.assertEqual(cat(), "내구도")
+        self.assertEqual(cat("내구도", "선회", base=3), "재질")  # 기본 재질이 있으면 성능과 상관없이 재질
 
 
 class ParseSavedTest(unittest.TestCase):
