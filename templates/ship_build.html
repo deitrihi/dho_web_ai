@@ -19,6 +19,7 @@
         </thead>
         <tbody>
           <tr id="ship-selected-values"></tr>
+          <tr id="ship-selected-beech"></tr>
         </tbody>
       </table>
     </div>
@@ -85,12 +86,19 @@
         link.href = dataEl.dataset.itemUrl.replace(/\/0$/, "/" + s.item_id);
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
-        document.getElementById("ship-selected-head").replaceChildren(...STATS.map((k) => {
+        document.getElementById("ship-selected-head").replaceChildren(...["기본 재질", ...STATS].map((k) => {
           const th = document.createElement("th");
           th.textContent = k;
           return th;
         }));
-        document.getElementById("ship-selected-values").replaceChildren(...STATS.map((k) => cell(s[k])));
+        document.getElementById("ship-selected-values").replaceChildren(cell(s["기본 재질"]), ...STATS.map((k) => cell(s[k])));
+        // 둘째 줄: 재질 배율(내구도·세로돛·가로돛 %)을 걷어내 100% 재질(너도밤나무) 기준으로 되돌린 값
+        const beech = document.getElementById("ship-selected-beech");
+        beech.replaceChildren(cell("너도밤나무 (100%)"), ...STATS.map((k) => {
+          const pct = s[k + "(%)"];
+          return cell(pct && s[k] != null ? Math.round(s[k] * 100 / pct) : s[k]);
+        }));
+        beech.classList.toggle("d-none", s["내구도(%)"] == null);
         document.getElementById("ship-selected").classList.remove("d-none");
         bootstrap.Modal.getInstance(document.getElementById("ship-select-modal"))?.hide();
       }

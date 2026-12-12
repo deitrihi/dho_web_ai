@@ -930,8 +930,12 @@ def ship_build():
     """선박 빌드. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다."""
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
-        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고" FROM refined.ship s '
-        "JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = s.item_id ORDER BY ic.name").fetchall()
+        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", '
+        'mi.name AS "기본 재질", m."내구도(%)", m."세로돛(%)", m."가로돛(%)" FROM refined.ship s '
+        "JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = s.item_id "
+        'LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = s."기본 재질" '
+        "LEFT JOIN items_core mi ON mi.category = 'shipBaseMaterial' AND mi.item_id = s.\"기본 재질\" "
+        "ORDER BY ic.name").fetchall()
     sizes = {s["선박 크기"] for s in ships if s["선박 크기"]}
     sizes = sorted(sizes, key=lambda v: (SHIP_SIZE_ORDER.index(v) if v in SHIP_SIZE_ORDER else len(SHIP_SIZE_ORDER), v))
     drives = sorted({s["추진 방식"] for s in ships if s["추진 방식"]})
