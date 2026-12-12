@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | 69ca190
 
 - `templates/ship_build.html` — 적재 페널티로 최종 결과 수치가 0 아래로 내려가지 않게 함
 
