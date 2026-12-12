@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | fedbcbc
 
 - `dho_webapp.py` — 선박 빌드에 선박 그레이드 누적 수치(`refined.gradePerformance`)를 크기·형식·그레이드별로 전달
 - `templates/ship_build.html` — "선박 그레이드" 섹션(형식·그레이드 드롭다운) 추가, 고른 그레이드 누적 수치를 최종 결과에 더함
