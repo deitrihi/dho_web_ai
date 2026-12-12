@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-12 | f9884ff
 
 - `templates/ship_build.html` — 최종 결과 증감 색을 상승 빨강, 하강 파랑으로 변경
 
