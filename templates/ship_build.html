@@ -292,7 +292,7 @@
         }));
       }
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
-      // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(0% 초과 1% 이하 1단계 … 4% 초과 5단계). 경계 값은 내림
+      // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(1% 미만은 없음, 1% 이상 2% 미만 1단계 …). 경계 값은 내림
       const rankSel = document.getElementById("ship-load-rank");
       const loadInput = document.getElementById("ship-load-value");
       const loadBase = () => ["선실", "포실", "창고"].reduce((sum, k) => sum + (selected[k] || 0), 0);
@@ -313,12 +313,15 @@
         loadInput.max = max;
         const pct = L ? (v - L) * 100 / L : 0;
         const pctEl = document.getElementById("ship-load-pct");
-        pctEl.textContent = v === L ? "" : `${pct > 0 ? "+" : ""}${Math.round(pct * 10) / 10}%`;
+        // 소수 첫째 자리에서 0 쪽으로 버림 — 반올림하면 -20.98%가 -21%로 보여 페널티 단계와 어긋난다
+        const shown = Math.trunc(pct * 10 + Math.sign(pct) * 1e-9) / 10;
+        pctEl.textContent = v === L ? "" : `${pct > 0 ? "+" : ""}${shown}%`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         document.getElementById("ship-load-range").textContent = `${min} › ${safeMin} › ${L} ‹ ${safeMax} ‹ ${max}`;
-        // k단계 경계 = 랭크+k% 범위(경계 값 내림) — 이 범위 안에 드는 가장 작은 k가 페널티 단계
+        // 랭크 범위를 넘은 정도: 0% 이상 1% 미만 페널티 없음, 1% 이상 2% 미만 1단계 … 5% 이상 5단계.
+        // 소수 오차 없이 비교하려고 |변경량|×100 ≥ L×(랭크+k)를 정수로 센다
         let level = 0;
-        while (level < 5 && !(Math.floor(L * (100 - r - level) / 100) <= v && v <= Math.floor(L * (100 + r + level) / 100))) level++;
+        while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `적재 페널티 ${level}단계` : "";
       }
       document.getElementById("ship-load-minus").addEventListener("click", () => { loadInput.value = Number(loadInput.value) - 1; renderLoad(); });
