@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`·`templates/category.html` 직업 목록 필터 — 우대 스킬 체크박스를 스킬 계열별(모험·교역·전투, 그 밖은 뒤) 줄로 나눔
+
 ## 2026-12-13 | 1c10cc0
 
 - `job_list_filter.py`·`test_job_list_filter.py` — 직업 목록 필터(계열, 필요 레벨 모험·교역·전투·합계 n ~ N, 우대 스킬 모두 포함) 인자·SQL 조건

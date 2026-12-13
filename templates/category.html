@@ -110,11 +110,19 @@
         <tr>
           <th class="ship-filter-title">우대 스킬</th>
           <td>
-            {% for id, name in job_filter_options.skills %}
-            <label class="form-check form-check-inline m-0 me-2">
-              <input class="form-check-input" type="checkbox" name="skill" value="{{ id }}" {% if id in job_filter.skills %}checked{% endif %}>
-              <span class="form-check-label">{{ name }}</span>
-            </label>
+            {# 스킬 계열별 한 줄씩 — 모험·교역·전투, 그 밖의 계열(언어 등)은 뒤에 #}
+            {% for line, skills in job_filter_options.skills %}
+            <div class="d-flex{{ ' border-top pt-1 mt-1' if not loop.first }}">
+              <span class="fw-semibold text-nowrap me-2" style="width: 2.5rem">{{ line }}</span>
+              <div>
+                {% for id, name in skills %}
+                <label class="form-check form-check-inline m-0 me-2">
+                  <input class="form-check-input" type="checkbox" name="skill" value="{{ id }}" {% if id in job_filter.skills %}checked{% endif %}>
+                  <span class="form-check-label">{{ name }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </div>
             {% endfor %}
           </td>
         </tr>

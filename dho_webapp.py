@@ -2216,11 +2216,17 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
 
 
 def job_filter_options(db) -> dict:
-    """직업 목록 필터 선택지 {line: [계열], skills: [(item_id, 이름)]} — 정제 직업에 있는 값만, 이름순."""
+    """직업 목록 필터 선택지 {line: [계열], skills: [(스킬 계열, [(item_id, 이름)])]} — 정제 직업에 있는 값만.
+    우대 스킬은 스킬 계열별(모험·교역·전투, 그 밖의 계열은 뒤에), 계열 안은 이름순."""
+    groups: dict[str, list] = {}
+    for r in db.execute(
+            "SELECT DISTINCT (e -> '대상' ->> 'item_id')::int AS id, e -> '대상' ->> 'name' AS name, s.\"계열\" AS line "
+            'FROM refined.job j CROSS JOIN jsonb_array_elements(j."우대 스킬") e '
+            "LEFT JOIN refined.skill s ON s.item_id = (e -> '대상' ->> 'item_id')::int ORDER BY 2"):
+        groups.setdefault(r["line"] or "기타", []).append((r["id"], r["name"]))
+    order = ["모험", "교역", "전투"]
     return {"line": [r["v"] for r in db.execute('SELECT DISTINCT "계열" AS v FROM refined.job WHERE "계열" IS NOT NULL ORDER BY 1')],
-            "skills": [(r["id"], r["name"]) for r in db.execute(
-                "SELECT DISTINCT (e -> '대상' ->> 'item_id')::int AS id, e -> '대상' ->> 'name' AS name "
-                'FROM refined.job, jsonb_array_elements("우대 스킬") e ORDER BY 2')]}
+            "skills": sorted(groups.items(), key=lambda g: (order.index(g[0]) if g[0] in order else len(order), g[0]))}
 
 
 def ship_filter_options(db) -> dict:
