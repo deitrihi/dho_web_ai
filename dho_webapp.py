@@ -4078,8 +4078,8 @@ def refined_value(value, ftype: str, names: dict) -> Markup:
         return item_link(m[1], value, names.get((m[1], value), value))
     if isinstance(value, list) and all(isinstance(e, str) for e in value):
         return escape(" / ".join(value))
-    if ftype == "→skill×전문[]" and isinstance(value, list):
-        # 직업 우대 스킬 — refined_json은 7개 이상이면 표로 그리므로 목록·상세 모두 한 줄로: '낚시 (전문) / 돛 조종'
+    if ftype.endswith("×전문[]") and isinstance(value, list):
+        # 직업 우대 스킬·스킬 우대 직업 — refined_json은 7개 이상이면 표로 그리므로 목록·상세 모두 한 줄로: '낚시 (전문) / 돛 조종'
         return Markup(" / ").join(refined_json(e) for e in value)
     return refined_json(value)
 
