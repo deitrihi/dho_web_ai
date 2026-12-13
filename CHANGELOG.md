@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `job_list_filter.py`·`test_job_list_filter.py` — 직업 목록 필터(계열, 필요 레벨 모험·교역·전투·합계 n ~ N, 우대 스킬 모두 포함) 인자·SQL 조건
+- `dho_webapp.py` 직업 목록 — 필터 조건·건수·선택지, 열은 계열·우대 스킬·모험/교역/전투/합계 Lv(전직 비용·추천장 제외)
+- `templates/category.html` 직업 목록 — 선박과 같은 상단 필터 표, 목록 열 구분선·고정 헤더
+- `Dockerfile` — job_list_filter.py COPY
+
 ## 2026-12-13 | 6c7b2f5
 
 - `templates/category.html` 선박 목록 — 맨 앞 체크박스 열(헤더에 비교 버튼), 부품 슬롯 뒤 빌드 버튼 열

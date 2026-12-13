@@ -51,6 +51,7 @@ from quest_route import parse_route as parse_quest_route, place_index as quest_p
 import scrape_hidden_tabs
 import ship_material_order
 import ship_list_filter
+import job_list_filter
 import wiki_comments
 import wiki_refine
 import goal_guide
@@ -1984,10 +1985,12 @@ def refined_list_column(field: dict) -> bool:
 # 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
 REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"},
                      "ship": {"용도", "선박 크기", "최대 조타 숙련도", "건조 일수", "건조 조선 랭크", "건조 조건", "강화 횟수", "기본 강화", "재강화",
-                              "강화 상한"}}
-REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}}
+                              "강화 상한"},
+                     "job": {"전직 비용", "추천장"}}
+REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}, "job": {"우대 스킬"}}
 # 묶음 값({키: 정수})을 키별 정렬 가능한 열로 나누는 칸 — 열 이름은 '모험 Lv'
-REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]}}
+REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]},
+                      "job": {"필요 레벨": ["모험", "교역", "전투", "합계"]}}
 # 묶음 값에서 이 키만 보여주는 칸
 REFINED_LIST_KEYS = {"ship": {"부품 슬롯": ["보조돛", "선측포"]}}
 # 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
@@ -2136,12 +2139,16 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         if ship_filter["beech"]:
             exprs = {stat: ship_list_filter.beech_expr(stat) for stat in ship_list_filter.BEECH_STATS}
             join = pgsql.SQL('LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = r."기본 재질" ')
-        if cond_params:
-            total = db.execute(pgsql.SQL(
-                "SELECT COUNT(*) AS total FROM items_core ic LEFT JOIN {table} r ON r.item_id = ic.item_id "
-                "WHERE ic.category = %s{name_filter}{cond}"
-            ).format(table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter), cond=cond),
-                [category, *filter_params, *cond_params]).fetchone()["total"]
+    # 직업 목록 필터(plan-job-list-filter.md) — 조건만 붙인다
+    job_filter = job_list_filter.parse(request.args) if category == "job" else None
+    if job_filter:
+        cond, cond_params = job_list_filter.where(job_filter)
+    if cond_params:
+        total = db.execute(pgsql.SQL(
+            "SELECT COUNT(*) AS total FROM items_core ic LEFT JOIN {table} r ON r.item_id = ic.item_id "
+            "WHERE ic.category = %s{name_filter}{cond}"
+        ).format(table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter), cond=cond),
+            [category, *filter_params, *cond_params]).fetchone()["total"]
     sort = request.args.get("sort") or "updated_at"
     if sort not in {"name", "updated_at"} | sortable:
         sort = "updated_at"
@@ -2202,7 +2209,18 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         ship_filter=ship_filter,
         ship_filter_pairs=ship_list_filter.query_pairs(ship_filter) if ship_filter else [],
         ship_filter_options=ship_filter_options(db) if ship_filter else None,
+        job_filter=job_filter,
+        job_filter_pairs=job_list_filter.query_pairs(job_filter) if job_filter else [],
+        job_filter_options=job_filter_options(db) if job_filter else None,
     )
+
+
+def job_filter_options(db) -> dict:
+    """직업 목록 필터 선택지 {line: [계열], skills: [(item_id, 이름)]} — 정제 직업에 있는 값만, 이름순."""
+    return {"line": [r["v"] for r in db.execute('SELECT DISTINCT "계열" AS v FROM refined.job WHERE "계열" IS NOT NULL ORDER BY 1')],
+            "skills": [(r["id"], r["name"]) for r in db.execute(
+                "SELECT DISTINCT (e -> '대상' ->> 'item_id')::int AS id, e -> '대상' ->> 'name' AS name "
+                'FROM refined.job, jsonb_array_elements("우대 스킬") e ORDER BY 2')]}
 
 
 def ship_filter_options(db) -> dict:

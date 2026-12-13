@@ -8,6 +8,7 @@
 {% block content %}
   {% set qs = (('&q=' ~ (q | urlencode)) if q else '') ~ ('&view=raw' if view == 'raw' else '') %}{# 정렬·페이지 이동에도 검색어·원본 보기 유지 #}
   {% if ship_filter_pairs %}{% set qs = qs ~ '&' ~ (ship_filter_pairs | urlencode) %}{% endif %}{# 선박 필터도 유지 #}
+  {% if job_filter_pairs %}{% set qs = qs ~ '&' ~ (job_filter_pairs | urlencode) %}{% endif %}{# 직업 필터도 유지 #}
   {% if ship_filter %}
   {# 선박 목록 필터(plan-ship-list-filter.md) — 한 표로, 홀수 칸은 제목(.ship-filter-title), 짝수 칸은 값.
      체크박스는 안 고르면 전체, 레벨은 n ~ N(이상·이하, 한쪽만 넣으면 그쪽만, 요구 없는 배는 0) #}
@@ -71,6 +72,68 @@
     </table>
   </form>
   {% endif %}
+  {% if job_filter %}
+  {# 직업 목록 필터(plan-job-list-filter.md) — 선박 필터와 같은 표 모양. 체크박스는 안 고르면 전체,
+     우대 스킬은 고른 스킬을 모두 우대하는 직업만, 레벨은 n ~ N(요구 없는 레벨은 0) #}
+  <form class="card mb-3" method="get" role="search">
+    <table class="table table-bordered table-sm mb-0 align-middle small ship-filter">
+      <tbody>
+        <tr>
+          <th class="ship-filter-title">계열</th>
+          <td>
+            {% for v in job_filter_options.line %}
+            <label class="form-check form-check-inline m-0 me-2">
+              <input class="form-check-input" type="checkbox" name="line" value="{{ v }}" {% if v in job_filter.line %}checked{% endif %}>
+              <span class="form-check-label">{{ v }}</span>
+            </label>
+            {% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <th class="ship-filter-title">필요 레벨</th>
+          <td>
+            <div class="d-flex flex-wrap align-items-center gap-4">
+              {% for key, name in [('adv', '모험'), ('trade', '교역'), ('battle', '전투'), ('total', '합계')] %}
+              {% set lv = job_filter.levels.get(name, (none, none)) %}
+              <div class="d-flex align-items-center gap-1">
+                <span class="me-1">{{ name }}</span>
+                <input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="0" name="{{ key }}_min"
+                       value="{{ lv[0] if lv[0] is not none else '' }}" aria-label="{{ name }} 레벨 이상">
+                <span>~</span>
+                <input class="form-control form-control-sm" style="width: 4.5rem" type="number" min="0" name="{{ key }}_max"
+                       value="{{ lv[1] if lv[1] is not none else '' }}" aria-label="{{ name }} 레벨 이하">
+              </div>
+              {% endfor %}
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <th class="ship-filter-title">우대 스킬</th>
+          <td>
+            {% for id, name in job_filter_options.skills %}
+            <label class="form-check form-check-inline m-0 me-2">
+              <input class="form-check-input" type="checkbox" name="skill" value="{{ id }}" {% if id in job_filter.skills %}checked{% endif %}>
+              <span class="form-check-label">{{ name }}</span>
+            </label>
+            {% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <th class="ship-filter-title">직업 이름</th>
+          <td>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+              <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
+                     placeholder="이름 일부" aria-label="직업 이름 검색">
+              <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+              <button type="submit" class="btn btn-sm btn-primary ms-auto">검색</button>
+              {% if job_filter_pairs or q %}<a class="btn btn-sm btn-secondary" href="?">초기화</a>{% endif %}
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </form>
+  {% endif %}
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
@@ -91,7 +154,7 @@
       <a class="btn btn-sm btn-primary" href="{{ url_for('item_new', category=category) }}">+ 새 항목 추가</a>
       {% endif %}
     </div>
-    {% if not ship_filter %}
+    {% if not ship_filter and not job_filter %}
     <form class="card-body border-bottom py-2 d-flex gap-2" method="get" role="search">
       <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
              placeholder="{{ category_label }} 이름 검색" aria-label="{{ category_label }} 이름 검색">
@@ -104,9 +167,10 @@
     {% if q and not items %}
       <div class="card-body text-body-secondary small">"{{ q }}" 검색 결과가 없습니다.</div>
     {% elif refined_columns %}
-      {% set left_cols = ['기본 재질', '부품 슬롯'] if ship_filter else none %}
-      <div class="{{ 'ship-list-table' if ship_filter else 'table-responsive' }}">
-        <table class="table table-hover table-sm mb-0 align-middle small{{ ' table-bordered' if ship_filter }}">
+      {% set left_cols = ['기본 재질', '부품 슬롯'] if ship_filter else ['우대 스킬'] if job_filter else none %}
+      {% set lined = ship_filter or job_filter %}{# 선박·직업 목록은 열 구분선 + 고정 헤더 #}
+      <div class="{{ 'ship-list-table' if lined else 'table-responsive' }}">
+        <table class="table table-hover table-sm mb-0 align-middle small{{ ' table-bordered' if lined }}">
           <thead class="table-light">
             <tr>
               {% if ship_filter %}
