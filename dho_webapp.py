@@ -1981,8 +1981,14 @@ def refined_list_column(field: dict) -> bool:
 
 
 # 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
-REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"}}
+REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"},
+                     "ship": {"최대 조타 숙련도", "건조 일수", "건조 조선 랭크", "건조 조건", "강화 횟수", "기본 강화", "재강화",
+                              "강화 상한"}}
 REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}}
+# 묶음 값({키: 정수})을 키별 정렬 가능한 열로 나누는 칸 — 열 이름은 '모험 Lv'
+REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]}}
+# 묶음 값에서 이 키만 보여주는 칸
+REFINED_LIST_KEYS = {"ship": {"부품 슬롯": ["보조돛", "선측포"]}}
 # 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
 PREREQ_LABEL = "선행 발견/퀘스트"
 CHAIN_PREREQ_LABEL = "선행 퀘스트"  # 연속 퀘스트 바로 앞 단계(draft_adventure_schema.quest_needs)
@@ -2116,6 +2122,11 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     # 정렬 가능한 칸: 숫자·텍스트·참/거짓(참조 칸은 item_id라 정렬 의미 없음)
     sortable = {f["name"] for f in fields
                 if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
+    split, keep = REFINED_LIST_SPLIT.get(category, {}), REFINED_LIST_KEYS.get(category, {})
+    # 열 목록: (정제 칸, 나눈 키 또는 None) — 나눈 열은 '모험 Lv'처럼 이름을 붙이고 정렬할 수 있다
+    columns = [(f, k) for f in fields for k in (split.get(f["name"]) or [None])]
+    label = lambda f, k: f"{k} Lv" if k else f["name"]
+    sortable |= {label(f, k) for f, k in columns if k}
     sort = request.args.get("sort") or "updated_at"
     if sort not in {"name", "updated_at"} | sortable:
         sort = "updated_at"
@@ -2125,8 +2136,18 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
 
     # 매개변수 쿼리라 칸 이름의 '%'('최대 속도 증가(%)')는 '%%'로
     order = ({"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort)
+             or next((pgsql.SQL("({} ->> {})::int").format(pgsql.Identifier("r", f["name"]), pgsql.Literal(k))
+                      for f, k in columns if k and label(f, k) == sort), None)
              or pgsql.Identifier("r", sort.replace("%", "%%")))
     cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"].replace("%", "%%"))) for f in fields)
+
+    def cell(r, f, k):
+        v = r[f["name"]]
+        if k:
+            return refined_value((v or {}).get(k), "int", names)
+        if f["name"] in keep and isinstance(v, dict):
+            v = {key: v[key] for key in keep[f["name"]] if key in v} or None
+        return refined_value(v, f["type"], names)
     query = pgsql.SQL(
         "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
         "LEFT JOIN {table} r ON r.item_id = ic.item_id "
@@ -2137,7 +2158,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     items = [
         {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
          "cells": [refined_value(prereq_refs(r[f["name"]]), "", names) if category == "quest" and f["name"] == "필요 조건"
-                   else refined_value(r[f["name"]], f["type"], names) for f in fields]}
+                   else cell(r, f, k) for f, k in columns]}
         for r in db.execute(query, [category, *filter_params, PER_PAGE, (page - 1) * PER_PAGE])
     ]
     return render_template(
@@ -2146,9 +2167,10 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         columns=[],
-        refined_columns=[{"label": PREREQ_LABEL if category == "quest" and f["name"] == "필요 조건" else f["name"],
-                          "sortable": f["name"] in sortable,
-                          "title": f"원본: {f['source']} · {f['rule']}"} for f in fields],
+        refined_columns=[{"label": PREREQ_LABEL
+                          if category == "quest" and f["name"] == "필요 조건" else label(f, k),
+                          "sortable": label(f, k) in sortable,
+                          "title": f"원본: {f['source']} · {f['rule']}"} for f, k in columns],
         items=items,
         sort=sort,
         dir=direction,
