@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 72d403c
 
 - `templates/item.html` — 선박 상세의 위키 버튼 옆에 '빌드' 버튼(`/ship-build/new?ship=<id>`) 추가
 - `templates/ship_build.html` — 새 빌드 주소의 `?ship=` 선박을 바로 선택
