@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/category.html` 선박 목록 — 맨 앞 체크박스 열(헤더에 비교 버튼), 부품 슬롯 뒤 빌드 버튼 열
+- `static/compare.js` — 목록에서 체크한 항목만으로 비교 목록을 바꾸고 비교 페이지로 이동(data-compare-replace)
+- `dho_webapp.py` 선박 목록 — 용도·선박 크기 열 제외
+
 ## 2026-12-13 | 7eb2f46
 
 - `ship_list_filter.py`·`test_ship_list_filter.py` — 필요 레벨 필터를 n ~ N(이상·이하, 한쪽만 가능, 요구 없는 배는 0)으로 변경

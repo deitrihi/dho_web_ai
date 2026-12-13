@@ -69,6 +69,19 @@
       render();
     });
 
+    // 목록 페이지: 체크한 항목만으로 비교 목록을 바꾸고(전에 담긴 목록은 지움) 비교 페이지로. 체크가 없으면 버튼을 끈다
+    var replaceBtn = document.querySelector('[data-compare-replace]');
+    if (replaceBtn) {
+      var checks = Array.prototype.slice.call(document.querySelectorAll('[data-compare-check]'));
+      var checked = function () { return checks.filter(function (c) { return c.checked; }); };
+      var renderReplace = function () { replaceBtn.disabled = !checked().length; };
+      checks.forEach(function (c) { c.addEventListener('change', renderReplace); });
+      renderReplace();
+      replaceBtn.addEventListener('click', function () {
+        go(checked().map(function (c) { return c.value; }));
+      });
+    }
+
     var page = document.getElementById('compare-page');
     if (page && page.closest('[data-saved-snapshot], [data-share-snapshot]')) page = null;  // 저장·공유 화면: 작업 목록을 건드리지 않음
     if (page) {
