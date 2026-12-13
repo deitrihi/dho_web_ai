@@ -2172,6 +2172,9 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
             return refined_value((v or {}).get(k), "int", names)
         if f["name"] in keep and isinstance(v, dict):
             v = {key: v[key] for key in keep[f["name"]] if key in v} or None
+        if f["name"] == "우대 스킬" and v:
+            # 7개 이상이면 refined_json이 표로 그리므로 목록에서는 항상 한 줄 — '낚시 (전문) / 돛 조종'
+            return Markup(" / ").join(refined_json(e) for e in v)
         return refined_value(v, f["type"], names)
     query = pgsql.SQL(
         "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
