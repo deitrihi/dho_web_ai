@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 6c7b2f5
 
 - `templates/category.html` 선박 목록 — 맨 앞 체크박스 열(헤더에 비교 버튼), 부품 슬롯 뒤 빌드 버튼 열
 - `static/compare.js` — 목록에서 체크한 항목만으로 비교 목록을 바꾸고 비교 페이지로 이동(data-compare-replace)
