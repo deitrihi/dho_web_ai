@@ -35,7 +35,7 @@ DB 없이 되는 테스트(claude.ai 등):
 ```bash
 pip install -r requirements.txt
 python -m unittest test_compare test_goal_guide test_linked_amounts test_produce_cargo test_quest_chain \
-  test_refined_edit test_ship_material_order test_structured_parse test_sync test_wiki_comments test_wiki_refine
+  test_refined_edit test_ship_list_filter test_ship_material_order test_structured_parse test_sync test_wiki_comments test_wiki_refine
 ```
 
 - 나머지 `test_*.py`는 `dho_webapp`을 import하므로 PostgreSQL과 데이터가 필요하다. DB가 없으면 실패하지 않고 **멈춘 채 기다리므로** 실행하지 않는다.

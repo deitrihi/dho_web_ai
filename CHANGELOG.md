@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_list_filter.py` — 선박 목록 필터(용도·크기·추진 방식, 필요 레벨 이하/이상, 너도밤나무 기본성능) SQL 조건·주소 인자 모듈 신규
+- `test_ship_list_filter.py` — 필터 인자 해석·SQL 조건·주소 인자 단위 테스트
+- `dho_webapp.py` 선박 목록 — 필터 조건·건수·너도밤나무 기준 내구도·세로돛·가로돛(표시·정렬) 반영
+- `templates/category.html` — 선박 목록 맨 위 필터 카드, 정렬·페이지·이름 검색에서 필터 유지
+- `Dockerfile` — ship_list_filter.py COPY
+- `CLAUDE.md` — DB 없이 되는 테스트 목록에 test_ship_list_filter 추가
+- `plan/checklist/context-notes-ship-list-filter.md` — 선박 목록 필터 계획·결정 기록
+
 ## 2026-12-13 | 2984a16
 
 - `dho_webapp.py` 선박 목록 — 최대 조타 숙련도·건조 일수·건조 조선 랭크·건조 조건·강화 횟수·기본 강화·재강화·강화 상한 열 제외, 필요 레벨을 모험·교역·전투 Lv 정렬 열로 분리, 부품 슬롯은 보조돛·선측포만 표시

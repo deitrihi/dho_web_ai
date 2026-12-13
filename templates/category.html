@@ -7,6 +7,54 @@
 {% endblock %}
 {% block content %}
   {% set qs = (('&q=' ~ (q | urlencode)) if q else '') ~ ('&view=raw' if view == 'raw' else '') %}{# 정렬·페이지 이동에도 검색어·원본 보기 유지 #}
+  {% if ship_filter_pairs %}{% set qs = qs ~ '&' ~ (ship_filter_pairs | urlencode) %}{% endif %}{# 선박 필터도 유지 #}
+  {% if ship_filter %}
+  {# 선박 목록 필터(plan-ship-list-filter.md) — 체크박스는 안 고르면 전체, 레벨은 ↑면 이상·아니면 이하 #}
+  {% set labels = {'use': '용도', 'size': '크기', 'drive': '추진 방식'} %}
+  <form class="card mb-3" method="get">
+    <div class="card-header py-2 small fw-semibold">필터</div>
+    <div class="card-body py-2 small d-flex flex-column gap-2">
+      <div class="d-flex flex-wrap gap-4">
+        {% for key in ['use', 'size', 'drive'] %}
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <span class="fw-semibold">{{ labels[key] }}</span>
+          {% for v in ship_filter_options[key] %}
+          <label class="form-check form-check-inline m-0">
+            <input class="form-check-input" type="checkbox" name="{{ key }}" value="{{ v }}" {% if v in ship_filter[key] %}checked{% endif %}>
+            <span class="form-check-label">{{ v }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <span class="fw-semibold">필요 레벨</span>
+        {% for key, name in [('adv', '모험'), ('trade', '교역'), ('battle', '전투')] %}
+        {% set lv = ship_filter.levels.get(name) %}
+        <div class="d-flex align-items-center gap-1">
+          <label for="flt-{{ key }}">{{ name }}</label>
+          <input id="flt-{{ key }}" class="form-control form-control-sm" style="width: 5rem" type="number" min="0" name="{{ key }}"
+                 value="{{ lv[0] if lv else '' }}">
+          <label class="form-check m-0" title="체크하면 입력값 이상, 아니면 입력값 이하">
+            <input class="form-check-input" type="checkbox" name="{{ key }}_up" value="1" {% if lv and lv[1] %}checked{% endif %}>
+            <span class="form-check-label">↑</span>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <label class="form-check m-0" title="내구도·세로돛·가로돛을 기본 재질 배율을 걷어낸 너도밤나무(100%) 기준 값으로">
+          <input class="form-check-input" type="checkbox" name="beech" value="1" {% if ship_filter.beech %}checked{% endif %}>
+          <span class="form-check-label">기본성능 (너도밤나무 100% 기준)</span>
+        </label>
+        {% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+        <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+        <button type="submit" class="btn btn-sm btn-primary">검색</button>
+        {% if ship_filter_pairs %}<a class="btn btn-sm btn-secondary" href="?{{ 'q=' ~ (q | urlencode) if q }}">초기화</a>{% endif %}
+      </div>
+    </div>
+  </form>
+  {% endif %}
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
       <h1 class="h5 mb-0 flex-grow-1">{{ category_label }}</h1>
@@ -32,6 +80,7 @@
              placeholder="{{ category_label }} 이름 검색" aria-label="{{ category_label }} 이름 검색">
       <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
       {% if view == 'raw' %}<input type="hidden" name="view" value="raw">{% endif %}
+      {% for k, v in ship_filter_pairs or [] %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
       <button type="submit" class="btn btn-sm btn-primary text-nowrap">검색</button>
       {% if q %}<a class="btn btn-sm btn-secondary text-nowrap" href="?">지우기</a>{% endif %}
     </form>

@@ -50,6 +50,7 @@ import refined_index
 from quest_route import parse_route as parse_quest_route, place_index as quest_place_index
 import scrape_hidden_tabs
 import ship_material_order
+import ship_list_filter
 import wiki_comments
 import wiki_refine
 import goal_guide
@@ -2127,6 +2128,20 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     columns = [(f, k) for f in fields for k in (split.get(f["name"]) or [None])]
     label = lambda f, k: f"{k} Lv" if k else f["name"]
     sortable |= {label(f, k) for f, k in columns if k}
+    # 선박 목록 필터(plan-ship-list-filter.md) — 조건을 붙이고 건수를 다시 센다. 기본성능이면 너도밤나무 기준 열 식
+    ship_filter = ship_list_filter.parse(request.args) if category == "ship" else None
+    cond, cond_params, exprs, join = pgsql.SQL(""), [], {}, pgsql.SQL("")
+    if ship_filter:
+        cond, cond_params = ship_list_filter.where(ship_filter)
+        if ship_filter["beech"]:
+            exprs = {stat: ship_list_filter.beech_expr(stat) for stat in ship_list_filter.BEECH_STATS}
+            join = pgsql.SQL('LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = r."기본 재질" ')
+        if cond_params:
+            total = db.execute(pgsql.SQL(
+                "SELECT COUNT(*) AS total FROM items_core ic LEFT JOIN {table} r ON r.item_id = ic.item_id "
+                "WHERE ic.category = %s{name_filter}{cond}"
+            ).format(table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter), cond=cond),
+                [category, *filter_params, *cond_params]).fetchone()["total"]
     sort = request.args.get("sort") or "updated_at"
     if sort not in {"name", "updated_at"} | sortable:
         sort = "updated_at"
@@ -2138,8 +2153,11 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     order = ({"name": pgsql.SQL("ic.name"), "updated_at": pgsql.SQL("ic.updated_at")}.get(sort)
              or next((pgsql.SQL("({} ->> {})::int").format(pgsql.Identifier("r", f["name"]), pgsql.Literal(k))
                       for f, k in columns if k and label(f, k) == sort), None)
+             or exprs.get(sort)
              or pgsql.Identifier("r", sort.replace("%", "%%")))
-    cols = pgsql.SQL("").join(pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"].replace("%", "%%"))) for f in fields)
+    cols = pgsql.SQL("").join(
+        pgsql.SQL(", {} AS {}").format(exprs[f["name"]], pgsql.Identifier(f["name"])) if f["name"] in exprs
+        else pgsql.SQL(", {}").format(pgsql.Identifier("r", f["name"].replace("%", "%%"))) for f in fields)
 
     def cell(r, f, k):
         v = r[f["name"]]
@@ -2150,16 +2168,16 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         return refined_value(v, f["type"], names)
     query = pgsql.SQL(
         "SELECT ic.item_id, ic.name, ic.title{cols} FROM items_core ic "
-        "LEFT JOIN {table} r ON r.item_id = ic.item_id "
-        "WHERE ic.category = %s{name_filter} ORDER BY {order} {dir} NULLS LAST, ic.item_id ASC LIMIT %s OFFSET %s"
-    ).format(cols=cols, table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter),
-             order=order, dir=pgsql.SQL(direction.upper()))
+        "LEFT JOIN {table} r ON r.item_id = ic.item_id {join}"
+        "WHERE ic.category = %s{name_filter}{cond} ORDER BY {order} {dir} NULLS LAST, ic.item_id ASC LIMIT %s OFFSET %s"
+    ).format(cols=cols, table=pgsql.Identifier("refined", category), join=join, name_filter=pgsql.SQL(name_filter),
+             cond=cond, order=order, dir=pgsql.SQL(direction.upper()))
     names = refined_names(db, fields)
     items = [
         {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
          "cells": [refined_value(prereq_refs(r[f["name"]]), "", names) if category == "quest" and f["name"] == "필요 조건"
                    else cell(r, f, k) for f, k in columns]}
-        for r in db.execute(query, [category, *filter_params, PER_PAGE, (page - 1) * PER_PAGE])
+        for r in db.execute(query, [category, *filter_params, *cond_params, PER_PAGE, (page - 1) * PER_PAGE])
     ]
     return render_template(
         "category.html",
@@ -2181,7 +2199,19 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         has_refined=True,
         view="refined",
         survey=sea_survey_overview(db) if category == "sea" else None,
+        ship_filter=ship_filter,
+        ship_filter_pairs=ship_list_filter.query_pairs(ship_filter) if ship_filter else [],
+        ship_filter_options=ship_filter_options(db) if ship_filter else None,
     )
+
+
+def ship_filter_options(db) -> dict:
+    """선박 목록 필터 체크박스 값 {use/size/drive: [값]} — 정제 선박에 있는 값만, 크기는 소형1→대형2 순."""
+    opts = {key: [r["v"] for r in db.execute(pgsql.SQL("SELECT DISTINCT {c} AS v FROM refined.ship WHERE {c} IS NOT NULL ORDER BY 1")
+                                             .format(c=pgsql.Identifier(col)))]
+            for key, col in ship_list_filter.CHOICES.items()}
+    opts["size"].sort(key=lambda v: (SHIP_SIZE_ORDER.index(v) if v in SHIP_SIZE_ORDER else len(SHIP_SIZE_ORDER), v))
+    return opts
 
 
 def _parse_links(links_json: str | None) -> list[dict]:
