@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_list_filter.py`·`test_ship_list_filter.py` — 필요 레벨 필터를 n ~ N(이상·이하, 한쪽만 가능, 요구 없는 배는 0)으로 변경
+- `templates/category.html` 선박 목록 — 필터를 한 표로(첫 행 제목·값 6칸, 필요 레벨·선박 이름·기본성능은 제목 + 값 2칸), 레벨 입력 두 칸
+- `static/style.css` — 필터 그리드·칸 상자 스타일을 표 제목 칸 스타일로 교체
+- `plan/context-notes-ship-list-filter.md` — 레벨 범위·표 배치 결정 기록
+
 ## 2026-12-13 | d34eac6
 
 - `templates/category.html` 선박 목록 — 필터를 칸 이름·값 영역으로 나누고 첫 열(용도·필요 레벨·선박 이름) 너비 맞춤, 이름 검색을 필터 안으로, 표 칸 구분선·이름/기본 재질/부품 슬롯 외 가운데 정렬

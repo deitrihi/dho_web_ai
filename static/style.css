@@ -75,14 +75,9 @@
 .goal-kind-treasureMap { background-color: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
 .goal-detail > div { overflow-wrap: anywhere; }
 
-/* 선박 목록 필터 — 첫 열(용도·필요 레벨·선박 이름)은 같은 너비, 칸마다 이름과 값 영역을 나눈다 */
-.ship-filter { display: grid; grid-template-columns: max-content 1fr; gap: .5rem; align-items: start; }
-.ship-filter-group { display: flex; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius); }
-.ship-filter-label {
-  flex: 0 0 5.5rem; display: flex; align-items: center; padding: .25rem .5rem; font-weight: 600;
-  background-color: var(--bs-tertiary-bg); border-right: 1px solid var(--bs-border-color);
-}
-.ship-filter-values { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; padding: .25rem .5rem; flex: 1; }
+/* 선박 목록 필터 — 표의 제목 칸 */
+.ship-filter { overflow: hidden; border-radius: var(--bs-card-inner-border-radius); }
+.ship-filter .ship-filter-title { width: 6.5rem; white-space: nowrap; background-color: var(--bs-tertiary-bg); }
 
 /* 선박 목록 — 가로 스크롤 상자 없이 두어 헤더가 본문 스크롤 영역 맨 위에 붙는다 */
 .ship-list-table table { border-collapse: separate; border-spacing: 0; }  /* collapse면 고정 헤더 위로 아래 행이 비친다 */

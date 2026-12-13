@@ -7,28 +7,30 @@ BEECH_STATS = ["내구도", "세로돛", "가로돛"]  # 기본 재질 %가 있�
 
 
 def parse(args) -> dict:
-    """요청 인자(MultiDict) → {use/size/drive: [값], levels: {모험: (레벨, 이상?)}, beech: bool}. 숫자가 아닌 레벨은 버린다."""
+    """요청 인자(MultiDict) → {use/size/drive: [값], levels: {모험: (이상, 이하)}, beech: bool}.
+    레벨은 <키>_min·<키>_max, 숫자가 아니면 없는 값(None), 둘 다 없으면 그 레벨은 거르지 않는다."""
     levels = {}
     for key, name in LEVELS.items():
-        v = (args.get(key) or "").strip()
-        if v.isdigit():
-            levels[name] = (int(v), args.get(key + "_up") == "1")
+        low, high = (int(v) if (v := (args.get(f"{key}_{end}") or "").strip()).isdigit() else None for end in ("min", "max"))
+        if low is not None or high is not None:
+            levels[name] = (low, high)
     return {**{key: [v for v in args.getlist(key) if v] for key in CHOICES},
             "levels": levels, "beech": args.get("beech") == "1"}
 
 
 def where(f: dict) -> tuple[pgsql.Composed, list]:
-    """필터 → (' AND …' 조건, 인자). 정제 표 별칭은 r. 레벨은 ↑면 이상(요구 없는 배 제외), 아니면 이하(요구 없는 배 포함)."""
+    """필터 → (' AND …' 조건, 인자). 정제 표 별칭은 r. 레벨은 이상~이하, 요구 레벨이 없는 배는 0으로 본다."""
     parts, params = [], []
     for key, col in CHOICES.items():
         if f[key]:
             parts.append(pgsql.SQL(" AND {} = ANY(%s)").format(pgsql.Identifier("r", col)))
             params.append(f[key])
-    for name, (level, up) in f["levels"].items():
-        need = pgsql.SQL("(r.{} ->> {})::int").format(pgsql.Identifier("필요 레벨"), pgsql.Literal(name))
-        parts.append(pgsql.SQL(" AND {} >= %s").format(need) if up
-                     else pgsql.SQL(" AND COALESCE({}, 0) <= %s").format(need))
-        params.append(level)
+    for name, (low, high) in f["levels"].items():
+        need = pgsql.SQL("COALESCE((r.{} ->> {})::int, 0)").format(pgsql.Identifier("필요 레벨"), pgsql.Literal(name))
+        for bound, op in ((low, ">="), (high, "<=")):
+            if bound is not None:
+                parts.append(pgsql.SQL(" AND {} {} %s").format(need, pgsql.SQL(op)))
+                params.append(bound)
     return pgsql.Composed(parts), params
 
 
@@ -42,11 +44,9 @@ def query_pairs(f: dict) -> list[tuple[str, str]]:
     """정렬·페이지 이동 링크와 이름 검색 폼에 그대로 실어 보낼 (인자, 값) 목록."""
     pairs = [(key, v) for key in CHOICES for v in f[key]]
     for key, name in LEVELS.items():
-        if name in f["levels"]:
-            level, up = f["levels"][name]
-            pairs.append((key, str(level)))
-            if up:
-                pairs.append((key + "_up", "1"))
+        for end, bound in zip(("min", "max"), f["levels"].get(name, (None, None))):
+            if bound is not None:
+                pairs.append((f"{key}_{end}", str(bound)))
     if f["beech"]:
         pairs.append(("beech", "1"))
     return pairs
