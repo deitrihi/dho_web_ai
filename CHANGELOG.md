@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 437ceb2
 
 - `ship_list_filter.py` — 선박 목록 필터(용도·크기·추진 방식, 필요 레벨 이하/이상, 너도밤나무 기본성능) SQL 조건·주소 인자 모듈 신규
 - `test_ship_list_filter.py` — 필터 인자 해석·SQL 조건·주소 인자 단위 테스트
