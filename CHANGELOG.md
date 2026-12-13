@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-13 | 7eb2f46
 
 - `ship_list_filter.py`·`test_ship_list_filter.py` — 필요 레벨 필터를 n ~ N(이상·이하, 한쪽만 가능, 요구 없는 배는 0)으로 변경
 - `templates/category.html` 선박 목록 — 필터를 한 표로(첫 행 제목·값 6칸, 필요 레벨·선박 이름·기본성능은 제목 + 값 2칸), 레벨 입력 두 칸
