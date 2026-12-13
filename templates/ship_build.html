@@ -654,6 +654,11 @@
       const savedEl = document.getElementById("ship-build-saved");
       let buildId = savedEl ? Number(savedEl.dataset.id) : null;
       if (savedEl) restore(JSON.parse(savedEl.textContent));
+      // 선박 상세의 '빌드' 버튼(?ship=item_id)으로 들어오면 그 선박을 바로 고른다
+      else {
+        const s = shipById.get(Number(new URLSearchParams(location.search).get("ship")));
+        if (s) select(s);
+      }
       document.getElementById("ship-save")?.addEventListener("click", async () => {
         const msg = document.getElementById("ship-save-msg");
         msg.textContent = "저장 중…";

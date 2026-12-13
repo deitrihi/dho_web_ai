@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/item.html` — 선박 상세의 위키 버튼 옆에 '빌드' 버튼(`/ship-build/new?ship=<id>`) 추가
+- `templates/ship_build.html` — 새 빌드 주소의 `?ship=` 선박을 바로 선택
+
 ## 2026-12-13 | a8ddd98
 
 - `ship_material_order.py` — 일반 칸 세부 카테고리(내구도·선회·내파·장갑·선실·창고·포실·돛·조력·재질) 추가, 일반 칸은 카테고리 순서가 먼저(여러 성능이면 앞선 성능, 기본 재질 있으면 항상 재질)

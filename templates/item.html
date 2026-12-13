@@ -11,6 +11,9 @@
       <h1 class="h5 mb-0 flex-grow-1">{{ item['name'] or item['title'] }}</h1>
       <span class="badge text-bg-secondary">{{ category_label }}</span>
       <a class="btn btn-sm btn-secondary" href="{{ wiki_url }}" target="_blank" rel="noopener">위키</a>
+      {% if item['category'] == 'ship' %}
+      <a class="btn btn-sm btn-secondary" href="{{ url_for('ship_build_new', ship=item['item_id']) }}">빌드</a>
+      {% endif %}
       <button type="button" class="btn btn-sm btn-secondary" data-compare-toggle="{{ item['category'] }}:{{ item['item_id'] }}"
               data-name="{{ item['name'] or item['title'] }}" data-category-label="{{ category_label }}">비교에 담기</button>
       {% if has_goal_guide and not public %}
