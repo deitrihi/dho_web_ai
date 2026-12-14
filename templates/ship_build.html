@@ -393,18 +393,18 @@
         return out;
       }
       // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치,
-      // 선실·포실·창고는 적재 변경 뒤의 값, 선회는 원래 값에서 시작한다. 그 뒤에 형식 누적 수치,
-      // 그레이드 보너스, 강화 재료로 늘어난 만큼과 적재 페널티(세로돛·가로돛·조력·내파)·용량 %에 따른 선회 증감(사용자: 강화 수치에 포함)을 '+ N'으로 따로 붙인다
+      // 선실·포실·창고는 적재 변경 뒤의 값, 선회는 용량 %로 바뀐 값에서 시작한다(▲▼, 사용자: 선회는 기본 수치로). 그 뒤에 형식 누적 수치,
+      // 그레이드 보너스, 강화 재료로 늘어난 만큼과 적재 페널티(세로돛·가로돛·조력·내파, 사용자: 강화 수치에 포함)를 '+ N'으로 따로 붙인다
       function renderFinal() {
         const s = selected, bonus = gradeBonus(), enh = enhancement();
         // 강화 상한(그레이드만큼 오른 값) 안에 형식 누적 수치 → 그레이드 보너스 + 강화 재료 순서로 채우고,
         // 셋을 합친 값을 '+ N'으로 보인다(인게임 강화 수치와 같게, 사용자 확인)
         // 첫 줄은 상한 없이 더한 값(raw), '강화 최종'·'선박 정보 표기' 줄은 상한까지만 넣은 값(extra)
-        const limit = gradeLimit(s["강화 상한"] || {}), gradeExtra = extraBonus(), extra = {}, raw = {};
+        const limit = gradeLimit(s["강화 상한"] || {}), gradeExtra = extraBonus(), extra = {}, raw = {}, pen = {};
         for (const k of STATS) {
-          // 적재 페널티와 용량 %에 따른 선회 증감은 강화 수치에 들어가 상한 계산에도 함께 들어간다(사용자 2026-12-14)
-          const load = -(PENALTY_PER_LEVEL[k] || 0) * penaltyLevel + (k === "선회" && s[k] != null ? turnDelta(s[k], capPct) : 0);
-          const sum = (gradeExtra[k] || 0) + (enh.sum[k] || 0) + load, g = bonus[k] || 0;
+          // 적재 페널티는 강화 수치에 들어가 상한 계산에도 함께 들어간다(사용자 2026-12-14). 첫 줄에서만 따로 보인다
+          pen[k] = (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
+          const sum = (gradeExtra[k] || 0) + (enh.sum[k] || 0) - pen[k], g = bonus[k] || 0;
           const gradeIn = limit[k] != null ? Math.min(g, limit[k]) : g;
           extra[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
           raw[k] = g + sum;
@@ -423,7 +423,7 @@
         // 재질 재료를 넣었으면 마지막 것의 기본 재질 배율을 적용한다
         const mat = enh.mat ? {"기본 재질": enh.mat.name, "내구도(%)": enh.mat["내구도(%)"],
                                "세로돛(%)": enh.mat["세로돛(%)"], "가로돛(%)": enh.mat["가로돛(%)"]} : s;
-        // 성능별 시작 값(적재·재질 반영). 적재 페널티와 선회 용량 증감은 강화 수치(+ N) 쪽이라 여기서 빼지 않는다. 성능이 없으면 null.
+        // 성능별 시작 값(적재·재질·선회 용량 반영). 적재 페널티는 강화 수치(+ N) 쪽이라 여기서 빼지 않는다. 성능이 없으면 null.
         // 선실·포실 강화는 총 적재량에도 들어가 창고 시작 값에 같은 만큼 더한다(사용자: 선실 -14면 창고 1469).
         // 창고 강화치(+ N)와 창고 상한에는 넣지 않는다 — plus는 그 줄에서 쓰는 강화 값(상한 없는 raw / 상한까지 extra)
         // 선실·포실 개조는 강화와 별개라 '선박 정보 표기' 줄만 개조 뒤 값(rooms)을 쓰고, 다른 줄은 개조 전 값(baseRooms)
@@ -432,7 +432,7 @@
           if (s[k] == null) return null;
           const base = pct ? s[k] * 100 / pct : s[k], applied = mat[k + "(%)"] || pct || 100;
           const start = k in r ? r[k] + (k === "창고" ? (plus["선실"] || 0) + (plus["포실"] || 0) : 0)
-            : k === "선회" ? s[k]
+            : k === "선회" ? s[k] + turnDelta(s[k], capPct)
             : Math.round(base * applied / 100);
           return start;
         };
@@ -443,13 +443,16 @@
           return span;
         };
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
-        // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N
+        // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N.
+        // 적재 페널티가 있으면 강화와 따로 '339 - 25 + 185'처럼 보인다(사용자)
         document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(mat)), ...STATS.map((k) => {
           const value = startValue(k, raw);
           if (value == null) return cell(value);
           const td = cell(value), diff = value - s[k];
           if (diff) td.append(colored(`(${diff > 0 ? "▲" : "▼"}${Math.abs(diff)})`, diff));
-          if (raw[k]) td.append(colored(` ${raw[k] > 0 ? "+" : "-"} ${Math.abs(raw[k])}`, raw[k]));
+          const enhOnly = raw[k] + pen[k];
+          if (pen[k]) td.append(colored(` - ${pen[k]}`, -pen[k]));
+          if (enhOnly) td.append(colored(` ${enhOnly > 0 ? "+" : "-"} ${Math.abs(enhOnly)}`, enhOnly));
           return td;
         }));
         // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼
