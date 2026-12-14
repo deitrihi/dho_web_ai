@@ -2261,15 +2261,23 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
 
 
 def list_filter_view(db, category: str, spec: list[dict], values: dict) -> list[dict]:
-    """나머지 목록 필터 표의 줄 [{name, kind, value, options: [(값, 이름)]}] — 선택지는 정제 표에 있는 값만."""
+    """나머지 목록 필터 표의 줄 [{name, kind, row, value, options: [(값, 이름)]}] — 선택지는 정제 표에 있는 값만.
+    amounts(스킬 보너스 등)는 groups: [(스킬 계열, [(값, 이름)])]도 — 직업 우대 스킬 필터처럼 계열별 한 줄씩."""
     rows = []
     for s in spec:
         q = list_filter.options_query(category, s)
-        opts = [(str(r["v"]), r["label"]) for r in db.execute(q)] if q is not None else []
-        if s["kind"] in ("choice", "ref", "refs", "tags") and not opts:
+        found = list(db.execute(q)) if q is not None else []
+        opts = [(str(r["v"]), r["label"]) for r in found]
+        if s["kind"] in ("choice", "ref", "refs", "tags", "amounts") and not opts:
             continue  # 값이 하나도 없는 칸은 고를 것이 없어 뺀다
+        groups: dict[str, list] = {}
+        if s["kind"] == "amounts":
+            for r in found:
+                groups.setdefault(r["grp"] or "기타", []).append((str(r["v"]), r["label"]))
+        order = list_filter.LINE_ORDER
         value = values.get(s["name"])
         rows.append({**s, "options": opts, "many": len(opts) > list_filter.CHECKBOX_MAX,
+                     "groups": sorted(groups.items(), key=lambda g: (order.index(g[0]) if g[0] in order else len(order), g[0])),
                      "value": [str(v) for v in value] if isinstance(value, list) else value})
     return rows
 

@@ -13,6 +13,7 @@ FIELDS = [
     {"name": "시설", "type": "text[]", "column_type": "text[]"},
     {"name": "획득처", "type": "획득처[]", "column_type": "jsonb"},
     {"name": "의뢰 장소", "type": "→city[]", "column_type": "jsonb"},
+    {"name": "스킬 보너스", "type": "→skill×수치[]", "column_type": "jsonb"},
 ]
 
 
@@ -22,7 +23,7 @@ def text(composed) -> str:
 
 class SpecTest(unittest.TestCase):
     def test_kinds_and_order(self):
-        lf.FILTERS["_test"] = ["공격력", "분류", "소속 국가", "거래 불가", "시설", "획득처", "의뢰 장소", "없는 칸"]
+        lf.FILTERS["_test"] = ["공격력", "분류", "소속 국가", "거래 불가", "시설", "획득처", "의뢰 장소", "스킬 보너스", "없는 칸"]
         try:
             spec = lf.specs("_test", FIELDS)
         finally:
@@ -30,7 +31,16 @@ class SpecTest(unittest.TestCase):
         self.assertEqual([(s["name"], s["kind"], s["target"]) for s in spec],
                          [("공격력", "range", None), ("분류", "choice", None), ("소속 국가", "ref", "nation"),
                           ("거래 불가", "bool", None), ("시설", "tags", None),
-                          ("의뢰 장소", "refs", "city")])  # 묶음 값·없는 칸은 빠짐
+                          ("의뢰 장소", "refs", "city"), ("스킬 보너스", "amounts", "skill")])  # 묶음 값·없는 칸은 빠짐
+
+    def test_tuple_same_row(self):
+        # 튜플로 묶은 칸은 같은 줄 번호, 없는 칸이 빠져도 줄 번호는 FILTERS 순서 그대로
+        lf.FILTERS["_test"] = ["분류", ("공격력", "없는 칸"), ("거래 불가", "시설")]
+        try:
+            spec = lf.specs("_test", FIELDS)
+        finally:
+            del lf.FILTERS["_test"]
+        self.assertEqual([(s["name"], s["row"]) for s in spec], [("분류", 0), ("공격력", 1), ("거래 불가", 2), ("시설", 2)])
 
     def test_unknown_category(self):
         self.assertEqual(lf.specs("_none", FIELDS), [])
@@ -44,15 +54,16 @@ class SpecTest(unittest.TestCase):
                     "draft_person_schema", "draft_adventure_schema"):
             for slug, (fs, _) in importlib.import_module(mod).SCHEMA.items():
                 fields[slug] = [{"name": f.name, "type": f.type, "column_type": column_type(f)} for f in fs]
-        for category, names in lf.FILTERS.items():
+        for category, entries in lf.FILTERS.items():
             self.assertIn(category, fields)
+            names = [n for e in entries for n in (e if isinstance(e, tuple) else (e,))]
             self.assertEqual([s["name"] for s in lf.specs(category, fields[category])], names, category)
 
 
 SPEC = [{"name": n, "kind": k, "target": t} for n, k, t in
         [("분류", "choice", None), ("소속 국가", "ref", "nation"), ("공격력", "range", None),
          ("거래 불가", "bool", None), ("시설", "tags", None), ("최대 속도 증가(%)", "range", None),
-         ("의뢰 장소", "refs", "city")]]
+         ("의뢰 장소", "refs", "city"), ("스킬 보너스", "amounts", "skill")]]
 
 
 class ParseTest(unittest.TestCase):
@@ -96,6 +107,17 @@ class WhereTest(unittest.TestCase):
         self.assertEqual(params, [[3, 5]])
         self.assertEqual(lf.query_pairs(f, SPEC), [("의뢰 장소", "3"), ("의뢰 장소", "5")])
 
+    def test_amounts_all_of(self):
+        # 스킬 보너스처럼 참조×수치 목록 칸은 고른 대상을 모두 가진 항목만(직업 우대 스킬 필터처럼)
+        f = lf.parse(MultiDict([("스킬 보너스", "11"), ("스킬 보너스", "y"), ("스킬 보너스", "12")]), SPEC)
+        self.assertEqual(f, {"스킬 보너스": [11, 12]})
+        cond, params = lf.where(f, SPEC)
+        one = (' AND jsonb_path_exists("r"."스킬 보너스", \'$[*].*.item_id ? (@ == $id)\', '
+               "jsonb_build_object('id', %s::int))")
+        self.assertEqual(text(cond), one * 2)
+        self.assertEqual(params, [11, 12])
+        self.assertEqual(lf.query_pairs(f, SPEC), [("스킬 보너스", "11"), ("스킬 보너스", "12")])
+
 
 class QueryPairsTest(unittest.TestCase):
     def test_round_trip(self):
@@ -116,6 +138,11 @@ class OptionsQueryTest(unittest.TestCase):
         refs = q(SPEC[6])
         self.assertIn('jsonb_array_elements("의뢰 장소") e', refs)
         self.assertIn("e->>'category' = 'city'", refs)
+        amounts = q(SPEC[7])
+        self.assertIn("jsonb_each(e) kv", amounts)
+        self.assertIn("kv.value->>'category' = 'skill'", amounts)
+        self.assertIn('LEFT JOIN refined.skill s', amounts)
+        self.assertIn('s."계열" AS grp', amounts)
 
 
 if __name__ == "__main__":
