@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-14 | e9a7860
+
+- `templates/ship_build.html` 선박 빌드 — 강화 칸 드롭다운 옆 ☆로 재료 즐겨찾기 넣기·빼기, 드롭다운은 최근 선택 → 즐겨찾기 → 일반 → 캐시 순
+- `dho_webapp.py` 선박 빌드 즐겨찾기 저장 API(`/ship-build/favorites`, 로그인은 계정·비로그인은 쿠키)와 설정 화면 재료 즐겨찾기 목록
+- `ship_material_order.py` 즐겨찾기 목록 정리 함수와 단위 테스트
+
 ## 2026-12-14 | 6cf8afe
 
 - `templates/ship_build.html` 선박 빌드 — 선회 용량 증감은 다시 앞 숫자(▲▼)로, 첫 줄은 적재 페널티와 강화를 따로 표시(339 - 25 + 185)

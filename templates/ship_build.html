@@ -235,6 +235,8 @@
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
   <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
   <script id="ship-material-order" type="application/json">{{ material_order | tojson }}</script>
+  <script id="ship-material-favorites" type="application/json"
+          data-url="{{ url_for('ship_build_favorites') }}">{{ favorites | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
@@ -507,32 +509,71 @@
         }
         sel.value = value;
       }
+      // 즐겨찾기 재료(계정별, 로그인 안 하면 쿠키) — 드롭다운 옆 ☆로 지금 고른 재료를 넣고 뺀다
+      const favEl = document.getElementById("ship-material-favorites");
+      let favorites = new Set(JSON.parse(favEl.textContent).map(String));
+      // 드롭다운 묶음: 즐겨찾기 / 일반 재료 / 캐시 재료(획득처가 아이템 사용). 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서).
+      // 즐겨찾기 재료는 아래 두 묶음에서 빠진다. 고른 값은 유지한다
+      function fillMaterials(sel) {
+        const value = sel.value;
+        sel.replaceChildren(sel.options[0]);
+        const usable = materialOrder[sel.dataset.slot].map((id) => matById.get(String(id))).filter(fits);
+        const isFav = (m) => favorites.has(String(m.item_id));
+        for (const [title, pick] of [["즐겨찾기", isFav], ["일반 재료", (m) => !isFav(m) && !m.cash],
+                                     ["캐시 재료", (m) => !isFav(m) && m.cash]]) {
+          const group = document.createElement("optgroup");
+          group.label = title;
+          group.append(...usable.filter(pick).map((m) => option(m.item_id, matLabel(m))));
+          if (group.children.length) sel.append(group);
+        }
+        sel.value = value;
+        showRecent(sel);
+      }
+      function updateStar(sel) {
+        const star = sel.nextElementSibling, on = favorites.has(sel.value);
+        star.textContent = on ? "★" : "☆";
+        star.disabled = !sel.value;
+        star.title = on ? "즐겨찾기에서 빼기" : "즐겨찾기에 넣기";
+        star.setAttribute("aria-label", star.title);
+      }
+      async function toggleFavorite(id) {
+        const next = new Set(favorites);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        const res = await fetch(favEl.dataset.url, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ids: [...next].map(Number)}),
+        });
+        if (!res.ok) return;
+        favorites = new Set((await res.json()).ids.map(String));
+        enhList.querySelectorAll(".enh-select").forEach((sel) => { fillMaterials(sel); updateStar(sel); });
+      }
       // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다(enhancement 참고)
       function enhSlot(label, slot) {
         const box = document.createElement("div");
         box.className = "col-6 col-md-3";
+        const group = document.createElement("div");
+        group.className = "input-group input-group-sm flex-nowrap";
         const sel = document.createElement("select");
         sel.className = "form-select form-select-sm enh-select";
         sel.setAttribute("aria-label", label);
         sel.append(option("", `${label} - 선택 없음 -`));
-        // 일반 재료 / 캐시 재료(획득처가 아이템 사용)로 나누고, 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서)
-        const usable = materialOrder[slot].map((id) => matById.get(String(id))).filter(fits);
-        for (const [title, cash] of [["일반 재료", false], ["캐시 재료", true]]) {
-          const group = document.createElement("optgroup");
-          group.label = title;
-          group.append(...usable.filter((m) => m.cash === cash).map((m) => option(m.item_id, matLabel(m))));
-          if (group.children.length) sel.append(group);
-        }
         sel.dataset.slot = slot;
-        showRecent(sel);
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "btn btn-outline-secondary enh-fav";
+        star.addEventListener("click", () => { if (sel.value) toggleFavorite(sel.value); });
+        group.append(sel, star);
+        fillMaterials(sel);
+        updateStar(sel);
         sel.addEventListener("change", () => {
           if (sel.value) {
             recentMat[slot] = sel.value;
             enhList.querySelectorAll(`.enh-select[data-slot="${slot}"]`).forEach(showRecent);
           }
+          updateStar(sel);
           renderFinal();
         });
-        box.append(sel);
+        box.append(group);
         return box;
       }
       function addEnh() {
@@ -721,7 +762,7 @@
         enhList.replaceChildren();
         for (const ids of d.enh || []) {
           addEnh();
-          enhList.lastElementChild.querySelectorAll(".enh-select").forEach((sel, i) => { sel.value = ids[i] || ""; });
+          enhList.lastElementChild.querySelectorAll(".enh-select").forEach((sel, i) => { sel.value = ids[i] || ""; updateStar(sel); });
         }
         rankSel.value = d.rank || 20;
         loadInput.value = d.load ?? "";

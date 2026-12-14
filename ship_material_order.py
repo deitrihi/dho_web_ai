@@ -52,3 +52,25 @@ def slot_orders(materials: list[dict], saved: dict[str, list[int]]) -> dict[str,
         out[slot] = [m["item_id"] for m in sorted(
             usable, key=lambda m: (category(m), m["item_id"] not in rank, rank.get(m["item_id"], 0)))]
     return out
+
+
+FAVORITES_MAX = 100  # 쿠키 크기를 넘지 않게
+
+
+def clean_favorites(ids) -> list[int]:
+    """즐겨찾기 재료 item_id 목록 정리 — 정수만, 중복 제거, 앞에서부터 FAVORITES_MAX개."""
+    if not isinstance(ids, list):
+        return []
+    out = []
+    for i in ids:
+        if isinstance(i, int) and not isinstance(i, bool) and i not in out:
+            out.append(i)
+    return out[:FAVORITES_MAX]
+
+
+def parse_favorites(value: str | None) -> list[int]:
+    """user_settings·쿠키에 저장된 JSON 목록 → item_id 목록. 형식이 틀리면 빈 목록."""
+    try:
+        return clean_favorites(json.loads(value) if value else [])
+    except ValueError:
+        return []
