@@ -439,25 +439,29 @@
           return span;
         };
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
+        // 선실·포실 강화는 총 적재량에도 들어가 창고 칸에 같은 만큼 더한다(사용자: 선실 -14면 창고 1483 → 1469).
+        // 강화 합계 줄과 상한 계산은 창고 재료만 보고, 표 표시에만 반영
+        const withRooms = (m) => ({...m, "창고": (m["창고"] || 0) + (m["선실"] || 0) + (m["포실"] || 0)});
+        const rawShown = withRooms(raw), extraShown = withRooms(extra);
         // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N
         document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(mat)), ...STATS.map((k) => {
           const value = startValue(k);
           if (value == null) return cell(value);
           const td = cell(value), diff = value - s[k];
           if (diff) td.append(colored(`(${diff > 0 ? "▲" : "▼"}${Math.abs(diff)})`, diff));
-          if (raw[k]) td.append(colored(` ${raw[k] > 0 ? "+" : "-"} ${Math.abs(raw[k])}`, raw[k]));
+          if (rawShown[k]) td.append(colored(` ${rawShown[k] > 0 ? "+" : "-"} ${Math.abs(rawShown[k])}`, rawShown[k]));
           return td;
         }));
         // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼
         document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
           const value = startValue(k), td = cell(value);
-          if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
+          if (value != null && extraShown[k]) td.append(colored(`(${sign(extraShown[k])})`, extraShown[k]));
           return td;
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930)
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
           const value = startValue(k);
-          return cell(value == null ? value : value + (extra[k] || 0));
+          return cell(value == null ? value : value + (extraShown[k] || 0));
         }));
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
