@@ -401,7 +401,8 @@
           .join(", ");
         // 아랫줄: 성능별 강화 상한(그레이드만큼 오른 값, 누적 수치 + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
         const limitRow = document.getElementById("ship-final-limit");
-        limitRow.replaceChildren(cell("강화 상한"), ...STATS.map((k) => cell(limit[k])));
+        // 그레이드로 오른 상한은 조타 숙련도가 최대일 때만 열린다(인벤 2024 조선 가이드, 인게임 3G 비교)
+        limitRow.replaceChildren(cell("강화 상한 (조타 숙련도 최대)"), ...STATS.map((k) => cell(limit[k])));
         limitRow.classList.toggle("d-none", !STATS.some((k) => limit[k] != null));
         document.getElementById("ship-grade-bonus").textContent =
           STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
