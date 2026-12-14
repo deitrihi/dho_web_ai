@@ -245,6 +245,10 @@
     /* 읽기 전용 빌드: 범위 숫자 링크도 눌리지 않게 */
     #ship-build-form:disabled #ship-load a { pointer-events: none; }
     /* 추천 목표가 넣은 재료 칸 — 직접 넣은 칸과 구분 */
+    /* 강화 최종 아래 채움 막대(+ N / 강화 상한) — 인게임 성능 막대처럼 초록, 깎이면 빨강 */
+    #ship-final-applied .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
+    #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
+    #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
@@ -477,10 +481,26 @@
           if (enhOnly) td.append(colored(` ${enhOnly > 0 ? "+" : "-"} ${Math.abs(enhOnly)}`, enhOnly));
           return td;
         }));
-        // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼
+        // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼.
+        // 그 아래에 인게임처럼 채움 막대(+ N / 강화 상한, 깎이면 빨강)를 두고, 상한 없이 더한 강화(raw)가
+        // 상한에 닿은 순간부터 넘친 만큼 바탕을 진하게 한다(사용자: 어느 성능이 닿았고 얼마나 넘쳐 줄여도 되는지 한눈에)
         document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
           const value = startValue(k, extra), td = cell(value);
           if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
+          if (value == null || !limit[k]) return td;
+          const track = document.createElement("div"), fill = document.createElement("div");
+          track.className = "enh-bar";
+          fill.style.width = `${Math.min(Math.abs(extra[k]) / limit[k], 1) * 100}%`;
+          if (extra[k] < 0) fill.classList.add("neg");
+          track.append(fill);
+          td.append(track);
+          const over = raw[k] - limit[k];
+          if (over >= 0) {
+            // 딱 맞으면 옅게, 상한의 절반만큼 넘치면 가장 진하게
+            const a = 0.15 + 0.5 * Math.min(over / (limit[k] / 2), 1);
+            td.style.setProperty("--bs-table-bg-state", `rgba(var(--bs-success-rgb), ${a.toFixed(2)})`);
+            td.title = over ? `강화 상한 ${limit[k]}, ${over} 넘침` : `강화 상한 ${limit[k]}에 딱 맞음`;
+          }
           return td;
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
