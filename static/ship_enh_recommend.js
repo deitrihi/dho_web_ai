@@ -97,6 +97,15 @@
       pool[kind] = clean[kind].filter((c) => c.tier < 2 || cashOnly.some((t) => raises(c, t)))
         .map((c) => (c.tier < 2 ? c : {...c, only: cashOnly.filter((t) => raises(c, t))}));
     }
+    // 같은 칸에서 목표 성능이 모두 같거나 낮고 등급·덜 깎기도 나을 게 없는 재료는 빼서 계산을 줄인다(화면에서 바로 다시 계산하므로)
+    const loss = (c) => avoid.reduce((sum, k) => sum + Math.min(0, c.stats[k] || 0), 0);
+    const covers = (d, c) => d !== c && !d.only && d.tier <= c.tier && loss(d) >= loss(c)
+      && targets.every((t) => (d.stats[t] || 0) >= (c.stats[t] || 0))
+      && (d.tier < c.tier || loss(d) > loss(c) || targets.some((t) => (d.stats[t] || 0) > (c.stats[t] || 0)) || d.order < c.order);
+    for (const kind in pool) {
+      pool[kind] = pool[kind].filter((c) => targets.some((t) => raises(c, t)));
+      pool[kind] = pool[kind].filter((c) => c.only || !pool[kind].some((d) => covers(d, c)));
+    }
     const unreachable = targets.filter((t) => !anyRaise(t, () => true));
     for (const t of unreachable) delete goal[t];
     const freeFor = (r) => Object.fromEntries(Object.keys(perRow).map((k) => [k, Math.max(0, perRow[k] * r - (fixed[k] || 0))]));
