@@ -241,18 +241,20 @@
     const left = {};
     for (const t of targets) if (total[t] < -1e-6) left[t] = -total[t];
 
-    // 남은 칸: 목표 성능을 더 올리는 재료로 채운다(넘침 허용). 즐겨찾기 → 일반 순, 그 안에서 상한 대비 많이 올리는 것.
-    // 어떤 목표도 필요량 밑으로 내리지 않는 재료만, 즐겨찾기 아닌 캐시는 넣지 않는다
+    // 남은 칸: 아직 상한에 못 미친 목표를 더 올리는 재료로 채운다(마지막 하나의 넘침만 허용). 목표가 모두 찼으면 비운다.
+    // 즐겨찾기 → 일반 순, 그 안에서 상한 대비 많이 올리는 것. 어떤 목표도 필요량 밑으로 내리지 않는 재료만, 즐겨찾기 아닌 캐시는 넣지 않는다
     const gain = (m) => goalStats.reduce((s, t) => s + Math.max(0, m.stats[t] || 0) / (cap[t] || Math.max(1, Math.abs(need[t]))), 0);
+    const room = (m) => goalStats.reduce((s, t) => s + Math.min(Math.max(0, m.stats[t] || 0), Math.max(0, -total[t]))
+      / (cap[t] || Math.max(1, Math.abs(need[t]))), 0);
     for (const k of kinds) {
       for (;;) {
         if (!(free[k] > 0)) break;
         let best = null;
         for (const m of all) {
-          if (m.kind !== k || m.tier === 2 || gain(m) <= EPS) continue;
+          if (m.kind !== k || m.tier === 2 || room(m) <= EPS) continue;
           if (goalStats.some((t) => (m.stats[t] || 0) < 0 && total[t] + m.stats[t] < Math.min(0, total[t]) - 1e-6)) continue;
-          if (!best || m.tier < best.tier || (m.tier === best.tier && (gain(m) > gain(best) + EPS
-              || (Math.abs(gain(m) - gain(best)) <= EPS && (loss(m) > loss(best) || (loss(m) === loss(best) && m.order < best.order)))))) best = m;
+          if (!best || m.tier < best.tier || (m.tier === best.tier && (room(m) > room(best) + EPS
+              || (Math.abs(room(m) - room(best)) <= EPS && (loss(m) > loss(best) || (loss(m) === loss(best) && m.order < best.order)))))) best = m;
         }
         if (!best) break;
         take(best);

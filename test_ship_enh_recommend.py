@@ -79,15 +79,15 @@ class ShipEnhRecommendTest(unittest.TestCase):
         self.assertEqual(res["rows"], 2)
         self.assertNotIn("cash", picked(res, "일반"))
 
-    def test_fills_every_slot_with_target_material(self):
-        # 목표를 채운 뒤 남은 칸도 목표 성능을 올리는 재료로 채운다. 올릴 재료가 없는 칸(포문)은 비운다
+    def test_does_not_overfill_full_targets(self):
+        # 조력 때문에 3줄이 필요하다. 세로돛은 1줄로 차므로 남은 돛 칸에 돛을 더 넣지 않고 비운다(목표 밖 포문도 비운다)
         per = {"돛": 1, "포문": 1, "일반": 2}
         pools = {"돛": [mat("junk", {"세로돛": 30})], "포문": [mat("gun", {"포실": 4})],
                  "일반": [mat("oar", {"조력": 2}), mat("cargo", {"창고": 4}, order=1)]}
-        res = run({"need": {"세로돛": 30, "조력": 2}, "cap": {"세로돛": 145, "조력": 28}, "pools": pools,
+        res = run({"need": {"세로돛": 30, "조력": 12}, "cap": {"세로돛": 145, "조력": 28}, "pools": pools,
                    "perRow": per, "rows": empty_rows(3, per), "base": 3})
         self.assertEqual(res["rows"], 3)
-        self.assertEqual(picked(res, "돛"), ["junk"] * 3)
+        self.assertEqual(picked(res, "돛"), ["junk"])
         self.assertEqual(picked(res, "일반"), ["oar"] * 6)
         self.assertEqual(picked(res, "포문"), [])
 
@@ -95,7 +95,7 @@ class ShipEnhRecommendTest(unittest.TestCase):
         per = {"일반": 2}
         pools = {"일반": [mat("normal", {"장갑": 2}, order=0), mat("fav", {"장갑": 2}, tier=0, order=1)]}
         res = run({"need": {"장갑": 4}, "pools": pools, "perRow": per, "rows": empty_rows(2, per), "base": 2})
-        self.assertEqual(picked(res, "일반"), ["fav"] * 4)
+        self.assertEqual(picked(res, "일반"), ["fav"] * 2)
 
     def test_kept_row_slots_and_kept_cash(self):
         # 직접 넣은 재료가 있는 줄은 빈 칸만 채운다. 3번째 줄에 직접 넣은 캐시가 있으면 그 줄은 캐시를 더 넣지 않는다
