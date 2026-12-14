@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | 5e531f5
 
 - `list_filter.py` 여러 개 고르는 참조 칸(refs·amounts) AND 검색 인자 and=1 — 기본은 하나라도(OR), 체크하면 모두 가진 항목만
 - `templates/category.html` 검색 버튼 옆에 AND 체크박스(refs·amounts 칸이 있는 목록만)
