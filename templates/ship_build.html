@@ -421,12 +421,14 @@
         // 재질 재료를 넣었으면 마지막 것의 기본 재질 배율을 적용한다
         const mat = enh.mat ? {"기본 재질": enh.mat.name, "내구도(%)": enh.mat["내구도(%)"],
                                "세로돛(%)": enh.mat["세로돛(%)"], "가로돛(%)": enh.mat["가로돛(%)"]} : s;
-        // 성능별 시작 값(적재·재질·선회 용량 반영, 페널티 뺀 값). 성능이 없으면 null
-        const startValue = (k) => {
+        // 성능별 시작 값(적재·재질·선회 용량 반영, 페널티 뺀 값). 성능이 없으면 null.
+        // 선실·포실 강화는 총 적재량에도 들어가 창고 시작 값에 같은 만큼 더한다(사용자: 선실 -14면 창고 1469).
+        // 창고 강화치(+ N)와 창고 상한에는 넣지 않는다 — plus는 그 줄에서 쓰는 강화 값(상한 없는 raw / 상한까지 extra)
+        const startValue = (k, plus) => {
           const pct = s[k + "(%)"];
           if (s[k] == null) return null;
           const base = pct ? s[k] * 100 / pct : s[k], applied = mat[k + "(%)"] || pct || 100;
-          const start = k in rooms ? rooms[k]
+          const start = k in rooms ? rooms[k] + (k === "창고" ? (plus["선실"] || 0) + (plus["포실"] || 0) : 0)
             : k === "선회" ? s[k] + turnDelta(s[k], capPct)
             : Math.round(base * applied / 100);
           // 페널티로 0 아래가 되면 0에서 멈춘다
@@ -439,29 +441,25 @@
           return span;
         };
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
-        // 선실·포실 강화는 총 적재량에도 들어가 창고 칸에 같은 만큼 더한다(사용자: 선실 -14면 창고 1483 → 1469).
-        // 강화 합계 줄과 상한 계산은 창고 재료만 보고, 표 표시에만 반영
-        const withRooms = (m) => ({...m, "창고": (m["창고"] || 0) + (m["선실"] || 0) + (m["포실"] || 0)});
-        const rawShown = withRooms(raw), extraShown = withRooms(extra);
         // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N
         document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(mat)), ...STATS.map((k) => {
-          const value = startValue(k);
+          const value = startValue(k, raw);
           if (value == null) return cell(value);
           const td = cell(value), diff = value - s[k];
           if (diff) td.append(colored(`(${diff > 0 ? "▲" : "▼"}${Math.abs(diff)})`, diff));
-          if (rawShown[k]) td.append(colored(` ${rawShown[k] > 0 ? "+" : "-"} ${Math.abs(rawShown[k])}`, rawShown[k]));
+          if (raw[k]) td.append(colored(` ${raw[k] > 0 ? "+" : "-"} ${Math.abs(raw[k])}`, raw[k]));
           return td;
         }));
         // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼
         document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
-          const value = startValue(k), td = cell(value);
-          if (value != null && extraShown[k]) td.append(colored(`(${sign(extraShown[k])})`, extraShown[k]));
+          const value = startValue(k, extra), td = cell(value);
+          if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
           return td;
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930)
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
-          const value = startValue(k);
-          return cell(value == null ? value : value + (extraShown[k] || 0));
+          const value = startValue(k, extra);
+          return cell(value == null ? value : value + (extra[k] || 0));
         }));
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만

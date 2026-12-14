@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 — 선실·포실 강화의 적재량 변화를 창고 + N이 아니라 창고 앞 숫자에 반영(창고 강화치·상한과 분리)
+
 ## 2026-12-14 | afe15aa
 
 - `templates/ship_build.html` 선박 빌드 — 선실·포실 강화 변화만큼 최종 결과 표의 창고(총 적재량)도 더하거나 뺌
