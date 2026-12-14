@@ -139,9 +139,9 @@
 
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
   <div class="card mt-3 d-none" id="ship-enh">
-    {# 제목·강화 횟수 안내는 두지 않는다(사용자). 보는 전용 화면은 추천 버튼이 없어 머리글을 숨긴다 #}
-    <div class="card-header d-flex flex-wrap gap-2 align-items-start{% if readonly %} d-none{% endif %}">
+    <div class="card-header d-flex flex-wrap gap-2 align-items-start">
       <div class="me-auto">
+        <h2 class="h5 mb-0">강화</h2>
         <div class="small d-none" id="ship-enh-rec-msg"></div>
       </div>
       {# 자동 추천 목표(토글): 켜 두면 직접 넣은 재료를 포함해 나머지 칸을 목표 성능의 강화 상한까지 채우고, 무엇이 바뀌든 다시 계산한다 #}
