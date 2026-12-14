@@ -41,6 +41,7 @@
         </thead>
         <tbody>
           <tr id="ship-final-values"></tr>
+          <tr id="ship-final-limit" class="text-body-secondary"></tr>
         </tbody>
       </table>
     </div>
@@ -385,6 +386,10 @@
         }
         document.getElementById("ship-enh-sum").textContent = STATS.filter((k) => extra[k])
           .map((k) => `${k} ${extra[k]}${limit[k] != null ? ` / ${limit[k]}` : ""}`).join(", ");
+        // 아랫줄: 선박의 성능별 강화 상한(그레이드 보너스 + 재료의 + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
+        const limitRow = document.getElementById("ship-final-limit");
+        limitRow.replaceChildren(cell("강화 상한"), ...STATS.map((k) => cell(limit[k])));
+        limitRow.classList.toggle("d-none", !STATS.some((k) => limit[k] != null));
         document.getElementById("ship-grade-bonus").textContent =
           STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
         // 재질 재료를 넣었으면 마지막 것의 기본 재질 배율을 적용한다

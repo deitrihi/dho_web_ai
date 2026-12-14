@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 — 최종 결과 표 아랫줄에 성능별 강화 상한 표시
+
 ## 2026-12-13 | ee3ae78
 
 - `dho_webapp.py` 스킬 상세 — 우대 직업도 표 대신 한 줄로(전문은 '(전문)')
