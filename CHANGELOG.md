@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 — 용량 %에 따른 선회 증감도 강화 수치(+ N, 상한 계산 포함)에 넣음
+
 ## 2026-12-14 | cdbc611
 
 - `templates/ship_build.html` 선박 빌드 — 적재 페널티(세로돛·가로돛·조력·내파)를 앞 숫자가 아니라 강화 수치(+ N, 상한 계산 포함)에 넣음
