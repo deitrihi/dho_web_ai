@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `list_filter.py` 스킬 보너스 필터를 고른 스킬 중 하나라도 올려 주는 장비로(OR) 변경
+- `templates/category.html` 스킬 보너스 필터 설명 주석
+- `test_list_filter.py` amounts 조건 테스트를 OR로
+
 ## 2026-12-14 | b751a3d
 
 - `list_filter.py` 장비 목록 필터에서 복장예절·거래 불가 빼고 '스킬 보너스' 추가(참조×수치 목록 종류 amounts — 고른 스킬을 모두 올려 주는 장비만), FILTERS 튜플로 칸을 한 줄에(성별·직업 계열, 공격력·방어력)

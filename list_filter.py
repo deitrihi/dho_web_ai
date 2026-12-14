@@ -84,7 +84,7 @@ LINE_ORDER = ["모험", "교역", "전투"]  # 스킬 계열별 묶음 순서(�
 def kind(field: dict) -> str | None:
     """정제 칸 → 필터 종류. choice: 값 고르기(텍스트), ref: 참조 고르기(item_id), range: n ~ N, bool: 예/아니오,
     tags: 텍스트 목록에서 고른 값을 모두 가진 항목, refs: 참조 목록에 고른 대상이 하나라도 있는 항목,
-    amounts: 참조×수치 목록에 고른 대상을 모두 가진 항목(직업 우대 스킬 필터처럼). 그 밖(묶음 값 등)은 None."""
+    amounts: 참조×수치 목록에 고른 대상이 하나라도 있는 항목. 그 밖(묶음 값 등)은 None."""
     t, col = field["type"], field["column_type"]
     if REFS_RE.fullmatch(t):
         return "refs"
@@ -152,10 +152,11 @@ def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
                                    "WHERE (e->>'item_id')::int = ANY(%s))").format(col))
             params.append(v)
         elif s["kind"] == "amounts":
-            for item_id in v:  # 고른 대상을 모두 가진 항목만(키 이름과 상관없이 각 원소의 참조 item_id)
-                parts.append(pgsql.SQL(" AND jsonb_path_exists({}, '$[*].*.item_id ? (@ == $id)', "
-                                       "jsonb_build_object('id', %s::int))").format(col))
-                params.append(item_id)
+            # 고른 대상이 하나라도 있는 항목(키 이름과 상관없이 각 원소 안의 참조 item_id)
+            parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e CROSS JOIN jsonb_each(e) kv "
+                                   "WHERE jsonb_typeof(kv.value) = 'object' AND (kv.value->>'item_id')::int = ANY(%s))"
+                                   ).format(col))
+            params.append(v)
         elif s["kind"] == "bool":
             parts.append(pgsql.SQL(" AND COALESCE({}, false) = %s").format(col))
             params.append(v)

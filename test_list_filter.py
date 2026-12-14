@@ -107,15 +107,15 @@ class WhereTest(unittest.TestCase):
         self.assertEqual(params, [[3, 5]])
         self.assertEqual(lf.query_pairs(f, SPEC), [("의뢰 장소", "3"), ("의뢰 장소", "5")])
 
-    def test_amounts_all_of(self):
-        # 스킬 보너스처럼 참조×수치 목록 칸은 고른 대상을 모두 가진 항목만(직업 우대 스킬 필터처럼)
+    def test_amounts_any_of(self):
+        # 스킬 보너스처럼 참조×수치 목록 칸은 고른 대상 중 하나라도 있는 항목
         f = lf.parse(MultiDict([("스킬 보너스", "11"), ("스킬 보너스", "y"), ("스킬 보너스", "12")]), SPEC)
         self.assertEqual(f, {"스킬 보너스": [11, 12]})
         cond, params = lf.where(f, SPEC)
-        one = (' AND jsonb_path_exists("r"."스킬 보너스", \'$[*].*.item_id ? (@ == $id)\', '
-               "jsonb_build_object('id', %s::int))")
-        self.assertEqual(text(cond), one * 2)
-        self.assertEqual(params, [11, 12])
+        self.assertEqual(text(cond), ' AND EXISTS (SELECT 1 FROM jsonb_array_elements("r"."스킬 보너스") e '
+                                     "CROSS JOIN jsonb_each(e) kv WHERE jsonb_typeof(kv.value) = 'object' "
+                                     "AND (kv.value->>'item_id')::int = ANY(%s))")
+        self.assertEqual(params, [[11, 12]])
         self.assertEqual(lf.query_pairs(f, SPEC), [("스킬 보너스", "11"), ("스킬 보너스", "12")])
 
 
