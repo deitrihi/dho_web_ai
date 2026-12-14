@@ -2,7 +2,7 @@
 {% block title %}설정 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item"><a href="{{ url_for('settings') }}">설정</a></li>
-  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'shares': '공유 링크', 'produce': '생산 동선', 'ship_build': '선박 빌드 재료 정렬', 'search': '검색 결과 정렬 순서'}[section] }}</li>
+  <li class="breadcrumb-item active" aria-current="page">{{ {'account': '계정 관리', 'users': '사용자', 'api_keys': 'API 키', 'shares': '공유 링크', 'produce': '생산 동선', 'ship_build': '선박 빌드 재료 정렬', 'ship_favorites': '선박 빌드 재료 즐겨찾기', 'search': '검색 결과 정렬 순서'}[section] }}</li>
 {% endblock %}
 {% block sidebar_nav %}
   {# 설정 페이지에서는 카테고리 대신 설정 메뉴를 보여준다. 항목마다 하위 페이지(section)가 따로 있다. #}
@@ -12,7 +12,8 @@
                                       {"label": "API 키", "section": "api_keys", "endpoint": "settings_api_keys"},
                                       {"label": "공유 링크", "section": "shares", "endpoint": "settings_shares"}]},
     {"title": "생산", "items": [{"label": "생산 동선", "section": "produce", "endpoint": "settings_produce"}]},
-    {"title": "선박 빌드", "items": [{"label": "재료 정렬", "section": "ship_build", "endpoint": "settings_ship_build"}]},
+    {"title": "선박 빌드", "items": [{"label": "재료 정렬", "section": "ship_build", "endpoint": "settings_ship_build"},
+                                    {"label": "재료 즐겨찾기", "section": "ship_favorites", "endpoint": "settings_ship_favorites"}]},
     {"title": "검색 결과", "items": [{"label": "검색 결과 정렬 순서", "section": "search", "endpoint": "settings_search"}]},
   ] %}
   <div class="accordion accordion-flush flex-grow-1 overflow-auto" id="nav-accordion">
@@ -403,6 +404,63 @@
           order[pane.dataset.slot] = [...pane.querySelectorAll("li[data-id]")].map((li) => Number(li.dataset.id));
         });
         e.target.elements.order.value = JSON.stringify(order);
+      });
+    })();
+  </script>
+  {% endif %}
+  {% if section == 'ship_favorites' %}
+  {# 내 즐겨찾기 재료(계정별) — 여기서는 빼기만, 넣기는 선박 빌드 화면 강화 칸의 ☆ #}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="h5 mb-0">선박 빌드 재료 즐겨찾기</h2>
+    </div>
+    <div class="card-body">
+      <p class="text-body-secondary small">
+        즐겨찾기한 재료는 선박 빌드 강화 드롭다운에서 최근 선택 다음 "즐겨찾기" 묶음에 먼저 보입니다(선박 크기·추진 방식에 맞는 것만).
+        넣을 때는 선박 빌드 화면에서 재료를 고르고 옆의 ☆를 누르세요. 즐겨찾기는 내 계정에만 적용되고, 순서는 재료 정렬 설정을 따릅니다.
+      </p>
+      <div class="row g-3" id="fav-lists" data-url="{{ url_for('ship_build_favorites') }}" data-ids="{{ favorites | tojson }}">
+        {% for slot, items in fav_slots %}
+          <div class="col-lg-4">
+            <h3 class="h6">{{ slot }} <span class="badge text-bg-secondary rounded-pill">{{ items|length }}</span></h3>
+            {% if items %}
+            <ul class="list-group">
+              {% for m in items %}
+                <li class="list-group-item d-flex align-items-center gap-2 py-1" data-id="{{ m.item_id }}">
+                  <span class="flex-grow-1">{{ m.name }}
+                    <span class="text-body-secondary small">{% if m.cash %}캐시{% else %}일반{% endif %}{% if m['장착 선박 크기'] %} · {{ m['장착 선박 크기'] }}{% endif %}{% if m['장착 추진 방식'] %} · {{ m['장착 추진 방식'] }}{% endif %}</span>
+                  </span>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-0 fav-remove" aria-label="{{ m.name }} 즐겨찾기에서 빼기" {{ ro }}>빼기</button>
+                </li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-body-secondary small mb-0">즐겨찾기한 재료가 없습니다.</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      // 빼기: 남은 목록 전체를 저장하고 그 줄을 지운다
+      const box = document.getElementById("fav-lists");
+      let ids = JSON.parse(box.dataset.ids);
+      box.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".fav-remove");
+        if (!btn) return;
+        const li = btn.closest("li");
+        btn.disabled = true;
+        const res = await fetch(box.dataset.url, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ids: ids.filter((i) => i !== Number(li.dataset.id))}),
+        });
+        if (!res.ok) { btn.disabled = false; return; }
+        ids = (await res.json()).ids;
+        const badge = li.closest(".col-lg-4").querySelector(".badge");
+        badge.textContent = Number(badge.textContent) - 1;
+        li.remove();
       });
     })();
   </script>

@@ -259,6 +259,7 @@ PUBLIC_MIRRORED = {
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
+    "ship_build_favorites",
 }
 
 
@@ -1074,6 +1075,30 @@ def get_ship_material_order(db: psycopg.Connection) -> dict[str, list[int]]:
     return ship_material_order.parse_saved(row["value"] if row else None)
 
 
+SHIP_FAVORITES_KEY = "ship_material_favorites"  # user_settings 키이자 비로그인 쿠키 이름
+
+
+def get_ship_material_favorites() -> list[int]:
+    """선박 빌드 즐겨찾기 재료(계정별). 로그인 사용자는 계정(user_settings)에, 비로그인은 쿠키에 둔다.
+    로그인 사용자도 계정에 값이 없으면 쿠키를 읽어서, 로그인 전에 고른 즐겨찾기가 그대로 이어진다."""
+    mine = get_user_setting(SHIP_FAVORITES_KEY)
+    return ship_material_order.parse_favorites(
+        mine if mine is not None else unquote(request.cookies.get(SHIP_FAVORITES_KEY, "")))
+
+
+@app.route("/ship-build/favorites", methods=["POST"])
+def ship_build_favorites():
+    """즐겨찾기 재료 목록을 통째로 바꾼다 — {ids: [item_id]}를 받아 정리한 목록 {ids}를 돌려준다."""
+    ids = ship_material_order.clean_favorites((request.get_json(silent=True) or {}).get("ids"))
+    value = json.dumps(ids)
+    if current_user() is not None:
+        set_user_setting(SHIP_FAVORITES_KEY, value)
+        return {"ids": ids}
+    response = make_response({"ids": ids})
+    response.set_cookie(SHIP_FAVORITES_KEY, quote(value), max_age=365 * 24 * 3600, samesite="Lax")
+    return response
+
+
 def ship_build_editor(build: dict | None):
     """선박 빌드 화면. '선박 선택' 팝업은 정제 선박 전체를 받아 브라우저에서 크기·추진 방식·이름(AND)으로 거른다.
     build가 있으면 저장된 입력 상태를 복원하고, 본인 빌드가 아니면 읽기 전용(복사만)."""
@@ -1110,7 +1135,7 @@ def ship_build_editor(build: dict | None):
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
                            bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
-                           build=build, readonly=build is not None and not owner)
+                           favorites=get_ship_material_favorites(), build=build, readonly=build is not None and not owner)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당
@@ -1775,6 +1800,17 @@ def settings_ship_build():
                                    for title, cash in (("일반 재료", False), ("캐시 재료", True))]))
         slots.append({"name": slot, "sections": sections})
     return render_template("settings.html", section="ship_build", slots=slots, saved=request.args.get("saved"))
+
+
+@app.route("/settings/ship-favorites")
+def settings_ship_favorites():
+    """선박 빌드 재료 즐겨찾기(계정별) — 칸(돛·포문·일반)별로 보여주고 빼기만 한다. 넣기는 선박 빌드 화면의 ☆."""
+    materials = ship_build_materials(get_db())
+    by_id = {m["item_id"]: m for m in materials}
+    favorites = [i for i in get_ship_material_favorites() if i in by_id]
+    orders = ship_material_order.slot_orders(materials, get_ship_material_order(get_db()))
+    fav_slots = [(slot, [by_id[i] for i in ids if i in favorites]) for slot, ids in orders.items()]
+    return render_template("settings.html", section="ship_favorites", fav_slots=fav_slots, favorites=favorites)
 
 
 @app.route("/settings/ship-build", methods=["POST"])
@@ -6353,6 +6389,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/ship-build/save", "ship_build_save", ship_build_save, ["POST"], None),
     ("/ship-build/<int:build_id>/copy", "ship_build_copy", ship_build_copy, ["POST"], None),
     ("/ship-build/<int:build_id>/delete", "ship_build_delete", ship_build_delete, ["POST"], None),
+    ("/ship-build/favorites", "ship_build_favorites", ship_build_favorites, ["POST"], None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)

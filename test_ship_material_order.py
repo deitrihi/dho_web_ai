@@ -1,7 +1,7 @@
 # 선박 빌드 재료 정렬(ship_material_order) 단위 테스트 — DB 없이 실행
 import unittest
 
-from ship_material_order import general_category, parse_saved, slot_orders
+from ship_material_order import FAVORITES_MAX, clean_favorites, general_category, parse_favorites, parse_saved, slot_orders
 
 # 이름순으로 받는다(editor SQL의 ORDER BY m.name). 일반 3·4는 같은 카테고리(선회)
 MATERIALS = [
@@ -62,6 +62,23 @@ class ParseSavedTest(unittest.TestCase):
         self.assertEqual(parse_saved("not json"), {})
         self.assertEqual(parse_saved("[1, 2]"), {})
         self.assertEqual(parse_saved('{"돛": [1, "2", true, 3.5], "선체": [1], "포문": "x"}'), {"돛": [1]})
+
+
+class FavoritesTest(unittest.TestCase):
+    def test_clean_keeps_order_and_drops_bad_and_duplicate_ids(self):
+        self.assertEqual(clean_favorites([3, "4", True, 3.5, 1, 3]), [3, 1])
+        self.assertEqual(clean_favorites("1,2"), [])
+        self.assertEqual(clean_favorites(None), [])
+
+    def test_clean_limits_count(self):
+        self.assertEqual(clean_favorites(list(range(FAVORITES_MAX + 5))), list(range(FAVORITES_MAX)))
+
+    def test_parse(self):
+        self.assertEqual(parse_favorites("[5, 2]"), [5, 2])
+        self.assertEqual(parse_favorites(None), [])
+        self.assertEqual(parse_favorites(""), [])
+        self.assertEqual(parse_favorites("not json"), [])
+        self.assertEqual(parse_favorites('{"a": 1}'), [])
 
 
 if __name__ == "__main__":
