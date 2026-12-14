@@ -12,6 +12,7 @@ FIELDS = [
     {"name": "거래 불가", "type": "bool", "column_type": "boolean"},
     {"name": "시설", "type": "text[]", "column_type": "text[]"},
     {"name": "획득처", "type": "획득처[]", "column_type": "jsonb"},
+    {"name": "의뢰 장소", "type": "→city[]", "column_type": "jsonb"},
 ]
 
 
@@ -21,14 +22,15 @@ def text(composed) -> str:
 
 class SpecTest(unittest.TestCase):
     def test_kinds_and_order(self):
-        lf.FILTERS["_test"] = ["공격력", "분류", "소속 국가", "거래 불가", "시설", "획득처", "없는 칸"]
+        lf.FILTERS["_test"] = ["공격력", "분류", "소속 국가", "거래 불가", "시설", "획득처", "의뢰 장소", "없는 칸"]
         try:
             spec = lf.specs("_test", FIELDS)
         finally:
             del lf.FILTERS["_test"]
         self.assertEqual([(s["name"], s["kind"], s["target"]) for s in spec],
                          [("공격력", "range", None), ("분류", "choice", None), ("소속 국가", "ref", "nation"),
-                          ("거래 불가", "bool", None), ("시설", "tags", None)])  # 묶음 값·없는 칸은 빠짐
+                          ("거래 불가", "bool", None), ("시설", "tags", None),
+                          ("의뢰 장소", "refs", "city")])  # 묶음 값·없는 칸은 빠짐
 
     def test_unknown_category(self):
         self.assertEqual(lf.specs("_none", FIELDS), [])
@@ -49,7 +51,8 @@ class SpecTest(unittest.TestCase):
 
 SPEC = [{"name": n, "kind": k, "target": t} for n, k, t in
         [("분류", "choice", None), ("소속 국가", "ref", "nation"), ("공격력", "range", None),
-         ("거래 불가", "bool", None), ("시설", "tags", None), ("최대 속도 증가(%)", "range", None)]]
+         ("거래 불가", "bool", None), ("시설", "tags", None), ("최대 속도 증가(%)", "range", None),
+         ("의뢰 장소", "refs", "city")]]
 
 
 class ParseTest(unittest.TestCase):
@@ -83,6 +86,17 @@ class WhereTest(unittest.TestCase):
         self.assertEqual(params, [["무기", "방어구"], [7], -5, 30, True, ["교회", "조선소"], 10])
 
 
+    def test_refs_any_of(self):
+        # 의뢰 장소처럼 참조 목록 칸은 고른 대상 중 하나라도 목록에 있으면 남긴다
+        f = lf.parse(MultiDict([("의뢰 장소", "3"), ("의뢰 장소", "x"), ("의뢰 장소", "5")]), SPEC)
+        self.assertEqual(f, {"의뢰 장소": [3, 5]})
+        cond, params = lf.where(f, SPEC)
+        self.assertEqual(text(cond), ' AND EXISTS (SELECT 1 FROM jsonb_array_elements("r"."의뢰 장소") e '
+                                     "WHERE (e->>'item_id')::int = ANY(%s))")
+        self.assertEqual(params, [[3, 5]])
+        self.assertEqual(lf.query_pairs(f, SPEC), [("의뢰 장소", "3"), ("의뢰 장소", "5")])
+
+
 class QueryPairsTest(unittest.TestCase):
     def test_round_trip(self):
         pairs = [("분류", "무기"), ("소속 국가", "7"), ("공격력_min", "10"), ("거래 불가", "0"), ("시설", "교회"),
@@ -99,6 +113,9 @@ class OptionsQueryTest(unittest.TestCase):
         self.assertIn("ic.category = 'nation'", q(SPEC[1]))
         self.assertIn('unnest("시설")', q(SPEC[4]))
         self.assertIsNone(lf.options_query("city", SPEC[2]))
+        refs = q(SPEC[6])
+        self.assertIn('jsonb_array_elements("의뢰 장소") e', refs)
+        self.assertIn("e->>'category' = 'city'", refs)
 
 
 if __name__ == "__main__":

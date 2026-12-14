@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `list_filter.py` 참조 목록 칸(→city[] 등) 필터 종류 refs 추가, 퀘스트 목록 필터에 '의뢰 장소'(고른 도시 중 하나라도 의뢰 장소면 남김)
+- `dho_webapp.py` 선택지 없는 refs 칸은 필터 표에서 뺌
+- `templates/category.html` `static/style.css` 목록 필터 체크박스를 같은 너비 칸 격자로 정렬
+- `test_list_filter.py` refs 종류·조건·선택지 쿼리 테스트
+
 ## 2026-12-14 | 4961a52
 
 - `dho_webapp.py` 목표 공략·한눈에 보기를 공개 페이지(/public/<분류>/<id>/guide, /guide/route)에도 등록, 공개 목표 검색 페이지 /public/goal, 공개에서는 레시피 외 단계·스킬 링크를 글자만
