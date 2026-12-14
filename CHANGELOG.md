@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | c157b32
 
 - `templates/ship_build.html` 강화 카드 제목 되돌림(안내 문구만 삭제)
 
