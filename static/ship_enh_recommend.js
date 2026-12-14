@@ -6,6 +6,7 @@
   function gain(c, rem, need) {
     let g = 0;
     for (const t in rem) {
+      if (c.only && !c.only.includes(t)) continue;
       const v = c.stats[t] || 0;
       if (rem[t] > 0 && v > 0) g += Math.min(v, rem[t]) / need[t];
     }
@@ -90,9 +91,11 @@
     const raises = (c, t) => (c.stats[t] || 0) > 0;
     const anyRaise = (t, ok) => Object.values(clean).some((list) => list.some((c) => ok(c) && raises(c, t)));
     const cashOnly = targets.filter((t) => !anyRaise(t, (c) => c.tier < 2));
+    // 즐겨찾기가 아닌 캐시 재료는 그 성능을 채울 때만 고른다(다른 성능에는 일반 재료가 먼저, 사용자 2026-12-14)
     const pool = {};
     for (const kind in clean) {
-      pool[kind] = clean[kind].filter((c) => c.tier < 2 || cashOnly.some((t) => raises(c, t)));
+      pool[kind] = clean[kind].filter((c) => c.tier < 2 || cashOnly.some((t) => raises(c, t)))
+        .map((c) => (c.tier < 2 ? c : {...c, only: cashOnly.filter((t) => raises(c, t))}));
     }
     const unreachable = targets.filter((t) => !anyRaise(t, () => true));
     for (const t of unreachable) delete goal[t];
