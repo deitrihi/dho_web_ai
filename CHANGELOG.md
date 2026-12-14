@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | 4961a52
 
 - `dho_webapp.py` 목표 공략·한눈에 보기를 공개 페이지(/public/<분류>/<id>/guide, /guide/route)에도 등록, 공개 목표 검색 페이지 /public/goal, 공개에서는 레시피 외 단계·스킬 링크를 글자만
 - `templates/goal_guide.html` `templates/goal_route.html` `static/goal_guide.js` 공개 화면은 이동 경로를 목표 검색으로, 스킬 링크 없음, 퀘스트 '공략' 버튼은 공개 퀘스트 공략으로
