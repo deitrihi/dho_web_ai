@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-14 | c157b32
+
+- `templates/ship_build.html` 강화 카드 제목 되돌림(안내 문구만 삭제)
+
 ## 2026-12-14 | cafedd0
 
 - `templates/ship_build.html` 강화 카드 제목과 추천 강화 횟수 안내 문구 삭제(못 채우는 경고만 표시)
