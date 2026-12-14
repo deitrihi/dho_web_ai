@@ -348,8 +348,13 @@
         levelSel.disabled = !formSel.value;
         updateBonusSlots();
       }
+      // 조력은 갤리선만 그레이드로 오른다(사용자 확인). 범선은 형식 누적 수치·상한 상승에서 조력을 뺀다
+      const isGalley = () => selected["추진 방식"] === "갤리";
       function gradeBonus() {
-        return (formsFor(selected).get(formSel.value) || {})[levelSel.value] || {};
+        const row = (formsFor(selected).get(formSel.value) || {})[levelSel.value] || {};
+        if (isGalley() || !row["조력"]) return row;
+        const {"조력": _, ...rest} = row;
+        return rest;
       }
       // 그레이드 보너스 칸: 1G부터 1개, 3G부터 2개, 6G부터 3개. 쓸 수 없게 된 칸은 비운다
       const bonusById = new Map(JSON.parse(document.getElementById("ship-bonuses").textContent)
@@ -381,7 +386,10 @@
                                "선실": 2, "포실": 2, "창고": 2};
       function gradeLimit(base) {
         const g = Number(levelSel.value) || 0, out = {};
-        for (const [k, v] of Object.entries(base)) out[k] = v == null ? v : v + Math.floor((GRADE_CAP_STEP2[k] || 0) * g / 2);
+        for (const [k, v] of Object.entries(base)) {
+          const step = k === "조력" && !isGalley() ? 0 : GRADE_CAP_STEP2[k] || 0;
+          out[k] = v == null ? v : v + Math.floor(step * g / 2);
+        }
         return out;
       }
       // 최종 결과: 100% 기준 값 × 적용 재질 배율(지금은 선박의 기본 재질) + 그레이드 누적 수치,
