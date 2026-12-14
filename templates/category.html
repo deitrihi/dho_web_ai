@@ -176,12 +176,14 @@
               {% for v, text in row.options %}<option value="{{ v }}" {% if row.value and v in row.value %}selected{% endif %}>{{ text }}</option>{% endfor %}
             </select>
             {% else %}
-            {% for v, text in row.options %}
-            <label class="form-check form-check-inline m-0 me-2">
-              <input class="form-check-input" type="checkbox" name="{{ row.name }}" value="{{ v }}" {% if row.value and v in row.value %}checked{% endif %}>
-              <span class="form-check-label">{{ text }}</span>
-            </label>
-            {% endfor %}
+            <div class="filter-checks">{# 같은 너비 칸에 줄 맞춰 놓는다 #}
+              {% for v, text in row.options %}
+              <label class="form-check m-0">
+                <input class="form-check-input" type="checkbox" name="{{ row.name }}" value="{{ v }}" {% if row.value and v in row.value %}checked{% endif %}>
+                <span class="form-check-label">{{ text }}</span>
+              </label>
+              {% endfor %}
+            </div>
             {% endif %}
           </td>
         </tr>

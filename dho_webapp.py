@@ -2266,7 +2266,7 @@ def list_filter_view(db, category: str, spec: list[dict], values: dict) -> list[
     for s in spec:
         q = list_filter.options_query(category, s)
         opts = [(str(r["v"]), r["label"]) for r in db.execute(q)] if q is not None else []
-        if s["kind"] in ("choice", "ref", "tags") and not opts:
+        if s["kind"] in ("choice", "ref", "refs", "tags") and not opts:
             continue  # 값이 하나도 없는 칸은 고를 것이 없어 뺀다
         value = values.get(s["name"])
         rows.append({**s, "options": opts, "many": len(opts) > list_filter.CHECKBOX_MAX,

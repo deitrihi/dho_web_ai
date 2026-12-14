@@ -59,7 +59,7 @@ FILTERS = {
     "aide": ["계열", "성별", "국적", "직업", "구조"],
     "pet": ["아팔타멘토 랭크"],
     # 모험
-    "quest": ["계열", "종류", "난이도", "특징"],
+    "quest": ["계열", "종류", "난이도", "특징", "의뢰 장소"],
     "discovery": ["대분류", "소분류", "발견 방법 종류", "카드 포인트"],
     "shipwreck": ["해역", "망망대해 가능"],
     "dungeon": ["분류", "랭크"],
@@ -75,12 +75,15 @@ FILTERS = {
 }
 CHECKBOX_MAX = 30  # 값 고르기 선택지가 이보다 많으면 체크박스 대신 드롭다운(하나만)
 REF_RE = re.compile(r"→(\w+)")  # 단일 참조(→region, item_id 정수)
+REFS_RE = re.compile(r"→(\w+)\[\]")  # 참조 목록(→city[], jsonb [{category, item_id, name}])
 
 
 def kind(field: dict) -> str | None:
     """정제 칸 → 필터 종류. choice: 값 고르기(텍스트), ref: 참조 고르기(item_id), range: n ~ N, bool: 예/아니오,
-    tags: 텍스트 목록에서 고른 값을 모두 가진 항목. 그 밖(묶음 값 등)은 None."""
+    tags: 텍스트 목록에서 고른 값을 모두 가진 항목, refs: 참조 목록에 고른 대상이 하나라도 있는 항목. 그 밖(묶음 값 등)은 None."""
     t, col = field["type"], field["column_type"]
+    if REFS_RE.fullmatch(t):
+        return "refs"
     if col == "integer":
         return "ref" if REF_RE.fullmatch(t) else "range"
     return {"text": "choice", "boolean": "bool", "text[]": "tags"}.get(col)
@@ -93,7 +96,8 @@ def specs(category: str, fields: list[dict]) -> list[dict]:
     for name in FILTERS.get(category, []):
         f = by_name.get(name)
         if f and (k := kind(f)):
-            out.append({"name": name, "kind": k, "target": m[1] if (m := REF_RE.fullmatch(f["type"])) else None})
+            m = REF_RE.fullmatch(f["type"]) or REFS_RE.fullmatch(f["type"])
+            out.append({"name": name, "kind": k, "target": m[1] if m else None})
     return out
 
 
@@ -103,14 +107,14 @@ def _int(v) -> int | None:
 
 
 def parse(args, spec: list[dict]) -> dict:
-    """요청 인자(MultiDict) → {칸 이름: 값}. choice·tags는 [텍스트], ref는 [item_id], range는 (이상, 이하), bool은 True/False.
+    """요청 인자(MultiDict) → {칸 이름: 값}. choice·tags는 [텍스트], ref·refs는 [item_id], range는 (이상, 이하), bool은 True/False.
     고르지 않은 칸은 넣지 않는다. 인자 이름은 칸 이름, 범위는 <칸>_min·<칸>_max."""
     f = {}
     for s in spec:
         name = s["name"]
         if s["kind"] in ("choice", "tags"):
             v = [x for x in args.getlist(name) if x]
-        elif s["kind"] == "ref":
+        elif s["kind"] in ("ref", "refs"):
             v = [n for x in args.getlist(name) if (n := _int(x)) is not None]
         elif s["kind"] == "bool":
             v = {"1": True, "0": False}.get(args.get(name))
@@ -134,6 +138,10 @@ def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
             params.append(v)
         elif s["kind"] == "tags":
             parts.append(pgsql.SQL(" AND {} @> %s::text[]").format(col))
+            params.append(v)
+        elif s["kind"] == "refs":
+            parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e "
+                                   "WHERE (e->>'item_id')::int = ANY(%s))").format(col))
             params.append(v)
         elif s["kind"] == "bool":
             parts.append(pgsql.SQL(" AND COALESCE({}, false) = %s").format(col))
@@ -163,7 +171,7 @@ def query_pairs(f: dict, spec: list[dict]) -> list[tuple[str, str]]:
 
 
 def options_query(category: str, s: dict) -> pgsql.Composed | None:
-    """선택지 쿼리(행: v 값, label 보여줄 이름) — 정제 표에 있는 값만. choice·tags는 값 이름순, ref는 대상 이름순."""
+    """선택지 쿼리(행: v 값, label 보여줄 이름) — 정제 표에 있는 값만. choice·tags는 값 이름순, ref·refs는 대상 이름순."""
     table, col = pgsql.Identifier("refined", category), pgsql.Identifier(s["name"].replace("%", "%%"))
     if s["kind"] == "choice":
         return pgsql.SQL("SELECT DISTINCT {c} AS v, {c} AS label FROM {t} WHERE {c} IS NOT NULL ORDER BY 1").format(c=col, t=table)
@@ -174,4 +182,8 @@ def options_query(category: str, s: dict) -> pgsql.Composed | None:
         return pgsql.SQL("SELECT DISTINCT r.{c} AS v, COALESCE(ic.name, ic.title, r.{c}::text) AS label FROM {t} r "
                          "LEFT JOIN items_core ic ON ic.category = {target} AND ic.item_id = r.{c} "
                          "WHERE r.{c} IS NOT NULL ORDER BY 2").format(c=col, t=table, target=pgsql.Literal(s["target"]))
+    if s["kind"] == "refs":
+        return pgsql.SQL("SELECT DISTINCT (e->>'item_id')::int AS v, e->>'name' AS label FROM {t} "
+                         "CROSS JOIN jsonb_array_elements({c}) e WHERE e->>'category' = {target} AND e->>'item_id' IS NOT NULL "
+                         "ORDER BY 2").format(c=col, t=table, target=pgsql.Literal(s["target"]))
     return None
