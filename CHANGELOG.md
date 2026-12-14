@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | c7fc48b
 
 - `templates/ship_build.html` 선박 빌드 — 최종 결과 표 아랫줄에 성능별 강화 상한 표시
 
