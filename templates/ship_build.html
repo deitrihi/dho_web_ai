@@ -722,19 +722,28 @@
         const targets = [...new Set(modes.flatMap((k) => REC_MODES[k].targets))];
         const avoid = [...new Set(modes.flatMap((k) => REC_MODES[k].avoid))];
         const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus();
-        const rows = () => [...enhList.children];
         const free = (sel) => sel.classList.contains("enh-rec") || !sel.value;
-        // 직접 넣은 재료 — 칸 수와 성능 합
-        const keptCount = {}, keptSum = {};
-        for (const sel of enhList.querySelectorAll(".enh-select")) {
-          const m = free(sel) ? null : matById.get(sel.value);
-          if (!m) continue;
-          keptCount[sel.dataset.slot] = (keptCount[sel.dataset.slot] || 0) + 1;
-          for (const [k, r] of matStats(m)) keptSum[k] = (keptSum[k] || 0) + r["기대"];
+        // 맨 뒤에 붙은 추천 줄(data-rec)은 지우고 다시 만든다(직접 고친 줄보다 앞의 추천 줄은 줄 번호가 밀리지 않게 남긴다).
+        // 남는 줄마다 빈 칸 수와 직접 넣은 캐시 재료 유무, 직접 넣은 재료의 성능 합
+        for (const row of [...enhList.children].reverse()) {
+          if (!row.dataset.rec) break;
+          row.remove();
         }
-        const need = {}, noCap = targets.filter((t) => limit[t] == null);
+        const keptSum = {};
+        const keptRows = [...enhList.children].map((row) => {
+          const info = {free: {"돛": 0, "포문": 0, "일반": 0}, cash: false};
+          for (const sel of row.querySelectorAll(".enh-select")) {
+            const m = free(sel) ? null : matById.get(sel.value);
+            if (!m) { info.free[sel.dataset.slot]++; continue; }
+            if (m.cash) info.cash = true;
+            for (const [k, r] of matStats(m)) keptSum[k] = (keptSum[k] || 0) + r["기대"];
+          }
+          return info;
+        });
+        const need = {}, cap = {}, noCap = targets.filter((t) => limit[t] == null);
         for (const t of targets) {
           if (limit[t] == null) continue;
+          cap[t] = limit[t];
           need[t] = limit[t] - Math.min(bonus[t] || 0, limit[t]) - (gradeExtra[t] || 0)
             + (PENALTY_PER_LEVEL[t] || 0) * penaltyLevel - (keptSum[t] || 0);
         }
@@ -743,39 +752,39 @@
         for (const slot of ["돛", "포문", "일반"]) {
           pools[slot] = materialOrder[slot].map((id) => matById.get(String(id)))
             .filter((m) => m && fits(m) && m["선박 기본 재질"] == null)
-            .map((m, i) => ({id: String(m.item_id), order: i,
+            .map((m, i) => ({id: String(m.item_id), order: i, cash: !!m.cash,
                              tier: favorites.has(String(m.item_id)) ? 0 : m.cash ? 2 : 1,
                              stats: Object.fromEntries(matStats(m).map(([k, r]) => [k, r["기대"]]))}));
         }
-        // 줄 수: 추천이 늘린 줄(data-rec)이 아닌 줄은 남기고, 모자라면 추천 줄을 늘리고 남는 추천 줄은 지운다
-        const ownRows = rows().filter((row) => !row.dataset.rec).length;
-        const res = window.shipEnhRecommend({need, pools, perRow: {"돛": 1, "포문": 1, "일반": 2},
-                                             fixed: keptCount, minRows: ownRows, avoid});
+        // 가장 적은 강화 횟수, 기본 + 2번째 줄부터는 줄마다 캐시 재료 1개(성공 확률 100%), 남은 칸은 목표 성능을 더 올리는 재료
+        const base = selected["기본 강화"] || 0;
+        const res = window.shipEnhRecommend({need, cap, pools, perRow: {"돛": 1, "포문": 1, "일반": 2},
+                                             rows: keptRows, base, avoid});
         while (enhList.children.length < res.rows) {
           addEnh();
           enhList.lastElementChild.dataset.rec = "1";
         }
-        for (const row of rows().reverse()) {
-          if (enhList.children.length <= res.rows) break;
-          if (row.dataset.rec) row.remove();
-        }
         numberEnh();
-        // 추천 칸과 빈 칸에 줄 순서대로 넣는다. 남는 칸은 비운다(최근 선택에는 넣지 않음)
-        for (const sel of enhList.querySelectorAll(".enh-select")) {
-          if (!free(sel)) continue;
-          sel.value = res.picks[sel.dataset.slot].shift() || "";
-          sel.classList.toggle("enh-rec", !!sel.value);
-          updateStar(sel);
-        }
-        const base = selected["기본 강화"] || 0, n = enhList.children.length;
+        // 줄마다 정해 준 재료를 그 줄의 추천 칸과 빈 칸에 넣는다. 남는 칸은 비운다(최근 선택에는 넣지 않음)
+        [...enhList.children].forEach((row, i) => {
+          for (const sel of row.querySelectorAll(".enh-select")) {
+            if (!free(sel)) continue;
+            sel.value = res.slots[i][sel.dataset.slot].shift() || "";
+            sel.classList.toggle("enh-rec", !!sel.value);
+            updateStar(sel);
+          }
+        });
+        const n = enhList.children.length;
         const parts = [`${label}: 강화 ${n}회${n > base ? `(기본 ${base}회에서 ${n - base}회 늘림)` : ""}.`];
+        if (res.cashRows) parts.push(`강화 ${base + 2}회부터 줄마다 캐시 재료 1개(성공 확률 100%).`);
+        if (res.cashShort) parts.push(`캐시 재료를 넣을 빈 칸이나 맞는 캐시 재료가 없는 줄이 ${res.cashShort}개 있습니다.`);
         const unreachable = new Set(res.unreachable);
         const short = Object.keys(res.left).filter((t) => !unreachable.has(t));
         if (res.unreachable.length) parts.push(`${res.unreachable.join("·")}: 이 선박에 맞는 재료가 없어 상한을 못 채웁니다.`);
-        if (short.length) parts.push(`${short.map((t) => `${t} ${res.left[t]}`).join("·")} 모자랍니다.`);
+        if (short.length) parts.push(`${short.map((t) => `${t} ${Math.ceil(res.left[t])}`).join("·")} 모자랍니다.`);
         if (noCap.length) parts.push(`${noCap.join("·")}: 강화 상한이 없어 목표에서 뺐습니다.`);
         recMsg.textContent = parts.join(" ");
-        recMsg.className = "small " + (res.unreachable.length || short.length || noCap.length ? "text-danger" : "text-success");
+        recMsg.className = "small " + (res.unreachable.length || short.length || noCap.length || res.cashShort ? "text-danger" : "text-success");
       }
       // 버튼마다 켜고 끈다. 하나라도 켜져 있으면 남은 목표로 다시 계산하고,
       // 모두 끄면 넣어 둔 재료는 그대로 남고 모두 직접 넣은 재료로 본다
