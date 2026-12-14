@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 강화 카드 제목과 추천 강화 횟수 안내 문구 삭제(못 채우는 경고만 표시)
+
 ## 2026-12-14 | 9ab53af
 
 - `templates/ship_build.html` 강화 추천 목표에 내구도 맥스 추가(맨 앞)
