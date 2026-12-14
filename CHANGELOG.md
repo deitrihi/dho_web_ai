@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `list_filter.py` 선박·직업 외 목록의 상단 필터 — 카테고리별 필터 칸 목록(FILTERS), 칸 타입으로 값 고르기·범위·예/아니오·모두 포함 필터
+- `dho_webapp.py` `templates/category.html` 나머지 정제 목록 맨 위에 직업 목록과 같은 모양의 필터 표(이름 검색 포함)
+- `test_list_filter.py` `CLAUDE.md` `Dockerfile` 필터 단위 테스트(DB 없음) 추가, 새 모듈 COPY
+
 ## 2026-12-14 | e9e6bd4
 
 - `templates/ship_build.html` 선박 빌드 자동 추천 목표를 돛·조력·선회·내파·장갑·선실·포실·창고 맥스 8개로 나눔(이동 맥스 대신, 여럿 함께 켜기)
