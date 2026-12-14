@@ -458,6 +458,21 @@
         const stats = matStats(m).map(([k, r]) => `${shortStat(k)} ${r["최소"]}~${r["최대"]}`).join(" · ");
         return stats ? `${m.name} (${stats})` : m.name;
       };
+      // 칸 종류(돛·포문·일반)별로 마지막에 고른 재료 — 같은 재료를 이어서 넣기 쉽게 드롭다운 위쪽 '최근 선택'에 한 번 더 보인다
+      const recentMat = {};
+      function showRecent(sel) {
+        const value = sel.value;  // 지우는 묶음에 선택된 항목이 있어도 고른 값은 유지
+        sel.querySelector("optgroup.enh-recent")?.remove();
+        const m = matById.get(String(recentMat[sel.dataset.slot]));
+        if (m && fits(m)) {
+          const group = document.createElement("optgroup");
+          group.label = "최근 선택";
+          group.className = "enh-recent";
+          group.append(option(m.item_id, matLabel(m)));
+          sel.options[0].after(group);
+        }
+        sel.value = value;
+      }
       // 강화에는 성능 범위의 중간값(기대)을 그대로 쓴다(enhancement 참고)
       function enhSlot(label, slot) {
         const box = document.createElement("div");
@@ -474,7 +489,15 @@
           group.append(...usable.filter((m) => m.cash === cash).map((m) => option(m.item_id, matLabel(m))));
           if (group.children.length) sel.append(group);
         }
-        sel.addEventListener("change", renderFinal);
+        sel.dataset.slot = slot;
+        showRecent(sel);
+        sel.addEventListener("change", () => {
+          if (sel.value) {
+            recentMat[slot] = sel.value;
+            enhList.querySelectorAll(`.enh-select[data-slot="${slot}"]`).forEach(showRecent);
+          }
+          renderFinal();
+        });
         box.append(sel);
         return box;
       }
