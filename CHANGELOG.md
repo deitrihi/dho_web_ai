@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 강화 제목 아래 강화 수치 삭제(최종 결과 표와 중복), 추천 목표 버튼을 한 줄로(좁으면 가로 스크롤)
+- `templates/ship_build.html` 빌드 저장 때 추천 목표 버튼 상태와 추천이 채운 칸·줄을 함께 저장하고 열 때 복원
+
 ## 2026-12-14 | 5e531f5
 
 - `list_filter.py` 여러 개 고르는 참조 칸(refs·amounts) AND 검색 인자 and=1 — 기본은 하나라도(OR), 체크하면 모두 가진 항목만
