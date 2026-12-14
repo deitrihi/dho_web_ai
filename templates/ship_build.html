@@ -151,7 +151,7 @@
       <div class="d-flex gap-2 align-items-center mw-100">
         <span class="small text-body-secondary text-nowrap">추천</span>
         <div class="d-flex flex-nowrap gap-1 overflow-x-auto" role="group" aria-label="강화 추천 목표">
-          {% for mode, label, stats in [("sail", "돛 맥스", "세로돛·가로돛"), ("row", "조력 맥스", "조력"), ("turn", "선회 맥스", "선회"),
+          {% for mode, label, stats in [("hull", "내구도 맥스", "내구도"), ("sail", "돛 맥스", "세로돛·가로돛"), ("row", "조력 맥스", "조력"), ("turn", "선회 맥스", "선회"),
                                         ("wave", "내파 맥스", "내파"), ("armor", "장갑 맥스", "장갑"), ("cabin", "선실 맥스", "선실"),
                                         ("gun", "포실 맥스", "포실"), ("cargo", "창고 맥스", "창고")] %}
           <button type="button" class="btn btn-sm btn-outline-primary text-nowrap ship-enh-rec" data-mode="{{ mode }}" aria-pressed="false"
@@ -683,6 +683,7 @@
       // 채울 양 = 상한 − 형식 누적 수치(상한까지) − 그레이드 보너스 + 적재 페널티 − 직접 넣은 재료(최종 결과 표의 강화 최종과 같은 식)
       // 버튼(위 템플릿)과 같은 순서. avoid = 목표가 아니어도 효율이 같으면 덜 깎는 성능
       const REC_MODES = {
+        hull: {label: "내구도 맥스", targets: ["내구도"], avoid: []},
         sail: {label: "돛 맥스", targets: ["세로돛", "가로돛"], avoid: []},
         row: {label: "조력 맥스", targets: ["조력"], avoid: []},
         turn: {label: "선회 맥스", targets: ["선회"], avoid: []},

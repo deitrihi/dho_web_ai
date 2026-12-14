@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 강화 추천 목표에 내구도 맥스 추가(맨 앞)
+
 ## 2026-12-14 | 3601072
 
 - `static/ship_enh_recommend.js` 추천이 남은 칸을 채울 때 상한에 찬 목표는 더 올리지 않음(돛 넘침), 다 찼으면 칸을 비움
