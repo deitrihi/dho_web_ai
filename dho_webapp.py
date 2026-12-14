@@ -52,6 +52,7 @@ import scrape_hidden_tabs
 import ship_material_order
 import ship_list_filter
 import job_list_filter
+import list_filter
 import wiki_comments
 import wiki_refine
 import goal_guide
@@ -2179,6 +2180,11 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     job_filter = job_list_filter.parse(request.args) if category == "job" else None
     if job_filter:
         cond, cond_params = job_list_filter.where(job_filter)
+    # 나머지 목록 필터(plan-list-filter.md) — 카테고리별 칸(list_filter.FILTERS), 조건만 붙인다
+    list_spec = list_filter.specs(category, meta["fields"]) if category not in ("ship", "job") else None
+    list_values = list_filter.parse(request.args, list_spec) if list_spec is not None else {}
+    if list_values:
+        cond, cond_params = list_filter.where(list_values, list_spec)
     if cond_params:
         total = db.execute(pgsql.SQL(
             "SELECT COUNT(*) AS total FROM items_core ic LEFT JOIN {table} r ON r.item_id = ic.item_id "
@@ -2248,7 +2254,23 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         job_filter=job_filter,
         job_filter_pairs=job_list_filter.query_pairs(job_filter) if job_filter else [],
         job_filter_options=job_filter_options(db) if job_filter else None,
+        list_filter=list_filter_view(db, category, list_spec, list_values) if list_spec is not None else None,
+        list_filter_pairs=list_filter.query_pairs(list_values, list_spec) if list_values else [],
     )
+
+
+def list_filter_view(db, category: str, spec: list[dict], values: dict) -> list[dict]:
+    """나머지 목록 필터 표의 줄 [{name, kind, value, options: [(값, 이름)]}] — 선택지는 정제 표에 있는 값만."""
+    rows = []
+    for s in spec:
+        q = list_filter.options_query(category, s)
+        opts = [(str(r["v"]), r["label"]) for r in db.execute(q)] if q is not None else []
+        if s["kind"] in ("choice", "ref", "tags") and not opts:
+            continue  # 값이 하나도 없는 칸은 고를 것이 없어 뺀다
+        value = values.get(s["name"])
+        rows.append({**s, "options": opts, "many": len(opts) > list_filter.CHECKBOX_MAX,
+                     "value": [str(v) for v in value] if isinstance(value, list) else value})
+    return rows
 
 
 def job_filter_options(db) -> dict:

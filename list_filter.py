@@ -1,0 +1,177 @@
+# 선박·직업 외 목록의 상단 필터(카테고리별 칸 목록 → 요청 인자 해석, SQL 조건, 주소 인자, 선택지 쿼리)를 만드는 모듈
+import re
+
+from psycopg import sql as pgsql
+
+# 카테고리별 필터 칸(정제 칸 이름, 화면 순서). 칸 종류는 정제 칸 타입으로 정한다(kind). 목록별 조건은 여기서 고친다.
+FILTERS = {
+    # 세계
+    "city": ["도시 종류", "소속 국가", "문화권", "지역", "해역", "시설"],
+    "field": ["필드 종류", "지역", "해역"],
+    "sea": ["해역 그룹", "최대 속도 증가(%)", "파도", "조류"],
+    "nation": ["플레이어 국가", "NPC 국가"],
+    "culture": ["문화권 그룹"],
+    "event": ["이벤트 분류"],
+    "historicalEvent": ["연도"],
+    "privateFarm": ["지역", "해역"],
+    "liner": ["정기선 종류", "출발 도시", "도착 도시", "항해시간(분)", "비용"],
+    # NPC
+    "landNpc": ["레벨"],
+    "marineNpc": ["국적", "함대 수", "패널티 레벨"],
+    "ganador": ["분류", "내구도", "공격력", "방어력"],
+    "cityNpc": ["우대 보고", "도시"],
+    "sellerNpc": ["거래 수단", "소속 도시"],
+    # 아이템
+    "equipment": ["장비 부위", "무기 종류", "성별", "직업 계열", "공격력", "방어력", "복장예절", "거래 불가"],
+    "consumable": ["분류", "세부 분류", "거래 불가"],
+    "tradeGoods": ["품목 종류", "교역품 카테고리", "문화권", "거래 불가"],
+    "recipe": ["생산 분류", "자택생산"],
+    "recipeBook": ["생산 분류"],
+    "transmutation": ["정책", "기본소재 분류", "소피아"],
+    "furniture": ["수납 종류", "수납 증가"],
+    "ornament": ["제작자", "제작 의뢰", "제작 비용"],
+    "certificate": ["분류"],
+    "itemEffect": ["분류", "세부 분류"],
+    "equippedEffect": ["범위"],
+    "installationEffect": ["범위"],
+    "itemShop": ["분류"],
+    # 선박
+    "shipSkill": ["범위", "자동효과", "행동력"],
+    "shipMaterial": ["재료 종류", "장착 선박 크기", "장착 추진 방식", "거래 불가"],
+    "shipBaseMaterial": ["일반 건조"],
+    "gradePerformance": ["선박 크기", "선박 형식", "그레이드"],
+    "gradeBonus": ["분류"],
+    "cannon": ["포 위치", "포탄 종류", "관통력", "사정거리"],
+    "studdingSail": ["돛 종류", "세로돛", "가로돛", "거래 불가"],
+    "figurehead": ["내구도", "포탄 회피"],
+    "extraArmor": ["장갑", "항해속도", "거래 불가"],
+    "specialEquipment": ["사정범위", "화력"],
+    "sailorEquipment": ["세로돛", "가로돛", "선회"],
+    "shipDecor": ["장착 부위"],
+    # 인물·스킬
+    "skill": ["계열", "기관", "부관담당", "범위", "자동효과"],
+    "skillRefinementEffect": ["자동효과"],
+    "research": ["계열", "기관", "직업", "연구동 Lv"],
+    "major": ["계열", "기관"],
+    "researchAction": ["계열"],
+    "technic": ["테크닉 종류", "무기 종류", "랭크"],
+    "courtRank": ["레벨", "필요 명성"],
+    "aide": ["계열", "성별", "국적", "직업", "구조"],
+    "pet": ["아팔타멘토 랭크"],
+    # 모험
+    "quest": ["계열", "종류", "난이도", "특징"],
+    "discovery": ["대분류", "소분류", "발견 방법 종류", "카드 포인트"],
+    "shipwreck": ["해역", "망망대해 가능"],
+    "dungeon": ["분류", "랭크"],
+    "treasureMap": ["분류", "학문 분야", "서고"],
+    "treasureBox": ["가격(원)"],
+    "legacy": ["위치", "테마"],
+    "legacyClue": ["획득 방법", "테마"],
+    "treasureHuntTheme": ["랭크"],
+    "relic": ["테마"],
+    "relicClue": ["테마", "랭크"],
+    "debateCombo": ["효과 종류", "포인트 합계"],
+    "memorialAlbum": ["분류", "보상 도시"],
+}
+CHECKBOX_MAX = 30  # 값 고르기 선택지가 이보다 많으면 체크박스 대신 드롭다운(하나만)
+REF_RE = re.compile(r"→(\w+)")  # 단일 참조(→region, item_id 정수)
+
+
+def kind(field: dict) -> str | None:
+    """정제 칸 → 필터 종류. choice: 값 고르기(텍스트), ref: 참조 고르기(item_id), range: n ~ N, bool: 예/아니오,
+    tags: 텍스트 목록에서 고른 값을 모두 가진 항목. 그 밖(묶음 값 등)은 None."""
+    t, col = field["type"], field["column_type"]
+    if col == "integer":
+        return "ref" if REF_RE.fullmatch(t) else "range"
+    return {"text": "choice", "boolean": "bool", "text[]": "tags"}.get(col)
+
+
+def specs(category: str, fields: list[dict]) -> list[dict]:
+    """카테고리의 필터 칸 [{name, kind, target}] — FILTERS 순서, 정제 칸에 없거나 종류를 못 정하는 칸은 뺀다."""
+    by_name = {f["name"]: f for f in fields}
+    out = []
+    for name in FILTERS.get(category, []):
+        f = by_name.get(name)
+        if f and (k := kind(f)):
+            out.append({"name": name, "kind": k, "target": m[1] if (m := REF_RE.fullmatch(f["type"])) else None})
+    return out
+
+
+def _int(v) -> int | None:
+    v = (v or "").strip()
+    return int(v) if re.fullmatch(r"-?\d+", v) else None
+
+
+def parse(args, spec: list[dict]) -> dict:
+    """요청 인자(MultiDict) → {칸 이름: 값}. choice·tags는 [텍스트], ref는 [item_id], range는 (이상, 이하), bool은 True/False.
+    고르지 않은 칸은 넣지 않는다. 인자 이름은 칸 이름, 범위는 <칸>_min·<칸>_max."""
+    f = {}
+    for s in spec:
+        name = s["name"]
+        if s["kind"] in ("choice", "tags"):
+            v = [x for x in args.getlist(name) if x]
+        elif s["kind"] == "ref":
+            v = [n for x in args.getlist(name) if (n := _int(x)) is not None]
+        elif s["kind"] == "bool":
+            v = {"1": True, "0": False}.get(args.get(name))
+        else:
+            low, high = _int(args.get(f"{name}_min")), _int(args.get(f"{name}_max"))
+            v = (low, high) if low is not None or high is not None else None
+        if v or v is False:
+            f[name] = v
+    return f
+
+
+def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
+    """필터 → (' AND …' 조건, 인자). 정제 표 별칭은 r. 범위는 값이 없는 항목을 뺀다, 참/거짓은 값이 없으면 거짓."""
+    parts, params = [], []
+    for s in spec:
+        if (v := f.get(s["name"])) is None:
+            continue
+        col = pgsql.Identifier("r", s["name"].replace("%", "%%"))
+        if s["kind"] in ("choice", "ref"):
+            parts.append(pgsql.SQL(" AND {} = ANY(%s)").format(col))
+            params.append(v)
+        elif s["kind"] == "tags":
+            parts.append(pgsql.SQL(" AND {} @> %s::text[]").format(col))
+            params.append(v)
+        elif s["kind"] == "bool":
+            parts.append(pgsql.SQL(" AND COALESCE({}, false) = %s").format(col))
+            params.append(v)
+        else:
+            for bound, op in zip(v, (">=", "<=")):
+                if bound is not None:
+                    parts.append(pgsql.SQL(" AND {} {} %s").format(col, pgsql.SQL(op)))
+                    params.append(bound)
+    return pgsql.Composed(parts), params
+
+
+def query_pairs(f: dict, spec: list[dict]) -> list[tuple[str, str]]:
+    """정렬·페이지 이동 링크에 그대로 실어 보낼 (인자, 값) 목록."""
+    pairs = []
+    for s in spec:
+        if (v := f.get(s["name"])) is None:
+            continue
+        name = s["name"]
+        if s["kind"] == "bool":
+            pairs.append((name, "1" if v else "0"))
+        elif s["kind"] == "range":
+            pairs += [(f"{name}_{end}", str(b)) for end, b in zip(("min", "max"), v) if b is not None]
+        else:
+            pairs += [(name, str(x)) for x in v]
+    return pairs
+
+
+def options_query(category: str, s: dict) -> pgsql.Composed | None:
+    """선택지 쿼리(행: v 값, label 보여줄 이름) — 정제 표에 있는 값만. choice·tags는 값 이름순, ref는 대상 이름순."""
+    table, col = pgsql.Identifier("refined", category), pgsql.Identifier(s["name"].replace("%", "%%"))
+    if s["kind"] == "choice":
+        return pgsql.SQL("SELECT DISTINCT {c} AS v, {c} AS label FROM {t} WHERE {c} IS NOT NULL ORDER BY 1").format(c=col, t=table)
+    if s["kind"] == "tags":
+        return pgsql.SQL("SELECT DISTINCT x AS v, x AS label FROM {t} CROSS JOIN unnest({c}) x WHERE x <> '' ORDER BY 1"
+                         ).format(c=col, t=table)
+    if s["kind"] == "ref":
+        return pgsql.SQL("SELECT DISTINCT r.{c} AS v, COALESCE(ic.name, ic.title, r.{c}::text) AS label FROM {t} r "
+                         "LEFT JOIN items_core ic ON ic.category = {target} AND ic.item_id = r.{c} "
+                         "WHERE r.{c} IS NOT NULL ORDER BY 2").format(c=col, t=table, target=pgsql.Literal(s["target"]))
+    return None
