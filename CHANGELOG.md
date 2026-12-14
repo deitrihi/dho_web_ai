@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | 3601072
 
 - `static/ship_enh_recommend.js` 추천이 남은 칸을 채울 때 상한에 찬 목표는 더 올리지 않음(돛 넘침), 다 찼으면 칸을 비움
 - `test_ship_enh_recommend.py` 넘침 테스트 추가, 즐겨찾기 테스트 기대값 수정
