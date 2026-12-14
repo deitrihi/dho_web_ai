@@ -607,20 +607,37 @@
         title.className = "col-12 small fw-semibold d-flex align-items-center gap-2";
         const name = document.createElement("span");
         name.className = "enh-title";
+        // 초기화: 그 줄의 재료를 모두 비운다(추천 목표가 켜져 있으면 빈 칸은 다시 추천으로 채워진다)
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "btn btn-link btn-sm p-0 small enh-reset";
+        reset.textContent = "초기화";
+        reset.addEventListener("click", () => {
+          row.querySelectorAll(".enh-select").forEach((sel) => {
+            sel.value = "";
+            sel.classList.remove("enh-rec");
+            updateStar(sel);
+          });
+          renderFinal();
+        });
+        // 삭제: 기본 강화 회차를 넘는 줄만 보인다(numberEnh)
         const remove = document.createElement("button");
         remove.type = "button";
-        remove.className = "btn-close";
-        remove.style.fontSize = "0.6rem";
-        remove.setAttribute("aria-label", "강화 줄 삭제");
+        remove.className = "btn btn-link btn-sm p-0 small link-danger enh-remove";
+        remove.textContent = "삭제";
         remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
-        title.append(name, remove);
+        title.append(name, reset, remove);
         row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)));
         enhList.append(row);
         numberEnh();
       }
-      // 줄을 지우면 남은 줄 번호를 다시 매긴다
+      // 줄을 지우면 남은 줄 번호를 다시 매긴다. 기본 강화 회차 안의 줄은 초기화만, 넘는 줄은 삭제도 된다(사용자)
       function numberEnh() {
-        enhList.querySelectorAll(".enh-title").forEach((el, i) => { el.textContent = `강화 ${i + 1}`; });
+        const base = selected["기본 강화"] || 0;
+        [...enhList.children].forEach((row, i) => {
+          row.querySelector(".enh-title").textContent = `강화 ${i + 1}`;
+          row.querySelector(".enh-remove").classList.toggle("d-none", i < base);
+        });
       }
       function resetEnh() {
         setGoal(null);
