@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | 042b8ad
 
 - `list_filter.py` 스킬 보너스 필터를 고른 스킬 중 하나라도 올려 주는 장비로(OR) 변경
 - `templates/category.html` 스킬 보너스 필터 설명 주석
