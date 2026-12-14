@@ -4,17 +4,24 @@
 {% set s0 = plan.summary %}
 {% block title %}{{ item.name }} 목표 공략 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
+  {% if public %}
+  <li class="breadcrumb-item"><a href="{{ url_for('public.goal_search') }}">목표 공략</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ item.name }}</li>
+  {% else %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
   <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=category) }}">{{ category_label }}</a></li>
   <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ item.name }}</a></li>
   <li class="breadcrumb-item active" aria-current="page">목표 공략</li>
+  {% endif %}
 {% endblock %}
 {% block content %}
   <div class="card mb-3">
     <div class="card-header d-flex align-items-center gap-2 flex-wrap">
       <h1 class="h5 mb-0 flex-grow-1">{{ item.name }} 목표 공략</h1>
       <a class="btn btn-sm btn-primary" href="{{ url_for('goal_route_page', category=category, item_id=item.item_id, pick=pick_args) }}">한눈에 보기</a>
+      {% if not public or category == 'recipe' %}
       <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ category_label }}</a>
+      {% endif %}
       <button type="button" class="btn btn-sm btn-outline-secondary" data-goal-reset>진행 초기화</button>
     </div>
     <div class="card-body" data-goal-summary>
@@ -53,7 +60,7 @@
             <thead><tr><th>스킬</th><th class="text-end">레벨</th><th>필요한 단계</th></tr></thead>
             <tbody data-goal-skills>
               {% for sk in s0.skills %}
-                <tr><td><a href="{{ sk.url }}">{{ sk.name }}</a></td><td class="text-end">{{ sk.level or '–' }}</td><td>{{ sk.step }}</td></tr>
+                <tr><td>{% if sk.url %}<a href="{{ sk.url }}">{{ sk.name }}</a>{% else %}{{ sk.name }}{% endif %}</td><td class="text-end">{{ sk.level or '–' }}</td><td>{{ sk.step }}</td></tr>
               {% else %}
                 <tr><td colspan="3" class="text-body-secondary">없음</td></tr>
               {% endfor %}
@@ -90,7 +97,7 @@
                 <span class="badge text-bg-success d-none" data-goal-next>다음</span>
                 {% if s.amount %}<span class="text-body-secondary">× {{ s.amount }}</span>{% endif %}
                 {% if s.category == 'quest' and not s.missing %}
-                  <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ url_for('quest_route', item_id=s.item_id) }}">공략</a>
+                  <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ url_for('quest_combo', items=s.item_id) if public else url_for('quest_route', item_id=s.item_id) }}">공략</a>
                 {% endif %}
                 {% if s.produce_url %}
                   <a class="btn btn-sm btn-outline-primary py-0 ms-1" href="{{ s.produce_url }}">생산 계획</a>
@@ -99,7 +106,7 @@
               <div class="small text-body-secondary goal-detail">
                 {% if s.places %}<div>의뢰 장소 {{ s.places | join(', ') }}</div>{% endif %}
                 {% if s.skills %}
-                  <div>필요 스킬 {% for sk in s.skills %}<a href="{{ sk.url }}">{{ sk.name }}</a>{% if sk.level %} {{ sk.level }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+                  <div>필요 스킬 {% for sk in s.skills %}{% if sk.url %}<a href="{{ sk.url }}">{{ sk.name }}</a>{% else %}{{ sk.name }}{% endif %}{% if sk.level %} {{ sk.level }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div>
                 {% endif %}
                 {% for c in s.conds %}<div>{{ c.kind }} {{ c.text }}</div>{% endfor %}
                 {% if s.prepare %}<div>준비 아이템 {{ s.prepare | join(', ') }}</div>{% endif %}

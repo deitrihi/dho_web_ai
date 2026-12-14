@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` 목표 공략·한눈에 보기를 공개 페이지(/public/<분류>/<id>/guide, /guide/route)에도 등록, 공개 목표 검색 페이지 /public/goal, 공개에서는 레시피 외 단계·스킬 링크를 글자만
+- `templates/goal_guide.html` `templates/goal_route.html` `static/goal_guide.js` 공개 화면은 이동 경로를 목표 검색으로, 스킬 링크 없음, 퀘스트 '공략' 버튼은 공개 퀘스트 공략으로
+- `templates/goal_search.html` 공개 목표 검색 페이지 신규
+- `templates/base.html` `templates/public_index.html` 공개 상단 메뉴·홈 카드에 '목표 공략'
+- `test_public.py` 공개 목표 공략·검색 페이지 200과 링크 누출 없음 테스트
+- `plan-public-goal.md` `checklist-public-goal.md` `context-notes-public-goal.md` 작업 계획·체크리스트·결정 기록
+
 ## 2026-12-14 | 7f8e9db
 
 - `static/ship_enh_recommend.js` 선박 빌드 자동 강화 추천을 정수계획(단체법 + 분기 한정)으로 — 최소 강화 횟수(30줄 상한 없음, 안전 상한 60), 기본 + 2번째 줄부터 줄마다 캐시 재료 1개, 목표 하나를 깎는 재료(대 라틴·대 스퀘어세일)도 사용, 남은 칸은 목표 성능을 더 올리는 재료로 채움, 줄 배치까지 계산

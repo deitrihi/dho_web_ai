@@ -35,6 +35,8 @@
            href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('quest_combo') %}active{% endif %}"
            href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략">퀘스트 <span class="badge text-bg-primary" data-quest-count hidden></span></a>
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.goal_search') or request.path.endswith('/guide') or '/guide/' in request.path %}active{% endif %}"
+           href="{{ url_for('public.goal_search') }}" title="직업·면허장 등 목표까지 할 일">목표 공략</a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
            href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록">레시피</a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.sea_survey_draw') %}active{% endif %}"

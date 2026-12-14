@@ -120,6 +120,25 @@ class PublicPageTest(unittest.TestCase):
         found = c.get("/public/compare/search?" + urlencode({"category": "quest", "q": name}), base_url=BASE).json["results"]
         self.assertIn(f"quest:{quests[0]}", [x["key"] for x in found])
 
+    def test_public_goal_guide(self):
+        if not q("SELECT 1 FROM information_schema.tables WHERE table_schema = 'refined' AND table_name = 'job'") \
+                or not q("SELECT 1 FROM refined.job WHERE item_id = 2505"):
+            self.skipTest("정제 직업 없음")
+        c = self.client()
+        for path in ["/public/goal", "/public/goal?" + urlencode({"q": "파티쉐"}),
+                     "/public/job/2505/guide", "/public/job/2505/guide/route"]:
+            r = c.get(path, base_url=BASE)
+            self.assertEqual(r.status_code, 200, path)
+            html = r.get_data(as_text=True)
+            leaks = {h for h in LINK_RE.findall(html) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+            self.assertEqual(leaks, set(), path)
+        found = c.get("/public/goal?" + urlencode({"q": "파티쉐"}), base_url=BASE).get_data(as_text=True)
+        self.assertIn('href="/public/job/2505/guide"', found)
+        guide = c.get("/public/job/2505/guide", base_url=BASE).get_data(as_text=True)
+        self.assertIn('href="/public/job/2505/guide/route"', guide)
+        self.assertIn("/public/quest/route?items=", guide)  # 퀘스트 단계 '공략'은 공개 퀘스트 공략으로
+        self.assertIn('href="/public/goal"', c.get("/public/", base_url=BASE).get_data(as_text=True))
+
     def test_other_categories_not_public(self):
         self.assertEqual(self.client().get(f"/public/ship/{self.ship}", base_url=BASE).status_code, 404)
 
