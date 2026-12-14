@@ -142,15 +142,15 @@
     <div class="card-header d-flex flex-wrap gap-2 align-items-start">
       <div class="me-auto">
         <h2 class="h5 mb-0">강화</h2>
-        <div class="small text-body-secondary" id="ship-enh-sum"></div>
         <div class="small d-none" id="ship-enh-rec-msg"></div>
       </div>
       {# 자동 추천 목표(토글): 켜 두면 직접 넣은 재료를 포함해 나머지 칸을 목표 성능의 강화 상한까지 채우고, 무엇이 바뀌든 다시 계산한다 #}
       {% if not readonly %}
       {# 목표는 성능별로 나누고 여럿을 함께 켤 수 있다(사용자). data-mode는 아래 REC_MODES의 키 #}
-      <div class="d-flex gap-2 align-items-start" style="max-width: 27rem">
-        <span class="small text-body-secondary text-nowrap mt-1">추천</span>
-        <div class="d-flex flex-wrap gap-1 justify-content-end" role="group" aria-label="강화 추천 목표">
+      {# 버튼은 한 줄로(사용자). 좁은 화면에서는 가로로 스크롤한다 #}
+      <div class="d-flex gap-2 align-items-center mw-100">
+        <span class="small text-body-secondary text-nowrap">추천</span>
+        <div class="d-flex flex-nowrap gap-1 overflow-x-auto" role="group" aria-label="강화 추천 목표">
           {% for mode, label, stats in [("sail", "돛 맥스", "세로돛·가로돛"), ("row", "조력 맥스", "조력"), ("turn", "선회 맥스", "선회"),
                                         ("wave", "내파 맥스", "내파"), ("armor", "장갑 맥스", "장갑"), ("cabin", "선실 맥스", "선실"),
                                         ("gun", "포실 맥스", "포실"), ("cargo", "창고 맥스", "창고")] %}
@@ -440,10 +440,6 @@
           extra[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
           raw[k] = g + sum;
         }
-        // 강화 합계: + N, 상한이 있으면 '+ N / 상한'
-        document.getElementById("ship-enh-sum").textContent = STATS.filter((k) => extra[k])
-          .map((k) => limit[k] != null ? `${k} ${extra[k]} (${extra[k]} / ${limit[k]})` : `${k} ${extra[k]}`)
-          .join(", ");
         // 아랫줄: 성능별 강화 상한(그레이드만큼 오른 값, + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
         const limitRow = document.getElementById("ship-final-limit");
         // 그레이드로 오른 상한은 조타 숙련도가 최대일 때만 열린다(인벤 2024 조선 가이드, 인게임 3G 비교)
@@ -932,6 +928,11 @@
           cabin: Number(cabinInput.value), gun: Number(gunInput.value),
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
+          // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
+          rec_goals: [...recGoal],
+          enh_rec: [...enhList.children].map((row) => ({
+            row: !!row.dataset.rec, slots: [...row.querySelectorAll(".enh-select")].map((sel) => sel.classList.contains("enh-rec")),
+          })),
         };
       }
       // 저장된 빌드 복원 — 지금 데이터에 없는 재료·보너스는 select에 없는 값이라 '선택 없음'으로 남는다
@@ -945,10 +946,18 @@
         updateBonusSlots();
         bonusSels.forEach((sel, i) => { if (!sel.disabled) sel.value = (d.bonuses || [])[i] || ""; });
         enhList.replaceChildren();
-        for (const ids of d.enh || []) {
+        (d.enh || []).forEach((ids, r) => {
           addEnh();
-          enhList.lastElementChild.querySelectorAll(".enh-select").forEach((sel, i) => { sel.value = ids[i] || ""; updateStar(sel); });
-        }
+          const row = enhList.lastElementChild, rec = (d.enh_rec || [])[r] || {};
+          if (rec.row) row.dataset.rec = "1";
+          row.querySelectorAll(".enh-select").forEach((sel, i) => {
+            sel.value = ids[i] || "";
+            sel.classList.toggle("enh-rec", !!sel.value && !!(rec.slots || [])[i]);
+            updateStar(sel);
+          });
+        });
+        // 추천 버튼이 없는 읽기 전용 빌드는 저장된 재료를 그대로 보인다(다시 계산하지 않음)
+        if (document.querySelector(".ship-enh-rec")) (d.rec_goals || []).forEach((m) => { if (m in REC_MODES) setGoal(m, true); });
         rankSel.value = d.rank || 20;
         loadInput.value = d.load ?? "";
         cabinInput.value = d.cabin ?? "";
