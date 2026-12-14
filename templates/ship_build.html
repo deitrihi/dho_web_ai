@@ -456,10 +456,11 @@
           if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
           return td;
         }));
-        // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930)
+        // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
+        // 선실·포실 강화는 창고(총 적재량)로 넘어가므로 선실·포실 칸은 강화 전 값 그대로(사용자: 선실 -14면 선실 50, 창고 1469)
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
           const value = startValue(k, extra);
-          return cell(value == null ? value : value + (extra[k] || 0));
+          return cell(value == null ? value : value + (k === "선실" || k === "포실" ? 0 : extra[k] || 0));
         }));
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
