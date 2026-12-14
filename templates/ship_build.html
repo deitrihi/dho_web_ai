@@ -139,9 +139,22 @@
 
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
   <div class="card mt-3 d-none" id="ship-enh">
-    <div class="card-header">
-      <h2 class="h5 mb-0">강화</h2>
-      <div class="small text-body-secondary" id="ship-enh-sum"></div>
+    <div class="card-header d-flex gap-2 align-items-start">
+      <div class="me-auto">
+        <h2 class="h5 mb-0">강화</h2>
+        <div class="small text-body-secondary" id="ship-enh-sum"></div>
+        <div class="small d-none" id="ship-enh-rec-msg"></div>
+      </div>
+      {# 자동 추천: 목표 성능의 강화 상한을 채우는 재료로 강화 칸을 다시 채운다(즐겨찾기 우선, 모자라면 줄 추가) #}
+      {% if not readonly %}
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">추천</button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><button class="dropdown-item ship-enh-rec" type="button" data-mode="move">이동 맥스 <span class="small text-body-secondary">세로돛·가로돛·선회·내파</span></button></li>
+          <li><button class="dropdown-item ship-enh-rec" type="button" data-mode="cargo">창고 맥스 <span class="small text-body-secondary">창고</span></button></li>
+        </ul>
+      </div>
+      {% endif %}
     </div>
     <div class="card-body">
       <div id="ship-enh-list"></div>
@@ -240,6 +253,7 @@
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
+  <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
   <script>
     (() => {
       const dataEl = document.getElementById("ship-data");
@@ -599,6 +613,7 @@
         enhList.querySelectorAll(".enh-title").forEach((el, i) => { el.textContent = `강화 ${i + 1}`; });
       }
       function resetEnh() {
+        recMsg.classList.add("d-none");
         enhList.replaceChildren();
         for (let i = 0; i < (selected["기본 강화"] || 0); i++) addEnh();
         document.getElementById("ship-enh").classList.remove("d-none");
@@ -615,6 +630,68 @@
         }
         return {sum, mat};
       }
+      // 자동 추천 — 목표 성능의 '+ N'이 강화 상한까지 차게 재료를 고른다(최종 결과 표의 강화 최종 계산과 같은 식).
+      // 채울 양 = 상한 − 형식 누적 수치(상한까지) − 그레이드 보너스 + 적재 페널티 − 남겨 두는 재질 재료
+      const REC_MODES = {
+        move: {label: "이동 맥스", targets: ["세로돛", "가로돛", "선회", "내파"], avoid: []},
+        // 선실·포실을 깎는 재료는 총 적재량(창고 앞 숫자)을 줄이므로 효율이 같으면 덜 깎는 것
+        cargo: {label: "창고 맥스", targets: ["창고"], avoid: ["선실", "포실"]},
+      };
+      const recMsg = document.getElementById("ship-enh-rec-msg");
+      function recommendEnh(mode) {
+        const {label, targets, avoid} = REC_MODES[mode];
+        const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus();
+        // 재질 재료는 기본 재질 배율을 바꾸므로 추천하지 않고, 이미 넣은 칸은 그대로 둔다
+        const kept = new Set(), keptCount = {}, keptSum = {};
+        let keptRows = 0;
+        for (const sel of enhList.querySelectorAll(".enh-select")) {
+          const m = matById.get(sel.value);
+          if (!m || m["선박 기본 재질"] == null) continue;
+          kept.add(sel);
+          keptRows = [...enhList.children].indexOf(sel.closest(".row")) + 1;
+          keptCount[sel.dataset.slot] = (keptCount[sel.dataset.slot] || 0) + 1;
+          for (const [k, r] of matStats(m)) keptSum[k] = (keptSum[k] || 0) + r["기대"];
+        }
+        const need = {}, noCap = targets.filter((t) => limit[t] == null);
+        for (const t of targets) {
+          if (limit[t] == null) continue;
+          need[t] = limit[t] - Math.min(bonus[t] || 0, limit[t]) - (gradeExtra[t] || 0)
+            + (PENALTY_PER_LEVEL[t] || 0) * penaltyLevel - (keptSum[t] || 0);
+        }
+        // 후보: 배에 맞는 재료(재질 재료 제외), 기대값. 등급 = 즐겨찾기 0, 일반 1, 캐시 2, order = 설정한 재료 순서
+        const pools = {};
+        for (const slot of ["돛", "포문", "일반"]) {
+          pools[slot] = materialOrder[slot].map((id) => matById.get(String(id)))
+            .filter((m) => m && fits(m) && m["선박 기본 재질"] == null)
+            .map((m, i) => ({id: String(m.item_id), order: i,
+                             tier: favorites.has(String(m.item_id)) ? 0 : m.cash ? 2 : 1,
+                             stats: Object.fromEntries(matStats(m).map(([k, r]) => [k, r["기대"]]))}));
+        }
+        // 줄 수는 기본 강화 수(재질 재료를 남긴 줄까지는 유지)에서 시작해 모자라면 늘리고, 그보다 많은 줄은 지운다
+        const baseRows = selected["기본 강화"] || 0;
+        const res = window.shipEnhRecommend({need, pools, perRow: {"돛": 1, "포문": 1, "일반": 2},
+                                             fixed: keptCount, minRows: Math.max(baseRows, keptRows), avoid});
+        while (enhList.children.length < res.rows) addEnh();
+        while (enhList.children.length > res.rows) enhList.lastElementChild.remove();
+        numberEnh();
+        // 남겨 두는 칸을 빼고 줄 순서대로 넣는다. 남는 칸은 비운다(최근 선택에는 넣지 않음)
+        for (const sel of enhList.querySelectorAll(".enh-select")) {
+          if (kept.has(sel)) continue;
+          sel.value = res.picks[sel.dataset.slot].shift() || "";
+          updateStar(sel);
+        }
+        renderFinal();
+        const parts = [`${label} 추천을 넣었습니다(강화 ${res.rows}회${res.rows > baseRows ? `, 기본 ${baseRows}회에서 ${res.rows - baseRows}회 늘림` : ""}).`];
+        const unreachable = new Set(res.unreachable);
+        const short = Object.keys(res.left).filter((t) => !unreachable.has(t));
+        if (res.unreachable.length) parts.push(`${res.unreachable.join("·")}: 이 선박에 맞는 재료가 없어 상한을 못 채웁니다.`);
+        if (short.length) parts.push(`${short.map((t) => `${t} ${res.left[t]}`).join("·")} 모자랍니다.`);
+        if (noCap.length) parts.push(`${noCap.join("·")}: 강화 상한이 없어 추천에서 뺐습니다.`);
+        if (kept.size) parts.push("재질 재료 칸은 그대로 두었습니다.");
+        recMsg.textContent = parts.join(" ");
+        recMsg.className = "small " + (res.unreachable.length || short.length || noCap.length ? "text-danger" : "text-success");
+      }
+      document.querySelectorAll(".ship-enh-rec").forEach((b) => b.addEventListener("click", () => recommendEnh(b.dataset.mode)));
       document.getElementById("ship-enh-add").addEventListener("click", addEnh);
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
       // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(1% 미만은 없음, 1% 이상 2% 미만 1단계 …). 경계 값은 내림
