@@ -139,7 +139,7 @@
 
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
   <div class="card mt-3 d-none" id="ship-enh">
-    <div class="card-header d-flex gap-2 align-items-start">
+    <div class="card-header d-flex flex-wrap gap-2 align-items-start">
       <div class="me-auto">
         <h2 class="h5 mb-0">강화</h2>
         <div class="small text-body-secondary" id="ship-enh-sum"></div>
@@ -147,13 +147,16 @@
       </div>
       {# 자동 추천 목표(토글): 켜 두면 직접 넣은 재료를 포함해 나머지 칸을 목표 성능의 강화 상한까지 채우고, 무엇이 바뀌든 다시 계산한다 #}
       {% if not readonly %}
-      <div class="d-flex gap-2 align-items-center text-nowrap">
-        <span class="small text-body-secondary">추천</span>
-        <div class="btn-group btn-group-sm" role="group" aria-label="강화 추천 목표">
-          <button type="button" class="btn btn-outline-primary ship-enh-rec" data-mode="move" aria-pressed="false"
-                  title="세로돛·가로돛·선회·내파를 강화 상한까지">이동 맥스</button>
-          <button type="button" class="btn btn-outline-primary ship-enh-rec" data-mode="cargo" aria-pressed="false"
-                  title="창고를 강화 상한까지">창고 맥스</button>
+      {# 목표는 성능별로 나누고 여럿을 함께 켤 수 있다(사용자). data-mode는 아래 REC_MODES의 키 #}
+      <div class="d-flex gap-2 align-items-start" style="max-width: 27rem">
+        <span class="small text-body-secondary text-nowrap mt-1">추천</span>
+        <div class="d-flex flex-wrap gap-1 justify-content-end" role="group" aria-label="강화 추천 목표">
+          {% for mode, label, stats in [("sail", "돛 맥스", "세로돛·가로돛"), ("row", "조력 맥스", "조력"), ("turn", "선회 맥스", "선회"),
+                                        ("wave", "내파 맥스", "내파"), ("armor", "장갑 맥스", "장갑"), ("cabin", "선실 맥스", "선실"),
+                                        ("gun", "포실 맥스", "포실"), ("cargo", "창고 맥스", "창고")] %}
+          <button type="button" class="btn btn-sm btn-outline-primary text-nowrap ship-enh-rec" data-mode="{{ mode }}" aria-pressed="false"
+                  title="{{ stats }}: 강화 상한까지">{{ label }}</button>
+          {% endfor %}
         </div>
       </div>
       {% endif %}
@@ -245,6 +248,10 @@
     /* 읽기 전용 빌드: 범위 숫자 링크도 눌리지 않게 */
     #ship-build-form:disabled #ship-load a { pointer-events: none; }
     /* 추천 목표가 넣은 재료 칸 — 직접 넣은 칸과 구분 */
+    /* 강화 최종 아래 채움 막대(+ N / 강화 상한) — 인게임 성능 막대처럼 초록, 깎이면 빨강 */
+    #ship-final-applied .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
+    #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
+    #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
@@ -477,10 +484,26 @@
           if (enhOnly) td.append(colored(` ${enhOnly > 0 ? "+" : "-"} ${Math.abs(enhOnly)}`, enhOnly));
           return td;
         }));
-        // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼
+        // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼.
+        // 그 아래에 인게임처럼 채움 막대(+ N / 강화 상한, 깎이면 빨강)를 두고, 상한 없이 더한 강화(raw)가
+        // 상한에 닿은 순간부터 넘친 만큼 바탕을 진하게 한다(사용자: 어느 성능이 닿았고 얼마나 넘쳐 줄여도 되는지 한눈에)
         document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
           const value = startValue(k, extra), td = cell(value);
           if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
+          if (value == null || !limit[k]) return td;
+          const track = document.createElement("div"), fill = document.createElement("div");
+          track.className = "enh-bar";
+          fill.style.width = `${Math.min(Math.abs(extra[k]) / limit[k], 1) * 100}%`;
+          if (extra[k] < 0) fill.classList.add("neg");
+          track.append(fill);
+          td.append(track);
+          const over = raw[k] - limit[k];
+          if (over >= 0) {
+            // 딱 맞으면 옅게, 상한의 절반만큼 넘치면 가장 진하게
+            const a = 0.15 + 0.5 * Math.min(over / (limit[k] / 2), 1);
+            td.style.setProperty("--bs-table-bg-state", `rgba(var(--bs-success-rgb), ${a.toFixed(2)})`);
+            td.title = over ? `강화 상한 ${limit[k]}, ${over} 넘침` : `강화 상한 ${limit[k]}에 딱 맞음`;
+          }
           return td;
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
@@ -660,8 +683,15 @@
       // 자동 추천 목표 — 켜 두면 목표 성능의 '+ N'이 강화 상한까지 차게 추천 칸(enh-rec)을 다시 채운다.
       // 직접 넣은 재료(추천 칸이 아닌 칸)는 그대로 두고 계산에 넣는다. 추천 칸을 직접 바꾸면 그 칸은 직접 넣은 재료가 된다.
       // 채울 양 = 상한 − 형식 누적 수치(상한까지) − 그레이드 보너스 + 적재 페널티 − 직접 넣은 재료(최종 결과 표의 강화 최종과 같은 식)
+      // 버튼(위 템플릿)과 같은 순서. avoid = 목표가 아니어도 효율이 같으면 덜 깎는 성능
       const REC_MODES = {
-        move: {label: "이동 맥스", targets: ["세로돛", "가로돛", "선회", "내파"], avoid: []},
+        sail: {label: "돛 맥스", targets: ["세로돛", "가로돛"], avoid: []},
+        row: {label: "조력 맥스", targets: ["조력"], avoid: []},
+        turn: {label: "선회 맥스", targets: ["선회"], avoid: []},
+        wave: {label: "내파 맥스", targets: ["내파"], avoid: []},
+        armor: {label: "장갑 맥스", targets: ["장갑"], avoid: []},
+        cabin: {label: "선실 맥스", targets: ["선실"], avoid: []},
+        gun: {label: "포실 맥스", targets: ["포실"], avoid: []},
         // 선실·포실을 깎는 재료는 총 적재량(창고 앞 숫자)을 줄이므로 효율이 같으면 덜 깎는 것
         cargo: {label: "창고 맥스", targets: ["창고"], avoid: ["선실", "포실"]},
       };
