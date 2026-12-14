@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | a3e7ed7
 
 - `templates/ship_build.html` 선박 빌드 — 용량 %에 따른 선회 증감도 강화 수치(+ N, 상한 계산 포함)에 넣음
 
