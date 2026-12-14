@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 — 형식 누적 수치를 다시 강화 상한 안으로, 앞 숫자(▲)에서 빼고 + N에 합쳐 표시
+
 ## 2026-12-14 | 38cc2cc
 
 - `templates/ship_build.html` 선박 빌드 — 형식 누적 수치를 강화 상한 밖으로 되돌림(+ N만 상한까지, 인게임 확인)
