@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-14 | afe15aa
 
 - `templates/ship_build.html` 선박 빌드 — 선실·포실 강화 변화만큼 최종 결과 표의 창고(총 적재량)도 더하거나 뺌
 
