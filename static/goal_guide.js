@@ -124,7 +124,7 @@
     fill(document.querySelector('[data-goal-skills]'), rows.map(function (r) {
       var tr = el('tr');
       var td = el('td');
-      td.appendChild(link(r.sk.url, r.sk.name));
+      td.appendChild(r.sk.url ? link(r.sk.url, r.sk.name) : document.createTextNode(r.sk.name));  // 공개 화면은 스킬 링크 없음
       tr.appendChild(td);
       tr.appendChild(el('td', 'text-end', r.level ? String(r.level) : '–'));
       tr.appendChild(el('td', null, r.step));

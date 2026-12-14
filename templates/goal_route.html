@@ -3,9 +3,14 @@
 {% from "_produce_macros.html" import route_map_modal, city_picker_button, city_picker_modal %}
 {% block title %}{{ item.name }} 한눈에 보기 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
+  {% if public %}
+  <li class="breadcrumb-item"><a href="{{ url_for('public.goal_search') }}">목표 공략</a></li>
+  <li class="breadcrumb-item">{{ item.name }}</li>
+  {% else %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
   <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=category) }}">{{ category_label }}</a></li>
   <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ item.name }}</a></li>
+  {% endif %}
   <li class="breadcrumb-item"><a href="{{ url_for('goal_guide_page', category=category, item_id=item.item_id, pick=pick_args) }}">목표 공략</a></li>
   <li class="breadcrumb-item active" aria-current="page">한눈에 보기</li>
 {% endblock %}

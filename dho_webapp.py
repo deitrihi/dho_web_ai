@@ -257,6 +257,7 @@ DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 # item_detail·category_list는 레시피만 공개한다.
 PUBLIC_MIRRORED = {
     "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
+    "goal_guide_page", "goal_route_page",
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
@@ -4910,11 +4911,13 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
         if s["category"] and (s["category"], s["item_id"]) in names:
             s["name"] = names[(s["category"], s["item_id"])] or s["name"]
     labels = {s["key"]: s["name"] for s in plan["steps"]}
+    public = public_mode()  # 공개 화면은 레시피 외 상세가 없어 글자만 보인다(item_link와 같은 규칙)
     for n, s in enumerate(plan["steps"], 1):
         s["no"] = n
-        s["url"] = url_for("item_detail", category=s["category"], item_id=s["item_id"]) if s["category"] else None
+        s["url"] = url_for("item_detail", category=s["category"], item_id=s["item_id"]) \
+            if s["category"] and (not public or s["category"] == "recipe") else None
         for sk in s["skills"]:
-            sk["url"] = url_for("item_detail", category="skill", item_id=sk["item_id"])
+            sk["url"] = None if public else url_for("item_detail", category="skill", item_id=sk["item_id"])
         s["dep_names"] = [labels[d] for d in s["deps"]]
         if s["makes"]:
             # 레시피 단계 → 기존 생산 계획(재료·구입 동선). 횟수 = 준비 수량(대성공이면 더 나와 최대치)
@@ -6374,6 +6377,30 @@ def index():
     return render_template("public_index.html")
 
 
+@public_bp.route("/goal")
+def goal_search():
+    """목표 공략 입구 — 공개 화면에는 직업·면허장 등의 상세가 없어서 이름으로 찾아 목표 공략으로 보낸다."""
+    q = request.args.get("q", "").strip()
+    results = []
+    if q:
+        db = get_db()
+        rows = db.execute(
+            "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
+            "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+            "WHERE COALESCE(ic.name, ic.title) ILIKE %s "
+            "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
+            "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT %s",
+            (f"%{q}%", q, f"{q}%", GOAL_SEARCH_SCAN),
+        ).fetchall()
+        places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
+        results = [r | {"place": places.get(r["item_id"]) if r["category"] == "quest" else None}
+                   for r in rows if goal_guide_available(db, r["category"], r["item_id"])][:GOAL_SEARCH_MAX]
+    return render_template("goal_search.html", q=q, results=results)
+
+
+GOAL_SEARCH_SCAN, GOAL_SEARCH_MAX = 100, 30  # 이름이 맞는 후보 중 목표 공략이 되는 것만 남긴다
+
+
 @public_bp.route("/sea-survey/draw")
 def sea_survey_draw():
     """내 지도에 해역조사 경로 그리기 — 공개 사이트는 페이지로(전체 사이트는 base.html 전역 팝업)."""
@@ -6391,6 +6418,8 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/compare/search", "compare_search", compare_search, None, None),
     ("/produce", "produce_cart", produce_cart, None, None),
     ("/quest/route", "quest_combo", quest_combo, None, None),
+    ("/<category>/<int:item_id>/guide", "goal_guide_page", goal_guide_page, None, None),
+    ("/<category>/<int:item_id>/guide/route", "goal_route_page", goal_route_page, None, None),
     ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),
