@@ -214,7 +214,16 @@
               <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
                      placeholder="이름 일부" aria-label="{{ category_label }} 이름 검색">
               <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
-              <button type="submit" class="btn btn-sm btn-primary ms-auto">검색</button>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                {# 여러 개 고를 수 있는 참조 칸(스킬 보너스, 의뢰 장소 등)은 기본 하나라도(OR), 체크하면 모두(AND) #}
+                {% if list_filter | selectattr('kind', 'in', ['refs', 'amounts']) | list %}
+                <label class="form-check m-0" title="여러 개 고른 값을 모두 가진 항목만 (체크 안 하면 하나라도 가진 항목)">
+                  <input class="form-check-input" type="checkbox" name="and" value="1" {% if list_filter_and %}checked{% endif %}>
+                  <span class="form-check-label">AND</span>
+                </label>
+                {% endif %}
+                <button type="submit" class="btn btn-sm btn-primary">검색</button>
+              </div>
               {% if list_filter_pairs or q %}<a class="btn btn-sm btn-secondary" href="?">초기화</a>{% endif %}
             </div>
           </td>

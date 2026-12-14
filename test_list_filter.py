@@ -118,6 +118,18 @@ class WhereTest(unittest.TestCase):
         self.assertEqual(params, [[11, 12]])
         self.assertEqual(lf.query_pairs(f, SPEC), [("스킬 보너스", "11"), ("스킬 보너스", "12")])
 
+    def test_and_all_of(self):
+        # and=1이면 refs·amounts 칸은 고른 대상마다 조건 하나씩(모두 가진 항목), 다른 칸은 그대로
+        f = lf.parse(MultiDict([("스킬 보너스", "11"), ("스킬 보너스", "12"), ("의뢰 장소", "3"), ("분류", "무기"),
+                                ("분류", "방어구"), ("and", "1")]), SPEC)
+        self.assertEqual(f, {"and": True, "분류": ["무기", "방어구"], "의뢰 장소": [3], "스킬 보너스": [11, 12]})
+        cond, params = lf.where(f, SPEC)
+        self.assertEqual(text(cond).count("EXISTS"), 3)
+        self.assertEqual(params, [["무기", "방어구"], [3], [11], [12]])
+        self.assertEqual(lf.query_pairs(f, SPEC)[-1], ("and", "1"))
+        self.assertEqual(lf.parse(MultiDict(lf.query_pairs(f, SPEC)), SPEC), f)
+        self.assertNotIn("and", lf.parse(MultiDict([("and", "0")]), SPEC))
+
 
 class QueryPairsTest(unittest.TestCase):
     def test_round_trip(self):

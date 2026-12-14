@@ -2257,6 +2257,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         job_filter_options=job_filter_options(db) if job_filter else None,
         list_filter=list_filter_view(db, category, list_spec, list_values) if list_spec is not None else None,
         list_filter_pairs=list_filter.query_pairs(list_values, list_spec) if list_values else [],
+        list_filter_and=list_values.get(list_filter.AND_ARG, False),
     )
 
 

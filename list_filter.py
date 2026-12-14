@@ -78,6 +78,8 @@ CHECKBOX_MAX = 30  # 값 고르기 선택지가 이보다 많으면 체크박스
 REF_RE = re.compile(r"→(\w+)")  # 단일 참조(→region, item_id 정수)
 REFS_RE = re.compile(r"→(\w+)\[\]")  # 참조 목록(→city[], jsonb [{category, item_id, name}])
 AMOUNTS_RE = re.compile(r"→(\w+)×\w+\[\]")  # 참조×수치 목록(→skill×수치[], jsonb [{<키>: 참조, <수치>: n}])
+AND_ARG = "and"  # 이 인자가 1이면 refs·amounts 칸에서 고른 대상을 모두 가진 항목만(기본은 하나라도)
+MULTI_KINDS = ("refs", "amounts")  # 여러 개 고를 때 OR/AND를 고를 수 있는 종류
 LINE_ORDER = ["모험", "교역", "전투"]  # 스킬 계열별 묶음 순서(그 밖의 계열은 뒤에)
 
 
@@ -116,8 +118,8 @@ def _int(v) -> int | None:
 
 def parse(args, spec: list[dict]) -> dict:
     """요청 인자(MultiDict) → {칸 이름: 값}. choice·tags는 [텍스트], ref·refs·amounts는 [item_id], range는 (이상, 이하), bool은 True/False.
-    고르지 않은 칸은 넣지 않는다. 인자 이름은 칸 이름, 범위는 <칸>_min·<칸>_max."""
-    f = {}
+    고르지 않은 칸은 넣지 않는다. 인자 이름은 칸 이름, 범위는 <칸>_min·<칸>_max. and=1이면 {AND_ARG: True}도."""
+    f = {AND_ARG: True} if args.get(AND_ARG) == "1" else {}
     for s in spec:
         name = s["name"]
         if s["kind"] in ("choice", "tags"):
@@ -135,8 +137,10 @@ def parse(args, spec: list[dict]) -> dict:
 
 
 def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
-    """필터 → (' AND …' 조건, 인자). 정제 표 별칭은 r. 범위는 값이 없는 항목을 뺀다, 참/거짓은 값이 없으면 거짓."""
+    """필터 → (' AND …' 조건, 인자). 정제 표 별칭은 r. 범위는 값이 없는 항목을 뺀다, 참/거짓은 값이 없으면 거짓.
+    refs·amounts는 고른 대상 중 하나라도, f[AND_ARG]면 고른 대상마다 조건을 하나씩(모두 가진 항목)."""
     parts, params = [], []
+    groups = lambda v: [[x] for x in v] if f.get(AND_ARG) else [v]
     for s in spec:
         if (v := f.get(s["name"])) is None:
             continue
@@ -148,15 +152,17 @@ def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
             parts.append(pgsql.SQL(" AND {} @> %s::text[]").format(col))
             params.append(v)
         elif s["kind"] == "refs":
-            parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e "
-                                   "WHERE (e->>'item_id')::int = ANY(%s))").format(col))
-            params.append(v)
+            for g in groups(v):
+                parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e "
+                                       "WHERE (e->>'item_id')::int = ANY(%s))").format(col))
+                params.append(g)
         elif s["kind"] == "amounts":
-            # 고른 대상이 하나라도 있는 항목(키 이름과 상관없이 각 원소 안의 참조 item_id)
-            parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e CROSS JOIN jsonb_each(e) kv "
-                                   "WHERE jsonb_typeof(kv.value) = 'object' AND (kv.value->>'item_id')::int = ANY(%s))"
-                                   ).format(col))
-            params.append(v)
+            # 키 이름과 상관없이 각 원소 안의 참조 item_id
+            for g in groups(v):
+                parts.append(pgsql.SQL(" AND EXISTS (SELECT 1 FROM jsonb_array_elements({}) e CROSS JOIN jsonb_each(e) kv "
+                                       "WHERE jsonb_typeof(kv.value) = 'object' AND (kv.value->>'item_id')::int = ANY(%s))"
+                                       ).format(col))
+                params.append(g)
         elif s["kind"] == "bool":
             parts.append(pgsql.SQL(" AND COALESCE({}, false) = %s").format(col))
             params.append(v)
@@ -181,6 +187,8 @@ def query_pairs(f: dict, spec: list[dict]) -> list[tuple[str, str]]:
             pairs += [(f"{name}_{end}", str(b)) for end, b in zip(("min", "max"), v) if b is not None]
         else:
             pairs += [(name, str(x)) for x in v]
+    if f.get(AND_ARG):
+        pairs.append((AND_ARG, "1"))
     return pairs
 
 

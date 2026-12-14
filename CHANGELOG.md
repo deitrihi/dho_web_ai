@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `list_filter.py` 여러 개 고르는 참조 칸(refs·amounts) AND 검색 인자 and=1 — 기본은 하나라도(OR), 체크하면 모두 가진 항목만
+- `templates/category.html` 검색 버튼 옆에 AND 체크박스(refs·amounts 칸이 있는 목록만)
+- `dho_webapp.py` AND 체크 상태를 화면에 넘김
+- `test_list_filter.py` AND 조건·주소 인자 테스트
+
 ## 2026-12-14 | a723cd6
 
 - `templates/ship_build.html` 선박 빌드 강화에 '강화 횟수 초기화' 버튼(추천 목표 끄고 기본 강화 횟수만큼 빈 줄로)
