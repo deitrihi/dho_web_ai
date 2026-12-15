@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | cf20487
 
 - `plan-ship-enh-start.md`, `checklist-ship-enh-start.md`, `context-notes-ship-enh-start.md`, `claude_logs/ship-enh-start.md` 선박 빌드 중간부터 시작 계획 기록
 
