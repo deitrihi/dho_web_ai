@@ -43,6 +43,7 @@
           <tr id="ship-final-values"></tr>
           <tr id="ship-final-limit" class="text-body-secondary"></tr>
           <tr id="ship-final-applied"></tr>
+          <tr id="ship-final-current" class="d-none"></tr>
           <tr id="ship-final-total" class="fw-semibold"></tr>
         </tbody>
       </table>
@@ -254,6 +255,11 @@
     #ship-final-applied .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
     #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
     #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
+    /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
+    #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
+    #ship-enh .enh-actual input { width: 5rem; }
+    #ship-final-applied .enh-bar > div { float: left; }
+    #ship-final-applied .enh-bar > div.plan { opacity: .35; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
@@ -504,6 +510,16 @@
           fill.style.width = `${Math.min(Math.abs(extra[k]) / limit[k], 1) * 100}%`;
           if (extra[k] < 0) fill.classList.add("neg");
           track.append(fill);
+          const doneN = [...enhList.children].filter((r) => r.dataset.done).length;
+          if (doneN) {
+            const got = plusOf(sumUpTo(doneN))[k];
+            const a = Math.min(Math.abs(got) / limit[k], 1) * 100, b = Math.min(Math.abs(extra[k]) / limit[k], 1) * 100;
+            fill.style.width = `${Math.min(a, b)}%`;
+            const plan = document.createElement("div");
+            plan.className = "plan";
+            plan.style.width = `${Math.max(0, b - a)}%`;
+            track.append(plan);
+          }
           td.append(track);
           const over = raw[k] - limit[k];
           if (over >= 0) {
@@ -516,6 +532,27 @@
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
         // 선실·포실 강화는 창고(총 적재량)로 넘어가므로 선실·포실 칸은 강화 전 값 그대로(사용자: 선실 -14면 선실 50, 창고 1469)
+        // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다)
+        const curRow = document.getElementById("ship-final-current");
+        const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
+        curRow.classList.toggle("d-none", !doneCount);
+        if (doneCount) {
+          const cur = plusOf(sumUpTo(doneCount));
+          curRow.replaceChildren(cell(`현재 값 (${doneCount}회차까지)`), ...STATS.map((k) => {
+            const value = startValue(k, cur, true);
+            const td = cell(value == null ? value
+              : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
+            // 아래 줄: 지금까지 실측 + N, 최종(강화 최종의 + N)까지 남은 양
+            const got = cur[k] || 0, rest = Math.max(0, (extra[k] || 0) - got);
+            if (value != null && (got || rest)) {
+              const line = document.createElement("div");
+              line.className = "small text-body-secondary";
+              line.textContent = `실측 ${signed(got)} · 최종까지 ${signed(rest)}`;
+              td.append(line);
+            }
+            return td;
+          }));
+        } else curRow.replaceChildren();
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
           const value = startValue(k, extra, true);
           // 페널티로 0 아래가 되면 0에서 멈춘다
@@ -658,8 +695,29 @@
         remove.className = "btn btn-link btn-sm p-0 small link-danger enh-remove";
         remove.textContent = "삭제";
         remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
-        title.append(name, reset, remove);
-        row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)));
+        // 실측: 완료(다음 회차만), 수정·완료 취소(완료한 마지막 회차만). 실측 칸과 결과 줄은 actual 상자
+        const badge = document.createElement("span");
+        badge.className = "badge text-bg-success enh-badge d-none";
+        badge.textContent = "실측";
+        const done = document.createElement("button");
+        done.type = "button";
+        done.className = "btn btn-link btn-sm p-0 small enh-done";
+        done.textContent = "완료";
+        done.addEventListener("click", () => openActual(row));
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "btn btn-link btn-sm p-0 small enh-edit";
+        edit.textContent = "수정";
+        edit.addEventListener("click", () => openActual(row));
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "btn btn-link btn-sm p-0 small link-danger enh-undo";
+        undo.textContent = "완료 취소";
+        undo.addEventListener("click", () => { setDone(row, null); renderFinal(); });
+        const actual = document.createElement("div");
+        actual.className = "col-12 small enh-actual";
+        title.append(name, badge, reset, remove, done, edit, undo);
+        row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)), actual);
         enhList.append(row);
         numberEnh();
       }
@@ -668,7 +726,16 @@
         const base = selected["기본 강화"] || 0;
         [...enhList.children].forEach((row, i) => {
           row.querySelector(".enh-title").textContent = `강화 ${i + 1}`;
-          row.querySelector(".enh-remove").classList.toggle("d-none", i < base);
+          const isDone = !!row.dataset.done, rows = [...enhList.children];
+          const ro = document.getElementById("ship-build-form").disabled;  // 남의 빌드(읽기 전용)는 실측 버튼을 숨긴다
+          const firstOpen = rows.findIndex((r) => !r.dataset.done);
+          row.querySelector(".enh-remove").classList.toggle("d-none", i < base || isDone);
+          row.querySelector(".enh-reset").classList.toggle("d-none", isDone);
+          row.querySelector(".enh-badge").classList.toggle("d-none", !isDone);
+          row.querySelector(".enh-done").classList.toggle("d-none", ro || i !== firstOpen || !!row.querySelector(".enh-actual form"));
+          const lastDone = isDone && !(rows[i + 1] && rows[i + 1].dataset.done);
+          row.querySelector(".enh-edit").classList.toggle("d-none", ro || !lastDone);
+          row.querySelector(".enh-undo").classList.toggle("d-none", ro || !lastDone);
         });
       }
       function resetEnh() {
@@ -685,9 +752,165 @@
           const m = matById.get(sel.value);
           if (!m) continue;
           if (m["선박 기본 재질"] != null) mat = baseMatById.get(m["선박 기본 재질"]) || mat;
+          if (sel.closest(".row").dataset.done) continue;
           for (const [k, r] of matStats(m)) sum[k] = (sum[k] || 0) + r["기대"];
         }
+        for (const row of enhList.children) {
+          if (!row.dataset.done) continue;
+          for (const [k, v] of Object.entries(row.actualGain || {})) sum[k] = (sum[k] || 0) + v;
+        }
         return {sum, mat};
+      }
+      // ── 실측 강화값 ──
+      // 회차의 재료 성능 범위 합 {성능: [최소, 최대, 기대]}
+      function rowRange(row) {
+        const out = {};
+        for (const sel of row.querySelectorAll(".enh-select")) {
+          const m = matById.get(sel.value);
+          if (!m) continue;
+          for (const [k, r] of matStats(m)) {
+            const o = out[k] || (out[k] = [0, 0, 0]);
+            o[0] += r["최소"]; o[1] += r["최대"]; o[2] += r["기대"];
+          }
+        }
+        return out;
+      }
+      // 앞에서 n개 회차의 재료 합(완료 회차는 실측, 나머지는 기대)
+      function sumUpTo(n) {
+        const sum = {};
+        [...enhList.children].slice(0, n).forEach((row) => {
+          if (row.dataset.done) for (const [k, v] of Object.entries(row.actualGain || {})) sum[k] = (sum[k] || 0) + v;
+          else for (const [k, r] of Object.entries(rowRange(row))) sum[k] = (sum[k] || 0) + r[2];
+        });
+        return sum;
+      }
+      // 재료 합에 대한 게임 강화 창의 + N(형식 누적 + 그레이드 보너스 + 재료 − 적재 페널티, 상한까지) — renderFinal의 extra와 같은 식
+      function plusOf(matSum) {
+        const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus(), out = {};
+        for (const k of STATS) {
+          const pen = (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
+          const sum = (gradeExtra[k] || 0) + (matSum[k] || 0) - pen, g = bonus[k] || 0;
+          const gradeIn = limit[k] != null ? Math.min(g, limit[k]) : g;
+          out[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
+        }
+        return out;
+      }
+      const signed = (n) => `${n >= 0 ? "+" : "-"}${Math.abs(n)}`;
+      // 완료 표시: 재료 잠금, 실측 결과 줄. seen = 게임 강화 창의 누적 + N, gain = 이번 회차 재료가 올린 양
+      function setDone(row, seen, gain) {
+        const box = row.querySelector(".enh-actual");
+        box.replaceChildren();
+        if (seen) {
+          row.dataset.done = "1";
+          row.actualSeen = seen;
+          row.actualGain = gain;
+          delete row.dataset.rec;
+        } else {
+          delete row.dataset.done;
+          delete row.actualSeen;
+          delete row.actualGain;
+        }
+        row.querySelectorAll(".enh-select").forEach((sel) => {
+          sel.disabled = !!seen;
+          if (seen) sel.classList.remove("enh-rec");
+          sel.nextElementSibling.disabled = !!seen;
+        });
+        if (seen) {
+          const range = rowRange(row), parts = [];
+          for (const k of STATS) {
+            if (!(k in gain)) continue;
+            const span = document.createElement("span");
+            span.className = "me-3 text-nowrap";
+            span.append(`${k} `);
+            const v = document.createElement("span");
+            const diff = gain[k] - (range[k] ? range[k][2] : 0);
+            if (diff) v.style.color = diff > 0 ? "#dc3545" : "#0d6efd";
+            v.className = "fw-semibold";
+            v.textContent = signed(gain[k]);
+            span.append(v);
+            if (range[k]) span.append(` (기대 ${signed(range[k][2])})`);
+            span.title = `강화 창 ${seen[k]}`;
+            parts.push(span);
+          }
+          box.append(...parts);
+        }
+        numberEnh();
+      }
+      // 실측 입력 칸: 그 회차 재료가 바꾸는 성능마다 게임 강화 창의 누적 + N을 적는다(기대값으로 미리 채움)
+      function openActual(row) {
+        const i = [...enhList.children].indexOf(row), range = rowRange(row);
+        const stats = STATS.filter((k) => k in range);
+        const box = row.querySelector(".enh-actual");
+        if (!stats.length) { box.textContent = "이 회차에 재료가 없어요. 재료를 넣은 뒤 완료해 주세요."; box.className = "col-12 small enh-actual text-danger"; return; }
+        box.className = "col-12 small enh-actual";
+        const prev = plusOf(sumUpTo(i)), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))});
+        const limit = gradeLimit(selected["강화 상한"] || {});
+        const form = document.createElement("form");
+        form.className = "border rounded p-2 bg-body";
+        const help = document.createElement("div");
+        help.className = "text-body-secondary mb-2";
+        help.textContent = `강화 ${i + 1} 뒤 게임 강화 창에 보이는 + N을 그대로 적어 주세요. 기대값으로 미리 채워 뒀어요.`;
+        const grid = document.createElement("div");
+        grid.className = "d-flex flex-wrap gap-3";
+        const inputs = {};
+        for (const k of stats) {
+          const wrap = document.createElement("label");
+          wrap.className = "d-flex flex-column";
+          const head = document.createElement("span");
+          head.className = "fw-semibold";
+          head.textContent = k;
+          const input = document.createElement("input");
+          input.type = "number";
+          input.className = "form-control form-control-sm";
+          input.value = row.actualSeen && k in row.actualSeen ? row.actualSeen[k] : exp[k];
+          const note = document.createElement("span");
+          note.className = "text-body-secondary";
+          const show = () => {
+            const d = Number(input.value) - prev[k], [lo, hi] = range[k];
+            const capped = limit[k] != null && Number(input.value) >= limit[k];
+            note.textContent = `이번 회차 ${signed(d)} · 범위 ${signed(lo)}~${signed(hi)}${capped ? " · 상한" : ""}`;
+            note.classList.toggle("text-danger", !capped && (d < lo || d > hi));
+          };
+          input.addEventListener("input", () => { show(); ok.textContent = "완료"; warn.textContent = ""; });
+          show();
+          wrap.append(head, input, note);
+          grid.append(wrap);
+          inputs[k] = input;
+        }
+        const warn = document.createElement("div");
+        warn.className = "text-danger mt-1";
+        const ok = document.createElement("button");
+        ok.type = "submit";
+        ok.className = "btn btn-sm btn-primary mt-2";
+        ok.textContent = "완료";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "btn btn-sm btn-outline-secondary mt-2 ms-1";
+        cancel.textContent = "취소";
+        cancel.addEventListener("click", () => { if (row.dataset.done) setDone(row, row.actualSeen, row.actualGain); else { box.replaceChildren(); numberEnh(); } });
+        form.addEventListener("submit", (ev) => {
+          ev.preventDefault();
+          const seen = {}, gain = {}, out = [];
+          for (const k of stats) {
+            if (inputs[k].value === "") { warn.textContent = `${k} 칸이 비어 있어요.`; return; }
+            seen[k] = Number(inputs[k].value);
+            gain[k] = seen[k] - prev[k];
+            const capped = limit[k] != null && seen[k] >= limit[k];
+            if (!capped && (gain[k] < range[k][0] || gain[k] > range[k][1])) out.push(k);
+          }
+          // 범위 밖이면 한 번 알리고, 다시 누르면 그대로 기록한다(재료 범위 자료가 틀렸을 수도 있어서)
+          if (out.length && ok.textContent !== "그래도 완료") {
+            warn.textContent = `${out.join("·")}: 재료 범위를 벗어났어요. 숫자를 확인해 주세요.`;
+            ok.textContent = "그래도 완료";
+            return;
+          }
+          setDone(row, seen, gain);
+          renderFinal();
+        });
+        form.append(help, grid, warn, ok, cancel);
+        box.replaceChildren(form);
+        numberEnh();
+        inputs[stats[0]].focus();
       }
       // 자동 추천 목표 — 켜 두면 목표 성능의 '+ N'이 강화 상한까지 차게 추천 칸(enh-rec)을 다시 채운다.
       // 직접 넣은 재료(추천 칸이 아닌 칸)는 그대로 두고 계산에 넣는다. 추천 칸을 직접 바꾸면 그 칸은 직접 넣은 재료가 된다.
@@ -731,16 +954,20 @@
         const targets = [...new Set(modes.flatMap((k) => REC_MODES[k].targets))];
         const avoid = [...new Set(modes.flatMap((k) => REC_MODES[k].avoid))];
         const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus();
-        const free = (sel) => sel.classList.contains("enh-rec") || !sel.value;
+        const free = (sel) => !sel.closest(".row").dataset.done && (sel.classList.contains("enh-rec") || !sel.value);
         // 맨 뒤에 붙은 추천 줄(data-rec)은 지우고 다시 만든다(직접 고친 줄보다 앞의 추천 줄은 줄 번호가 밀리지 않게 남긴다).
         // 남는 줄마다 빈 칸 수와 직접 넣은 캐시 재료 유무, 직접 넣은 재료의 성능 합
         for (const row of [...enhList.children].reverse()) {
-          if (!row.dataset.rec) break;
+          if (!row.dataset.rec || row.dataset.done) break;
           row.remove();
         }
         const keptSum = {};
         const keptRows = [...enhList.children].map((row) => {
           const info = {free: {"돛": 0, "포문": 0, "일반": 0}, cash: false};
+          if (row.dataset.done) {
+            for (const [k, v] of Object.entries(row.actualGain || {})) keptSum[k] = (keptSum[k] || 0) + v;
+            return info;
+          }
           for (const sel of row.querySelectorAll(".enh-select")) {
             const m = free(sel) ? null : matById.get(sel.value);
             if (!m) { info.free[sel.dataset.slot]++; continue; }
@@ -938,6 +1165,8 @@
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
           rec_goals: [...recGoal],
+          // 실측: 완료한 회차마다 게임 강화 창의 누적 + N과 그때 계산한 이번 회차 재료분
+          enh_actual: [...enhList.children].map((row) => (row.dataset.done ? {seen: row.actualSeen, gain: row.actualGain} : null)),
           enh_rec: [...enhList.children].map((row) => ({
             row: !!row.dataset.rec, slots: [...row.querySelectorAll(".enh-select")].map((sel) => sel.classList.contains("enh-rec")),
           })),
@@ -964,6 +1193,12 @@
             updateStar(sel);
           });
         });
+        // 실측은 앞에서부터 이어진 회차만 완료로 되살린다
+        const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
+        for (const [r, a] of (Array.isArray(d.enh_actual) ? d.enh_actual : []).entries()) {
+          if (!isObj(a) || !isObj(a.seen) || !isObj(a.gain) || !enhList.children[r]) break;
+          setDone(enhList.children[r], a.seen, a.gain);
+        }
         // 추천 버튼이 없는 읽기 전용 빌드는 저장된 재료를 그대로 보인다(다시 계산하지 않음)
         if (document.querySelector(".ship-enh-rec")) (d.rec_goals || []).forEach((m) => { if (m in REC_MODES) setGoal(m, true); });
         rankSel.value = d.rank || 20;

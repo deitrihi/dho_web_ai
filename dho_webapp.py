@@ -1033,11 +1033,13 @@ def ship_build_copy(build_id):
             abort(403)
         return redirect(url_for("login", next=url_for("ship_build_view", build_id=build_id)))
     src = _visible_ship_build(build_id)
+    # 실측 강화값은 원본 배의 강화 결과라 복사본에는 넘기지 않는다
+    data = {k: v for k, v in (src["data"] or {}).items() if k != "enh_actual"}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(
             "INSERT INTO ship_builds (user_id, name, ship_id, data) VALUES (%s, %s, %s, %s) RETURNING id",
-            (user["id"], (src["name"] + " (복사)")[:100], src["ship_id"], json.dumps(src["data"], ensure_ascii=False)),
+            (user["id"], (src["name"] + " (복사)")[:100], src["ship_id"], json.dumps(data, ensure_ascii=False)),
         ).fetchone()[0]
         wdb.commit()
     finally:
