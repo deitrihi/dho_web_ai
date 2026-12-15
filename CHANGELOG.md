@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` 목표 공략 한눈에 보기를 저장 종류에서 뺌(사용자 결정), 이미 저장·공유한 한눈에 보기 항목은 이름표만 남겨 열리게
+- `templates/saved_list.html`, `templates/goal_route.html`, `templates/_save_bar.html` 한눈에 보기 저장 관련 부분 되돌림
+- `test_saved.py` 한눈에 보기는 저장 막대 없음·저장 거부로 테스트 변경
+
 ## 2026-12-15 | 03cbc53
 
 - `dho_webapp.py` 목표 공략·한눈에 보기를 저장 종류에 추가(한눈에 보기는 출발 도시를 입력에 고정), 저장 목록에 내 선박 빌드를 섞어 보여 주는 "선박 빌드" 탭

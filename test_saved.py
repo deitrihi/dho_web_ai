@@ -160,21 +160,21 @@ class SavedTest(unittest.TestCase):
         self.assertIn('data-live-path="/quest/route"', html)
 
     def test_goal_guide_save(self):
-        """목표 공략·한눈에 보기 저장 — 종류별 탭, 한눈에 보기는 출발 도시를 입력에 고정."""
+        """목표 공략 저장 — 목표 공략 탭에 보이고, 한눈에 보기는 저장하지 않는다(사용자 결정 2026-12-15)."""
         c = self.client(self.a)
         patissier = 2505
-        if c.get(f"/public/job/{patissier}/guide", base_url=BASE).status_code != 200:
+        guide = c.get(f"/public/job/{patissier}/guide", base_url=BASE)
+        if guide.status_code != 200:
             self.skipTest("파티쉐 정제 데이터 없음")
-        self.assertIn("새로 저장", c.get(f"/public/job/{patissier}/guide", base_url=BASE).get_data(as_text=True))
+        self.assertIn("새로 저장", guide.get_data(as_text=True))
+        self.assertNotIn("data-save-bar", c.get(f"/public/job/{patissier}/guide/route", base_url=BASE).get_data(as_text=True))
         gid = self.create(c, f"/public/job/{patissier}/guide", "")
-        rid = self.create(c, f"/public/job/{patissier}/guide/route", f"start={self.cities[0]}")
         self.assertEqual(q("SELECT kind FROM saved_results WHERE id = %s", (gid,))[0][0], "goal_guide_page")
-        self.assertEqual(q("SELECT kind FROM saved_results WHERE id = %s", (rid,))[0][0], "goal_route_page")
-        self.assertEqual(parse_qs(self.versions(rid)[0][2])["start"], [self.cities[0]])
         self.assertIn("goal-steps", c.get(f"/public/saved/{gid}", base_url=BASE).get_data(as_text=True))
-        tab = c.get("/public/saved?kind=goal_guide_page", base_url=BASE).get_data(as_text=True)
-        self.assertIn(f"/public/saved/{gid}", tab)
-        self.assertNotIn(f"/public/saved/{rid}", tab)
+        self.assertIn(f"/public/saved/{gid}", c.get("/public/saved?kind=goal_guide_page", base_url=BASE).get_data(as_text=True))
+        self.assertNotIn(f"/public/saved/{gid}", c.get("/public/saved?kind=compare_page", base_url=BASE).get_data(as_text=True))
+        r = c.post("/public/saved", data={"path": f"/public/job/{patissier}/guide/route", "query": ""}, base_url=BASE)
+        self.assertEqual(r.status_code, 400)
 
     def test_ship_builds_in_saved_list(self):
         """저장 목록에 내 선박 빌드 — 전체·선박 빌드 탭에 보이고 빌드 화면으로 간다. 남의 빌드는 안 보인다."""

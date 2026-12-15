@@ -28,7 +28,7 @@
         공략 {{ plan.steps | length }}단계를 정류지 {{ stops | length }}곳 · 행동 {{ step_count }}개로 이었습니다.
         <span class="badge text-bg-warning">준비</span>는 처음에 한 번에 사는 재료, 숫자 배지는 목표 공략의 단계 번호입니다.
       </p>
-      <form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-0" data-save-keep>
+      <form method="get" class="d-flex flex-wrap align-items-center gap-2 mb-0">
         {% for p in pick_args %}<input type="hidden" name="pick" value="{{ p }}">{% endfor %}
         <label for="goal-start" class="small">출발 도시</label>
         {{ city_picker_button('start', start, '자동 (재료를 가장 많이 파는 도시)', '출발 도시', '', 'goal-start') }}

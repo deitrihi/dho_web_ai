@@ -5998,7 +5998,9 @@ def item_edit(category, item_id):
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
 SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
-              "quest_combo": "퀘스트 통합 공략", "goal_guide_page": "목표 공략", "goal_route_page": "목표 공략 한눈에 보기"}
+              "quest_combo": "퀘스트 통합 공략", "goal_guide_page": "목표 공략"}
+# 지금은 저장하지 않지만 예전에 저장·공유한 항목이 남아 있을 수 있는 종류(목록·화면 이름표만)
+SAVE_KIND_LABELS = {**SAVE_KINDS, "goal_route_page": "목표 공략 한눈에 보기"}
 # 저장 목록에 같이 보이는 내 선박 빌드(ship_builds — 입력 JSON 저장이라 버전·다시 계산 없이 빌드 화면으로 간다)
 SAVED_SHIP_KIND = "ship_build"
 
@@ -6030,7 +6032,7 @@ def _normalized_query(endpoint: str) -> str:
     나중에 바뀌어도 같은 입력으로 다시 계산되게."""
     args = request.args.copy()
     args.pop("saved", None)
-    if endpoint in ("produce_cart", "recipe_produce", "goal_route_page"):
+    if endpoint in ("produce_cart", "recipe_produce"):
         ends = produce_ends()
         for param in ("start", "end"):
             args.setlist(param, [ends[param] or ""])
@@ -6162,7 +6164,8 @@ def saved_list():
             (SAVED_SHIP_KIND, user_id),
         ).fetchall()
         rows.sort(key=lambda r: r["updated_at"], reverse=True)
-    return render_template("saved_list.html", rows=rows, kind=kind, kinds=kinds, ship_kind=SAVED_SHIP_KIND)
+    return render_template("saved_list.html", rows=rows, kind=kind, kinds=kinds, labels={**SAVE_KIND_LABELS, **kinds},
+                           ship_kind=SAVED_SHIP_KIND)
 
 
 @app.route("/saved", methods=["POST"])
@@ -6196,7 +6199,7 @@ def saved_view(saved_id):
     snapshot = db.execute("SELECT snapshot_html FROM saved_versions WHERE id = %s", (selected["id"],)).fetchone()
     live_url = selected["path"] + "?" + urlencode([*parse_qsl(selected["query"], keep_blank_values=True), ("saved", saved_id)])
     return render_template(
-        "saved_view.html", saved=saved, kind_label=SAVE_KINDS[saved["kind"]], versions=versions,
+        "saved_view.html", saved=saved, kind_label=SAVE_KIND_LABELS.get(saved["kind"], saved["kind"]), versions=versions,
         selected=selected, snapshot=Markup(snapshot["snapshot_html"]), live_url=live_url,
     )
 
@@ -6387,7 +6390,7 @@ def share_view(token):
         abort(404)
     live_url = row["path"] + ("?" + row["query"] if row["query"] else "")
     return render_template(
-        "share_view.html", shared=row, kind_label=SAVE_KINDS[row["kind"]], live_url=live_url,
+        "share_view.html", shared=row, kind_label=SAVE_KIND_LABELS.get(row["kind"], row["kind"]), live_url=live_url,
         snapshot=Markup(row["snapshot_html"]),
     )
 

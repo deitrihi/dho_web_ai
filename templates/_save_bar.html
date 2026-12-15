@@ -40,7 +40,7 @@
   <script>
     // 입력을 바꿔 재계산해도 어느 저장 항목을 고치는 중인지 유지
     document.addEventListener('DOMContentLoaded', function () {
-      document.querySelectorAll('form[data-produce-form], form[data-save-keep]').forEach(function (f) {
+      document.querySelectorAll('form[data-produce-form]').forEach(function (f) {
         var input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'saved';

@@ -21,7 +21,7 @@
             {# 내 선박 빌드 — 빌드 화면으로(저장한 입력으로 지금 데이터로 다시 계산) #}
             <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2"
                href="{{ url_for('ship_build_view', build_id=r['id']) }}">
-              <span class="badge text-bg-info">{{ kinds[r['kind']] }}</span>
+              <span class="badge text-bg-info">{{ labels[r['kind']] }}</span>
               <span class="flex-grow-1">{{ r['title'] }}{% if r['ship_name'] and r['ship_name'] != r['title'] %}
                 <span class="small text-body-secondary">{{ r['ship_name'] }}</span>{% endif %}</span>
               <span class="small text-body-secondary text-nowrap">{{ '공개' if r['is_public'] else '비공개' }} · 최근 수정 {{ r['updated_at'] | kst }}</span>
@@ -29,7 +29,7 @@
           {% else %}
             <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2"
                href="{{ url_for('saved_view', saved_id=r['id']) }}">
-              <span class="badge text-bg-secondary">{{ kinds[r['kind']] }}</span>
+              <span class="badge text-bg-secondary">{{ labels.get(r['kind'], r['kind']) }}</span>
               <span class="flex-grow-1">{{ r['title'] }}</span>
               <span class="small text-body-secondary text-nowrap">버전 {{ r['versions'] }} · 최근 계산 {{ r['computed_at'] | kst }}</span>
             </a>
