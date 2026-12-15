@@ -43,7 +43,7 @@
           <tr id="ship-final-values"></tr>
           <tr id="ship-final-limit" class="text-body-secondary"></tr>
           <tr id="ship-final-applied"></tr>
-          <tr id="ship-final-current" class="d-none"></tr>
+          <tr id="ship-final-current"></tr>
           <tr id="ship-final-total" class="fw-semibold"></tr>
         </tbody>
       </table>
@@ -255,6 +255,8 @@
     #ship-final-applied .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
     #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
     #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
+    #ship-final-current .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
+    #ship-final-current .enh-bar > div { height: 100%; background: var(--bs-success); }
     /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
     #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
     #ship-enh .enh-actual input { width: 5rem; }
@@ -535,27 +537,27 @@
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
         // 선실·포실 강화는 창고(총 적재량)로 넘어가므로 선실·포실 칸은 강화 전 값 그대로(사용자: 선실 -14면 선실 50, 창고 1469)
-        // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다)
-        const curRow = document.getElementById("ship-final-current");
+        // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다). 완료 회차가 없어도 항상 보인다.
+        // '1856 (140 / 145)' = 값 (실측 + N / 최종까지 남은 + N), 아래 막대는 실측 ÷ 강화 최종 + N
         const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
-        curRow.classList.toggle("d-none", !doneCount);
-        if (doneCount) {
-          const cur = plusOf(sumUpTo(doneCount));
-          curRow.replaceChildren(cell(`현재 값 (${doneCount}회차까지)`), ...STATS.map((k) => {
+        const cur = plusOf(sumUpTo(doneCount));
+        document.getElementById("ship-final-current").replaceChildren(
+          cell(doneCount ? `현재 값 (${doneCount}회차까지)` : "현재 값 (강화 전)"), ...STATS.map((k) => {
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
-            // 아래 줄: 지금까지 실측 + N, 최종(강화 최종의 + N)까지 남은 양
-            const got = cur[k] || 0, rest = Math.max(0, (extra[k] || 0) - got);
-            if (value != null && (got || rest)) {
-              const line = document.createElement("div");
-              line.className = "small text-body-secondary";
-              line.textContent = `실측 ${signed(got)} · 최종까지 ${signed(rest)}`;
-              td.append(line);
+            const got = cur[k] || 0, goal = extra[k] || 0, rest = Math.max(0, goal - got);
+            if (value == null || (!got && !goal)) return td;
+            td.append(` (${got} / ${rest})`);
+            if (goal > 0) {
+              const track = document.createElement("div"), fill = document.createElement("div");
+              track.className = "enh-bar";
+              fill.style.width = `${Math.max(0, Math.min(got / goal, 1)) * 100}%`;
+              track.append(fill);
+              td.append(track);
             }
             return td;
           }));
-        } else curRow.replaceChildren();
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
           const value = startValue(k, extra, true);
           // 페널티로 0 아래가 되면 0에서 멈춘다
