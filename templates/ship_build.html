@@ -43,7 +43,7 @@
           <tr id="ship-final-values"></tr>
           <tr id="ship-final-limit" class="text-body-secondary"></tr>
           <tr id="ship-final-applied"></tr>
-          <tr id="ship-final-current" class="d-none"></tr>
+          <tr id="ship-final-current"></tr>
           <tr id="ship-final-total" class="fw-semibold"></tr>
         </tbody>
       </table>
@@ -255,9 +255,15 @@
     #ship-final-applied .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
     #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
     #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
+    #ship-final-current .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
+    #ship-final-current .enh-bar > div { height: 100%; background: var(--bs-success); float: left; }
+    #ship-final-current .enh-bar > div.next { opacity: .35; }
     /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
     #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
     #ship-enh .enh-actual input { width: 5rem; }
+    #ship-enh .enh-done { width: 1.6rem; height: 1.6rem; padding: 0; line-height: 1; font-weight: 700; }
+    #ship-enh .enh-done.is-done { pointer-events: none; }
+    #ship-enh .enh-done:disabled:not(.is-done) { opacity: .35; }
     #ship-final-applied .enh-bar > div { float: left; }
     #ship-final-applied .enh-bar > div.plan { opacity: .35; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
@@ -532,27 +538,41 @@
         }));
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
         // 선실·포실 강화는 창고(총 적재량)로 넘어가므로 선실·포실 칸은 강화 전 값 그대로(사용자: 선실 -14면 선실 50, 창고 1469)
-        // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다)
-        const curRow = document.getElementById("ship-final-current");
+        // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다). 완료 회차가 없어도 항상 보인다.
+        // '1856 (140 / 285)' = 값 (실측 + N / 강화 최종 + N), 아래 막대는 실측(진한)과 다음 회차 기대치(옅은)를 강화 최종 + N에 대해, 그 아래 '다음 +60'
         const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
-        curRow.classList.toggle("d-none", !doneCount);
-        if (doneCount) {
-          const cur = plusOf(sumUpTo(doneCount));
-          curRow.replaceChildren(cell(`현재 값 (${doneCount}회차까지)`), ...STATS.map((k) => {
+        const cur = plusOf(sumUpTo(doneCount));
+        // 다음 회차(완료 안 한 첫 회차) 재료가 이번에 올려야 할 양 = 그 회차까지 넣었을 때의 + N − 지금 + N(기대값 기준)
+        const nextRow = enhList.children[doneCount], nextRange = nextRow ? rowRange(nextRow) : {};
+        const nextPlus = nextRow ? plusOf(sumUpTo(doneCount + 1)) : cur;
+        document.getElementById("ship-final-current").replaceChildren(
+          cell(doneCount ? `현재 값 (${doneCount}회차까지)` : "현재 값 (강화 전)"), ...STATS.map((k) => {
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
-            // 아래 줄: 지금까지 실측 + N, 최종(강화 최종의 + N)까지 남은 양
-            const got = cur[k] || 0, rest = Math.max(0, (extra[k] || 0) - got);
-            if (value != null && (got || rest)) {
+            const got = cur[k] || 0, goal = extra[k] || 0, next = nextPlus[k] - got;
+            if (value == null || (!got && !goal)) return td;
+            td.append(` (${got} / ${goal})`);
+            if (goal > 0) {
+              const track = document.createElement("div"), fill = document.createElement("div");
+              track.className = "enh-bar";
+              const a = Math.max(0, Math.min(got / goal, 1)), b = Math.max(a, Math.min((got + Math.max(0, next)) / goal, 1));
+              fill.style.width = `${a * 100}%`;
+              const nextFill = document.createElement("div");
+              nextFill.className = "next";
+              nextFill.style.width = `${(b - a) * 100}%`;
+              track.append(fill, nextFill);
+              td.append(track);
+            }
+            if (k in nextRange && next) {
               const line = document.createElement("div");
               line.className = "small text-body-secondary";
-              line.textContent = `실측 ${signed(got)} · 최종까지 ${signed(rest)}`;
+              line.textContent = `다음 ${signed(next)}`;
+              line.title = `강화 ${doneCount + 1} 재료 범위 ${signed(nextRange[k][0])}~${signed(nextRange[k][1])}`;
               td.append(line);
             }
             return td;
           }));
-        } else curRow.replaceChildren();
         document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
           const value = startValue(k, extra, true);
           // 페널티로 0 아래가 되면 0에서 멈춘다
@@ -695,14 +715,16 @@
         remove.className = "btn btn-link btn-sm p-0 small link-danger enh-remove";
         remove.textContent = "삭제";
         remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
-        // 실측: 완료(다음 회차만), 수정·완료 취소(완료한 마지막 회차만). 실측 칸과 결과 줄은 actual 상자
+        // 실측: 줄 맨 앞 체크 버튼으로 완료(다음 회차만 누를 수 있음, 완료한 회차는 채운 체크),
+        // 수정·완료 취소(완료한 마지막 회차만). 실측 칸과 결과 줄은 actual 상자
         const badge = document.createElement("span");
         badge.className = "badge text-bg-success enh-badge d-none";
         badge.textContent = "실측";
         const done = document.createElement("button");
         done.type = "button";
-        done.className = "btn btn-link btn-sm p-0 small enh-done";
-        done.textContent = "완료";
+        done.className = "btn btn-sm btn-outline-secondary enh-done";
+        done.textContent = "✓";
+        done.setAttribute("aria-label", "강화 완료");
         done.addEventListener("click", () => openActual(row));
         const edit = document.createElement("button");
         edit.type = "button";
@@ -716,7 +738,7 @@
         undo.addEventListener("click", () => { setDone(row, null); renderFinal(); });
         const actual = document.createElement("div");
         actual.className = "col-12 small enh-actual";
-        title.append(name, badge, reset, remove, done, edit, undo);
+        title.append(done, name, badge, reset, remove, edit, undo);
         row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)), actual);
         enhList.append(row);
         numberEnh();
@@ -732,7 +754,15 @@
           row.querySelector(".enh-remove").classList.toggle("d-none", i < base || isDone);
           row.querySelector(".enh-reset").classList.toggle("d-none", isDone);
           row.querySelector(".enh-badge").classList.toggle("d-none", !isDone);
-          row.querySelector(".enh-done").classList.toggle("d-none", ro || i !== firstOpen || !!row.querySelector(".enh-actual form"));
+          // 체크: 완료한 회차는 채운 초록, 다음 회차는 누를 수 있는 초록 테두리, 그 뒤 회차는 흐린 회색(누를 수 없음)
+          const check = row.querySelector(".enh-done"), canDone = !ro && i === firstOpen && !row.querySelector(".enh-actual form");
+          check.classList.toggle("d-none", ro && !isDone);
+          check.classList.toggle("btn-success", isDone);
+          check.classList.toggle("btn-outline-success", canDone);
+          check.classList.toggle("btn-outline-secondary", !isDone && !canDone);
+          check.classList.toggle("is-done", isDone);
+          check.disabled = !canDone && !isDone;
+          check.title = isDone ? "강화 완료함(실측 입력됨)" : canDone ? "게임에서 이 회차 강화를 마쳤으면 눌러 실측값을 적어요" : "앞 회차를 먼저 완료해 주세요";
           const lastDone = isDone && !(rows[i + 1] && rows[i + 1].dataset.done);
           row.querySelector(".enh-edit").classList.toggle("d-none", ro || !lastDone);
           row.querySelector(".enh-undo").classList.toggle("d-none", ro || !lastDone);
