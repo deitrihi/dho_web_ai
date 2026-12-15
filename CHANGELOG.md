@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | e433729
 
 - `completion.py` 캐릭터 완료 체크 연결 규칙(퀘스트·보물지도·침몰선·레거시 → 발견물, 테마 → 레거시, 앨범 → 보물지도, 레거시 전부 → 테마)
 - `dho_webapp.py` `character_completions` 테이블, 상세 화면 캐릭터별 완료 상태 계산, POST `/completions`(본인 캐릭터만)
