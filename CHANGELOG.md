@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` 목표 공략·한눈에 보기를 저장 종류에 추가(한눈에 보기는 출발 도시를 입력에 고정), 저장 목록에 내 선박 빌드를 섞어 보여 주는 "선박 빌드" 탭
+- `templates/saved_list.html` 선박 빌드 줄(공개 여부·최근 수정, 빌드 화면으로), 빈 목록 안내
+- `templates/goal_route.html`, `templates/_save_bar.html` 한눈에 보기 재계산 폼이 수정 중인 저장 항목(saved=)을 유지
+- `test_saved.py` 목표 공략 저장·저장 목록 선박 빌드 테스트
+- `plan-saved-more.md`, `checklist-saved-more.md`, `context-notes-saved-more.md` 계획·체크리스트·결정 메모
+
 ## 2026-12-15 | 2065462
 
 - `templates/ship_build.html` 실측 입력 중인 회차를 파란 테두리로 감싸고 재료 칸을 흐리게, 입력 상자는 파란 바탕·'✎ 강화 N 실측 입력' 제목·큰 입력 칸으로

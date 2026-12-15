@@ -5998,7 +5998,9 @@ def item_edit(category, item_id):
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
 SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
-              "quest_combo": "퀘스트 통합 공략"}
+              "quest_combo": "퀘스트 통합 공략", "goal_guide_page": "목표 공략", "goal_route_page": "목표 공략 한눈에 보기"}
+# 저장 목록에 같이 보이는 내 선박 빌드(ship_builds — 입력 JSON 저장이라 버전·다시 계산 없이 빌드 화면으로 간다)
+SAVED_SHIP_KIND = "ship_build"
 
 
 def save_kind(endpoint: str | None) -> str | None:
@@ -6028,7 +6030,7 @@ def _normalized_query(endpoint: str) -> str:
     나중에 바뀌어도 같은 입력으로 다시 계산되게."""
     args = request.args.copy()
     args.pop("saved", None)
-    if endpoint in ("produce_cart", "recipe_produce"):
+    if endpoint in ("produce_cart", "recipe_produce", "goal_route_page"):
         ends = produce_ends()
         for param in ("start", "end"):
             args.setlist(param, [ends[param] or ""])
@@ -6138,17 +6140,29 @@ def inject_save_bar():
 @app.route("/saved")
 @login_required
 def saved_list():
+    kinds = {**SAVE_KINDS, SAVED_SHIP_KIND: "선박 빌드"}
     kind = request.args.get("kind")
-    if kind not in SAVE_KINDS:
+    if kind not in kinds:
         kind = None
-    rows = get_db().execute(
-        "SELECT s.id, s.kind, s.title, s.updated_at, COUNT(v.id) AS versions, MAX(v.computed_at) AS computed_at "
-        "FROM saved_results s JOIN saved_versions v ON v.saved_id = s.id "
-        "WHERE s.user_id = %s AND (%s::text IS NULL OR s.kind = %s) "
-        "GROUP BY s.id ORDER BY s.updated_at DESC",
-        (current_user()["id"], kind, kind),
-    ).fetchall()
-    return render_template("saved_list.html", rows=rows, kind=kind, kinds=SAVE_KINDS)
+    db, user_id = get_db(), current_user()["id"]
+    rows = []
+    if kind != SAVED_SHIP_KIND:
+        rows += db.execute(
+            "SELECT s.id, s.kind, s.title, s.updated_at, COUNT(v.id) AS versions, MAX(v.computed_at) AS computed_at "
+            "FROM saved_results s JOIN saved_versions v ON v.saved_id = s.id "
+            "WHERE s.user_id = %s AND (%s::text IS NULL OR s.kind = %s) "
+            "GROUP BY s.id ORDER BY s.updated_at DESC",
+            (user_id, kind, kind),
+        ).fetchall()
+    if kind in (None, SAVED_SHIP_KIND):
+        rows += db.execute(
+            "SELECT b.id, %s AS kind, b.name AS title, b.updated_at, b.is_public, ic.name AS ship_name "
+            "FROM ship_builds b LEFT JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = b.ship_id "
+            "WHERE b.user_id = %s ORDER BY b.updated_at DESC",
+            (SAVED_SHIP_KIND, user_id),
+        ).fetchall()
+        rows.sort(key=lambda r: r["updated_at"], reverse=True)
+    return render_template("saved_list.html", rows=rows, kind=kind, kinds=kinds, ship_kind=SAVED_SHIP_KIND)
 
 
 @app.route("/saved", methods=["POST"])

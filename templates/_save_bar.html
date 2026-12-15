@@ -1,4 +1,4 @@
-{# 생산 담기·레시피 생산·비교 페이지 위쪽 저장 막대 (inject_save_bar). 마지막으로 계산한 결과(지금 주소의 입력)를 저장한다 #}
+{# 생산 담기·레시피 생산·비교·퀘스트 통합 공략·목표 공략 페이지 위쪽 저장 막대 (inject_save_bar). 마지막으로 계산한 결과(지금 주소의 입력)를 저장한다 #}
 <div class="card mb-3 border-primary-subtle" data-save-bar>
   <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
     {% if current_user %}
@@ -40,7 +40,7 @@
   <script>
     // 입력을 바꿔 재계산해도 어느 저장 항목을 고치는 중인지 유지
     document.addEventListener('DOMContentLoaded', function () {
-      document.querySelectorAll('form[data-produce-form]').forEach(function (f) {
+      document.querySelectorAll('form[data-produce-form], form[data-save-keep]').forEach(function (f) {
         var input = document.createElement('input');
         input.type = 'hidden';
         input.name = 'saved';

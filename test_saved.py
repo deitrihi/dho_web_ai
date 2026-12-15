@@ -159,6 +159,42 @@ class SavedTest(unittest.TestCase):
         self.assertIn("data-quest-report-form", html)
         self.assertIn('data-live-path="/quest/route"', html)
 
+    def test_goal_guide_save(self):
+        """목표 공략·한눈에 보기 저장 — 종류별 탭, 한눈에 보기는 출발 도시를 입력에 고정."""
+        c = self.client(self.a)
+        patissier = 2505
+        if c.get(f"/public/job/{patissier}/guide", base_url=BASE).status_code != 200:
+            self.skipTest("파티쉐 정제 데이터 없음")
+        self.assertIn("새로 저장", c.get(f"/public/job/{patissier}/guide", base_url=BASE).get_data(as_text=True))
+        gid = self.create(c, f"/public/job/{patissier}/guide", "")
+        rid = self.create(c, f"/public/job/{patissier}/guide/route", f"start={self.cities[0]}")
+        self.assertEqual(q("SELECT kind FROM saved_results WHERE id = %s", (gid,))[0][0], "goal_guide_page")
+        self.assertEqual(q("SELECT kind FROM saved_results WHERE id = %s", (rid,))[0][0], "goal_route_page")
+        self.assertEqual(parse_qs(self.versions(rid)[0][2])["start"], [self.cities[0]])
+        self.assertIn("goal-steps", c.get(f"/public/saved/{gid}", base_url=BASE).get_data(as_text=True))
+        tab = c.get("/public/saved?kind=goal_guide_page", base_url=BASE).get_data(as_text=True)
+        self.assertIn(f"/public/saved/{gid}", tab)
+        self.assertNotIn(f"/public/saved/{rid}", tab)
+
+    def test_ship_builds_in_saved_list(self):
+        """저장 목록에 내 선박 빌드 — 전체·선박 빌드 탭에 보이고 빌드 화면으로 간다. 남의 빌드는 안 보인다."""
+        ship = q("SELECT item_id FROM items_core WHERE category = 'ship' ORDER BY item_id LIMIT 1")[0][0]
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            mine = conn.execute("INSERT INTO ship_builds (user_id, name, ship_id, data) VALUES (%s, '내 테스트 빌드', %s, '{}') "
+                                "RETURNING id", (self.a, ship)).fetchone()[0]
+            other = conn.execute("INSERT INTO ship_builds (user_id, name, ship_id, data, is_public) "
+                                 "VALUES (%s, '남의 테스트 빌드', %s, '{}', true) RETURNING id", (self.b, ship)).fetchone()[0]
+        c = self.client(self.a)
+        sid = self.create(c, "/compare", f"items={self.compare_key}")
+        for url in ("/public/saved", "/public/saved?kind=ship_build"):
+            html = c.get(url, base_url=BASE).get_data(as_text=True)
+            self.assertIn(f"/public/ship-build/{mine}", html)
+            self.assertIn("내 테스트 빌드", html)
+            self.assertNotIn(f"/public/ship-build/{other}", html)
+        self.assertIn(f"/public/saved/{sid}", c.get("/public/saved", base_url=BASE).get_data(as_text=True))
+        self.assertNotIn(f"/public/saved/{sid}", c.get("/public/saved?kind=ship_build", base_url=BASE).get_data(as_text=True))
+        self.assertNotIn(f"/public/ship-build/{mine}", c.get("/public/saved?kind=compare_page", base_url=BASE).get_data(as_text=True))
+
     def test_rename_delete_route_done(self):
         c = self.client(self.a)
         sid = self.create(c, "/compare", f"items={self.compare_key}")
