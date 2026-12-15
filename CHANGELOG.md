@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-15 | 6435cb2
 
 - `dho_webapp.py` 목표 공략 한눈에 보기를 저장 종류에서 뺌(사용자 결정), 이미 저장·공유한 한눈에 보기 항목은 이름표만 남겨 열리게
 - `templates/saved_list.html`, `templates/goal_route.html`, `templates/_save_bar.html` 한눈에 보기 저장 관련 부분 되돌림
