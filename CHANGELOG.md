@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-15 | d652c29
+
+- `templates/ship_build.html` 강화 회차별 실측 입력(완료·수정·완료 취소, 강화 창 누적 + N, 기대 대비 결과 줄), 강화 최종 막대 실측·계획 두 색, 현재 값 줄(실측 · 최종까지), 자동 추천이 완료 회차 고정
+- `dho_webapp.py` 빌드 복사 때 실측 강화값(enh_actual) 제외
+- `plan-ship-enh-actual.md`, `checklist-ship-enh-actual.md`, `context-notes-ship-enh-actual.md`, `claude_logs/ship-enh-actual.md` 계획·결정 기록
+
 ## 2026-12-14 | 84f5815
 
 - `static/ship_sail.js` 세로돛·가로돛을 주돛·부돛으로 나눠 재질 배율을 각각 내림해 더하는 계산(대만 공지 6척은 정확, 나머지는 범위)
