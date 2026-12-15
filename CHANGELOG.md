@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | a8a9212
 
 - `ship_material_order.py` 일반 칸 재료 섹션은 올려 주는(기대값 +) 성능을 깎는 성능보다 먼저 봄(금고 선실 → 창고 등 11개)
 - `test_ship_material_order.py` + 성능 우선 테스트
