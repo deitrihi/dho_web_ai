@@ -1080,26 +1080,34 @@ def get_ship_material_order(db: psycopg.Connection) -> dict[str, list[int]]:
 
 
 SHIP_FAVORITES_KEY = "ship_material_favorites"  # user_settings 키이자 비로그인 쿠키 이름
+SHIP_DISLIKES_KEY = "ship_material_dislikes"  # 비선호 재료(추천에서 쓰지 않음) — 저장 방식은 즐겨찾기와 같다
 
 
-def get_ship_material_favorites() -> list[int]:
-    """선박 빌드 즐겨찾기 재료(계정별). 로그인 사용자는 계정(user_settings)에, 비로그인은 쿠키에 둔다.
+def get_ship_material_favorites(key: str = SHIP_FAVORITES_KEY) -> list[int]:
+    """선박 빌드 즐겨찾기 재료(계정별, key로 비선호도 읽는다). 로그인 사용자는 계정(user_settings)에, 비로그인은 쿠키에 둔다.
     로그인 사용자도 계정에 값이 없으면 쿠키를 읽어서, 로그인 전에 고른 즐겨찾기가 그대로 이어진다."""
-    mine = get_user_setting(SHIP_FAVORITES_KEY)
+    mine = get_user_setting(key)
     return ship_material_order.parse_favorites(
-        mine if mine is not None else unquote(request.cookies.get(SHIP_FAVORITES_KEY, "")))
+        mine if mine is not None else unquote(request.cookies.get(key, "")))
 
 
 @app.route("/ship-build/favorites", methods=["POST"])
 def ship_build_favorites():
-    """즐겨찾기 재료 목록을 통째로 바꾼다 — {ids: [item_id]}를 받아 정리한 목록 {ids}를 돌려준다."""
-    ids = ship_material_order.clean_favorites((request.get_json(silent=True) or {}).get("ids"))
-    value = json.dumps(ids)
+    """즐겨찾기 재료 목록을 통째로 바꾼다 — {ids: [item_id], dislikes: [item_id]}를 받아 정리한 목록 {ids, dislikes}를 돌려준다.
+    dislikes가 없으면 저장된 비선호를 그대로 둔다. 한 재료는 둘 중 하나만(즐겨찾기에 넣은 재료는 비선호에서 뺀다)."""
+    body = request.get_json(silent=True) or {}
+    ids = ship_material_order.clean_favorites(body.get("ids"))
+    dislikes = (ship_material_order.clean_favorites(body["dislikes"]) if "dislikes" in body
+                else get_ship_material_favorites(SHIP_DISLIKES_KEY))
+    dislikes = [i for i in dislikes if i not in ids]
+    values = {SHIP_FAVORITES_KEY: json.dumps(ids), SHIP_DISLIKES_KEY: json.dumps(dislikes)}
     if current_user() is not None:
-        set_user_setting(SHIP_FAVORITES_KEY, value)
-        return {"ids": ids}
-    response = make_response({"ids": ids})
-    response.set_cookie(SHIP_FAVORITES_KEY, quote(value), max_age=365 * 24 * 3600, samesite="Lax")
+        for key, value in values.items():
+            set_user_setting(key, value)
+        return {"ids": ids, "dislikes": dislikes}
+    response = make_response({"ids": ids, "dislikes": dislikes})
+    for key, value in values.items():
+        response.set_cookie(key, quote(value), max_age=365 * 24 * 3600, samesite="Lax")
     return response
 
 
@@ -1141,7 +1149,8 @@ def ship_build_editor(build: dict | None):
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
                            bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
-                           favorites=get_ship_material_favorites(), build=build, readonly=build is not None and not owner)
+                           favorites=get_ship_material_favorites(),
+                           dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)
 
 
 SEARCH_PER_CATEGORY = 30  # get_backlinks()와 동일한 패턴 — 흔한 검색어는 카테고리당

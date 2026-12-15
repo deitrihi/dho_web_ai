@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 강화 칸에 비선호(🚫) 버튼 — 비선호 재료는 추천에서 쓰지 않고 드롭다운 맨 아래 '비선호' 묶음에 보임
+- `dho_webapp.py` 비선호 재료 저장(계정·쿠키, 즐겨찾기 POST가 dislikes도 받음, 즐겨찾기와 상호 배타)
+- `test_ship_builds.py` 비선호 저장 테스트
+- `plan-ship-material-dislike.md`, `checklist-ship-material-dislike.md`, `context-notes-ship-material-dislike.md`, `claude_logs/ship-material-dislike.md` 기록
+
 ## 2026-12-16 | cb2835a
 
 - `templates/ship_build.html` 선박 빌드 실측 입력 칸을 한 번에 하나만 열게(열린 칸이 있으면 다른 줄의 완료·수정·완료 취소를 막음)

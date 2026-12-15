@@ -158,6 +158,24 @@ class ShipBuildTest(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.client(self.a).get("/ship-build/new", base_url=BASE).status_code, 200)
 
+    def test_material_dislikes(self):
+        # 비선호 재료: 즐겨찾기와 같이 계정에 저장, 한 재료는 둘 중 하나만, dislikes를 안 보내면 그대로 둔다
+        c, url = self.client(self.a), "/ship-build/favorites"
+        try:
+            r = c.post(url, json={"ids": [1, 2], "dislikes": [2, 3]}, base_url=BASE).get_json()
+            self.assertEqual(r, {"ids": [1, 2], "dislikes": [3]})
+            r = c.post(url, json={"ids": [1]}, base_url=BASE).get_json()  # 설정 화면처럼 즐겨찾기만 보냄
+            self.assertEqual(r, {"ids": [1], "dislikes": [3]})
+            page = c.get("/ship-build/new", base_url=BASE).get_data(as_text=True)
+            self.assertIn('<script id="ship-material-dislikes" type="application/json">[3]</script>', page)
+        finally:
+            c.post(url, json={"ids": [], "dislikes": []}, base_url=BASE)
+        # 비로그인은 쿠키
+        anon = self.client()
+        r = anon.post(f"/public{url}", json={"ids": [], "dislikes": [7]}, base_url=BASE)
+        self.assertEqual(r.get_json(), {"ids": [], "dislikes": [7]})
+        self.assertIn("ship_material_dislikes=", " ".join(r.headers.getlist("Set-Cookie")))
+
 
 if __name__ == "__main__":
     unittest.main()
