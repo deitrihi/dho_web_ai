@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `plan-ship-enh-start.md`, `checklist-ship-enh-start.md`, `context-notes-ship-enh-start.md`, `claude_logs/ship-enh-start.md` 선박 빌드 중간부터 시작 계획 기록
+
 ## 2026-12-16 | 54badc8
 
 - `dho_webapp.py` 선박 목록에서 주세로돛·부세로돛·주가로돛·부가로돛 열을 빼고 '총 돛수치'(세로돛 + 가로돛, 너도밤나무 체크 시 환산 합) 열 추가
