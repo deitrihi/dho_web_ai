@@ -1819,13 +1819,16 @@ def settings_ship_build():
 
 @app.route("/settings/ship-favorites")
 def settings_ship_favorites():
-    """선박 빌드 재료 즐겨찾기(계정별) — 칸(돛·포문·일반)별로 보여주고 빼기만 한다. 넣기는 선박 빌드 화면의 ☆."""
+    """선박 빌드 재료 즐겨찾기·비선호(계정별) — 칸(돛·포문·일반)별로 보여주고 빼기만 한다. 넣기는 선박 빌드 화면의 ☆·🚫."""
     materials = ship_build_materials(get_db())
     by_id = {m["item_id"]: m for m in materials}
     favorites = [i for i in get_ship_material_favorites() if i in by_id]
+    dislikes = [i for i in get_ship_material_favorites(SHIP_DISLIKES_KEY) if i in by_id]
     orders = ship_material_order.slot_orders(materials, get_ship_material_order(get_db()))
     fav_slots = [(slot, [by_id[i] for i in ids if i in favorites]) for slot, ids in orders.items()]
-    return render_template("settings.html", section="ship_favorites", fav_slots=fav_slots, favorites=favorites)
+    dislike_slots = [(slot, [by_id[i] for i in ids if i in dislikes]) for slot, ids in orders.items()]
+    return render_template("settings.html", section="ship_favorites", fav_slots=fav_slots, favorites=favorites,
+                           dislike_slots=dislike_slots, dislikes=dislikes)
 
 
 @app.route("/settings/ship-build", methods=["POST"])

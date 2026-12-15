@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/settings.html`, `dho_webapp.py` 설정 '재료 즐겨찾기·비선호' 화면에 비선호 목록(칸별, 빼기)
+- `test_ship_builds.py` 설정 화면 비선호 목록 테스트
+- `checklist-ship-material-dislike.md`, `context-notes-ship-material-dislike.md`, `claude_logs/ship-material-dislike.md` 기록
+
 ## 2026-12-16 | 4897a28
 
 - `templates/ship_build.html` 선박 빌드 강화 칸에 비선호(🚫) 버튼 — 비선호 재료는 추천에서 쓰지 않고 드롭다운 맨 아래 '비선호' 묶음에 보임

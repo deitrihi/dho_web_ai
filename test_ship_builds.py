@@ -11,6 +11,7 @@ os.environ.setdefault("ALLOWED_EMAILS", "Editor@Example.com")
 os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
 
 import psycopg
+import psycopg.rows
 
 import dho_webapp
 
@@ -168,6 +169,14 @@ class ShipBuildTest(unittest.TestCase):
             self.assertEqual(r, {"ids": [1], "dislikes": [3]})
             page = c.get("/ship-build/new", base_url=BASE).get_data(as_text=True)
             self.assertIn('<script id="ship-material-dislikes" type="application/json">[3]</script>', page)
+            # 설정 화면은 실제 재료만 칸별로 보인다
+            with psycopg.connect(dho_webapp.DATABASE_URL, row_factory=psycopg.rows.dict_row) as conn:
+                m = dho_webapp.ship_build_materials(conn)[0]  # 선박 빌드가 쓰는 재료(선체는 빠짐)
+            mat, name = m["item_id"], m["name"]
+            c.post(url, json={"ids": [], "dislikes": [mat]}, base_url=BASE)
+            page = c.get("/settings/ship-favorites", base_url=BASE).get_data(as_text=True)
+            self.assertIn(f'aria-label="{name} 비선호에서 빼기"', page)
+            self.assertNotIn("즐겨찾기에서 빼기", page)
         finally:
             c.post(url, json={"ids": [], "dislikes": []}, base_url=BASE)
         # 비로그인은 쿠키
