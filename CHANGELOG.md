@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | cb2835a
 
 - `templates/ship_build.html` 선박 빌드 실측 입력 칸을 한 번에 하나만 열게(열린 칸이 있으면 다른 줄의 완료·수정·완료 취소를 막음)
 - `context-notes-ship-enh-actual.md`, `claude_logs/ship-enh-actual.md` 기록
