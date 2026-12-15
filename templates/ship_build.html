@@ -256,7 +256,8 @@
     #ship-final-applied .enh-bar > div { height: 100%; background: var(--bs-success); }
     #ship-final-applied .enh-bar > div.neg { background: var(--bs-danger); }
     #ship-final-current .enh-bar { height: 4px; margin-top: 2px; background: var(--bs-secondary-bg); border-radius: 2px; overflow: hidden; }
-    #ship-final-current .enh-bar > div { height: 100%; background: var(--bs-success); }
+    #ship-final-current .enh-bar > div { height: 100%; background: var(--bs-success); float: left; }
+    #ship-final-current .enh-bar > div.next { opacity: .35; }
     /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
     #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
     #ship-enh .enh-actual input { width: 5rem; }
@@ -538,7 +539,7 @@
         // 선박 정보 표기: 게임 선박 정보처럼 합한 값만(1750 + 180 → 1930).
         // 선실·포실 강화는 창고(총 적재량)로 넘어가므로 선실·포실 칸은 강화 전 값 그대로(사용자: 선실 -14면 선실 50, 창고 1469)
         // 현재 값: 완료 회차까지만 넣은 지금 게임 선박 정보의 값(표기 방식은 선박 정보 표기와 같다). 완료 회차가 없어도 항상 보인다.
-        // '1856 (140 / 145)' = 값 (실측 + N / 최종까지 남은 + N), 아래 막대는 실측 ÷ 강화 최종 + N, 그 아래 '다음 +60' = 다음 회차 기대치
+        // '1856 (140 / 285)' = 값 (실측 + N / 강화 최종 + N), 아래 막대는 실측(진한)과 다음 회차 기대치(옅은)를 강화 최종 + N에 대해, 그 아래 '다음 +60'
         const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
         const cur = plusOf(sumUpTo(doneCount));
         // 다음 회차(완료 안 한 첫 회차) 재료가 이번에 올려야 할 양 = 그 회차까지 넣었을 때의 + N − 지금 + N(기대값 기준)
@@ -549,17 +550,20 @@
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
-            const got = cur[k] || 0, goal = extra[k] || 0, rest = Math.max(0, goal - got);
+            const got = cur[k] || 0, goal = extra[k] || 0, next = nextPlus[k] - got;
             if (value == null || (!got && !goal)) return td;
-            td.append(` (${got} / ${rest})`);
+            td.append(` (${got} / ${goal})`);
             if (goal > 0) {
               const track = document.createElement("div"), fill = document.createElement("div");
               track.className = "enh-bar";
-              fill.style.width = `${Math.max(0, Math.min(got / goal, 1)) * 100}%`;
-              track.append(fill);
+              const a = Math.max(0, Math.min(got / goal, 1)), b = Math.max(a, Math.min((got + Math.max(0, next)) / goal, 1));
+              fill.style.width = `${a * 100}%`;
+              const nextFill = document.createElement("div");
+              nextFill.className = "next";
+              nextFill.style.width = `${(b - a) * 100}%`;
+              track.append(fill, nextFill);
               td.append(track);
             }
-            const next = nextPlus[k] - got;
             if (k in nextRange && next) {
               const line = document.createElement("div");
               line.className = "small text-body-secondary";
