@@ -2149,8 +2149,10 @@ def refined_list_column(field: dict) -> bool:
 # 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
 REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"},
                      "ship": {"용도", "선박 크기", "최대 조타 숙련도", "건조 일수", "건조 조선 랭크", "건조 조건", "강화 횟수", "기본 강화", "재강화",
-                              "강화 상한"},
+                              "강화 상한", "주세로돛", "부세로돛", "주가로돛", "부가로돛"},
                      "job": {"전직 비용", "추천장"}}
+# 목록에만 있는 합계 열 — (열 이름, 바로 앞 칸, 더할 칸). 너도밤나무 기준이면 환산한 값끼리 더한다
+REFINED_LIST_SUM = {"ship": ("총 돛수치", "가로돛", ("세로돛", "가로돛"))}
 REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}, "job": {"우대 스킬"}}
 # 묶음 값({키: 정수})을 키별 정렬 가능한 열로 나누는 칸 — 열 이름은 '모험 Lv'
 REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]},
@@ -2287,6 +2289,10 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     hide, show = REFINED_LIST_HIDE.get(category, set()), REFINED_LIST_SHOW.get(category, set())
     fields = [f for f in meta["fields"]
               if f["name"] not in hide and (refined_list_column(f) or f["name"] in show)]
+    sum_col = REFINED_LIST_SUM.get(category)
+    if sum_col and (at := next((i + 1 for i, f in enumerate(fields) if f["name"] == sum_col[1]), None)):
+        fields.insert(at, {"name": sum_col[0], "type": "int", "column_type": "integer",
+                           "source": " + ".join(sum_col[2]), "rule": "합계"})
     # 정렬 가능한 칸: 숫자·텍스트·참/거짓(참조 칸은 item_id라 정렬 의미 없음)
     sortable = {f["name"] for f in fields
                 if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
@@ -2303,6 +2309,9 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         if ship_filter["beech"]:
             exprs = {stat: ship_list_filter.beech_expr(stat) for stat in ship_list_filter.BEECH_STATS}
             join = pgsql.SQL('LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = r."기본 재질" ')
+    if sum_col:
+        exprs[sum_col[0]] = pgsql.SQL("({})").format(
+            pgsql.SQL(" + ").join(exprs.get(p) or pgsql.Identifier("r", p) for p in sum_col[2]))
     # 직업 목록 필터(plan-job-list-filter.md) — 조건만 붙인다
     job_filter = job_list_filter.parse(request.args) if category == "job" else None
     if job_filter:
