@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `completion.py` 캐릭터 완료 체크 연결 규칙(퀘스트·보물지도·침몰선·레거시 → 발견물, 테마 → 레거시, 앨범 → 보물지도, 레거시 전부 → 테마)
+- `dho_webapp.py` `character_completions` 테이블, 상세 화면 캐릭터별 완료 상태 계산, POST `/completions`(본인 캐릭터만)
+- `templates/item.html`, `static/completion.js` 퀘스트·침몰선·보물지도·레거시·레거시 테마·메모리얼 앨범·발견물 상세에 '완료' 버튼과 캐릭터 체크 팝업
+- `test_completion.py`(DB 없음), `test_completions.py`(DB) 테스트
+- `Dockerfile` `completion.py` 추가, `CLAUDE.md` DB 없는 테스트 목록에 `test_completion` 추가
+- `plan-character-completion.md`, `checklist-character-completion.md`, `context-notes-character-completion.md`, `claude_logs/캐릭터-완료-체크.md` 기록
+
 ## 2026-12-16 | a8a9212
 
 - `ship_material_order.py` 일반 칸 재료 섹션은 올려 주는(기대값 +) 성능을 깎는 성능보다 먼저 봄(금고 선실 → 창고 등 11개)

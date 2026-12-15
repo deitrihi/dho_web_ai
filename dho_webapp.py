@@ -44,6 +44,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
+import completion
 import refined_db
 import refined_edit
 import refined_index
@@ -188,6 +189,14 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS game_accounts_user_idx ON game_accounts (user_id, id)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS game_characters_account_idx ON game_characters (account_id, id)")
+    # 캐릭터별 완료 체크(plan-character-completion.md) — 직접 체크한 항목만 둔다. 연결 완료(퀘스트 → 발견물 등)는
+    # 볼 때 completion.py로 계산한다. 항목은 items_core item_id(재크롤링에도 유지)라 FK를 걸지 않는다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS character_completions ("
+        "character_id INTEGER NOT NULL REFERENCES game_characters(id) ON DELETE CASCADE, "
+        "category TEXT NOT NULL, item_id INTEGER NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
+        "PRIMARY KEY (character_id, category, item_id))"
+    )
     # 교역품 100% 시세 매각 단가(plan-sell-price.md) — sell_price_app이 매각 화면 OCR 결과를 API로 넣는다.
     # 항구·교역품은 items_core item_id(재크롤링에도 유지), 문화권은 저장 시점 항구의 문화권. 같은 항구·품목은 최신 관측으로 덮어쓴다.
     _init_conn.execute(
@@ -1696,6 +1705,107 @@ def game_character_delete(character_id):
         (character_id, current_user()["id"]),
     )
     return _back_to_accounts()
+
+
+def completion_parents(db: psycopg.Connection, category: str, item_id: int) -> list[tuple[str, int]]:
+    """이 항목을 함께 완료로 만드는 항목(정제 데이터, completion.py 설명 참고)."""
+    if category == "discovery":
+        rows = db.execute(
+            "SELECT 'quest' AS c, item_id FROM refined.quest WHERE \"발견물\" = %(id)s "
+            "UNION ALL SELECT 'treasureMap', item_id FROM refined.\"treasureMap\" WHERE \"발견물\" = %(id)s "
+            "UNION ALL SELECT 'shipwreck', item_id FROM refined.shipwreck WHERE \"발견물\" = %(id)s "
+            "UNION ALL SELECT 'legacy', item_id FROM refined.legacy WHERE \"발견물\" = %(id)s ORDER BY 1, 2",
+            {"id": item_id},
+        )
+    elif category == "legacy":
+        rows = db.execute(
+            "SELECT 'legacyTheme' AS c, \"테마\" AS item_id FROM refined.legacy WHERE item_id = %s AND \"테마\" IS NOT NULL",
+            (item_id,),
+        )
+    elif category == "treasureMap":
+        rows = db.execute(
+            "SELECT 'memorialAlbum' AS c, item_id FROM refined.\"memorialAlbum\" WHERE \"항목\" @> %s ORDER BY item_id",
+            (Jsonb([{"아이템": {"category": "treasureMap", "item_id": item_id}}]),),
+        )
+    else:
+        return []
+    return [(r["c"], r["item_id"]) for r in rows]
+
+
+def character_completion(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
+    """상세 화면 '완료' 팝업 — 로그인 사용자의 캐릭터별 완료 상태. 대상 카테고리가 아니거나 비로그인·공개 화면이면 None."""
+    user = current_user()
+    if category not in completion.CATEGORIES or user is None or public_mode():
+        return None
+    chars = db.execute(
+        "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
+        "JOIN game_accounts a ON a.id = c.account_id WHERE a.user_id = %s ORDER BY a.id, c.id",
+        (user["id"],),
+    ).fetchall()
+    order = {s: i for i, s in enumerate(GAME_SERVERS)}
+    chars.sort(key=lambda c: (c["account_id"], order.get(c["server"], len(order)), c["id"]))
+    key = (category, item_id)
+    srcs = completion.sources(lambda c, i: completion_parents(db, c, i), key)
+    parts = [("legacy", r["item_id"]) for r in db.execute(
+        "SELECT item_id FROM refined.legacy WHERE \"테마\" = %s ORDER BY item_id", (item_id,)
+    )] if category == "legacyTheme" else []
+    keys = {key, *srcs, *parts}
+    done = {c["id"]: set() for c in chars}
+    if chars:
+        for r in db.execute(
+            "SELECT character_id, category, item_id FROM character_completions "
+            "WHERE character_id = ANY(%s) AND category = ANY(%s) AND item_id = ANY(%s)",
+            (list(done), list({k[0] for k in keys}), list({k[1] for k in keys})),
+        ):
+            if (r["category"], r["item_id"]) in keys:
+                done[r["character_id"]].add((r["category"], r["item_id"]))
+    names = {}
+    if srcs:
+        for r in db.execute(
+            "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE item_id = ANY(%s)",
+            ([i for _, i in srcs],),
+        ):
+            names[(r["category"], r["item_id"])] = r["name"]
+    labels = {c: get_category_label(db, c) for c in {s[0] for s in srcs}}
+    for c in chars:
+        st = completion.status(key, done[c["id"]], srcs, parts)
+        st["via"] = [{"label": labels[s[0]], "name": names.get(s, str(s[1])),
+                      "url": url_for("item_detail", category=s[0], item_id=s[1])} for s in st["via"]]
+        c.update(st)
+    return {"characters": chars, "done_count": sum(c["done"] for c in chars), "parts_count": len(parts)}
+
+
+@app.route("/completions", methods=["POST"])
+def completion_toggle():
+    """완료 팝업 체크박스 — {character_id, category, item_id, done}. 본인 캐릭터가 아니면 404."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    character_id, category, item_id, done = (body.get(k) for k in ("character_id", "category", "item_id", "done"))
+    if (category not in completion.CATEGORIES or not isinstance(done, bool)
+            or not all(isinstance(v, int) and not isinstance(v, bool) for v in (character_id, item_id))):
+        abort(400)
+    db = get_db()
+    if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone() is None:
+        abort(404)
+    if db.execute(
+        "SELECT 1 FROM game_characters c JOIN game_accounts a ON a.id = c.account_id WHERE c.id = %s AND a.user_id = %s",
+        (character_id, user["id"]),
+    ).fetchone() is None:
+        abort(404)
+    wdb = get_write_db()
+    try:
+        if done:
+            wdb.execute("INSERT INTO character_completions (character_id, category, item_id) VALUES (%s, %s, %s) "
+                        "ON CONFLICT DO NOTHING", (character_id, category, item_id))
+        else:
+            wdb.execute("DELETE FROM character_completions WHERE character_id = %s AND category = %s AND item_id = %s",
+                        (character_id, category, item_id))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return "", 204
 
 
 @app.route("/settings/users")
@@ -4611,6 +4721,7 @@ def item_detail(category, item_id):
         refined=refined,
         backlinks=get_backlinks(db, category, item_id),
         has_goal_guide=goal_guide_available(db, category, item_id),
+        completion=character_completion(db, category, item_id),
         wiki_url=f"{WIKIJS_PUBLIC_URL}/{wiki_comments.LOCALE}/{wiki_comments.page_path(category, item_id)}",
         comments=comments,
         wiki_comments_failed=wiki_list is None,

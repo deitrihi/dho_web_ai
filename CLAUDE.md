@@ -34,7 +34,7 @@ DB 없이 되는 테스트(claude.ai 등):
 
 ```bash
 pip install -r requirements.txt
-python -m unittest test_compare test_goal_guide test_linked_amounts test_produce_cargo test_quest_chain \
+python -m unittest test_compare test_completion test_goal_guide test_linked_amounts test_produce_cargo test_quest_chain \
   test_list_filter test_refined_edit test_ship_enh_recommend test_ship_list_filter test_ship_material_order test_ship_sail test_structured_parse test_sync test_wiki_comments test_wiki_refine
 ```
 

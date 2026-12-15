@@ -45,6 +45,50 @@
         </div>
         <script src="{{ url_for('static', filename='quest_route_popup.js') }}" defer></script>
       {% endif %}
+      {% if completion %}
+        {# 캐릭터별 완료 체크(plan-character-completion.md) — 체크박스는 static/completion.js가 바로 저장 #}
+        <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#completion-modal">
+          완료 <span class="badge text-bg-success" data-completion-count>{{ completion.done_count }}/{{ completion.characters | length }}</span>
+        </button>
+        <div class="modal fade" id="completion-modal" tabindex="-1" aria-labelledby="completion-title" aria-hidden="true"
+             data-completion-url="{{ url_for('completion_toggle') }}" data-category="{{ item['category'] }}" data-item-id="{{ item['item_id'] }}">
+          <div class="modal-dialog modal-dialog-scrollable">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h2 class="modal-title h6" id="completion-title">{{ item['name'] or item['title'] }} 완료 캐릭터</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+              </div>
+              <div class="modal-body">
+                {% if completion.characters %}
+                  <ul class="list-group">
+                    {% for c in completion.characters %}
+                      {% set derived = c.via or c.parts_done %}
+                      <li class="list-group-item" data-completion-row data-derived="{{ 1 if derived else 0 }}">
+                        <div class="form-check mb-0">
+                          <input class="form-check-input" type="checkbox" id="completion-{{ c.id }}" value="{{ c.id }}"
+                                 {% if c.done %}checked{% endif %} {% if derived and not c.explicit %}disabled{% endif %}>
+                          <label class="form-check-label" for="completion-{{ c.id }}">{{ c.server }} · {{ c.name }}
+                            <span class="small text-body-secondary">({{ c.account_name }})</span></label>
+                        </div>
+                        {% if c.via %}
+                          <div class="small text-body-secondary ms-4">{% for v in c.via %}{{ v.label }} <a href="{{ v.url }}">{{ v.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %} 완료로 완료</div>
+                        {% endif %}
+                        {% if c.parts_done %}
+                          <div class="small text-body-secondary ms-4">레거시 {{ completion.parts_count }}개를 모두 완료</div>
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                  <p class="small text-danger mt-2 mb-0 d-none" data-completion-error>저장하지 못했습니다. 다시 시도하세요.</p>
+                {% else %}
+                  <p class="mb-0">등록한 캐릭터가 없습니다. <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.</p>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        </div>
+        <script src="{{ url_for('static', filename='completion.js') }}" defer></script>
+      {% endif %}
     </div>
     <div class="card-body">
       {% if item['description'] %}
