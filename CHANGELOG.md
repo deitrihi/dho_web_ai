@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-15 | fc38d6f
 
 - `draft_ship_schema.py` 선박 정제 칸 주세로돛·부세로돛·주가로돛·부가로돛(너도밤나무 기준, 공지 6척은 공지 값, 나머지 부돛 0·주돛 역산), 기본 재질 돛 배율을 읽는 prepare_ship
 - `build_refined_ship.py` prepare_ship 사용
