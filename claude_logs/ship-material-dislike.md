@@ -12,3 +12,8 @@
 - 행동: `dho_webapp.py` settings_ship_favorites가 비선호 칸별 목록을 넘김, `templates/settings.html` 비선호 카드·메뉴 이름 '재료 즐겨찾기·비선호'·빼기 스크립트를 두 목록 공용으로, `test_ship_builds.py` 확인 추가.
 - 검증: 로컬 DB 전체 테스트 318개 통과. jsdom에서 비선호 빼기 → {ids 유지, dislikes에서 뺌}, 즐겨찾기 빼기 → 해당 목록만.
 - 미해결: 실제 브라우저로는 못 봄. main 병합·배포 안 함.
+
+## 2026-12-16 (병합·배포)
+- 요청: main 병합과 webapp 배포.
+- 행동: 2026-12-15 브랜치(실측 입력 칸 하나만 열기, 비선호 버튼, 설정 비선호 목록)를 main에 fast-forward 병합하고 push, GitHub Actions "NAS 배포"(webapp) 실행.
+- 미해결: 운영 DB의 정제 재적재(주돛·부돛 칸) 여부는 확인하지 않음.

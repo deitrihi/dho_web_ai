@@ -19,3 +19,6 @@
 - 결정과 이유: context-notes-ship-enh-actual.md 2026-12-16. 입력 칸을 하나로 제한하는 것이 가장 작은 수정.
 - 검증: 로컬 DB로 렌더링한 화면을 jsdom에서 클릭(1회차 완료 → 2회차 열면 1회차 수정·완료 취소 숨김, 1회차 수정 열면 2회차 ✓ 꺼짐). DB 없는 테스트 136개, test_ship_builds 7개 통과.
 - 미해결: 실제 브라우저로는 못 봄. main 병합·배포 안 함.
+
+## 2026-12-16 (병합·배포)
+- 실측 입력 칸 하나만 열기 수정을 main에 병합하고 webapp 배포(claude_logs/ship-material-dislike.md 병합 기록과 같은 배포).
