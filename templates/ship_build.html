@@ -258,6 +258,9 @@
     /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
     #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
     #ship-enh .enh-actual input { width: 5rem; }
+    #ship-enh .enh-done { width: 1.6rem; height: 1.6rem; padding: 0; line-height: 1; font-weight: 700; }
+    #ship-enh .enh-done.is-done { pointer-events: none; }
+    #ship-enh .enh-done:disabled:not(.is-done) { opacity: .35; }
     #ship-final-applied .enh-bar > div { float: left; }
     #ship-final-applied .enh-bar > div.plan { opacity: .35; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
@@ -695,14 +698,16 @@
         remove.className = "btn btn-link btn-sm p-0 small link-danger enh-remove";
         remove.textContent = "삭제";
         remove.addEventListener("click", () => { row.remove(); numberEnh(); renderFinal(); });
-        // 실측: 완료(다음 회차만), 수정·완료 취소(완료한 마지막 회차만). 실측 칸과 결과 줄은 actual 상자
+        // 실측: 줄 맨 앞 체크 버튼으로 완료(다음 회차만 누를 수 있음, 완료한 회차는 채운 체크),
+        // 수정·완료 취소(완료한 마지막 회차만). 실측 칸과 결과 줄은 actual 상자
         const badge = document.createElement("span");
         badge.className = "badge text-bg-success enh-badge d-none";
         badge.textContent = "실측";
         const done = document.createElement("button");
         done.type = "button";
-        done.className = "btn btn-link btn-sm p-0 small enh-done";
-        done.textContent = "완료";
+        done.className = "btn btn-sm btn-outline-secondary enh-done";
+        done.textContent = "✓";
+        done.setAttribute("aria-label", "강화 완료");
         done.addEventListener("click", () => openActual(row));
         const edit = document.createElement("button");
         edit.type = "button";
@@ -716,7 +721,7 @@
         undo.addEventListener("click", () => { setDone(row, null); renderFinal(); });
         const actual = document.createElement("div");
         actual.className = "col-12 small enh-actual";
-        title.append(name, badge, reset, remove, done, edit, undo);
+        title.append(done, name, badge, reset, remove, edit, undo);
         row.append(title, ...ENH_SLOTS.map(([label, slot]) => enhSlot(label, slot)), actual);
         enhList.append(row);
         numberEnh();
@@ -732,7 +737,15 @@
           row.querySelector(".enh-remove").classList.toggle("d-none", i < base || isDone);
           row.querySelector(".enh-reset").classList.toggle("d-none", isDone);
           row.querySelector(".enh-badge").classList.toggle("d-none", !isDone);
-          row.querySelector(".enh-done").classList.toggle("d-none", ro || i !== firstOpen || !!row.querySelector(".enh-actual form"));
+          // 체크: 완료한 회차는 채운 초록, 다음 회차는 누를 수 있는 초록 테두리, 그 뒤 회차는 흐린 회색(누를 수 없음)
+          const check = row.querySelector(".enh-done"), canDone = !ro && i === firstOpen && !row.querySelector(".enh-actual form");
+          check.classList.toggle("d-none", ro && !isDone);
+          check.classList.toggle("btn-success", isDone);
+          check.classList.toggle("btn-outline-success", canDone);
+          check.classList.toggle("btn-outline-secondary", !isDone && !canDone);
+          check.classList.toggle("is-done", isDone);
+          check.disabled = !canDone && !isDone;
+          check.title = isDone ? "강화 완료함(실측 입력됨)" : canDone ? "게임에서 이 회차 강화를 마쳤으면 눌러 실측값을 적어요" : "앞 회차를 먼저 완료해 주세요";
           const lastDone = isDone && !(rows[i + 1] && rows[i + 1].dataset.done);
           row.querySelector(".enh-edit").classList.toggle("d-none", ro || !lastDone);
           row.querySelector(".enh-undo").classList.toggle("d-none", ro || !lastDone);
