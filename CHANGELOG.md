@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `draft_ship_schema.py` 선박 정제 칸 주세로돛·부세로돛·주가로돛·부가로돛(너도밤나무 기준, 공지 6척은 공지 값, 나머지 부돛 0·주돛 역산), 기본 재질 돛 배율을 읽는 prepare_ship
+- `build_refined_ship.py` prepare_ship 사용
+- `dho_webapp.py` 선박 빌드 조회에 주돛·부돛 칸(재적재 전에는 null)
+- `static/ship_sail.js`, `templates/ship_build.html` 정제 칸이 있으면 돛을 정확히 계산, 없으면 범위. 시드는 정제 규칙으로 옮김
+- `test_ship_sail.py` 정제 칸 규칙 테스트 추가, 새 계산 방식으로 변경
+- `plan-ship-sail-parts.md`, `checklist-ship-sail-parts.md`, `context-notes-ship-sail-parts.md`, `claude_logs/선박-돛-주돛-부돛.md` 2단계 기록
+
 ## 2026-12-15 | 6435cb2
 
 - `dho_webapp.py` 목표 공략 한눈에 보기를 저장 종류에서 뺌(사용자 결정), 이미 저장·공유한 한눈에 보기 항목은 이름표만 남겨 열리게

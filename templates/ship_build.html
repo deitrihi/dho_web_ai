@@ -333,8 +333,8 @@
         const beech = document.getElementById("ship-selected-beech");
         beech.replaceChildren(cell("너도밤나무 (100%)"), ...STATS.map((k) => {
           const pct = s[k + "(%)"];
-          // 세로돛·가로돛은 주돛·부돛으로 나눠 역산한다(static/ship_sail.js)
-          if (SAILS.includes(k) && pct) return cell(rangeText(shipSail.sailRange(s.name, k, s[k], pct, 100)));
+          // 세로돛·가로돛은 정제 데이터의 주돛·부돛으로 계산한다(없으면 역산 범위, static/ship_sail.js)
+          if (SAILS.includes(k) && pct) return cell(rangeText(shipSail.sailRange(s, k, pct, 100)));
           return cell(pct && s[k] != null ? Math.round(s[k] * 100 / pct) : s[k]);
         }));
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
@@ -477,12 +477,12 @@
         // 선실·포실·창고는 모든 줄이 적재 변경 뒤 값(rooms)에서 시작한다(사용자 2026-12-15, 인게임 강화 창과 같게).
         // '선박 정보 표기' 줄만(toCargo) 선실·포실 강화를 총 적재량으로 보고 창고 시작 값에 더한다(사용자: 선실 -14면 창고 1469).
         // 창고 강화치(+ N)와 창고 상한에는 넣지 않는다 — plus는 그 줄에서 쓰는 강화 값(상한까지 extra)
-        // 세로돛·가로돛은 주돛·부돛을 모르면 1 차이가 날 수 있어 [최소, 최대]로 돌려준다(다른 성능은 둘이 같다)
+        // 세로돛·가로돛은 주돛·부돛 칸이 없으면 1 차이가 날 수 있어 [최소, 최대]로 돌려준다(다른 성능은 둘이 같다)
         const startValue = (k, plus, toCargo = false) => {
           const pct = s[k + "(%)"];
           if (s[k] == null) return null;
           const base = pct ? s[k] * 100 / pct : s[k], applied = mat[k + "(%)"] || pct || 100;
-          if (SAILS.includes(k) && pct) return shipSail.sailRange(s.name, k, s[k], pct, applied);
+          if (SAILS.includes(k) && pct) return shipSail.sailRange(s, k, pct, applied);
           const start = k in rooms ? rooms[k] + (k === "창고" && toCargo ? (plus["선실"] || 0) + (plus["포실"] || 0) : 0)
             : k === "선회" ? s[k] + turnDelta(s[k], capPct)
             : Math.round(base * applied / 100);

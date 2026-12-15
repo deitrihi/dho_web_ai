@@ -9,8 +9,7 @@
 같은 refined.item_acquisitions에 선박 그룹 카테고리 행만 바꿔 넣는다.
 """
 from build_refined_item import ACQ_FIELD, write_acquisitions
-from draft_item_schema import load_recipe_made
-from draft_ship_schema import ACQ_CATEGORIES, GROUP, SCHEMA
+from draft_ship_schema import ACQ_CATEGORIES, GROUP, SCHEMA, prepare_ship
 from pg_conn import connect
 from refined_db import write_group
 from schema_draft import group_categories, load_items
@@ -18,7 +17,7 @@ from schema_draft import group_categories, load_items
 
 def main() -> None:
     db = connect()
-    load_recipe_made(db)  # 레시피 생산 획득처 보완용
+    prepare_ship(db)  # 레시피 생산 획득처 보완 + 기본 재질 돛 배율(주돛 역산)
     slugs = [s for s, _ in group_categories(db, GROUP)]
     items = load_items(db, slugs)
     schema = {slug: ([f for f in fields if f.name != ACQ_FIELD], rels) for slug, (fields, rels) in SCHEMA.items()}

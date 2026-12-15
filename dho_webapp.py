@@ -1109,6 +1109,8 @@ def ship_build_editor(build: dict | None):
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
         's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", '
+        # 주돛·부돛(너도밤나무 기준)은 정제를 다시 적재하기 전엔 칸이 없어 jsonb로 읽는다(없으면 null → 화면은 범위 표시)
+        + ", ".join(f"(to_jsonb(s)->>'{c}')::int AS \"{c}\"" for c in ("주세로돛", "부세로돛", "주가로돛", "부가로돛")) + ", "
         'mi.name AS "기본 재질", m."내구도(%)", m."세로돛(%)", m."가로돛(%)" FROM refined.ship s '
         "JOIN items_core ic ON ic.category = 'ship' AND ic.item_id = s.item_id "
         'LEFT JOIN refined."shipBaseMaterial" m ON m.item_id = s."기본 재질" '

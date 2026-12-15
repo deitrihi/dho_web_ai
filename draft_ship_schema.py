@@ -16,7 +16,8 @@ from draft_item_schema import (
     seller_pairs,
 )
 from schema_draft import (
-    Field, Item, ParseError, Relation, amount, build_report, cell, many_links, one_link, plain_int, ref, safe, table_links,
+    Field, Item, ParseError, Relation, amount, build_report, cell, load_items, many_links, one_link, plain_int, ref, safe,
+    table_links,
 )
 
 OUTPUT = sys.argv[1] if len(sys.argv) > 1 else "정제-스키마-초안-선박.md"
@@ -29,6 +30,8 @@ DECISIONS = [
     "소형2 80, 중형 120, 대형1 160, 대형2 200)은 '최대 조타 숙련도' 칸으로 둔다(2026-11-14 사용자 제공).",
     "기본 성능·적재는 숫자 칸, 강화 상한·부품 슬롯·그레이드 누적 수치는 묶음 값({성능: 값}).",
     "선박재료 성능 'n ~ m'은 최소/최대값이고, 강화에 따른 기대값은 기본이 중간값 → {최소, 최대, 기대}(사용자 확인).",
+    "주세로돛·부세로돛·주가로돛·부가로돛(너도밤나무 100% 기준): 대만 공식 공지에 주돛·부돛이 나온 6척은 공지 값, "
+    "나머지는 부돛 0, 주돛은 기본 재질 값에서 역산한 합계(5의 배수 우선)(2026-12-15 사용자 결정, context-notes-ship-sail-parts.md).",
 ]
 OPEN_QUESTIONS: list[str] = []
 
@@ -261,6 +264,58 @@ def grade_boosts(item: Item):
 SIZE_HELM = {"소형1": 40, "소형2": 80, "중형": 120, "대형1": 160, "대형2": 200}
 
 SHIP_STATS = ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑"]
+
+# 주돛·부돛을 알 수 있는 선박의 너도밤나무(100%) 기준 [주, 부] — 대만 공식 상품 공지(2018~2019, 인벤 Meninblack 글이 인용)
+SAIL_PARTS = {
+    "특수 용선C3": {"세로돛": (170, 45), "가로돛": (195, 120)},
+    "특수 나폴리탄 갤리스": {"세로돛": (125, 120), "가로돛": (110, 0)},
+    "특수 용선C2": {"세로돛": (130, 0), "가로돛": (150, 110)},
+    "로얄 나폴리탄 갤리스": {"세로돛": (130, 125), "가로돛": (115, 0)},
+    "개량 개조 오스만 갤리온": {"세로돛": (165, 105), "가로돛": (200, 190)},
+    "개량 어드벤처·갤리": {"세로돛": (145, 115), "가로돛": (120, 90)},
+}
+SAIL_SOURCE = "대만 공식 공지·기본 재질 배율 역산"  # 원본 속성·표와 짝이 없어 상세 화면 끝에 따로 보인다
+BASE_SAIL_PCT: dict[int, dict[str, int]] = {}  # 기본 재질 item_id → {세로돛: %, 가로돛: %} (prepare_ship이 채움)
+
+
+def prepare_ship(db) -> None:
+    """파싱 전 참조표: 레시피 생산 획득처 + 기본 재질의 돛 배율(주돛 역산용)."""
+    load_recipe_made(db)
+    for b in load_items(db, ["shipBaseMaterial"])["shipBaseMaterial"].values():
+        pcts = {k: int(m.group(1)) for k in ("세로돛", "가로돛") if (m := re.fullmatch(r"(\d+) %", b.text(k) or ""))}
+        BASE_SAIL_PCT[b.item_id] = pcts
+
+
+def sail_total(d: int, pct: int) -> int:
+    """기본 재질 pct%에서 보이는 돛 d → 너도밤나무(100%) 기준 합계. 인게임은 주돛·부돛을 따로 내림해 더하므로
+    둘 다 5의 배수인 나눔으로 d가 나오는 합계를 고르고(static/ship_sail.js 후보와 같은 가정), 그중 부돛 0으로도 d가 나오는 것을
+    먼저 쓴다. 5의 배수 후보가 없으면 부돛 0으로 d가 나오는 정수, 그것도 없으면 반올림."""
+    if pct == 100:
+        return d
+    show = lambda a: a * pct // 100  # noqa: E731
+    lo, hi = d * 100 // pct - 5, -(-(d + 2) * 100 // pct) + 5
+    totals = sorted({t for t in range(max(0, lo - lo % 5), hi + 1, 5) for a in range(0, t // 2 + 1, 5)
+                     if show(t - a) + show(a) == d})
+    exact = [t for t in totals if show(t) == d]
+    if exact or totals:
+        return (exact or totals)[0]
+    near = sorted((t for t in range(max(0, lo), hi + 1) if show(t) == d), key=lambda t: abs(t - d * 100 / pct))
+    return near[0] if near else (d * 200 // pct + 1) // 2
+
+
+def sail_part(k: str, main: bool):
+    """주돛(main) 또는 부돛 칸. 공지 6척은 공지 값, 나머지는 주돛 = 역산 합계, 부돛 = 0."""
+    def fn(item: Item):
+        if item.name in SAIL_PARTS:
+            return SAIL_PARTS[item.name][k][0 if main else 1]
+        d = table_stat("기본 성능", k)(item)
+        base = one_link(item, "기본 재질", "shipBaseMaterial")
+        pct = BASE_SAIL_PCT.get(base["item_id"], {}).get(k) if base else None
+        if d is None or pct is None:
+            return None
+        return sail_total(d, pct) if main else 0
+    return fn
+
 SHIP_LOAD = ["선실", "필요 선원", "포실", "창고"]
 
 SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
@@ -281,6 +336,9 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("기본 강화", "int", "강화 횟수", "→ 5", lambda i: (upgrades(i) or {}).get("기본")),
             Field("재강화", "int", "강화 횟수", "→ 2", lambda i: (upgrades(i) or {}).get("재강화")),
             *[Field(s, "int", f"기본 성능 표 · {s}", "정수", table_stat("기본 성능", s)) for s in SHIP_STATS],
+            *[Field(f"{p}{k}", "int", SAIL_SOURCE, "너도밤나무(100%) 기준. 공지 6척은 공지 값, 나머지는 부돛 0·주돛은 "
+                    "기본 재질 값에서 역산한 합계(5의 배수 우선)", sail_part(k, p == "주"))
+              for k in ("세로돛", "가로돛") for p in ("주", "부")],
             *[Field(s, "int", f"적재 표 · {s}", "정수", table_stat("적재", s)) for s in SHIP_LOAD],
             Field("강화 상한", "성능{}", "강화 상한 ? 표", "{성능: 상한}", table_stats("강화 상한 ?")),
             Field("부품 슬롯", "부품{}", "선박 부품 표", "{보조돛: 1, 선측포: 1, …}", table_stats("선박 부품")),
@@ -473,7 +531,7 @@ def ship_sections(items) -> list[str]:
 def main() -> None:
     build_report(GROUP, SCHEMA, OUTPUT, "draft_ship_schema.py", DECISIONS, OPEN_QUESTIONS,
                  extra_slugs=("sellerNpc", "equipment", "equippedEffect"), extra_sections=ship_sections,
-                 prepare=load_recipe_made)
+                 prepare=prepare_ship)
 
 
 if __name__ == "__main__":

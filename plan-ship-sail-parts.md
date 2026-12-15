@@ -13,3 +13,10 @@
 - `static/ship_sail.js`: 계산만 하는 함수(`sailRange`)와 6척 시드.
 - `templates/ship_build.html`: 너도밤나무 줄과 최종 결과 세 줄의 세로돛·가로돛에 사용.
 - `test_ship_sail.py`: node로 확인.
+
+## 2단계: 정제 데이터에 주돛·부돛 칸(사용자 결정 2026-12-15)
+- `refined.ship`에 정수 칸 주세로돛·부세로돛·주가로돛·부가로돛(너도밤나무 100% 기준)을 `draft_ship_schema.py` 규칙으로 만든다(재적재 때 테이블을 새로 만들므로 ALTER 없음).
+- 공지 6척은 공지 값(시드를 JS에서 정제 규칙으로 옮김). 나머지는 부돛 0, 주돛 = 기본 재질 값에서 역산한 합계(5의 배수 우선).
+- `dho_webapp.py` 선박 빌드 조회가 새 칸을 읽고(칸이 없어도 실패하지 않게 jsonb로), `static/ship_sail.js`는 칸이 있으면 정확히, 없으면 예전처럼 범위.
+- 수정 화면은 `refined.fields`를 그대로 보여 주므로 칸이 자동으로 생긴다(`refined_edit.py` 변경 없음).
+- 반영: main 병합 → NAS 배포(webapp) → 운영 DB `refined.ship` 백업 → `build_refined_ship.py`.
