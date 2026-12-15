@@ -757,21 +757,24 @@
           row.classList.toggle("enh-entering", !!row.querySelector(".enh-actual form"));
           const ro = document.getElementById("ship-build-form").disabled;  // 남의 빌드(읽기 전용)는 실측 버튼을 숨긴다
           const firstOpen = rows.findIndex((r) => !r.dataset.done);
+          // 실측 입력 칸은 한 번에 하나만 연다 — 열린 칸이 있으면 다른 줄의 완료·수정·완료 취소를 막는다
+          // (두 칸이 열리면 뒤 회차 증가분이 고치기 전 앞 회차 값으로 계산된다)
+          const entering = rows.find((r) => r.querySelector(".enh-actual form")), busy = !!entering && entering !== row;
           row.querySelector(".enh-remove").classList.toggle("d-none", i < base || isDone);
           row.querySelector(".enh-reset").classList.toggle("d-none", isDone);
           row.querySelector(".enh-badge").classList.toggle("d-none", !isDone);
           // 체크: 완료한 회차는 채운 초록, 다음 회차는 누를 수 있는 초록 테두리, 그 뒤 회차는 흐린 회색(누를 수 없음)
-          const check = row.querySelector(".enh-done"), canDone = !ro && i === firstOpen && !row.querySelector(".enh-actual form");
+          const check = row.querySelector(".enh-done"), canDone = !ro && i === firstOpen && !entering;
           check.classList.toggle("d-none", ro && !isDone);
           check.classList.toggle("btn-success", isDone);
           check.classList.toggle("btn-outline-success", canDone);
           check.classList.toggle("btn-outline-secondary", !isDone && !canDone);
           check.classList.toggle("is-done", isDone);
           check.disabled = !canDone && !isDone;
-          check.title = isDone ? "강화 완료함(실측 입력됨)" : canDone ? "게임에서 이 회차 강화를 마쳤으면 눌러 실측값을 적어요" : "앞 회차를 먼저 완료해 주세요";
+          check.title = isDone ? "강화 완료함(실측 입력됨)" : canDone ? "게임에서 이 회차 강화를 마쳤으면 눌러 실측값을 적어요" : busy && i === firstOpen ? "열려 있는 실측 입력을 먼저 마쳐 주세요" : "앞 회차를 먼저 완료해 주세요";
           const lastDone = isDone && !(rows[i + 1] && rows[i + 1].dataset.done);
-          row.querySelector(".enh-edit").classList.toggle("d-none", ro || !lastDone);
-          row.querySelector(".enh-undo").classList.toggle("d-none", ro || !lastDone);
+          row.querySelector(".enh-edit").classList.toggle("d-none", ro || !lastDone || busy);
+          row.querySelector(".enh-undo").classList.toggle("d-none", ro || !lastDone || busy);
         });
       }
       function resetEnh() {
