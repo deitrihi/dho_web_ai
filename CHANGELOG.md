@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | c9f6137
 
 - `templates/settings.html`, `dho_webapp.py` 설정 '재료 즐겨찾기·비선호' 화면에 비선호 목록(칸별, 빼기)
 - `test_ship_builds.py` 설정 화면 비선호 목록 테스트
