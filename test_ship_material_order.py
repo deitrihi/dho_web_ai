@@ -52,6 +52,18 @@ class GeneralCategoryTest(unittest.TestCase):
         self.assertEqual(cat(), "내구도")
         self.assertEqual(cat("내구도", "선회", base=3), "재질")  # 기본 재질이 있으면 성능과 상관없이 재질
 
+    def test_raised_stat_before_lowered_stat(self):
+        # 기대값이 +인 성능이 먼저(실제 재료 값)
+        cat = lambda **stats: general_category({"성능 범위": {k: {"기대": v} for k, v in stats.items()}})
+        self.assertEqual(cat(선실=-2, 창고=6), "창고")  # 금고
+        self.assertEqual(cat(선회=-1, 포실=4), "포실")  # 납포탄
+        self.assertEqual(cat(선회=-1, 조력=4), "조력")  # 특수 주문 대형 노
+        self.assertEqual(cat(선회=-1, 장갑=1, 내구도=20), "장갑")  # 선미회랑
+        self.assertEqual(cat(창고=-2, 내구도=20), "내구도")  # 선체 격벽판
+        self.assertEqual(cat(선실=4, 창고=-2), "선실")  # 오락실 — 원래대로
+        self.assertEqual(cat(장갑=2, 가로돛=-5, 세로돛=-5), "장갑")  # 목재 가공
+        self.assertEqual(cat(창고=-2), "창고")  # 올려 주는 성능이 없으면 예전처럼
+
 
 class ParseSavedTest(unittest.TestCase):
     def test_valid(self):

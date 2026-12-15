@@ -12,10 +12,17 @@ GENERAL_CATEGORIES = ["내구도"] + [name for name, _ in GENERAL_STATS] + ["재
 
 
 def general_category(m: dict) -> str:
-    """일반 칸 재료의 세부 카테고리."""
+    """일반 칸 재료의 세부 카테고리. 올려 주는(기대값 +) 성능을 깎는 성능보다 먼저 본다
+    (금고: 선실 -2·창고 +6 → 창고). 올려 주는 성능이 내구도뿐이면 내구도, 하나도 없으면 성능이 있는 순서대로."""
     if m.get("선박 기본 재질") is not None:
         return "재질"
     stats = m.get("성능 범위") or {}
+    up = lambda k: k in stats and ((stats[k] or {}).get("기대") or 0) > 0  # noqa: E731
+    for name, keys in GENERAL_STATS:
+        if any(up(k) for k in keys):
+            return name
+    if up("내구도"):
+        return "내구도"
     for name, keys in GENERAL_STATS:
         if any(k in stats for k in keys):
             return name
