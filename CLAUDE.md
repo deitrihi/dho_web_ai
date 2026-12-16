@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 대항해시대 온라인 DB 아카이브 — 웹사이트(Flask), AI 챗봇(Next.js, `chat/`), 위키(Wiki.js).
-구성과 데이터 파이프라인은 `README.md`, 남은 일은 `NEXT_STEPS.md`를 먼저 본다.
+구성과 데이터 파이프라인은 `README.md`를 먼저 본다.
 
 **이 저장소는 public이다.** 비밀값, 서버 주소, 계정, 이메일을 코드, 문서, 로그, 커밋 메시지에 적지 않는다.
 

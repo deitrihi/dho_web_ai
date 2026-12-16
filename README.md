@@ -165,6 +165,6 @@ postgres/init.sql                     PostgreSQL 최초 기동 시 pgvector/pg_t
 Dockerfile, docker-compose.yml,       배포 (postgres/webapp/chat/wikijs 4개 서비스)
 deploy.sh, deploy.config.example
 
-NEXT_STEPS.md, checklist.md,          작업 기록/설계 문서
-context-notes.md, CHANGELOG.md
+checklist.md, context-notes.md,       작업 기록/설계 문서
+CHANGELOG.md
 ```
