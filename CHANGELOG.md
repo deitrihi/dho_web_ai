@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 5c8367a
 
 - `NEXT_STEPS.md` — 진행 중·예정 작업이 없도록 제목과 단계 2·4 상태를 완료로, Phase 3부터 이어가라는 문장 삭제
 - `claude_logs/next-steps-삭제.md` 기록
