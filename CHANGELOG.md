@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 694acd5
 
 - `dho_webapp.py` 선박 목록 열 순서를 내구도, 총 돛수치, 세로돛, 가로돛으로
 - `test_ship_list.py` 바뀐 열 순서에 맞춤
