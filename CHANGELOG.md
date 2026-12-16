@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 '중간부터 시작': 이미 한 강화 횟수·강화 창 누적 + N·적용 재질을 한 번에 넣는 묶음 줄, 뒤 회차 번호·계산·실측·자동 추천·저장(`enh_start`) 연동
+- `dho_webapp.py`, `test_ship_builds.py` 빌드 복사 때 `enh_start`도 제외
+- `checklist-ship-enh-start.md`, `context-notes-ship-enh-start.md`, `claude_logs/ship-enh-start.md` 구현 기록
+
 ## 2026-12-16 | cf20487
 
 - `plan-ship-enh-start.md`, `checklist-ship-enh-start.md`, `context-notes-ship-enh-start.md`, `claude_logs/ship-enh-start.md` 선박 빌드 중간부터 시작 계획 기록
