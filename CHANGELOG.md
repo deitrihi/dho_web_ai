@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 0733c31
 
 - `NEXT_STEPS.md` — 파일을 되살리고 아직 안 한 작업(`[ ]` 항목 3개, "다음 단계 5" 절)만 삭제
 - `CLAUDE.md`, `README.md` — `NEXT_STEPS.md` 참조 되돌림
