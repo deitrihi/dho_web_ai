@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | e6f9dca
 
 - `dho_webapp.py` 선박 빌드 강화 재료에 재질 내구도·세로돛·가로돛 %를 같이 읽고, 재료 정렬 설정의 재질 카테고리를 재질 효과별 소제목으로 나눔
 - `ship_material_order.py`, `test_ship_material_order.py` 재질 효과 글자와 재질 카테고리 안 순서(내구도 높은 순 → 돛 높은 순 → 저장 순서)
