@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/ship_enh_cost.js`, `test_ship_enh_cost.py` 강화 회차별 특수조선 강화 허가증 장수(소형 1·중형 2·대형 3씩, 10장 상한)와 두캇(0)
+- `templates/ship_build.html` 강화 재료 결산 비용 줄에 허가증·두캇(앞 회차 묶음 제외, 완료·남음 나눔)
+- `CLAUDE.md` DB 없는 테스트 목록에 `test_ship_enh_cost` 추가
+- `context-notes-ship-enh-summary.md`, `claude_logs/ship-enh-summary.md` 기록
+
 ## 2026-12-16 | 09969f4
 
 - `templates/ship_build.html` 강화 재료 결산 표를 카드 폭에 꽉 채우고(칸 이름 한 번, 합계·안내는 표 아래 줄), 맨 아래 비용 줄(값 미정) 추가

@@ -173,7 +173,7 @@
   </div>
 
   {# 강화 재료 결산: 강화 줄에 넣은 재료(추천 포함)를 재료별 개수로. 실측 완료 회차가 있으면 완료·남음으로 나눈다.
-     표를 카드 폭에 꽉 채워 카드와 한 덩어리로 보이게 한다(사용자). 맨 아래 비용 줄은 비용 값을 받으면 채운다 #}
+     표를 카드 폭에 꽉 채워 카드와 한 덩어리로 보이게 한다(사용자). 아래 비용 줄은 특수조선 강화 허가증·두캇 #}
   <div class="card mt-3 d-none overflow-hidden" id="ship-enh-summary">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
       <h2 class="h5 mb-0 me-auto">강화 재료 결산</h2>
@@ -310,6 +310,7 @@
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
   <script src="{{ url_for('static', filename='ship_sail.js') }}"></script>
+  <script src="{{ url_for('static', filename='ship_enh_cost.js') }}"></script>
   <script>
     (() => {
       const dataEl = document.getElementById("ship-data");
@@ -613,12 +614,16 @@
       }
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
       // 칸 이름은 묶음 첫 줄에만 한 번(rowspan). 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다.
-      // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 맨 아래 비용 줄은 비용 값이 정해지면 채운다(지금은 미정)
+      // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 아래 비용 줄은 빌더에서 하는 회차의 허가증·두캇
       const SUMMARY_KINDS = ["돛", "포문", "일반", "재질"];
       function renderSummary() {
         const counts = new Map();
         let total = 0, first = null, last = null;
+        // 비용을 셀 회차 번호(완료·남음): 재료를 하나라도 넣은 회차와 실측 완료 회차. 앞 회차 묶음은 세지 않는다(사용자)
+        const costRounds = {done: [], left: []};
         [...enhList.children].forEach((row, i) => {
+          if (row.dataset.done || [...row.querySelectorAll(".enh-select")].some((sel) => matById.has(sel.value)))
+            costRounds[row.dataset.done ? "done" : "left"].push(startCount() + i + 1);
           for (const sel of row.querySelectorAll(".enh-select")) {
             const m = matById.get(sel.value);
             if (!m) continue;
@@ -693,13 +698,32 @@
           foot.push(tr);
         };
         if (rows.length) footRow("합계", countCells(total, doneN), "table-light");
-        const cost = td("미정", "text-end text-body-secondary" + END);
-        cost.colSpan = nums.length;
-        cost.title = "강화 비용 값을 받으면 채워요";
-        footRow("비용", [cost], "table-light");
+        // 비용: 회차별 특수조선 강화 허가증(크기별로 늘고 10장에서 멈춤)과 두캇(지금은 0) — static/ship_enh_cost.js
+        const size = selected["선박 크기"], costDone = shipEnhCost.cost(size, costRounds.done);
+        const costAll = shipEnhCost.cost(size, [...costRounds.done, ...costRounds.left]);
+        // 전체 / 완료 / 남음. 두캇은 0이어도 0으로 보인다(keepZero)
+        const unitCells = (all, done, fmt, keepZero) => {
+          const show = (n) => (n || keepZero ? fmt(n) : "");
+          return anyDone
+            ? [td(fmt(all), NUM + " fw-semibold"), td(show(done), NUM + " text-body-secondary"), td(show(all - done), NUM + END)]
+            : [td(fmt(all), NUM + " fw-semibold" + END)];
+        };
+        [["특수조선 강화 허가증", "permits", (n) => `× ${n}`], ["두캇", "ducats", (n) => n.toLocaleString()]].forEach(([label, key, fmt], i) => {
+          const tr = document.createElement("tr");
+          tr.className = "table-light";
+          if (i === 0) {
+            const l = td("비용", "fw-semibold" + EDGE);
+            l.rowSpan = 2;
+            tr.append(l);
+          }
+          const name = td(label);
+          if (key === "permits") name.title = "강화 회차마다 소형 1장, 중형 2장, 대형 3장씩 늘고 10장에서 멈춰요";
+          tr.append(name, ...unitCells(costAll[key], costDone[key], fmt, key === "ducats"));
+          foot.push(tr);
+        });
         const off = startCount();
         if (off) {
-          const tr = document.createElement("tr"), note = td(`${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료를 몰라서 세지 않았어요.`,
+          const tr = document.createElement("tr"), note = td(`${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료와 비용을 세지 않았어요.`,
             "small text-body-secondary" + EDGE);
           note.colSpan = cols;
           tr.append(note);
