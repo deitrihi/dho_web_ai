@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 선박 빌드 맨 아래 '강화 재료 결산' 카드: 강화 줄 재료(추천 포함)를 재료별 개수로, 실측 완료 회차가 있으면 완료·남음, 앞 회차 묶음은 세지 않고 안내
+- `plan-ship-enh-summary.md`, `checklist-ship-enh-summary.md`, `context-notes-ship-enh-summary.md`, `claude_logs/ship-enh-summary.md` 계획·기록
+
 ## 2026-12-16 | eee1967
 
 - `templates/ship_build.html` 선박 빌드 '중간부터 시작': 이미 한 강화 횟수·강화 창 누적 + N·적용 재질을 한 번에 넣는 묶음 줄, 뒤 회차 번호·계산·실측·자동 추천·저장(`enh_start`) 연동
