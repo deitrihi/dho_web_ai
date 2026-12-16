@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | e27d9d7
 
 - `templates/ship_build.html` 최종 결과 첫 줄의 기본 재질 칸을 재질 드롭다운으로 — 고르면 완료하지 않은 회차의 재질 칸을 바꾸거나 첫 회차 일반 1에 넣음
 - `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` 기록
