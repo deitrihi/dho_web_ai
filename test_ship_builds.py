@@ -164,6 +164,23 @@ class ShipBuildTest(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.client(self.a).get("/ship-build/new", base_url=BASE).status_code, 200)
 
+    def test_material_cash_means_not_made_or_bought(self):
+        # 일반 재료는 게임 안에서 만들거나 살 수 있는 재료(레시피 생산·판매NPC·변성연금), 그 밖은 캐시
+        with psycopg.connect(dho_webapp.DATABASE_URL, row_factory=psycopg.rows.dict_row) as conn:
+            mats = dho_webapp.ship_build_materials(conn)
+            kinds = {}
+            for r in conn.execute("SELECT item_id, \"종류\" FROM refined.item_acquisitions WHERE category = 'shipMaterial'"):
+                kinds.setdefault(r["item_id"], set()).add(r["종류"])
+        self.assertTrue(mats)
+        for m in mats:
+            k = kinds.get(m["item_id"], set())
+            self.assertEqual(m["cash"], not (k & {"레시피 생산", "판매NPC", "변성연금"}), (m["name"], k))
+        by_kinds = {frozenset(kinds.get(m["item_id"], ())): m["cash"] for m in mats}
+        if frozenset({"메모리얼 앨범 보상"}) in by_kinds:  # 델핀 스톰 세일처럼 보상으로만 얻는 재료
+            self.assertTrue(by_kinds[frozenset({"메모리얼 앨범 보상"})])
+        if frozenset({"판매NPC"}) in by_kinds:  # 범용 대형 포문처럼 상점에서만 사는 재료
+            self.assertFalse(by_kinds[frozenset({"판매NPC"})])
+
     def test_material_dislikes(self):
         # 비선호 재료: 즐겨찾기와 같이 계정에 저장, 한 재료는 둘 중 하나만, dislikes를 안 보내면 그대로 둔다
         c, url = self.client(self.a), "/ship-build/favorites"

@@ -1074,12 +1074,12 @@ def ship_build_delete(build_id):
 
 def ship_build_materials(db: psycopg.Connection) -> list[dict]:
     """강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀), 이름순. 재질 재료는 기본 재질을 바꾼다(재질 내구도·세로돛·가로돛 %).
-    획득처가 '아이템 사용'이면 캐시 재료, 그 밖(레시피 생산 등)은 일반 재료."""
+    게임 안에서 만들거나 살 수 있으면(획득처에 레시피 생산·판매NPC·변성연금) 일반 재료, 그 밖(아이템 사용·메모리얼 앨범 보상·가나돌 등)은 캐시 재료."""
     return db.execute(
         'SELECT m.item_id, m.name, m."재료 종류", m."장착 선박 크기", m."장착 추진 방식", m."성능 범위", m."선박 기본 재질", '
         'b."내구도(%)" AS "재질 내구도(%)", b."세로돛(%)" AS "재질 세로돛(%)", b."가로돛(%)" AS "재질 가로돛(%)", '
-        "EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
-        "AND a.item_id = m.item_id AND a.\"종류\" = '아이템 사용') AS cash "
+        "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
+        "AND a.item_id = m.item_id AND a.\"종류\" IN ('레시피 생산', '판매NPC', '변성연금')) AS cash "
         'FROM refined."shipMaterial" m LEFT JOIN refined."shipBaseMaterial" b ON b.item_id = m."선박 기본 재질" '
         'WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
 
