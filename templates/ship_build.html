@@ -1418,7 +1418,15 @@
         const targets = [...new Set(modes.flatMap((k) => REC_MODES[k].targets))];
         const avoid = [...new Set(modes.flatMap((k) => REC_MODES[k].avoid))];
         const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus();
-        const free = (sel) => !sel.closest(".row").dataset.done && (sel.classList.contains("enh-rec") || !sel.value);
+        // 추천이 채울 수 있는 칸: 추천이 넣은 칸, 그리고 기본 강화 회차 안의 줄이나 추천 줄의 빈 칸.
+        // 기본 강화를 넘는 직접 추가(+)한 줄의 빈 칸은 사용자가 채울 칸이라 비워 둔다(누를 때마다 추천이 다시 섞이지 않게)
+        const base = selected["기본 강화"] || 0;
+        const free = (sel) => {
+          const row = sel.closest(".row");
+          if (row.dataset.done) return false;
+          if (sel.classList.contains("enh-rec")) return true;
+          return !sel.value && (!!row.dataset.rec || startCount() + [...enhList.children].indexOf(row) < base);
+        };
         // 맨 뒤에 붙은 추천 줄(data-rec)은 지우고 다시 만든다(직접 고친 줄보다 앞의 추천 줄은 줄 번호가 밀리지 않게 남긴다).
         // 남는 줄마다 빈 칸 수와 직접 넣은 캐시 재료 유무, 직접 넣은 재료의 성능 합
         for (const row of [...enhList.children].reverse()) {
@@ -1434,8 +1442,9 @@
             return info;
           }
           for (const sel of row.querySelectorAll(".enh-select")) {
-            const m = free(sel) ? null : matById.get(sel.value);
-            if (!m) { info.free[sel.dataset.slot]++; continue; }
+            if (free(sel)) { info.free[sel.dataset.slot]++; continue; }
+            const m = matById.get(sel.value);
+            if (!m) continue;
             if (m.cash) info.cash = true;
             for (const [k, r] of matStats(m)) keptSum[k] = (keptSum[k] || 0) + r["기대"];
           }
@@ -1458,7 +1467,6 @@
                              stats: Object.fromEntries(matStats(m).map(([k, r]) => [k, r["기대"]]))}));
         }
         // 가장 적은 강화 횟수, 기본 + 2번째 줄부터는 줄마다 캐시 재료 1개(성공 확률 100%), 남은 칸은 목표 성능을 더 올리는 재료
-        const base = selected["기본 강화"] || 0;
         const res = window.shipEnhRecommend({need, cap, pools, perRow: {"돛": 1, "포문": 1, "일반": 2},
                                              rows: keptRows, base, avoid});
         while (off + enhList.children.length < res.rows) {
