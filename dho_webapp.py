@@ -1042,8 +1042,8 @@ def ship_build_copy(build_id):
             abort(403)
         return redirect(url_for("login", next=url_for("ship_build_view", build_id=build_id)))
     src = _visible_ship_build(build_id)
-    # 실측 강화값은 원본 배의 강화 결과라 복사본에는 넘기지 않는다
-    data = {k: v for k, v in (src["data"] or {}).items() if k != "enh_actual"}
+    # 실측 강화값과 이미 한 강화(중간부터 시작)는 원본 배의 강화 결과라 복사본에는 넘기지 않는다
+    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("enh_actual", "enh_start")}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(

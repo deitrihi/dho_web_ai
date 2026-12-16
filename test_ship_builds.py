@@ -77,7 +77,10 @@ class ShipBuildTest(unittest.TestCase):
 
     def test_visibility_readonly_and_copy(self):
         private = self.save(self.a, name="비공개").get_json()["id"]
-        public = self.save(self.a, name="공개", is_public=True).get_json()["id"]
+        # 실측(enh_actual)과 이미 한 강화(enh_start)는 원본 배의 결과라 복사본에 넘기지 않는다
+        data = {"ship_id": self.ship, "rank": 20, "enh": [["", "", "", ""]], "enh_actual": [None],
+                "enh_start": {"count": 3, "seen": {"내구도": 50}, "gain": {"내구도": 50}, "mat": None}}
+        public = self.save(self.a, name="공개", is_public=True, data=data).get_json()["id"]
         # 비공개는 본인만, 공개는 비로그인도
         self.assertEqual(self.client(self.b).get(f"/public/ship-build/{private}", base_url=BASE).status_code, 404)
         self.assertEqual(self.client(self.a).get(f"/ship-build/{private}", base_url=BASE).status_code, 200)
@@ -95,6 +98,8 @@ class ShipBuildTest(unittest.TestCase):
         row = q("SELECT user_id, name, is_public, data FROM ship_builds WHERE id = %s", (copy_id,))[0]
         self.assertEqual(row[:3], (self.b, "공개 (복사)", False))
         self.assertEqual(row[3]["ship_id"], self.ship)
+        self.assertNotIn("enh_start", row[3])
+        self.assertNotIn("enh_actual", row[3])
         html = self.client(self.b).get(f"/public/ship-build/{copy_id}", base_url=BASE).get_data(as_text=True)
         self.assertIn('id="ship-save"', html)
         self.assertNotIn("disabled>", html.split('id="ship-build-form"')[1][:20])
