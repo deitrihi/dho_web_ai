@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | 46a8f94
 
 - `checklist-rescue-jobchange.md`, `claude_logs/부관-구조-직업-전직.md` 테스트·미리보기 기록
 
