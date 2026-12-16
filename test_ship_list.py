@@ -51,14 +51,14 @@ class ShipListTest(unittest.TestCase):
         heads = self.headers(self.get(f"q={self.name}"))
         for hidden in ("주세로돛", "부세로돛", "주가로돛", "부가로돛"):
             self.assertNotIn(hidden, heads)
-        i = heads.index("가로돛")
-        self.assertEqual(heads[i - 1:i + 2], ["세로돛", "가로돛", "총돛수치"])
+        i = heads.index("내구도")
+        self.assertEqual(heads[i:i + 4], ["내구도", "총돛수치", "세로돛", "가로돛"])
 
     def test_total_value(self):
         html = self.get(f"q={self.name}")
         cells, heads = self.row(html), self.headers(html)
         i = heads.index("총돛수치")
-        self.assertEqual(cells[i - 2:i + 1], [f"{self.v:,}", f"{self.h:,}", f"{self.v + self.h:,}"])
+        self.assertEqual(cells[i:i + 3], [f"{self.v + self.h:,}", f"{self.v:,}", f"{self.h:,}"])
 
     def test_total_beech(self):
         html = self.get(f"q={self.name}&beech=1")

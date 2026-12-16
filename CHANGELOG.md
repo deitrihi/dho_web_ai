@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` 선박 목록 열 순서를 내구도, 총 돛수치, 세로돛, 가로돛으로
+- `test_ship_list.py` 바뀐 열 순서에 맞춤
+- `claude_logs/ship-list-sail-order.md` 기록
+
 ## 2026-12-17 | 5c8367a
 
 - `NEXT_STEPS.md` — 진행 중·예정 작업이 없도록 제목과 단계 2·4 상태를 완료로, Phase 3부터 이어가라는 문장 삭제
