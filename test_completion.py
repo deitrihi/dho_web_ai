@@ -65,5 +65,14 @@ class StatusTest(unittest.TestCase):
         self.assertFalse(completion.status(("legacyTheme", 6), set(), [], [])["done"])
 
 
+class LabelTest(unittest.TestCase):
+    def test_labels(self):
+        self.assertEqual(completion.label("aide"), "구조")
+        self.assertEqual(completion.label("job"), "전직")
+        self.assertEqual(completion.label("quest"), "완료")
+        self.assertIn("aide", completion.CATEGORIES)
+        self.assertIn("job", completion.CATEGORIES)
+
+
 if __name__ == "__main__":
     unittest.main()

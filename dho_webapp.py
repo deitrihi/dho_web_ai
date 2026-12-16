@@ -1732,10 +1732,17 @@ def completion_parents(db: psycopg.Connection, category: str, item_id: int) -> l
     return [(r["c"], r["item_id"]) for r in rows]
 
 
+def completion_eligible(db: psycopg.Connection, category: str, item_id: int) -> bool:
+    """부관은 '구조' 칸이 예인 부관만 구조를 기록한다(plan-rescue-jobchange.md). 다른 카테고리는 모두 대상."""
+    if category != "aide":
+        return True
+    return bool(db.execute('SELECT 1 FROM refined.aide WHERE item_id = %s AND "구조"', (item_id,)).fetchone())
+
+
 def character_completion(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
     """상세 화면 '완료' 팝업 — 로그인 사용자의 캐릭터별 완료 상태. 대상 카테고리가 아니거나 비로그인·공개 화면이면 None."""
     user = current_user()
-    if category not in completion.CATEGORIES or user is None or public_mode():
+    if category not in completion.CATEGORIES or user is None or public_mode() or not completion_eligible(db, category, item_id):
         return None
     chars = db.execute(
         "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
@@ -1772,7 +1779,8 @@ def character_completion(db: psycopg.Connection, category: str, item_id: int) ->
         st["via"] = [{"label": labels[s[0]], "name": names.get(s, str(s[1])),
                       "url": url_for("item_detail", category=s[0], item_id=s[1])} for s in st["via"]]
         c.update(st)
-    return {"characters": chars, "done_count": sum(c["done"] for c in chars), "parts_count": len(parts)}
+    return {"characters": chars, "done_count": sum(c["done"] for c in chars), "parts_count": len(parts),
+            "label": completion.label(category)}
 
 
 @app.route("/completions", methods=["POST"])
@@ -1787,7 +1795,8 @@ def completion_toggle():
             or not all(isinstance(v, int) and not isinstance(v, bool) for v in (character_id, item_id))):
         abort(400)
     db = get_db()
-    if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone() is None:
+    if (db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone() is None
+            or not completion_eligible(db, category, item_id)):
         abort(404)
     if db.execute(
         "SELECT 1 FROM game_characters c JOIN game_accounts a ON a.id = c.account_id WHERE c.id = %s AND a.user_id = %s",

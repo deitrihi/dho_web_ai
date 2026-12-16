@@ -10,7 +10,13 @@ parents는 "그 항목을 완료하면 이 항목도 완료되는" 항목들이�
 """
 from typing import Callable
 
-CATEGORIES = ("quest", "shipwreck", "treasureMap", "legacy", "legacyTheme", "memorialAlbum", "discovery")
+CATEGORIES = ("quest", "shipwreck", "treasureMap", "legacy", "legacyTheme", "memorialAlbum", "discovery", "aide", "job")
+# 버튼·팝업에 쓰는 이름(plan-rescue-jobchange.md). 부관은 구조 대상('구조' 칸 예)만, 직업은 전직 이력. 없으면 '완료'.
+LABELS = {"aide": "구조", "job": "전직"}
+
+
+def label(category: str) -> str:
+    return LABELS.get(category, "완료")
 
 Key = tuple[str, int]
 Parents = Callable[[str, int], list[Key]]

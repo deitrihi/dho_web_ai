@@ -49,6 +49,9 @@ class CompletionTest(unittest.TestCase):
         cls.album, cls.tmap = q(
             "SELECT a.item_id, (e->'아이템'->>'item_id')::int FROM refined.\"memorialAlbum\" a, jsonb_array_elements(a.\"항목\") e "
             "WHERE e->'아이템'->>'category' = 'treasureMap' ORDER BY 1, 2 LIMIT 1")[0]
+        cls.rescue_aide, = q('SELECT item_id FROM refined.aide WHERE "구조" ORDER BY item_id LIMIT 1')[0]
+        cls.plain_aide, = q('SELECT item_id FROM refined.aide WHERE NOT "구조" ORDER BY item_id LIMIT 1')[0]
+        cls.job, = q("SELECT item_id FROM refined.job ORDER BY item_id LIMIT 1")[0]
 
     @classmethod
     def tearDownClass(cls):
@@ -134,6 +137,32 @@ class CompletionTest(unittest.TestCase):
         c = self.client(self.a)
         self.toggle(c, "memorialAlbum", self.album, True)
         self.assertIn("data-completion-count>1/1<", self.page(c, "treasureMap", self.tmap))
+
+    def test_aide_rescue(self):
+        # 구조 칸이 예인 부관만 '구조' 버튼(plan-rescue-jobchange.md)
+        c = self.client(self.a)
+        html = self.page(c, "aide", self.rescue_aide)
+        self.assertIn("data-completion-count>0/1<", html)
+        self.assertIn("구조 캐릭터</h2>", html)
+        self.assertEqual(self.toggle(c, "aide", self.rescue_aide, True).status_code, 204)
+        self.assertIn("data-completion-count>1/1<", self.page(c, "aide", self.rescue_aide))
+        self.toggle(c, "aide", self.rescue_aide, False)
+        self.assertIn("data-completion-count>0/1<", self.page(c, "aide", self.rescue_aide))
+
+    def test_aide_not_rescue_has_no_button(self):
+        c = self.client(self.a)
+        self.assertNotIn("completion-modal", self.page(c, "aide", self.plain_aide))
+        self.assertEqual(self.toggle(c, "aide", self.plain_aide, True).status_code, 404)
+        self.assertEqual(q("SELECT count(*) FROM character_completions WHERE character_id = %s", (self.char_a,))[0][0], 0)
+
+    def test_job_change(self):
+        c = self.client(self.a)
+        html = self.page(c, "job", self.job)
+        self.assertIn("전직 캐릭터</h2>", html)
+        self.assertEqual(self.toggle(c, "job", self.job, True).status_code, 204)
+        self.assertIn("data-completion-count>1/1<", self.page(c, "job", self.job))
+        # 다른 카테고리 완료와 섞이지 않는다
+        self.assertIn("data-completion-count>0/1<", self.page(c, "quest", self.quest))
 
     def test_other_users_character_404(self):
         c = self.client(self.b)
