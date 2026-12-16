@@ -48,14 +48,14 @@
       {% if completion %}
         {# 캐릭터별 완료 체크(plan-character-completion.md) — 체크박스는 static/completion.js가 바로 저장 #}
         <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#completion-modal">
-          완료 <span class="badge text-bg-success" data-completion-count>{{ completion.done_count }}/{{ completion.characters | length }}</span>
+          {{ completion.label }} <span class="badge text-bg-success" data-completion-count>{{ completion.done_count }}/{{ completion.characters | length }}</span>
         </button>
         <div class="modal fade" id="completion-modal" tabindex="-1" aria-labelledby="completion-title" aria-hidden="true"
              data-completion-url="{{ url_for('completion_toggle') }}" data-category="{{ item['category'] }}" data-item-id="{{ item['item_id'] }}">
           <div class="modal-dialog modal-dialog-scrollable">
             <div class="modal-content">
               <div class="modal-header py-2">
-                <h2 class="modal-title h6" id="completion-title">{{ item['name'] or item['title'] }} 완료 캐릭터</h2>
+                <h2 class="modal-title h6" id="completion-title">{{ item['name'] or item['title'] }} {{ completion.label }} 캐릭터</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
               </div>
               <div class="modal-body">

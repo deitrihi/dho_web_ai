@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `completion.py`, `dho_webapp.py`, `templates/item.html` 캐릭터별 기록에 부관 '구조'(구조 칸 예인 부관만)·직업 '전직' 추가 — `character_completions`에 같이 저장, 버튼·팝업 이름만 다름
+- `test_completion.py`, `test_completions.py` 구조·전직 테스트
+- `plan-rescue-jobchange.md`, `checklist-rescue-jobchange.md`, `context-notes-rescue-jobchange.md` 계획·기록
+
 ## 2026-12-16 | fb82a0f
 
 - `templates/ship_build.html` 선박 빌드 맨 아래 '강화 재료 결산' 카드: 강화 줄 재료(추천 포함)를 재료별 개수로, 실측 완료 회차가 있으면 완료·남음, 앞 회차 묶음은 세지 않고 안내
