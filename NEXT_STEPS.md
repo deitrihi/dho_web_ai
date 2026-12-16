@@ -1,4 +1,4 @@
-# DHO 로컬 아카이브 프로젝트 — 다음 작업 (TODO)
+# DHO 로컬 아카이브 프로젝트 — 작업 기록 (진행 중이거나 예정된 작업 없음)
 
 ## 현재까지 진행된 것
 - `scraper.py`: dho-archive.vercel.app 전체를 크롤링해서 `dho_cache.sqlite3`에
@@ -33,7 +33,7 @@
       샘플) — 전부 일치. 자동화 66개의 알려진 한계(쉼표 포함 숫자 TEXT 처리 등)는
       `checklist.md` 참고, 필요시 카테고리별로 선별 개선 가능
 
-## 다음 단계 2 — 로컬 LLM 검색 구조 구축 (거의 완료, 2026-08-01~02)
+## 다음 단계 2 — 로컬 LLM 검색 구조 구축 (완료, 2026-08-01~03)
 
 - [x] 검색 방식 결정: Text-to-SQL (OpenWebUI Tool 방식, `openwebui_tool_dho_sql.py`)
 - [x] OpenWebUI + Ollama Docker Compose 구축 → 이후 NAS 이전 대비 Ollama 제거하고
@@ -102,7 +102,7 @@
 `scrape_hidden_tabs.py`(Playwright)로 해당 항목만 추가 크롤링 후 `build_acquisition.py`/
 `materialize_*.py` 재실행으로 반영 완료. 자세한 경위는 `context-notes.md` 참고.
 
-## 다음 단계 4 — 로컬 조회용 웹앱 (진행 중, 2026-08-02 시작)
+## 다음 단계 4 — 로컬 조회용 웹앱 (완료, 2026-08-02~03)
 
 원본 사이트(dho-archive.vercel.app)와 동일한 정보 구조를 보여주는 Flask 기반 조회 전용
 웹앱. LLM 없이 그냥 브라우징하고 싶을 때 사용.
@@ -209,8 +209,7 @@
 시맨틱(벡터) 검색을 추가한 대규모 작업. **Phase 1(Postgres 마이그레이션)과 Phase 2(pgvector
 임베딩) 전부 완료, 로컬+NAS 배포/검증까지 끝남.** 상세 설계/결정 근거는 `plan.md`,
 진행 체크리스트는 `checklist.md`, 세부 판단 로그는 `context-notes.md`와
-`claude_logs/postgresql-마이그레이션-phase1.md` 참고 — 이 프로젝트를 다시 다룰 때는
-`checklist.md`의 Phase 3(Wiki.js) 항목부터 이어가면 된다.
+`claude_logs/postgresql-마이그레이션-phase1.md` 참고.
 
 - [x] **Phase 1 — PostgreSQL 마이그레이션**: `migrate_to_postgres.py`(SQLite "원본성" 4개
       테이블 이관) + 파생 테이블 8개 스크립트를 psycopg로 재작성(Postgres 대상) +
