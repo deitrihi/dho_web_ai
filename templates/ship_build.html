@@ -348,7 +348,8 @@
         else link.removeAttribute("href");
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
-        const head = () => ["기본 재질", ...STATS].map((k) => {
+        // 첫 칸 머리: 선박 카드는 '기본 재질', 최종 결과는 재질을 바꿀 수 있어 '구분'(사용자)
+        const head = (first = "기본 재질") => [first, ...STATS].map((k) => {
           const th = document.createElement("th");
           th.textContent = k;
           return th;
@@ -366,7 +367,7 @@
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
         selected = s;
         fillForms();
-        document.getElementById("ship-final-head").replaceChildren(...head());
+        document.getElementById("ship-final-head").replaceChildren(...head("구분"));
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
         resetEnh();
@@ -777,7 +778,7 @@
           const group = document.createElement("optgroup");
           group.label = "최근 선택";
           group.className = "enh-recent";
-          group.append(option(m.item_id, matLabel(m)));
+          group.append(option(m.item_id, (sel.label || matLabel)(m)));
           sel.options[0].after(group);
         }
         sel.value = value;
@@ -789,7 +790,7 @@
       let dislikes = new Set(JSON.parse(document.getElementById("ship-material-dislikes").textContent).map(String));
       // 드롭다운 묶음: 즐겨찾기 / 일반 재료 / 캐시 재료(획득처가 아이템 사용) / 비선호. 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서).
       // 묶음 안의 재질 재료는 재질 효과별 하위 묶음('일반 재료 · 재질 내구도 141% · 돛 96%')으로 나눈다 — 순서(내구도 높은 순)는 서버가 정한다.
-      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다. sel.only가 있으면 그 재료만(최종 결과의 재질 고르기)
+      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다. sel.only가 있으면 그 재료만, sel.label이 있으면 그 글자로(최종 결과의 재질 고르기)
       function fillMaterials(sel) {
         const value = sel.value;
         sel.replaceChildren(sel.options[0]);
@@ -808,7 +809,7 @@
               group.label = label;
               groups.set(label, group);
             }
-            groups.get(label).append(option(m.item_id, matLabel(m)));
+            groups.get(label).append(option(m.item_id, (sel.label || matLabel)(m)));
           }
           sel.append(...groups.values());
         }
@@ -1196,6 +1197,8 @@
         sel.title = "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요";
         sel.dataset.slot = "일반";
         sel.only = isMatItem;
+        // 재료 성능(내구도·장갑 등)은 빼고 이름과 재질 효과만(사용자): '야전용 제독 재료 [내구도 143% · 돛 100%]'
+        sel.label = (m) => `${m.name} [${matEffect(m)}]`;
         const placed = openMatSlots();
         sel.append(option("", placed.length ? "재질 재료 빼기" : materialLabel(mat)));
         fillMaterials(sel);
