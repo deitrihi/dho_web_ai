@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | 59db0b1
 
 - `templates/base.html`, `static/public_theme.css` 공개 화면 제목 글꼴을 Black Han Sans에서 더 잘 읽히는 Jua로
 - `context-notes-public-theme.md`, `plan-public-theme.md`, `claude_logs/public-theme.md` 기록
