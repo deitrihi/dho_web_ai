@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` 최종 결과 첫 줄의 기본 재질 칸을 재질 드롭다운으로 — 고르면 완료하지 않은 회차의 재질 칸을 바꾸거나 첫 회차 일반 1에 넣음
+- `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` 기록
+
 ## 2026-12-16 | e6f9dca
 
 - `dho_webapp.py` 선박 빌드 강화 재료에 재질 내구도·세로돛·가로돛 %를 같이 읽고, 재료 정렬 설정의 재질 카테고리를 재질 효과별 소제목으로 나눔

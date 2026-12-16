@@ -523,7 +523,7 @@
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
         // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N.
         // 적재 페널티가 있으면 강화와 따로 '339 - 25 + 185'처럼 보인다(사용자)
-        document.getElementById("ship-final-values").replaceChildren(cell(materialLabel(mat)), ...STATS.map((k) => {
+        document.getElementById("ship-final-values").replaceChildren(materialCell(mat), ...STATS.map((k) => {
           const value = startValue(k, raw);
           if (value == null) return cell(value);
           const td = cell(rangeText(value)), diff = value.map((v) => v - s[k]);
@@ -773,7 +773,7 @@
         const value = sel.value;  // 지우는 묶음에 선택된 항목이 있어도 고른 값은 유지
         sel.querySelector("optgroup.enh-recent")?.remove();
         const m = matById.get(String(recentMat[sel.dataset.slot]));
-        if (m && fits(m)) {
+        if (m && fits(m) && (!sel.only || sel.only(m))) {
           const group = document.createElement("optgroup");
           group.label = "최근 선택";
           group.className = "enh-recent";
@@ -789,11 +789,12 @@
       let dislikes = new Set(JSON.parse(document.getElementById("ship-material-dislikes").textContent).map(String));
       // 드롭다운 묶음: 즐겨찾기 / 일반 재료 / 캐시 재료(획득처가 아이템 사용) / 비선호. 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서).
       // 묶음 안의 재질 재료는 재질 효과별 하위 묶음('일반 재료 · 재질 내구도 141% · 돛 96%')으로 나눈다 — 순서(내구도 높은 순)는 서버가 정한다.
-      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다
+      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다. sel.only가 있으면 그 재료만(최종 결과의 재질 고르기)
       function fillMaterials(sel) {
         const value = sel.value;
         sel.replaceChildren(sel.options[0]);
-        const usable = materialOrder[sel.dataset.slot].map((id) => matById.get(String(id))).filter(fits);
+        const usable = materialOrder[sel.dataset.slot].map((id) => matById.get(String(id)))
+          .filter((m) => fits(m) && (!sel.only || sel.only(m)));
         const isFav = (m) => favorites.has(String(m.item_id)), isBad = (m) => dislikes.has(String(m.item_id));
         const plain = (m) => !isFav(m) && !isBad(m);
         for (const [title, pick] of [["즐겨찾기", isFav], ["일반 재료", (m) => plain(m) && !m.cash],
@@ -1176,6 +1177,47 @@
           for (const [k, v] of Object.entries(row.actualGain || {})) sum[k] = (sum[k] || 0) + v;
         }
         return {sum, mat};
+      }
+      // ── 최종 결과에서 재질 바꾸기 ──
+      // 재질 재료(선박 기본 재질이 있는 재료)인지
+      const isMatItem = (m) => !!m && m["선박 기본 재질"] != null;
+      // 아직 완료(실측)하지 않은 강화 회차의 일반 칸 중 재질 재료가 든 칸(화면 순서)
+      const openMatSlots = () => [...enhList.children].filter((r) => !r.dataset.done)
+        .flatMap((r) => [...r.querySelectorAll('.enh-select[data-slot="일반"]')])
+        .filter((sel) => isMatItem(matById.get(sel.value)));
+      // 최종 결과 첫 칸: 재질 드롭다운(사용자 2026-12-16). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
+      // 없으면 '선택 없음' 자리에 지금 적용되는 재질(선박 기본 재질, 완료 회차·앞 회차 묶음의 재질)을 보인다
+      function materialCell(mat) {
+        const td = document.createElement("td");
+        const sel = document.createElement("select");
+        sel.className = "form-select form-select-sm ship-final-mat";
+        sel.style.minWidth = "12rem";
+        sel.setAttribute("aria-label", "재질 바꾸기");
+        sel.title = "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요";
+        sel.dataset.slot = "일반";
+        sel.only = isMatItem;
+        const placed = openMatSlots();
+        sel.append(option("", placed.length ? "재질 재료 빼기" : materialLabel(mat)));
+        fillMaterials(sel);
+        sel.value = placed.length ? placed[placed.length - 1].value : "";
+        sel.addEventListener("change", () => changeMaterial(sel.value));
+        td.append(sel);
+        return td;
+      }
+      // 재질을 바꾼다(사용자): 완료하지 않은 회차에 재질 재료가 있으면 그 칸들을 바꾸고(빼기면 비우고),
+      // 없으면 완료하지 않은 첫 회차의 일반 1에 넣는다(모든 회차가 완료면 회차를 하나 늘린다). 강화 칸에서 고른 것과 같은 처리
+      function changeMaterial(id) {
+        let targets = openMatSlots();
+        if (!targets.length) {
+          if (!id) return;
+          let row = [...enhList.children].find((r) => !r.dataset.done);
+          if (!row) { addEnh(); row = enhList.lastElementChild; }
+          targets = [row.querySelector('.enh-select[data-slot="일반"]')];
+        }
+        for (const sel of targets) {
+          sel.value = id;
+          sel.dispatchEvent(new Event("change"));
+        }
       }
       // ── 실측 강화값 ──
       // 회차의 재료 성능 범위 합 {성능: [최소, 최대, 기대]}
