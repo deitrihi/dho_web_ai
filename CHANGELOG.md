@@ -1,11 +1,11 @@
 # CHANGELOG
 
-
-## [미커밋]
+## 2026-12-17 | 94ca427
 
 - `NEXT_STEPS.md` — 갱신이 멈춘 다음 작업 문서 삭제
 - `CLAUDE.md`, `README.md` — `NEXT_STEPS.md`를 가리키던 줄 정리
 - `claude_logs/next-steps-삭제.md` 기록
+
 ## 2026-12-16 | 59db0b1
 
 - `templates/base.html`, `static/public_theme.css` 공개 화면 제목 글꼴을 Black Han Sans에서 더 잘 읽히는 Jua로
