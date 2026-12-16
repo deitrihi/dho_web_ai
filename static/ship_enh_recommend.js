@@ -144,12 +144,13 @@
       ? {free: {...kept[i].free}, cash: !!kept[i].cash} : {free: {...perRow}, cash: false}));
     const needsCash = (row, i) => i >= base + 1 && !row.cash && kinds.some((k) => row.free[k] > 0);
     const W = 1000;
-    // 줄 r개의 정수계획. costs면 재료 비용(즐겨찾기 1, 일반 2, 캐시 3, 덜 깎기)까지, 아니면 못 채운 양만 본다
+    // 줄 r개의 정수계획. costs면 재료 비용(즐겨찾기 0.01, 일반 2, 캐시 3, 덜 깎기)까지, 아니면 못 채운 양만 본다.
+    // 줄 수는 이미 정해졌으니 칸을 아낄 이유가 없다 — 즐겨찾기는 칸을 더 써도 일반 재료보다 먼저 쓴다
     function model(r, {costs = false, stopAt, seed} = {}) {
       const L = layout(r), y = L.filter(needsCash).length;
       const nx = cand.length, n = nx + targets.length;
       const c = new Array(n).fill(0);
-      cand.forEach((m, j) => { if (costs) c[j] = [1, 2, 3][m.tier] + 0.01 * -loss(m); });
+      cand.forEach((m, j) => { if (costs) c[j] = [0.01, 2, 3][m.tier] + 0.01 * -loss(m); });
       targets.forEach((t, i) => { c[nx + i] = W / need[t]; });
       const row = (f) => Array.from({length: n}, (_, j) => f(j));
       const cons = [];

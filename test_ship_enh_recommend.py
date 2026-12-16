@@ -97,6 +97,21 @@ class ShipEnhRecommendTest(unittest.TestCase):
         res = run({"need": {"장갑": 4}, "pools": pools, "perRow": per, "rows": empty_rows(2, per), "base": 2})
         self.assertEqual(picked(res, "일반"), ["fav"] * 2)
 
+    def test_favorites_fill_free_slots_when_rows_are_fixed(self):
+        # 다른 목표로 이미 14줄. 포실 50은 개량(8)보다 칸을 더 써도 즐겨찾기 범용(4) 13개로 채운다
+        per = {"포문": 1}
+        pools = {"포문": [mat("improved", {"포실": 8}, order=0), mat("fav", {"포실": 4}, tier=0, order=1)]}
+        res = run({"need": {"포실": 50}, "pools": pools, "perRow": per, "rows": empty_rows(14, per), "base": 14})
+        self.assertEqual(picked(res, "포문"), ["fav"] * 13)
+
+    def test_favorites_do_not_add_rows(self):
+        # 7줄로는 즐겨찾기만으로 못 채우므로 줄을 늘리지 않고 일반 재료를 섞는다
+        per = {"포문": 1}
+        pools = {"포문": [mat("improved", {"포실": 8}, order=0), mat("fav", {"포실": 4}, tier=0, order=1)]}
+        res = run({"need": {"포실": 50}, "pools": pools, "perRow": per, "rows": [], "base": 7})
+        self.assertEqual(res["rows"], 7)
+        self.assertGreaterEqual(totals(res, pools)["포실"], 50)
+
     def test_kept_row_slots_and_kept_cash(self):
         # 직접 넣은 재료가 있는 줄은 빈 칸만 채운다. 3번째 줄에 직접 넣은 캐시가 있으면 그 줄은 캐시를 더 넣지 않는다
         per = {"일반": 2}
