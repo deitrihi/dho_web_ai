@@ -1495,13 +1495,22 @@
         recMsg.className = "small text-danger" + (parts.length ? "" : " d-none");
       }
       // 버튼마다 켜고 끈다. 하나라도 켜져 있으면 남은 목표로 다시 계산하고,
-      // 모두 끄면 넣어 둔 재료는 그대로 남고 모두 직접 넣은 재료로 본다
+      // 모두 끄면 추천이 넣은 재료를 비우고, 추천이 덧붙인 줄은 지워 기본 강화 횟수로 돌아간다.
+      // 직접 넣은 재료, 직접 추가한 줄, 실측 완료한 줄은 남긴다
       document.querySelectorAll(".ship-enh-rec").forEach((b) => b.addEventListener("click", () => {
         setGoal(b.dataset.mode, !recGoal.has(b.dataset.mode));
         if (!recGoal.size) {
-          enhList.querySelectorAll(".enh-rec").forEach((sel) => sel.classList.remove("enh-rec"));
-          enhList.querySelectorAll(".row[data-rec]").forEach((row) => delete row.dataset.rec);
-          return;
+          for (const row of [...enhList.children]) {
+            if (row.dataset.done) continue;
+            row.querySelectorAll(".enh-select.enh-rec").forEach((sel) => {
+              sel.value = "";
+              sel.classList.remove("enh-rec");
+              updateStar(sel);
+            });
+            if (row.dataset.rec && ![...row.querySelectorAll(".enh-select")].some((sel) => sel.value)) row.remove();
+            else delete row.dataset.rec;
+          }
+          numberEnh();
         }
         renderFinal();
       }));
