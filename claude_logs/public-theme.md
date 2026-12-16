@@ -7,3 +7,6 @@
 - 행동: static/public_theme.css 추가, base.html에서 공개 화면에만 다크 모드·테마 연결, public_index.html을 바다 배너와 기능 카드로 바꿈. 실제 공개 화면 9개와 전체 사이트 첫 화면을 스크린샷으로 확인하고 비활성 입력칸·회색 버튼 색을 고침.
 - 결정과 이유: context-notes-public-theme.md (공개 화면만, body.public-theme 범위, Spacelab 그라데이션 끄기).
 - 미해결: 병합·배포는 사용자 요청 후. 환경변수·정제 규칙·Dockerfile 변경 없음.
+
+## 2026-12-16 (병합·배포)
+- 사용자 요청(17:18 "병합·배포")으로 밤바다 테마를 main에 병합하고 webapp 배포. 환경변수·정제 규칙·Dockerfile 변경 없음.
