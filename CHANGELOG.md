@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | ed1f3ac
 
 - `completion.py`, `dho_webapp.py`, `templates/item.html` 캐릭터별 기록에 부관 '구조'(구조 칸 예인 부관만)·직업 '전직' 추가 — `character_completions`에 같이 저장, 버튼·팝업 이름만 다름
 - `test_completion.py`, `test_completions.py` 구조·전직 테스트
