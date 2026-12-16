@@ -11,3 +11,6 @@
 - 행동: 미리보기 템플릿(main 209a28e 사본 + enh_start)을 저장소에 옮김, 빌드 복사에서 enh_start 제외, test_ship_builds에 복사 제외 확인 추가.
 - 검증: DB 없는 테스트 146개 통과(1개 건너뜀). 클라우드 DB 사본에 items_core·category_localization을 최소로 만들어 test_ship_builds 8개 통과. 실데이터 선박으로 저장한 빌드를 jsdom에서 열어 강화 1~3 묶음, 강화 4부터 번호, 현재 값(3회차까지) 확인.
 - 미해결: 실제 브라우저로는 못 봄. main 병합·배포 안 함.
+
+## 2026-12-16 (병합·배포)
+- 사용자 요청(09:12 "병합·배포")으로 main에 병합하고 webapp 배포(GitHub Actions NAS 배포). 환경변수·정제 규칙 변경 없음.
