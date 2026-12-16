@@ -172,19 +172,18 @@
     </div>
   </div>
 
-  {# 강화 재료 결산: 강화 줄에 넣은 재료(추천 포함)를 재료별 개수로. 실측 완료 회차가 있으면 완료·남음으로 나눈다 #}
-  <div class="card mt-3 d-none" id="ship-enh-summary">
+  {# 강화 재료 결산: 강화 줄에 넣은 재료(추천 포함)를 재료별 개수로. 실측 완료 회차가 있으면 완료·남음으로 나눈다.
+     표를 카드 폭에 꽉 채워 카드와 한 덩어리로 보이게 한다(사용자). 맨 아래 비용 줄은 비용 값을 받으면 채운다 #}
+  <div class="card mt-3 d-none overflow-hidden" id="ship-enh-summary">
     <div class="card-header d-flex flex-wrap gap-2 align-items-center">
       <h2 class="h5 mb-0 me-auto">강화 재료 결산</h2>
       <span class="small text-body-secondary" id="ship-enh-summary-info"></span>
     </div>
-    <div class="card-body">
-      <table class="table table-sm table-bordered mb-0 w-auto">
-        <thead><tr id="ship-enh-summary-head"></tr></thead>
-        <tbody id="ship-enh-summary-rows"></tbody>
-      </table>
-      <div class="small text-body-secondary mt-2" id="ship-enh-summary-note"></div>
-    </div>
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr id="ship-enh-summary-head"></tr></thead>
+      <tbody id="ship-enh-summary-rows"></tbody>
+      <tfoot id="ship-enh-summary-foot"></tfoot>
+    </table>
   </div>
   </fieldset>
 
@@ -294,6 +293,8 @@
     #ship-enh .enh-done:disabled:not(.is-done) { opacity: .35; }
     #ship-final-applied .enh-bar > div { float: left; }
     #ship-final-applied .enh-bar > div.plan { opacity: .35; }
+    /* 강화 재료 결산: 표가 카드 바닥에 닿으므로 마지막 줄 아래 선은 카드 테두리에 맡긴다 */
+    #ship-enh-summary tfoot tr:last-child > * { border-bottom-width: 0; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
@@ -611,7 +612,8 @@
         renderSummary();
       }
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
-      // 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다. 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않는다
+      // 칸 이름은 묶음 첫 줄에만 한 번(rowspan). 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다.
+      // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 맨 아래 비용 줄은 비용 값이 정해지면 채운다(지금은 미정)
       const SUMMARY_KINDS = ["돛", "포문", "일반", "재질"];
       function renderSummary() {
         const counts = new Map();
@@ -629,58 +631,84 @@
             last = i;
           }
         });
-        const anyDone = [...counts.values()].some((c) => c.done);
+        const doneN = [...counts.values()].reduce((a, c) => a + c.done, 0), anyDone = doneN > 0;
         const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "일반");
         const rows = [...counts.entries()].sort(([a, x], [b, y]) =>
           SUMMARY_KINDS.indexOf(kind(a)) - SUMMARY_KINDS.indexOf(kind(b)) || y.all - x.all || x.order - y.order);
-        const th = (text) => {
-          const el = document.createElement("th");
-          el.textContent = text;
-          el.className = "text-center text-nowrap";
+        const nums = anyDone ? ["전체", "완료", "남음"] : ["개수"], cols = 2 + nums.length;
+        const td = (text, cls = "") => {
+          const el = document.createElement("td");
+          el.textContent = text ?? "";
+          el.className = cls;
           return el;
         };
-        document.getElementById("ship-enh-summary-head").replaceChildren(
-          ...["칸", "재료", ...(anyDone ? ["전체", "완료", "남음"] : ["개수"])].map(th));
-        const num = (n, cls = "") => {
-          const td = cell(n, true);
-          td.className += cls;
-          return td;
-        };
-        const body = rows.map(([m, c]) => {
+        const NUM = "text-end text-nowrap", EDGE = " ps-3", END = " pe-3";
+        // 머리줄: 칸은 좁게, 재료가 남는 폭을 다 쓰고, 개수 칸은 오른쪽 정렬
+        document.getElementById("ship-enh-summary-head").replaceChildren(...["칸", "재료", ...nums].map((text, i) => {
+          const th = document.createElement("th");
+          th.textContent = text;
+          th.className = (i < 2 ? "" : NUM) + (i === 0 ? EDGE : "") + (i === cols - 1 ? END : "");
+          if (i === 0) th.style.width = "5rem";
+          else if (i > 1) th.style.width = "5.5rem";
+          return th;
+        }));
+        // 개수 칸들: 전체(굵게) / 완료(흐리게) / 남음
+        const countCells = (all, done) => anyDone
+          ? [td(`× ${all}`, NUM + " fw-semibold"), td(done ? `× ${done}` : "", NUM + " text-body-secondary"), td(all - done ? `× ${all - done}` : "", NUM + END)]
+          : [td(`× ${all}`, NUM + " fw-semibold" + END)];
+        const body = [];
+        rows.forEach(([m, c], i) => {
           const tr = document.createElement("tr");
-          const nameTd = cell(m.name);
+          if (i === 0 || kind(rows[i - 1][0]) !== kind(m)) {
+            const k = td(kind(m), "fw-semibold text-body-secondary" + EDGE);
+            k.rowSpan = rows.filter(([x]) => kind(x) === kind(m)).length;
+            tr.append(k);
+            if (i) tr.classList.add("border-top");
+          }
+          const name = td(m.name);
           if (m.cash) {
             const badge = document.createElement("span");
             badge.className = "badge text-bg-warning ms-1";
             badge.textContent = "캐시";
-            nameTd.append(badge);
+            name.append(badge);
           }
-          tr.append(cell(kind(m)), nameTd, num(`× ${c.all}`, " fw-semibold"));
-          if (anyDone) tr.append(num(c.done || "", " text-body-secondary"), num(c.all - c.done || ""));
-          return tr;
-        });
-        if (rows.length) {
-          const tr = document.createElement("tr");
-          tr.className = "table-light fw-semibold";
-          const label = cell("합계");
-          label.colSpan = 2;
-          const doneN = [...counts.values()].reduce((a, c) => a + c.done, 0);
-          tr.append(label, num(`× ${total}`));
-          if (anyDone) tr.append(num(doneN || "", " text-body-secondary"), num(total - doneN || ""));
+          tr.append(name, ...countCells(c.all, c.done));
           body.push(tr);
-        } else {
-          const tr = document.createElement("tr"), td = cell("아직 고른 재료가 없어요.");
-          td.colSpan = 3;
-          td.className = "text-body-secondary";
-          tr.append(td);
+        });
+        if (!rows.length) {
+          const tr = document.createElement("tr"), empty = td("아직 고른 재료가 없어요.", "text-body-secondary" + EDGE);
+          empty.colSpan = cols;
+          tr.append(empty);
           body.push(tr);
         }
         document.getElementById("ship-enh-summary-rows").replaceChildren(...body);
-        const off = startCount(), from = off + first + 1, to = off + last + 1;
+        // 아래: 합계, 비용(값이 정해지면 채움), 앞 회차 묶음 안내
+        const foot = [];
+        const footRow = (label, cells, cls) => {
+          const tr = document.createElement("tr");
+          tr.className = cls;
+          const l = td(label, "fw-semibold" + EDGE);
+          l.colSpan = 2;
+          tr.append(l, ...cells);
+          foot.push(tr);
+        };
+        if (rows.length) footRow("합계", countCells(total, doneN), "table-light");
+        const cost = td("미정", "text-end text-body-secondary" + END);
+        cost.colSpan = nums.length;
+        cost.title = "강화 비용 값을 받으면 채워요";
+        footRow("비용", [cost], "table-light");
+        const off = startCount();
+        if (off) {
+          const tr = document.createElement("tr"), note = td(`${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료를 몰라서 세지 않았어요.`,
+            "small text-body-secondary" + EDGE);
+          note.colSpan = cols;
+          tr.append(note);
+          foot.push(tr);
+        }
+        document.getElementById("ship-enh-summary-foot").replaceChildren(...foot);
+        const from = off + first + 1, to = off + last + 1;
         document.getElementById("ship-enh-summary-info").textContent =
           total ? `${from === to ? `강화 ${from}` : `강화 ${from}~${to}`} · 재료 ${total}개` : "";
-        document.getElementById("ship-enh-summary-note").textContent = off
-          ? `${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료를 몰라서 세지 않았어요.` : "";
         document.getElementById("ship-enh-summary").classList.remove("d-none");
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
