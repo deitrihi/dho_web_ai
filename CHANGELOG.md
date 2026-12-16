@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | 2a5c623
 
 - `static/ship_enh_cost.js`, `test_ship_enh_cost.py` 강화 회차별 특수조선 강화 허가증 장수(소형 1·중형 2·대형 3씩, 10장 상한)와 두캇(0)
 - `templates/ship_build.html` 강화 재료 결산 비용 줄에 허가증·두캇(앞 회차 묶음 제외, 완료·남음 나눔)
