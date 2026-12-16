@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-rescue-jobchange.md`, `claude_logs/부관-구조-직업-전직.md` 테스트·미리보기 기록
+
 ## 2026-12-16 | ed1f3ac
 
 - `completion.py`, `dho_webapp.py`, `templates/item.html` 캐릭터별 기록에 부관 '구조'(구조 칸 예인 부관만)·직업 '전직' 추가 — `character_completions`에 같이 저장, 버튼·팝업 이름만 다름
