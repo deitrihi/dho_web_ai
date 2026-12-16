@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | 09969f4
 
 - `templates/ship_build.html` 강화 재료 결산 표를 카드 폭에 꽉 채우고(칸 이름 한 번, 합계·안내는 표 아래 줄), 맨 아래 비용 줄(값 미정) 추가
 - `context-notes-ship-enh-summary.md`, `claude_logs/ship-enh-summary.md` 기록
