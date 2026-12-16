@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-16 | 7bc053d
 
 - `templates/ship_build.html` 최종 결과 첫 칸 머리를 '구분'으로, 재질 드롭다운은 이름과 재질 효과만(재료 성능 뺌)
 - `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` 기록
