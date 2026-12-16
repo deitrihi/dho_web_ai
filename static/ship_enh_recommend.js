@@ -132,8 +132,10 @@
     const hard = goalStats.filter((t) => need[t] <= 0);
     const compared = targets.concat(hard);
 
-    // 정수계획 후보: 목표 성능을 올리는 재료와 캐시 재료(캐시 줄에 넣을 몫). 같은 칸에서 다른 재료보다 나을 게 없는 재료는 뺀다
-    const covers = (d, c) => d !== c && d.kind === c.kind && !!d.cash === !!c.cash && d.tier <= c.tier && limited(d) === limited(c)
+    // 정수계획 후보: 목표 성능을 올리는 재료와 캐시 재료(캐시 줄에 넣을 몫). 같은 칸에서 다른 재료보다 나을 게 없는 재료는 뺀다.
+    // 우선순위(등급, 같은 등급이면 설정한 재료 순서)가 뒤인 재료는 성능이 좋아도 앞선 재료를 빼지 않는다(개수를 아끼지 않으므로)
+    const covers = (d, c) => d !== c && d.kind === c.kind && !!d.cash === !!c.cash && limited(d) === limited(c)
+      && (d.tier < c.tier || (d.tier === c.tier && d.order <= c.order))
       && loss(d) >= loss(c) && compared.every((t) => (d.stats[t] || 0) >= (c.stats[t] || 0))
       && (d.tier < c.tier || loss(d) > loss(c) || targets.some((t) => (d.stats[t] || 0) > (c.stats[t] || 0)) || d.order < c.order);
     let cand = all.filter((c) => c.cash || targets.some((t) => raises(c, t)));
@@ -144,13 +146,18 @@
       ? {free: {...kept[i].free}, cash: !!kept[i].cash} : {free: {...perRow}, cash: false}));
     const needsCash = (row, i) => i >= base + 1 && !row.cash && kinds.some((k) => row.free[k] > 0);
     const W = 1000;
-    // 줄 r개의 정수계획. costs면 재료 비용(즐겨찾기 0.01, 일반 2, 캐시 3, 덜 깎기)까지, 아니면 못 채운 양만 본다.
-    // 줄 수는 이미 정해졌으니 칸을 아낄 이유가 없다 — 즐겨찾기는 칸을 더 써도 일반 재료보다 먼저 쓴다
+    // 재료 비용 = 우선순위 × 목표를 채우는 몫. 줄 수는 이미 정해졌으니 칸(재료 개수)을 아낄 이유가 없다 —
+    // 같은 양을 채우면 개수와 상관없이 우선순위(즐겨찾기 1~2, 일반 3~4, 캐시 5~6, 그 안에서는 설정한 재료 순서)가 앞선 재료를 쓴다.
+    // 몫은 재료 하나가 목표마다 필요량까지 채우는 비율의 합, 개수 항(0.001)은 쓸데없는 재료를 넣지 않게만
+    const nOrder = Math.max(0, ...cand.map((m) => m.order)) + 1;
+    const share = (m) => targets.reduce((s, t) => s + Math.min(Math.max(0, m.stats[t] || 0), need[t]) / need[t], 0);
+    const cost = (m) => (2 * m.tier + 1 + m.order / nOrder) * share(m) + 0.001 * (m.tier + 1) + 0.01 * -loss(m);
+    // 줄 r개의 정수계획. costs면 재료 비용(위, 덜 깎기 포함)까지, 아니면 못 채운 양만 본다
     function model(r, {costs = false, stopAt, seed} = {}) {
       const L = layout(r), y = L.filter(needsCash).length;
       const nx = cand.length, n = nx + targets.length;
       const c = new Array(n).fill(0);
-      cand.forEach((m, j) => { if (costs) c[j] = [0.01, 2, 3][m.tier] + 0.01 * -loss(m); });
+      cand.forEach((m, j) => { if (costs) c[j] = cost(m); });
       targets.forEach((t, i) => { c[nx + i] = W / need[t]; });
       const row = (f) => Array.from({length: n}, (_, j) => f(j));
       const cons = [];

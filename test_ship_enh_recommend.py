@@ -104,6 +104,16 @@ class ShipEnhRecommendTest(unittest.TestCase):
         res = run({"need": {"포실": 50}, "pools": pools, "perRow": per, "rows": empty_rows(14, per), "base": 14})
         self.assertEqual(picked(res, "포문"), ["fav"] * 13)
 
+    def test_material_order_over_count_when_rows_are_fixed(self):
+        # 즐겨찾기가 아닌 재료끼리도 줄 수가 정해지면 개수가 아니라 설정한 재료 순서로 고른다
+        per = {"포문": 1}
+        for first, n in (("basic", 13), ("improved", 7)):
+            stats = {"basic": {"포실": 4}, "improved": {"포실": 8}}
+            pools = {"포문": [mat(first, stats[first], order=0),
+                              mat(*[(k, v) for k, v in stats.items() if k != first][0], order=1)]}
+            res = run({"need": {"포실": 50}, "pools": pools, "perRow": per, "rows": empty_rows(14, per), "base": 14})
+            self.assertEqual(picked(res, "포문"), [first] * n)
+
     def test_favorites_do_not_add_rows(self):
         # 7줄로는 즐겨찾기만으로 못 채우므로 줄을 늘리지 않고 일반 재료를 섞는다
         per = {"포문": 1}
