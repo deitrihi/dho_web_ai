@@ -12,7 +12,7 @@ body.public-theme{
   background:var(--bs-body-bg);
 }
 .public-theme h1,.public-theme .card-header h1,.public-theme .card-header h2,.public-theme .navbar-brand,.public-theme .feature-title{
-  font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
+  font-family:"Jua","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
 .public-theme .card-header h1,.public-theme .card-header h2{font-size:1.15rem}
 .public-theme .btn,.public-theme .navbar{background-image:none!important}
 

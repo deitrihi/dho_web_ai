@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html`, `static/public_theme.css` 공개 화면 제목 글꼴을 Black Han Sans에서 더 잘 읽히는 Jua로
+- `context-notes-public-theme.md`, `plan-public-theme.md`, `claude_logs/public-theme.md` 기록
+
 ## 2026-12-16 | 8c775e2
 
 - `static/public_theme.css` 외부 공개 페이지 전용 밤바다 테마(남색 바탕·하늘색 강조·산호색 버튼, 배너·기능 카드 모양)
