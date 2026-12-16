@@ -1,0 +1,86 @@
+/* 외부 공개 페이지(/public) 전용 밤바다 테마 — base.html이 공개 화면에서만 붙인다(html data-bs-theme="dark", body.public-theme).
+   전체 기능 사이트는 Spacelab 밝은 테마 그대로다. 결정은 context-notes-public-theme.md. */
+body.public-theme{
+  --bs-body-bg:#0a2032;--bs-body-color:#e3eef6;--bs-secondary-color:#93b2c8;--bs-emphasis-color:#fff;
+  --bs-primary:#5cc8ff;--bs-primary-rgb:92,200,255;--bs-link-color:#7fd4ff;--bs-link-color-rgb:127,212,255;
+  --bs-link-hover-color:#b5e6ff;--bs-link-hover-color-rgb:181,230,255;--bs-border-color:#1f4864;
+  --bs-tertiary-bg:#0e2b42;--bs-secondary-bg:#16405e;
+  /* 첫 화면 그림 배너 색 */
+  --sky1:#071a2b;--sky2:#17426a;--sun:#eef4ff;--cloud:#24527a;--star:#dceaff;--land:#0d2c45;--land2:#0a2236;
+  --sea1:#061a2a;--sea2:#0e3a5c;--sea3:#12476e;--hull:#2b1c18;--hull2:#160e0c;--mast:#160e0c;
+  --sail:#c9d8e6;--sail2:#9fb6cb;--flag:#ff7a59;--lamp:#ff9a6b;--gull:#9fb6cb;
+  background:var(--bs-body-bg);
+}
+.public-theme h1,.public-theme .card-header h1,.public-theme .card-header h2,.public-theme .navbar-brand,.public-theme .feature-title{
+  font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
+.public-theme .card-header h1,.public-theme .card-header h2{font-size:1.15rem}
+.public-theme .btn,.public-theme .navbar{background-image:none!important}
+
+/* 상단 메뉴 */
+.public-theme .navbar{background:#061624!important;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,#5cc8ff,transparent) 1}
+.public-theme .navbar-brand{font-size:1.5rem;color:#fff!important}
+.public-theme .navbar-brand small{color:#7fd4ff!important;font-family:"Noto Sans KR",sans-serif}
+.public-theme .brand-mark{width:1.6rem;height:1.6rem;margin-right:.45rem;vertical-align:-.3rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.public-theme .navbar .btn-secondary{background:transparent;border:1px solid rgba(92,200,255,.35);color:#d4e8f5;border-radius:8px}
+.public-theme .navbar .btn-secondary:hover{background:rgba(92,200,255,.12);border-color:#5cc8ff;color:#fff}
+.public-theme .navbar .btn-secondary.active{background:#5cc8ff;border-color:#5cc8ff;color:#06263a}
+.public-theme .navbar .badge.text-bg-primary{background:#ff7a59!important;color:#fff!important}
+
+/* 버튼 — 주요 버튼은 산호색 */
+.public-theme .btn-primary,.public-theme .btn-cta{--bs-btn-bg:#ff7a59;--bs-btn-border-color:#ff7a59;--bs-btn-hover-bg:#ff906f;--bs-btn-hover-border-color:#ff906f;
+  --bs-btn-active-bg:#f0663f;--bs-btn-active-border-color:#f0663f;--bs-btn-color:#fff;--bs-btn-hover-color:#fff;--bs-btn-active-color:#fff;
+  --bs-btn-disabled-bg:#7a4a3e;--bs-btn-disabled-border-color:#7a4a3e;box-shadow:0 0 18px rgba(255,122,89,.3)}
+.public-theme .btn-ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.4)}
+.public-theme .btn-ghost:hover{background:rgba(255,255,255,.16);color:#fff}
+.public-theme .btn-success{--bs-btn-bg:#2bb58a;--bs-btn-border-color:#2bb58a;--bs-btn-hover-bg:#35c99b;--bs-btn-hover-border-color:#35c99b}
+.public-theme .btn-secondary{--bs-btn-bg:#1d4767;--bs-btn-border-color:#2c5878;--bs-btn-color:#e3eef6;--bs-btn-hover-bg:#265a82;--bs-btn-hover-border-color:#3a6f96;
+  --bs-btn-hover-color:#fff;--bs-btn-active-bg:#2f6d94;--bs-btn-active-border-color:#3a6f96;--bs-btn-active-color:#fff}
+.public-theme .btn-outline-secondary{--bs-btn-color:#b8d0e2;--bs-btn-border-color:#2c5878}
+.public-theme .btn-outline-primary{--bs-btn-color:#7fd4ff;--bs-btn-border-color:#2f6d94;--bs-btn-hover-bg:#5cc8ff;--bs-btn-hover-border-color:#5cc8ff;--bs-btn-hover-color:#06263a;
+  --bs-btn-active-bg:#5cc8ff;--bs-btn-active-color:#06263a}
+
+/* 카드·표·입력 */
+.public-theme .card{--bs-card-bg:#0e2b42;background:linear-gradient(180deg,#123653,#0e2b42);border:1px solid rgba(92,200,255,.2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.public-theme .card-header{background:rgba(92,200,255,.06);border-bottom:1px solid rgba(92,200,255,.18)}
+.public-theme nav[aria-label=breadcrumb]{background:#0c2639}
+.public-theme .table{--bs-table-bg:transparent;--bs-table-color:#e3eef6;--bs-border-color:#1f4864}
+.public-theme .table thead th,.public-theme .table-light,.public-theme .table-light>*{--bs-table-bg:#0b2438;--bs-table-color:#7fd4ff;--bs-table-border-color:#1f4864;color:#7fd4ff}
+.public-theme .table thead th{background:#0b2438;font-weight:600}
+.public-theme .table tbody tr:hover>*{--bs-table-bg-state:rgba(92,200,255,.07)}
+.public-theme .ship-filter .ship-filter-title{background:#0b2438;color:#7fd4ff}
+.public-theme .text-bg-light{background-color:#16405e!important;color:#d4e8f5!important}
+.public-theme .form-control,.public-theme .form-select{background-color:#081c2c;border-color:#24557a}
+.public-theme .form-control:disabled,.public-theme .form-select:disabled,.public-theme .form-control[readonly]{background-color:#0d2a40;color:#93b2c8}
+.public-theme .progress{background:#0b2438;border-radius:999px}
+.public-theme .progress-bar{background:linear-gradient(90deg,#5cc8ff,#8ee3ff);box-shadow:0 0 10px #5cc8ff}
+.public-theme .list-group{--bs-list-group-bg:transparent;--bs-list-group-border-color:#1f4864}
+
+/* 목표 공략 체크 목록 */
+.public-theme .goal-step.goal-ready{box-shadow:inset 3px 0 0 #ff7a59;background:rgba(255,122,89,.06)}
+.public-theme .goal-kind{background:#16405e;color:#d4e8f5}
+.public-theme .goal-kind-quest{background:#123f66;color:#8fd3ff}
+.public-theme .goal-kind-discovery{background:#4a3324;color:#ffc6a8}
+
+/* 첫 화면(public_index.html) — 바다 그림 배너와 기능 카드 */
+.public-theme .hero{position:relative;overflow:hidden;border-radius:14px;min-height:clamp(260px,32vw,340px);margin-bottom:1.25rem;isolation:isolate;
+  background:linear-gradient(var(--sky1),var(--sky2));border:1px solid rgba(92,200,255,.25);box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.public-theme .hero-art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.public-theme .hero-text{padding:clamp(1.25rem,3vw,2.5rem) clamp(1rem,4vw,3rem);max-width:40rem;color:#fff}
+.public-theme .hero-text h1{color:#fff;font-size:clamp(1.8rem,3.6vw,2.7rem);line-height:1.1;margin:0 0 .6rem;text-shadow:0 2px 16px rgba(0,0,0,.5)}
+.public-theme .hero-text p{font-size:1.05rem;margin:0 0 1.1rem;color:#b8d0e2}
+.public-theme .hero-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.public-theme .hero-actions .btn{padding:.55rem 1.1rem;font-weight:700}
+.public-theme .feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1rem}
+.public-theme .feature{display:flex;gap:.9rem;align-items:flex-start;padding:1.1rem;text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s;
+  background:linear-gradient(180deg,#123653,#0e2b42);border:1px solid rgba(92,200,255,.2);border-radius:12px}
+.public-theme .feature:hover{border-color:#5cc8ff;box-shadow:0 0 0 1px #5cc8ff,0 10px 26px rgba(0,0,0,.4);transform:translateY(-2px)}
+.public-theme .feature-icon{flex:none;width:3rem;height:3rem;display:grid;place-items:center;border-radius:50%;border:1px solid currentColor;background:rgba(255,255,255,.03)}
+.public-theme .feature-icon svg{width:1.6rem;height:1.6rem;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.public-theme .feature-body{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.public-theme .feature-title{color:#fff;font-size:1.25rem;line-height:1.25}
+.public-theme .feature-text{font-size:.92rem;color:var(--bs-secondary-color)}
+.public-theme .tone-1 .feature-icon{color:#5cc8ff}.public-theme .tone-2 .feature-icon{color:#ff7a59}.public-theme .tone-3 .feature-icon{color:#6ee0b0}
+.public-theme .tone-4 .feature-icon{color:#ffd36b}.public-theme .tone-5 .feature-icon{color:#c3a6ff}.public-theme .tone-6 .feature-icon{color:#8ee3ff}
+.public-theme .tone-7 .feature-icon{color:#ff9ab8}
+@media (max-width:700px){.public-theme .hero{min-height:400px}.public-theme .hero-art{top:auto;height:52%}.public-theme .hero-text{max-width:none}}
+@media (prefers-reduced-motion:reduce){.public-theme .feature{transition:none}}

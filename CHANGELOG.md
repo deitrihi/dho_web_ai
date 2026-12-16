@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/public_theme.css` 외부 공개 페이지 전용 밤바다 테마(남색 바탕·하늘색 강조·산호색 버튼, 배너·기능 카드 모양)
+- `templates/base.html` 공개 화면에만 다크 모드·밤바다 테마·제목 글꼴을 붙이고 로고 앞에 배 아이콘
+- `templates/public_index.html` 공개 첫 화면을 바다 그림 배너와 아이콘 기능 카드로
+- `plan-public-theme.md`, `checklist-public-theme.md`, `context-notes-public-theme.md`, `claude_logs/public-theme.md` 기록
+
 ## 2026-12-16 | 7bc053d
 
 - `templates/ship_build.html` 최종 결과 첫 칸 머리를 '구분'으로, 재질 드롭다운은 이름과 재질 효과만(재료 성능 뺌)
