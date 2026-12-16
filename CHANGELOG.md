@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `NEXT_STEPS.md` — 파일을 되살리고 아직 안 한 작업(`[ ]` 항목 3개, "다음 단계 5" 절)만 삭제
+- `CLAUDE.md`, `README.md` — `NEXT_STEPS.md` 참조 되돌림
+- `claude_logs/next-steps-삭제.md` 기록
+
 ## 2026-12-17 | 94ca427
 
 - `NEXT_STEPS.md` — 갱신이 멈춘 다음 작업 문서 삭제
