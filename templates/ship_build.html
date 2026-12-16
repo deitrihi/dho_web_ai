@@ -753,10 +753,19 @@
         return Object.keys(ranges).sort((a, b) => order(a) - order(b)).map((k) => [k, ranges[k]]);
       };
       const shortStat = (k) => k.replace(/돛$/, "");  // 세로돛 → 세로, 가로돛 → 가로
-      // 드롭다운 글자: '강화 스톰 세일 (가로 25~35 · 내파 2~4)'
+      // 재질 재료의 재질 효과 글자 '내구도 141% · 돛 96%'(세로·가로가 다르면 따로) — ship_material_order.material_effect_label과 같다
+      const matEffect = (m) => {
+        if (m["선박 기본 재질"] == null) return "";
+        const d = m["재질 내구도(%)"], v = m["재질 세로돛(%)"], h = m["재질 가로돛(%)"];
+        if (d == null || v == null || h == null) return "";
+        return v === h ? `내구도 ${d}% · 돛 ${v}%` : `내구도 ${d}% · 세로 ${v}% · 가로 ${h}%`;
+      };
+      // 드롭다운 글자: '강화 스톰 세일 (가로 25~35 · 내파 2~4)', 재질 재료는 '야전용 제독 재료 [내구도 143% · 돛 100%] (내구도 0~20 · 장갑 0~2)'
       const matLabel = (m) => {
         const stats = matStats(m).map(([k, r]) => `${shortStat(k)} ${r["최소"]}~${r["최대"]}`).join(" · ");
-        return stats ? `${m.name} (${stats})` : m.name;
+        const effect = matEffect(m);
+        const name = effect ? `${m.name} [${effect}]` : m.name;
+        return stats ? `${name} (${stats})` : name;
       };
       // 칸 종류(돛·포문·일반)별로 마지막에 고른 재료 — 같은 재료를 이어서 넣기 쉽게 드롭다운 위쪽 '최근 선택'에 한 번 더 보인다
       const recentMat = {};
@@ -779,6 +788,7 @@
       // 비선호 재료(얻기 어렵거나 비싼 재료) — 드롭다운 옆 🚫로 넣고 뺀다. 추천에서 쓰지 않는다. 한 재료는 즐겨찾기·비선호 중 하나만
       let dislikes = new Set(JSON.parse(document.getElementById("ship-material-dislikes").textContent).map(String));
       // 드롭다운 묶음: 즐겨찾기 / 일반 재료 / 캐시 재료(획득처가 아이템 사용) / 비선호. 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서).
+      // 묶음 안의 재질 재료는 재질 효과별 하위 묶음('일반 재료 · 재질 내구도 141% · 돛 96%')으로 나눈다 — 순서(내구도 높은 순)는 서버가 정한다.
       // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다
       function fillMaterials(sel) {
         const value = sel.value;
@@ -788,10 +798,18 @@
         const plain = (m) => !isFav(m) && !isBad(m);
         for (const [title, pick] of [["즐겨찾기", isFav], ["일반 재료", (m) => plain(m) && !m.cash],
                                      ["캐시 재료", (m) => plain(m) && m.cash], ["비선호", isBad]]) {
-          const group = document.createElement("optgroup");
-          group.label = title;
-          group.append(...usable.filter(pick).map((m) => option(m.item_id, matLabel(m))));
-          if (group.children.length) sel.append(group);
+          const groups = new Map();  // 하위 묶음 이름 → optgroup, 처음 나온 순서
+          for (const m of usable.filter(pick)) {
+            const isMat = m["선박 기본 재질"] != null, effect = matEffect(m);
+            const label = !isMat ? title : `${title} · 재질${effect ? ` ${effect}` : ""}`;
+            if (!groups.has(label)) {
+              const group = document.createElement("optgroup");
+              group.label = label;
+              groups.set(label, group);
+            }
+            groups.get(label).append(option(m.item_id, matLabel(m)));
+          }
+          sel.append(...groups.values());
         }
         sel.value = value;
         showRecent(sel);

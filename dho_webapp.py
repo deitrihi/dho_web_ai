@@ -1073,13 +1073,15 @@ def ship_build_delete(build_id):
 
 
 def ship_build_materials(db: psycopg.Connection) -> list[dict]:
-    """강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀), 이름순. 재질 재료는 기본 재질을 바꾼다.
+    """강화 재료 — 돛·포문·일반·재질(선체는 강화에 못 씀), 이름순. 재질 재료는 기본 재질을 바꾼다(재질 내구도·세로돛·가로돛 %).
     획득처가 '아이템 사용'이면 캐시 재료, 그 밖(레시피 생산 등)은 일반 재료."""
     return db.execute(
         'SELECT m.item_id, m.name, m."재료 종류", m."장착 선박 크기", m."장착 추진 방식", m."성능 범위", m."선박 기본 재질", '
+        'b."내구도(%)" AS "재질 내구도(%)", b."세로돛(%)" AS "재질 세로돛(%)", b."가로돛(%)" AS "재질 가로돛(%)", '
         "EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
         "AND a.item_id = m.item_id AND a.\"종류\" = '아이템 사용') AS cash "
-        'FROM refined."shipMaterial" m WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
+        'FROM refined."shipMaterial" m LEFT JOIN refined."shipBaseMaterial" b ON b.item_id = m."선박 기본 재질" '
+        'WHERE m."재료 종류" IN (\'돛\', \'포문\', \'일반\', \'재질\') ORDER BY m.name').fetchall()
 
 
 def get_ship_material_order(db: psycopg.Connection) -> dict[str, list[int]]:
@@ -1930,8 +1932,13 @@ def settings_ship_build():
         sections = []
         for cat in cats:
             items = [by_id[i] for i in ids if cat is None or ship_material_order.general_category(by_id[i]) == cat]
-            sections.append((cat, [(title, [m for m in items if m["cash"] == cash])
-                                   for title, cash in (("일반 재료", False), ("캐시 재료", True))]))
+            # 재질 카테고리는 재질 효과(내구도·돛 %)별 소제목으로 나눈다 — 드롭다운도 그렇게 묶여서 순서는 그 안에서만 의미가 있다
+            subs = ([(f"재질 · {label}" if label else "재질", [m for m in items if ship_material_order.material_effect_label(m) == label])
+                     for label in dict.fromkeys(ship_material_order.material_effect_label(m) for m in items)]
+                    if cat == "재질" and items else [(cat, items)])
+            for name, part in subs:
+                sections.append((name, [(title, [m for m in part if m["cash"] == cash])
+                                        for title, cash in (("일반 재료", False), ("캐시 재료", True))]))
         slots.append({"name": slot, "sections": sections})
     return render_template("settings.html", section="ship_build", slots=slots, saved=request.args.get("saved"))
 

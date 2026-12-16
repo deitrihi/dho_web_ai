@@ -29,6 +29,29 @@ def general_category(m: dict) -> str:
     return "내구도"
 
 
+def material_effect(m: dict) -> tuple[int, int, int] | None:
+    """재질 재료의 재질 효과 (내구도%, 세로돛%, 가로돛%) — 재질 재료가 아니거나 기본 재질 수치가 없으면 None."""
+    if m.get("선박 기본 재질") is None:
+        return None
+    effect = tuple(m.get(k) for k in ("재질 내구도(%)", "재질 세로돛(%)", "재질 가로돛(%)"))
+    return None if any(v is None for v in effect) else effect
+
+
+def material_effect_label(m: dict) -> str:
+    """재질 효과 글자 — '내구도 141% · 돛 96%'(세로·가로가 다르면 '세로 N% · 가로 N%'). 효과가 없으면 빈 글자."""
+    effect = material_effect(m)
+    if effect is None:
+        return ""
+    d, v, h = effect
+    return f"내구도 {d}% · 돛 {v}%" if v == h else f"내구도 {d}% · 세로 {v}% · 가로 {h}%"
+
+
+def _effect_rank(m: dict) -> tuple:
+    """재질 카테고리 안 순서 — 내구도 높은 순 → 세로돛 → 가로돛 높은 순, 효과를 모르는 재질은 맨 뒤."""
+    effect = material_effect(m)
+    return (1, 0, 0, 0) if effect is None else (0, -effect[0], -effect[1], -effect[2])
+
+
 def parse_saved(value: str | None) -> dict[str, list[int]]:
     """app_settings에 저장된 JSON → {칸: [item_id]}. 형식이 틀린 부분은 버린다."""
     try:
@@ -47,7 +70,7 @@ def parse_saved(value: str | None) -> dict[str, list[int]]:
 
 def slot_orders(materials: list[dict], saved: dict[str, list[int]]) -> dict[str, list[int]]:
     """칸별 재료 item_id 순서. materials는 이름순으로 받는다.
-    일반 칸은 세부 카테고리 순서가 먼저다. 그 안에서 저장된 순서를 앞에 두고,
+    일반 칸은 세부 카테고리 순서가 먼저다(재질 카테고리 안은 재질 효과별로 다시 나눈다). 그 안에서 저장된 순서를 앞에 두고,
     거기 없는 재료(새로 생긴 것)는 기본 순서(재료 종류 → 이름)로 뒤에 붙인다."""
     out = {}
     for slot, kinds in SLOTS.items():
@@ -55,7 +78,7 @@ def slot_orders(materials: list[dict], saved: dict[str, list[int]]) -> dict[str,
         rank = {}
         for i in saved.get(slot, []):
             rank.setdefault(i, len(rank))
-        category = (lambda m: GENERAL_CATEGORIES.index(general_category(m))) if slot == "일반" else (lambda m: 0)
+        category = (lambda m: (GENERAL_CATEGORIES.index(general_category(m)), _effect_rank(m))) if slot == "일반" else (lambda m: 0)
         out[slot] = [m["item_id"] for m in sorted(
             usable, key=lambda m: (category(m), m["item_id"] not in rank, rank.get(m["item_id"], 0)))]
     return out

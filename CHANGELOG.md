@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` 선박 빌드 강화 재료에 재질 내구도·세로돛·가로돛 %를 같이 읽고, 재료 정렬 설정의 재질 카테고리를 재질 효과별 소제목으로 나눔
+- `ship_material_order.py`, `test_ship_material_order.py` 재질 효과 글자와 재질 카테고리 안 순서(내구도 높은 순 → 돛 높은 순 → 저장 순서)
+- `templates/ship_build.html` 강화 일반 칸 드롭다운에서 재질 재료를 재질 효과별 하위 묶음으로 나누고 이름 옆에 `[내구도 N% · 돛 N%]`
+- `templates/settings.html` 재료 정렬 안내에 재질 효과별 묶음 설명
+- `plan-ship-material-effect.md`, `checklist-ship-material-effect.md`, `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` 기록
+
 ## 2026-12-16 | 2a5c623
 
 - `static/ship_enh_cost.js`, `test_ship_enh_cost.py` 강화 회차별 특수조선 강화 허가증 장수(소형 1·중형 2·대형 3씩, 10장 상한)와 두캇(0)
