@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 83fd3ab
 
 - `dho_webapp.py` — `GET/POST /rate-calc/bases`: 기준 시세 계산기의 게임 서버별 기준값을 계정(user_settings `rate_calc_bases`)에, 비로그인은 쿠키에 저장
 - `templates/_rate_calc.html`, `static/rate_calc.js` — 기준 시세 계산기 떠 있는 창(두 칸 환산·줄 자동 추가·합계·되돌리기·복사, 서버 선택, 끌어 옮기기). 입력 줄·컬럼 이름·소수 자리·창 상태는 브라우저 저장
