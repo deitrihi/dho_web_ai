@@ -5346,6 +5346,15 @@ def quest_route(item_id):
     )
 
 
+def name_quest_steps(stops: list[dict], quest_of) -> None:
+    """수주·보고 줄에 어떤 퀘스트인지 '"계열:이름" 퀘스트 수주'처럼 붙인다. quest_of(단계) = 그 단계의 퀘스트 행.
+    행동 꼬리표는 resolve_quest_stops가 원래 문구로 붙인 뒤라 이름 속 '조사' 등이 꼬리표가 되지 않는다."""
+    for st in (x for s in stops for x in s["steps"]):
+        if st["text"] in ("퀘스트 수주", "퀘스트 보고"):
+            q = quest_of(st)
+            st["text"] = f'"{q["계열"]}:{q["name"]}" {st["text"]}' if q.get("계열") else f'"{q["name"]}" {st["text"]}'
+
+
 def quest_route_data(item_id: int) -> dict | None:
     """퀘스트 하나의 공략 동선 계산 — 화면(quest_route)과 API가 같이 쓴다. 정제 데이터가 없거나 없는 퀘스트면 None."""
     db = get_db()
@@ -5355,6 +5364,7 @@ def quest_route_data(item_id: int) -> dict | None:
     if guide is None:
         return None
     stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
+    name_quest_steps(stops, lambda st: guide["quest"])
     return dict(
         quest=guide["quest"],
         stops=stops,
@@ -5692,6 +5702,7 @@ def quest_combo_data() -> dict | None:
                                                "label": report, "xy": None, "steps": []}])[0]
         seqs = [with_report_stop(g, target) for g in guides]
     stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops(seqs, sea_distance, QUEST_STOP_PENALTY)))
+    name_quest_steps(stops, lambda st: guides[st["quest"]]["quest"])
     return dict(
         guides=guides,
         back=back,

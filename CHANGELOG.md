@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 퀘스트 공략·통합 공략에도 수주·보고 줄에 "계열:퀘스트 이름"(name_quest_steps)
+
 ## 2026-12-17 | 3aac34f
 
 - `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 공략 가지 번호 단계 기록
