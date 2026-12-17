@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | deb6741
 
 - `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 두캇(1번 컬럼) 합계 옆에 한글 단위 "( 525억 )" 표시, 합계 이름 뒤 " :"
 
