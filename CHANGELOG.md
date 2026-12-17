@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 공략 가지 번호 단계 기록
+
+## 2026-12-17 | c03cda9
+
 - `quest_route.py`, `templates/_quest_stops.html`, `dho_webapp.py`, `test_quest_route.py` — 공략의 '1-1.', '1-2.' 가지 번호 단계도 읽어 '1-1.'로 표시(한눈에 보기는 이어 붙인 번호)
 
 ## 2026-12-17 | 6952a3f
