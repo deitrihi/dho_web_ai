@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 478c936
 
 - `templates/index.html`, `static/style.css` — 전체 사이트 첫 화면: 숨김 h1, 링크 묶음을 목록(ul/li)으로, 최근 항목을 자르지 않고 두 줄(이름 / 분류 · 날짜, time), 키보드 초점에도 배경, 개수 천 단위 쉼표, 제목 "최근 등록·수정한 항목"
 - `plan-home-skills.md`, `checklist-home-skills.md`, `context-notes-home-skills.md` — 첫 화면 스킬 적용 기록
