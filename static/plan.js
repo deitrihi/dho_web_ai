@@ -301,7 +301,8 @@
   }
 
   function placeNode(node, ref) {
-    if ("moveBefore" in Element.prototype) list.moveBefore(node, ref);
+    // moveBefore는 이미 문서에 붙은 노드만 옮길 수 있어, 새로 만든 단계는 insertBefore로 넣는다
+    if ("moveBefore" in Element.prototype && node.isConnected) list.moveBefore(node, ref);
     else list.insertBefore(node, ref);
   }
 

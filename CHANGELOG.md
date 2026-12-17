@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/plan.js` — 할 일 계획: 새로 만든 단계는 insertBefore로 넣기(붙지 않은 노드에 moveBefore를 불러 Chrome에서 계산 오류가 나던 문제)
+
 ## 2026-12-17 | c6ef7d8
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 할 일 계획 병합·배포 기록
