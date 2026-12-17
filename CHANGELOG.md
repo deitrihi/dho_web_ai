@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | e17be88
 
 - `chat/lib/webapp-api.ts` — 웹앱 /api/v1 계산 API(비교·레시피 생산·여러 레시피 생산·퀘스트 동선)를 챗봇 전용 키로 내부 호출하고, 지도·선택지 등 화면 전용 값을 빼서 2단계에 넘길 만큼 줄임(6만 자 상한)
 - `chat/app/api/chat/route.ts` — 도구 compare_items, plan_recipe_production, plan_multi_production, get_quest_route 추가, 1단계·2단계 프롬프트에 언제 쓰는지와 결과 읽는 법 안내
