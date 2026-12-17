@@ -1,0 +1,9 @@
+# 공개 사이트 휴대폰 화면 맥락 노트
+
+- 공개 화면은 `body.public-theme`(밤바다 테마)라서 새 규칙은 모두 `.public-theme` 아래에 둔다. 전체 기능 사이트는 그대로.
+  예외: `templates/ship_build.html`의 표 세로 돌리기는 페이지 `<style>`에 있어 전체 기능 사이트의 선박 빌드에도 md 미만에서 적용된다.
+- 위 메뉴를 접으면 메뉴 안의 "비교" 개수 배지는 메뉴를 열어야 보인다.
+- 스크롤을 문서로 옮겨도 `static/plan.js`의 `scrollerOf`는 `document.scrollingElement`로 돌아가므로 괜찮다.
+- 표 세로 돌리기: `thead/tbody/tr`을 `display:contents`로 풀고 `table`을 `grid-auto-flow:column` 그리드(12행)로.
+  `d-none` 줄(상한·너도밤나무)은 `display:none !important`라 계속 숨는다. 재질 선택칸의 인라인 `min-width:12rem`은 `!important`로 덮는다.
+- 실제 브라우저로 그려 보지 못했다(이 환경은 브라우저 설치 불가). 수치는 CSS에서 계산한 값.

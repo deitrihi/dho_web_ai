@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html`, `static/public_theme.css` — 공개 사이트 휴대폰: 위 메뉴 접기, 페이지 전체 스크롤, 터치 입력칸 16px
+- `templates/ship_build.html` — md 미만에서 선박·최종 결과 표를 세로로 돌리고 최종 결과 고정 해제
+- `plan-public-mobile.md`, `checklist-public-mobile.md`, `context-notes-public-mobile.md`, `claude_logs/공개-사이트-모바일.md` — 공개 사이트 휴대폰 화면 계획·기록
+
 ## 2026-12-17 | 2ba5219
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 가지 번호·공략 수주 이름 병합·배포 기록
