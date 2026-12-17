@@ -99,6 +99,31 @@ class AuthTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.json["email"]), (403, "viewer@example.com"))
         self.assertEqual(self.client(self.editor_id).get("/auth/check", base_url=BASE).status_code, 200)
 
+    def test_auth_check_chat_key(self):
+        # 음성 비서: scope chat 키 → 발급자, 그 밖의 키·폐기 키는 거절
+        def issue(name, scope, owner):
+            key = dho_webapp.API_KEY_PREFIX + name
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("INSERT INTO api_keys (name, key_hash, key_prefix, created_by, scope) VALUES (%s, %s, %s, %s, %s)",
+                             (name, dho_webapp.hash_api_key(key), key[:10], owner, scope))
+            return key
+
+        def check(key):
+            return self.client().get("/auth/check", base_url=BASE, headers={"Authorization": f"Bearer {key}"})
+
+        try:
+            r = check(issue("test-auth-chat-editor", "chat", self.editor_id))
+            self.assertEqual((r.status_code, r.json["email"]), (200, "editor@example.com"))
+            self.assertEqual(check(issue("test-auth-chat-viewer", "chat", self.viewer_id)).status_code, 403)
+            self.assertEqual(check(issue("test-auth-api-editor", "api", self.editor_id)).status_code, 403)
+            self.assertEqual(check("dho_no-such-key").status_code, 401)
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("UPDATE api_keys SET revoked_at = now() WHERE name = 'test-auth-chat-editor'")
+            self.assertEqual(check(dho_webapp.API_KEY_PREFIX + "test-auth-chat-editor").status_code, 401)
+        finally:
+            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+                conn.execute("DELETE FROM api_keys WHERE name LIKE 'test-auth-%'")
+
     def test_safe_next(self):
         with dho_webapp.app.test_request_context():
             self.assertEqual(dho_webapp._safe_next("/produce?a=1"), "/produce?a=1")

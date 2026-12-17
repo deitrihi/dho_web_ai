@@ -219,6 +219,9 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), "
         "last_used_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ)"
     )
+    # 키 쓰임새(plan-chat-conversations.md) — api: /api/v1, chat: 음성 비서처럼 브라우저 밖에서 chat.ai를 부르는 키.
+    # chat 키는 발급한 사용자(created_by)가 대화 주인이다.
+    _init_conn.execute("ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'api'")
     # 선박 빌드 저장(plan-ship-build-save.md) — data는 화면 입력 상태(JSON), 계산 결과는 열 때 다시 계산한다.
     # is_public이면 공개 사이트에서 누구나 보고 복사할 수 있다. ship_id는 items_core item_id(재크롤링에도 유지).
     _init_conn.execute(
@@ -907,8 +910,19 @@ def auth_callback():
 @app.route("/auth/check")
 def auth_check():
     """chat(chat/proxy.ts)이 요청 쿠키를 그대로 붙여 호출한다 — 같은 도메인이라 webapp 세션 쿠키가
-    chat 요청에도 실려 온다. 200 허용 이메일, 401 비로그인, 403 로그인했지만 허용 목록에 없음."""
-    user = current_user()
+    chat 요청에도 실려 온다. 200 허용 이메일, 401 비로그인, 403 로그인했지만 허용 목록에 없음.
+    음성 비서처럼 브라우저 밖 프로그램은 쿠키 대신 Authorization: Bearer <scope chat API 키>를 보낸다 —
+    키 발급자가 사용자다. 없거나 폐기된 키는 401, chat 용도가 아닌 키는 403."""
+    auth = request.headers.get("Authorization", "")
+    if auth.startswith("Bearer "):
+        key = api_key_row(auth[len("Bearer "):].strip())
+        if key is None:
+            return {"status": "login"}, 401
+        if key["scope"] != "chat" or key["created_by"] is None:
+            return {"status": "forbidden"}, 403
+        user = get_db().execute("SELECT id, email, name FROM users WHERE id = %s", (key["created_by"],)).fetchone()
+    else:
+        user = current_user()
     if user is None:
         return {"status": "login"}, 401
     if not is_allowed(user):
@@ -2186,18 +2200,37 @@ def settings_shares():
 API_KEY_PREFIX = "dho_"
 
 
+API_KEY_SCOPES = {"api": "API(/api/v1)", "chat": "챗봇(음성 비서 등)"}
+
+
 def hash_api_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+def api_key_row(key: str) -> dict | None:
+    """폐기 안 된 API 키(id, scope, created_by). last_used_at은 API_KEY_TOUCH_SECONDS 간격으로만 갱신한다."""
+    if not key:
+        return None
+    db = get_db()
+    row = db.execute(
+        "SELECT id, scope, created_by, last_used_at FROM api_keys WHERE key_hash = %s AND revoked_at IS NULL",
+        (hash_api_key(key),),
+    ).fetchone()
+    if row is not None and (row["last_used_at"] is None
+                            or row["last_used_at"] < datetime.now(timezone.utc) - timedelta(seconds=API_KEY_TOUCH_SECONDS)):
+        db.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (row["id"],))
+        db.commit()
+    return row
 
 
 @app.route("/settings/api-keys")
 def settings_api_keys():
     """외부 개발자용 API 키 목록(plan-public-api.md). 방금 발급한 키 원문은 세션에서 한 번만 꺼내 보여준다."""
     keys = get_db().execute(
-        "SELECT k.id, k.name, k.key_prefix, k.created_at, k.last_used_at, k.revoked_at, u.email AS created_by_email "
+        "SELECT k.id, k.name, k.key_prefix, k.scope, k.created_at, k.last_used_at, k.revoked_at, u.email AS created_by_email "
         "FROM api_keys k LEFT JOIN users u ON u.id = k.created_by ORDER BY k.revoked_at IS NOT NULL, k.created_at DESC"
     ).fetchall()
-    return render_template("settings.html", section="api_keys", api_keys=keys, new_api_key=session.pop("new_api_key", None))
+    return render_template("settings.html", section="api_keys", api_keys=keys, api_key_scopes=API_KEY_SCOPES, new_api_key=session.pop("new_api_key", None))
 
 
 @app.route("/settings/api-keys", methods=["POST"])
@@ -2205,11 +2238,16 @@ def settings_api_key_create():
     name = request.form.get("name", "").strip()[:100]
     if not name:
         abort(400)
+    scope = request.form.get("scope", "api")
+    if scope not in API_KEY_SCOPES:
+        abort(400)
     key = API_KEY_PREFIX + secrets.token_urlsafe(32)
     user = current_user()
+    if scope == "chat" and user is None:  # chat 키는 발급자가 대화 주인이라 로그인 사용자만
+        abort(403)
     db = get_db()
-    db.execute("INSERT INTO api_keys (name, key_hash, key_prefix, created_by) VALUES (%s, %s, %s, %s)",
-               (name, hash_api_key(key), key[:len(API_KEY_PREFIX) + 6], user["id"] if user else None))
+    db.execute("INSERT INTO api_keys (name, key_hash, key_prefix, created_by, scope) VALUES (%s, %s, %s, %s, %s)",
+               (name, hash_api_key(key), key[:len(API_KEY_PREFIX) + 6], user["id"] if user else None, scope))
     db.commit()
     session["new_api_key"] = {"name": name, "key": key}
     return redirect(url_for("settings_api_keys"))
@@ -7027,16 +7065,11 @@ def api_http_error(e):
 @api_bp.before_request
 def require_api_key():
     auth = request.headers.get("Authorization", "")
-    key = auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else ""
-    db = get_db()
-    row = db.execute(
-        "SELECT id, last_used_at FROM api_keys WHERE key_hash = %s AND revoked_at IS NULL", (hash_api_key(key),)
-    ).fetchone() if key else None
+    row = api_key_row(auth[len("Bearer "):].strip() if auth.startswith("Bearer ") else "")
     if row is None:
         return api_error("유효한 API 키가 필요합니다 (Authorization: Bearer <키>)", 401)
-    if row["last_used_at"] is None or row["last_used_at"] < datetime.now(timezone.utc) - timedelta(seconds=API_KEY_TOUCH_SECONDS):
-        db.execute("UPDATE api_keys SET last_used_at = now() WHERE id = %s", (row["id"],))
-        db.commit()
+    if row["scope"] != "api":
+        return api_error("챗봇 전용 키로는 /api/v1을 쓸 수 없습니다", 403)
     return None
 
 

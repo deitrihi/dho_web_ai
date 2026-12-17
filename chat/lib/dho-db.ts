@@ -318,7 +318,7 @@ export async function searchItems(keyword: string): Promise<unknown[]> {
 
 // 요청 처리 시점(런타임)에 process.env를 읽어야 한다 — route.ts의 createOpenAI() 호출과
 // 동일한 이유(모듈 최상단에서 만들면 Next.js가 빌드 타임 값을 인라인해버림).
-async function embedQuery(text: string): Promise<number[]> {
+export async function embedQuery(text: string): Promise<number[]> {
   const openai = createOpenAI({
     baseURL: process.env.OPENAI_API_BASE_URL,
     apiKey: process.env.OPENAI_API_KEY,

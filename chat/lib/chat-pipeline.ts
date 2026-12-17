@@ -1,15 +1,15 @@
-// DHO 아카이브 Text-to-SQL 챗봇 API 라우트 (openwebui_tool_dho_sql.py 대체)
+// 챗봇 답변 파이프라인 — 1단계(gpt-5-mini가 도구로 자료 수집)와 2단계(deepseek가 답 작성). /api/ask와 /api/ask/[id]/move가 같이 쓴다
 import { createOpenAI } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
-  createUIMessageStream,
-  createUIMessageStreamResponse,
   stepCountIs,
   streamText,
   tool,
   toUIMessageStream,
+  type ModelMessage,
   type TextStreamPart,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import { z } from "zod";
 import {
@@ -25,9 +25,14 @@ import {
   semanticSearchWiki,
 } from "@/lib/dho-db";
 import { logError } from "@/lib/error-log";
+import {
+  compareItems,
+  getQuestRoute,
+  planMultiProduction,
+  planRecipeProduction,
+  type ProductionOptions,
+} from "@/lib/webapp-api";
 
-export const runtime = "nodejs"; // lib/dho-db.ts가 pg(TCP 소켓)를 쓰므로 Edge 런타임 불가
-export const maxDuration = 60;
 
 // 1단계(실행) 모델: gpt-5-mini가 도구를 직접 호출해서 DB/위키 원본 자료를 모은다.
 // 최종 답변 작성은 2단계(deepseek) 몫이므로, 여기서는 "자료 수집" 역할만 명시하고
@@ -87,6 +92,23 @@ semantic_search_wiki는 DHO 위키(사람이 직접 편집한 설명/가이드 �
 바꿔서 이어지는 검색(get_item_detail/semantic_search_items 등)을 진행하세요 — 원래
 용어 그대로는 다른 도구들이 못 찾습니다.
 
+웹앱 계산 도구(compare_items, plan_recipe_production, plan_multi_production, get_quest_route)는
+웹사이트의 비교·생산 계획·퀘스트 공략 화면과 같은 계산 결과를 그대로 줍니다. 아래 질문은 run_sql이나
+get_item_detail로 직접 계산하지 말고 이 도구를 쓰세요.
+- 두 개 이상 항목(선박, 대포, 장비 등)을 나란히 비교하는 질문 → compare_items
+- "X를 N개 만들려면 재료/구매처/동선", "X 생산 계획" → plan_recipe_production(레시피 하나)
+  또는 plan_multi_production(레시피 여러 개를 한 번에)
+- "퀘스트 공략", "어디로 가서 뭘 하나", "퀘스트 동선" → get_quest_route(1개, 또는 2개를 한 번에 도는 통합 공략)
+이 도구들은 이름이 아니라 id를 받습니다. 먼저 get_item_detail(또는 search_items)로 category와 item_id를
+찾으세요. 생산은 생산품이 아니라 레시피(category 'recipe')의 id가 필요합니다 — 생산품을 get_item_detail로
+조회해서 획득처 중 종류 '레시피 생산'의 출처에 있는 레시피 id를 쓰세요. 퀘스트는 같은 이름이 도시마다 있으니
+질문에 나온 의뢰 장소에 맞는 퀘스트 id를 고르세요(알 수 없으면 후보마다 호출해도 됩니다).
+생산 결과의 재료 트리 노드에는 key(조달 방법·보유량 지정용)와 recipes(고를 수 있는 제작 방법)가 있습니다.
+질문에 "구매 말고 직접 만들어서", "이미 X를 몇 개 가지고 있다", "출발 도시는 리스본" 같은 조건이 있으면
+첫 결과를 본 뒤 sources/have/skip/start로 다시 호출하세요.
+계산 도구가 error를 돌려주면(공략 데이터가 없는 퀘스트 등) 같은 입력으로 반복하지 말고 get_item_detail 같은
+다른 도구로 자료를 모으세요.
+
 질문 주제와 관련된 위키 문서는 최대한 넉넉히 모으세요(limit을 늘려서 여러 번 호출해도
 됨) — 어떤 내용을 답변에 쓸지는 다음 단계(답변 작성 모델)가 고릅니다.
 
@@ -120,19 +142,46 @@ const SYNTHESIS_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
   근거로 인용하지 마세요(사람이 편집해서 오래되거나 틀릴 수 있음). grounded_item이 null인
   결과(자유 위키 페이지)만 chunk_text 자체를 근거로 써도 됩니다.
 
+- 웹앱 계산 도구 결과(compare_items, plan_recipe_production, plan_multi_production, get_quest_route)는
+  웹사이트 화면과 같은 계산이므로 다시 계산하거나 고치지 말고 그대로 정리하세요.
+  - compare_items: items 순서가 각 행 cells의 순서입니다. max는 그 행에서 값이 가장 큰 항목의 위치,
+    below는 최댓값과의 차이입니다. 표로 나란히 보여주세요.
+  - 생산 계획: tree는 재료 트리(total 필요량, have 보유량으로 뺀 양, need 부족분, choice가 buy면 구매,
+    아니면 crafts회 제작하고 children이 그 하위 재료), purchases는 사야 할 재료 합계와 판매처(장소 이름 뒤
+    ' *'는 발전도·투자·시대 조건이 있는 곳), route.stops는 들를 도시 순서(buys 거기서 살 것, produces 거기서
+    NPC에게 맡길 생산, distance 앞 정류지에서의 거리), books는 필요한 레시피 책, storage는 창고 슬롯 배치입니다.
+  - get_quest_route: stops 순서가 공략 순서이고 정류지마다 steps(번호 no와 할 일 text)가 있습니다. 통합
+    공략이면 step의 quest가 guides의 몇 번째 퀘스트인지입니다. purchases는 준비 아이템 구입처입니다.
+  - truncated가 true면 결과가 길어 잘린 것이니, 잘린 부분은 모른다고 밝히세요. error가 있으면 그 계산은
+    못 한 것이니 다른 자료로 답하고, 계산 결과처럼 꾸며내지 마세요.
 답변은 한국어로, 표/목록을 활용해서 필요한 만큼 충분히 상세하게 정리해서 답하세요.`;
 
-export async function POST(req: Request) {
-  try {
-    return await handleChat(req);
-  } catch (error) {
-    logError(error, { route: "/api/chat" });
-    return new Response(JSON.stringify({ error: "서버 에러가 발생했습니다." }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
+// 생산 계산 도구 2개(plan_recipe_production, plan_multi_production)가 같이 받는 입력 — 웹앱 생산 화면의 쿼리와 같다
+const productionInputs = {
+  start: z.string().optional().describe("출발 도시 이름. 생략하면 자동"),
+  end: z.string().optional().describe("도착 도시 이름. 생략하면 없음"),
+  sources: z
+    .array(z.object({ material_key: z.string(), source: z.string() }))
+    .optional()
+    .describe(
+      "재료 조달 방법 바꾸기. material_key는 이전 결과 재료 트리 노드의 key(예: 'tradeGoods_123'), source는 " +
+        "'buy'(구매) 또는 그 노드 recipes[].value(레시피 id면 그 레시피로 제작, '<id>b'면 레시피 책으로 제작)"
+    ),
+  have: z
+    .array(z.object({ material_key: z.string(), qty: z.number().int().min(1) }))
+    .optional()
+    .describe("이미 가진 재료 수량. material_key는 재료 트리 노드의 skip_key"),
+  skip: z
+    .array(z.string())
+    .optional()
+    .describe("통째로 빼고 계산할(이미 충분히 있는) 재료의 skip_key 목록"),
+  slots: z
+    .array(z.number().int().min(1))
+    .max(4)
+    .optional()
+    .describe("창고 슬롯 용량 최대 4개. 주면 창고 배치를 계산한다"),
+};
+
 
 // 1단계(execution)가 모은 도구 호출 결과를 2단계(synthesis)의 system 프롬프트에 그대로
 // 첨부할 수 있는 텍스트 블록으로 직렬화한다.
@@ -148,10 +197,13 @@ function formatGatheredData(
     .join("\n\n");
 }
 
-async function handleChat(req: Request): Promise<Response> {
-  const { messages }: { messages: UIMessage[] } = await req.json();
-  const modelMessages = await convertToModelMessages(messages);
+// 1단계 도구 호출 한도(한 질문당 스텝 수)
+const MAX_STEPS = 24;
+// 모델에 보낼 앞 대화 — 최근 메시지 몇 개의 글만(도구 결과는 빼고). 앞 답의 글에 이름·수치가 남아 이어 묻기는 되고,
+// 대화가 길어져도 매번 보내는 양이 늘지 않는다(context-notes-chat-conversations.md).
+export const HISTORY_MESSAGES = 12;
 
+export function makeProviders() {
   // 요청 처리 시점(런타임)에 process.env를 읽어야 한다. 모듈 최상단에서 생성하면 Next.js
   // 빌드가 process.env.OPENAI_API_BASE_URL을 빌드 타임에 인라인해버려서(빌드 시점엔 이
   // 값이 없었으므로 빈 문자열로 굳어짐), 컨테이너 실행 시 docker-compose가 넣어주는 실제
@@ -170,8 +222,11 @@ async function handleChat(req: Request): Promise<Response> {
     baseURL: process.env.DEEPSEEK_API_BASE_URL ?? "https://api.deepseek.com",
     apiKey: process.env.DEEPSEEK_API_KEY,
   });
+  return { openai, deepseek };
+}
 
-  const tools = {
+function buildTools() {
+  return {
     list_categories: tool({
       description:
         "DHO 아카이브 DB에 존재하는 70개 아이템/컨텐츠 카테고리 이름과 카테고리별 항목 수를 " +
@@ -293,55 +348,152 @@ async function handleChat(req: Request): Promise<Response> {
       }),
       execute: async ({ query }) => runSql(query),
     }),
+    compare_items: tool({
+      description:
+        "웹사이트 비교 화면과 같은 계산으로 항목 2개 이상(카테고리가 달라도 됨)의 속성·표를 행 단위로 " +
+        "맞춰 비교한다. 선박은 기본 재질을 바꿔 내구도/돛을 환산할 수 있다. category와 item_id는 " +
+        "get_item_detail/search_items 결과에서 얻는다.",
+      inputSchema: z.object({
+        items: z
+          .array(z.object({ category: z.string(), item_id: z.number().int() }))
+          .min(2)
+          .max(8)
+          .describe("비교할 항목들(예: [{category:'ship', item_id:10}, {category:'ship', item_id:25}])"),
+        materials: z
+          .array(z.object({ ship_id: z.number().int(), material_id: z.number().int() }))
+          .optional()
+          .describe("선박 기본 재질 바꾸기(선박 item_id → 재질 shipBaseMaterial item_id). 생략하면 원래 재질"),
+      }),
+      execute: async ({ items, materials }) => compareItems(items, materials),
+    }),
+    plan_recipe_production: tool({
+      description:
+        "웹사이트 레시피 생산 화면과 같은 계산으로 레시피 하나를 count회 제작하는 계획을 만든다 — 하위 재료까지 " +
+        "펼친 재료 트리, 사야 할 재료와 판매처, 도시 방문 순서(동선), 필요한 레시피 책, 창고 슬롯 배치. " +
+        "recipe_id는 생산품이 아니라 레시피(category 'recipe')의 item_id다.",
+      inputSchema: z.object({
+        recipe_id: z.number().int().describe("레시피 item_id"),
+        count: z.number().int().min(1).optional().describe("제작 횟수, 기본 1"),
+        fill: z
+          .boolean()
+          .optional()
+          .describe("true면 slots(창고 슬롯)에 다 들어가는 최대 제작 횟수로 계산(count 무시)"),
+        ...productionInputs,
+      }),
+      execute: async ({ recipe_id, count, fill, ...options }) =>
+        planRecipeProduction(recipe_id, count ?? 1, fill ?? false, options as ProductionOptions),
+    }),
+    plan_multi_production: tool({
+      description:
+        "웹사이트 생산 담기 화면과 같은 계산으로 레시피 여러 개를 레시피별 횟수만큼 같이 생산하는 계획을 " +
+        "만든다 — 레시피별 재료 트리(entries), 합친 구매 목록, 한 번에 도는 동선, 필요한 레시피 책. " +
+        "보유량은 recipes 순서대로 한 번만 차감된다.",
+      inputSchema: z.object({
+        recipes: z
+          .array(z.object({ recipe_id: z.number().int(), count: z.number().int().min(1) }))
+          .min(1)
+          .max(10)
+          .describe("레시피 item_id와 제작 횟수 목록"),
+        ...productionInputs,
+      }),
+      execute: async ({ recipes, ...options }) => planMultiProduction(recipes, options as ProductionOptions),
+    }),
+    get_quest_route: tool({
+      description:
+        "웹사이트 퀘스트 공략 화면과 같은 계산으로 퀘스트 공략을 들를 장소 순서(정류지)와 단계별 할 일, 준비 " +
+        "아이템 구입처로 돌려준다. 퀘스트 2개를 주면 각 퀘스트 단계 순서를 지키면서 항로가 가장 짧게 합친 " +
+        "통합 공략이다. 공략 데이터가 없는 퀘스트는 error를 돌려준다.",
+      inputSchema: z.object({
+        quest_ids: z.array(z.number().int()).min(1).max(2).describe("퀘스트 item_id 1~2개"),
+        return_to_client: z
+          .boolean()
+          .optional()
+          .describe("true면 퀘스트마다 의뢰 장소로 돌아가 보고하는 정류지를 붙인다"),
+        report_city: z
+          .string()
+          .optional()
+          .describe("보고할 도시 이름(return_to_client가 true면 무시)"),
+      }),
+      execute: async ({ quest_ids, return_to_client, report_city }) =>
+        getQuestRoute(quest_ids, return_to_client ?? false, report_city),
+    }),
   };
+}
 
-  // 1단계(gpt-5-mini, 도구 실행)와 2단계(deepseek, 최종 답변)를 하나의 응답 스트림으로
-  // 합친다. 1단계 도구 호출이 질문 직후부터 실시간으로 화면에 뜨고, 끝나는 대로 같은
-  // 말풍선에 2단계 답변이 이어서 스트리밍된다 — 전체가 끝날 때까지 기다렸다 한 번에
-  // 보내는 것보다 체감 대기시간이 짧다.
-  const stream = createUIMessageStream({
-    execute: async ({ writer }) => {
-      // 1단계(실행): gpt-5-mini가 실제 도구 호출로 DB/위키 원본 자료를 수집한다.
-      const execution = streamText({
-        model: openai(process.env.OPENAI_MODEL ?? "gpt-5-mini"),
-        system: EXECUTION_SYSTEM_PROMPT,
-        messages: modelMessages,
-        // 재료 여러 개의 구매처를 한 번에 조사하는 질문처럼 항목당 도구 호출이 여러 번
-        // 필요한 복합 질문에 여유를 주기 위해 16 -> 24로 상향(중복 호출 방지 규칙과 함께 적용).
-        stopWhen: stepCountIs(24),
-        onError: ({ error }) => logError(error, { route: "/api/chat", phase: "execution" }),
-        tools,
-      });
-      // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
-      // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
-      const executionWithoutText = execution.fullStream.pipeThrough(
-        new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
-          transform(part, controller) {
-            if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
-              controller.enqueue(part);
-            }
-          },
-        })
-      );
-      // sendFinish: false — 이어서 2단계 텍스트가 같은 메시지에 붙을 것이므로 여기서
-      // 메시지를 끝내지 않는다.
-      writer.merge(toUIMessageStream({ stream: executionWithoutText, tools, sendFinish: false }));
+// 저장된 대화(UIMessage) → 모델에 보낼 메시지. 마지막이 새 질문이다.
+export async function toModelHistory(messages: UIMessage[]): Promise<ModelMessage[]> {
+  const recent = messages.slice(-HISTORY_MESSAGES);
+  while (recent.length > 1 && recent[0].role !== "user") recent.shift();
+  const textOnly = recent
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      // 글만 남기고 providerMetadata는 버린다(다른 모델의 id가 섞여 들어가면 다음 질문이 막힌다).
+      parts: m.parts.flatMap((p) => (p.type === "text" ? [{ type: "text" as const, text: p.text }] : [])),
+    }))
+    .filter((m) => m.parts.length > 0);
+  return convertToModelMessages(textOnly);
+}
 
-      const toolResults = await execution.toolResults;
-      const gatheredData = formatGatheredData(toolResults);
+async function* chunks<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
+  const reader = stream.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    yield value;
+  }
+}
 
-      // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
-      const synthesis = streamText({
-        model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
-        system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
-        messages: modelMessages,
-        onError: ({ error }) => logError(error, { route: "/api/chat", phase: "synthesis" }),
-      });
-      // sendStart: false — 1단계와 같은 메시지의 연속으로 이어붙인다.
-      writer.merge(toUIMessageStream({ stream: synthesis.fullStream, sendStart: false }));
-    },
-    onError: () => "서버 에러가 발생했습니다.",
+// 답 하나를 UI 메시지 조각으로 만들어 emit으로 내보낸다. start/finish 조각은 부르는 쪽이 쓴다.
+// incomplete: 1단계가 도구 호출 한도에 걸려 자료 수집을 끝내지 못함.
+export async function runPipeline(
+  modelMessages: ModelMessage[],
+  emit: (chunk: UIMessageChunk) => void,
+  logContext: Record<string, unknown>
+): Promise<{ incomplete: boolean }> {
+  const { openai, deepseek } = makeProviders();
+  const tools = buildTools();
+
+  // 1단계(실행): gpt-5-mini가 실제 도구 호출로 DB/위키 원본 자료를 수집한다.
+  const execution = streamText({
+    model: openai(process.env.OPENAI_MODEL ?? "gpt-5-mini"),
+    system: EXECUTION_SYSTEM_PROMPT,
+    messages: modelMessages,
+    // 재료 여러 개의 구매처를 한 번에 조사하는 질문처럼 항목당 도구 호출이 여러 번
+    // 필요한 복합 질문에 여유를 주기 위해 16 -> 24로 상향(중복 호출 방지 규칙과 함께 적용).
+    stopWhen: stepCountIs(MAX_STEPS),
+    onError: ({ error }) => logError(error, { ...logContext, phase: "execution" }),
+    tools,
   });
+  // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
+  // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
+  const executionWithoutText = execution.fullStream.pipeThrough(
+    new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
+      transform(part, controller) {
+        if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
+          controller.enqueue(part);
+        }
+      },
+    })
+  );
+  for await (const chunk of chunks(toUIMessageStream({ stream: executionWithoutText, tools, sendStart: false, sendFinish: false }))) {
+    emit(chunk);
+  }
 
-  return createUIMessageStreamResponse({ stream });
+  const steps = await execution.steps;
+  const last = steps[steps.length - 1];
+  const incomplete = steps.length >= MAX_STEPS && last?.finishReason === "tool-calls";
+  const gatheredData = formatGatheredData(await execution.toolResults);
+
+  // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
+  const synthesis = streamText({
+    model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
+    system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
+    messages: modelMessages,
+    onError: ({ error }) => logError(error, { ...logContext, phase: "synthesis" }),
+  });
+  for await (const chunk of chunks(toUIMessageStream({ stream: synthesis.fullStream, sendStart: false, sendFinish: false }))) {
+    emit(chunk);
+  }
+  return { incomplete };
 }
