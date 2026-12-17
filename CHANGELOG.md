@@ -2,6 +2,7 @@
 
 ## [미커밋]
 
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 할 일 계획 구현 기록
 - `templates/base.html`, `templates/goal_guide.html`, `templates/public_index.html` — 할 일 계획 메뉴(공개 위쪽 메뉴·전체 왼쪽 메뉴), 공개 첫 화면 카드, 목표 공략의 '계획에 담기' 버튼
 - `templates/plan.html`, `templates/plan_list.html`, `static/plan.js`, `static/style.css`, `static/public_theme.css` — 할 일 계획 화면: 목표 담기·직접 쓴 할 일, 체크, 손잡이 끌기와 ▲▼로 순서 바꾸기(선행 위로는 막기), 수량 합, 내 계획·공개 계획 목록
 - `dho_webapp.py`, `templates/saved_list.html` — 할 일 계획 서버: progress_plans 테이블, 목록·새 계획·보기·계산·담기 검색·저장·복사·삭제 경로(공개 사이트 포함), 저장 목록에 '할 일 계획' 탭
