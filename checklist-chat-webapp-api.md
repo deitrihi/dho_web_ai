@@ -7,5 +7,7 @@
 - [x] `chat/README.md` 도구 목록
 - [x] `npm run lint` / `npm run build`
 - [x] 가짜 웹앱 서버로 도구 호출·응답 줄이기 확인
-- [ ] 사용자: 설정 > 사이트 관리 > API 키에서 챗봇용 키 발급, NAS `.env`에 DHO_CHAT_API_KEY, `./deploy.sh`로 chat 배포
+- [x] 사용자: 쓰임새 "API" 키 발급, `.env`에 DHO_CHAT_API_KEY 넣고 배포(2026-12-17)
+- [x] main 병합(claude/project-thread-bslq63에 포함, 2026-12-17 사용자 요청)
+- [ ] 사용자: 병합된 main을 `./deploy.sh`로 webapp + chat 배포
 - [ ] 사용자 실사용 확인

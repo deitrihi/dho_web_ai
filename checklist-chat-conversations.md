@@ -12,5 +12,6 @@
 - [x] `npm run lint` / `npm run build`
 - [x] 로컬 Postgres(pgvector) + 가짜 웹앱·OpenAI·DeepSeek 서버로 저장·고르기·스트림·중복·409·옮기기 확인
 - [ ] 웹앱 테스트(test_auth, test_api) — DB가 있는 곳에서
-- [ ] 사용자: 병합·배포(webapp + chat), 설정 > API 키에서 쓰임새 "챗봇" 키 발급
+- [x] main 병합(2026-12-17 사용자 요청)
+- [ ] 사용자: 배포(webapp + chat), 설정 > API 키에서 쓰임새 "챗봇" 키 발급
 - [ ] 사용자 실사용 확인(실제 모델로 대화 고르기 숫자 맞추기)

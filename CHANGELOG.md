@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-chat-webapp-api.md`, `checklist-chat-conversations.md`, `claude_logs/chat-webapp-api.md`, `claude_logs/chat-conversations.md` — 챗봇 계산 도구·대화 목록 병합 기록
+
 ## 2026-12-17 | 7537f54
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 목표 순서 바꾸기 병합·배포 기록
