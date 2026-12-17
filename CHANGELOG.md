@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | b86a5d8
 
 - `checklist-chat-webapp-api.md`, `checklist-chat-conversations.md`, `claude_logs/chat-webapp-api.md`, `claude_logs/chat-conversations.md` — 챗봇 계산 도구·대화 목록 병합 기록
 
