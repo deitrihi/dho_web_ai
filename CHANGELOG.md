@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 수정 병합·배포 기록
+
 ## 2026-12-17 | eed95a7
 
 - `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 두 개 기록
