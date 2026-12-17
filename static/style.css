@@ -103,4 +103,5 @@
 .rate-calc-sum { padding: .5rem; background-color: var(--bs-primary); color: #fff; }
 .rate-calc-table .rc-sums td { position: sticky; bottom: 0; background-color: var(--bs-primary-bg-subtle); border-top: 2px solid var(--bs-primary); text-align: right; padding-right: .75rem; }
 .rate-calc-table .rc-sums span { display: block; font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rate-calc-table .rc-sums strong { display: block; font-size: 1.2rem; line-height: 1.25; color: var(--bs-primary); overflow-wrap: anywhere; }
+.rate-calc-table .rc-sums strong { display: inline; font-size: 1.2rem; line-height: 1.25; color: var(--bs-primary); overflow-wrap: anywhere; }
+.rate-calc-table .rc-sums .rc-kor { white-space: nowrap; color: var(--bs-primary); font-weight: 600; }

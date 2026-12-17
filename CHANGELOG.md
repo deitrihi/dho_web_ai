@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 두캇(1번 컬럼) 합계 옆에 한글 단위 "( 525억 )" 표시, 합계 이름 뒤 " :"
+
 ## 2026-12-17 | b3c00e4
 
 - `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 합계를 표 안 각 컬럼 바로 아래 줄(스크롤해도 붙어 있음)로 옮기고, 브라우저에 저장된 예전 기본 이름(1번·2번 컬럼)을 두캇·ㄱㅈ로 바꿈
