@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주 단계 수정 병합·배포 기록
+
 ## 2026-12-18 | 1fe5995
 
 - `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주 단계 누락 기록
