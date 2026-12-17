@@ -5600,7 +5600,7 @@ def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[s
         renumbered = []
         for x in s["steps"]:
             no += 1
-            renumbered.append({**x, "no": no})
+            renumbered.append({**x, "no": no, "sub": None})  # 이어 붙인 번호라 공략의 '1-2.' 가지 번호는 뗀다
         s["steps"] = renumbered
     stops = attach_point_maps(db, attach_place_maps(db, resolve_quest_stops(db, merged)))
     for st in (x for s in stops for x in s["steps"]):  # 행동 꼬리표는 원래 문구로 붙인 뒤에(퀘스트 이름 속 '조사' 등이 꼬리표가 되지 않게)

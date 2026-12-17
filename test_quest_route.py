@@ -56,6 +56,14 @@ class ParseRouteTest(unittest.TestCase):
         stops = parse_route("1. 히혼 , 대화\n※ 이벤트 대화 발생\n2. 낭트 , 대화", [HIHON, NANTES])
         self.assertEqual(stops[0]["steps"][0]["notes"], ["※ 이벤트 대화 발생"])
 
+    def test_sub_numbered_steps(self):
+        # '1-1.', '1-2.'처럼 가지 번호가 붙은 단계도 단계로 읽는다(예전에는 버려져 공략이 2.부터 보였다)
+        stops = parse_route("1-1. 히혼 , 마스터와 대화\n1 - 2) 히혼 , 사무원과 대화\n2. 낭트 , 대화", [HIHON, NANTES])
+        self.assertEqual([s["label"] for s in stops], ["히혼", "낭트"])
+        self.assertEqual([(st["no"], st.get("sub")) for st in stops[0]["steps"]], [(1, 1), (1, 2)])
+        self.assertNotIn("sub", stops[1]["steps"][0])
+        self.assertIsNone(parse_route("3-4개 구입한다", [HIHON]))
+
     def test_request_city(self):
         req = [{"category": "city", "item_id": 1, "name": "리스본"}]
         stop = parse_route("1. 의뢰도시 , 주점주인에게 보고", [], req)[0]
