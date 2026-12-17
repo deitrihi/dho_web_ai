@@ -25,3 +25,11 @@
 
 ### 결정
 - main이 `DHO_CHAT_API_KEY`를 `.env.example`과 chat 서비스에 넣었으므로 앞서 "서버가 읽지 않는 키"라고 본 판단은 이제 맞지 않음. 예시는 main 것을 그대로 씀
+
+## 2026-12-17 (webapp·chat 배포)
+
+### 행동
+- 집 PC에서 `./deploy.sh webapp`, `./deploy.sh chat` 실행, 두 컨테이너 다시 만들어져 기동 확인(gunicorn, Next.js Ready)
+
+### 미해결
+- chat 빌드에 Turbopack 경고(`lib/error-log.ts`의 process.cwd() 동적 경로)가 나오지만 빌드는 성공. 이번 병합 전부터 있던 코드
