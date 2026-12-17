@@ -86,7 +86,7 @@
 .ship-list-table thead th { position: sticky; top: 0; z-index: 2; }
 
 /* 기준 시세 계산기 떠 있는 창(templates/_rate_calc.html) — 페이지를 막지 않고 오른쪽 아래에 뜬다. 끌어 옮기면 static/rate_calc.js가 left/top을 정한다 */
-.rate-calc { position: fixed; right: 1rem; bottom: 1rem; z-index: 1050; width: 440px; max-width: calc(100vw - 1rem);
+.rate-calc { position: fixed; right: 1rem; bottom: 1rem; z-index: 1050; width: 480px; max-width: calc(100vw - 1rem);
   max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
 .rate-calc[hidden] { display: none !important; }
 .rate-calc-head { cursor: move; user-select: none; touch-action: none; }
@@ -100,8 +100,8 @@
 .rate-calc-table .rc-n { width: 2.2rem; text-align: right; color: var(--bs-secondary-color); }
 .rate-calc-table .rc-x { width: 2rem; }
 .rate-calc-table input.rc-calc { color: var(--bs-secondary-color); background-color: var(--bs-tertiary-bg); border-color: transparent; }
-.rate-calc-sum { padding: .5rem; background-color: var(--bs-primary); color: #fff; }
-.rate-calc-table .rc-sums td { position: sticky; bottom: 0; background-color: var(--bs-primary-bg-subtle); border-top: 2px solid var(--bs-primary); text-align: right; padding-right: .75rem; }
-.rate-calc-table .rc-sums span { display: block; font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rate-calc-table .rc-sums strong { display: inline; font-size: 1.2rem; line-height: 1.25; color: var(--bs-primary); overflow-wrap: anywhere; }
-.rate-calc-table .rc-sums .rc-kor { white-space: nowrap; color: var(--bs-primary); font-weight: 600; }
+.rate-calc-table .rc-sums > tr > * { position: sticky; bottom: 0; background-color: var(--bs-primary-bg-subtle); border-top: 2px solid var(--bs-primary); vertical-align: top; }
+.rate-calc-table .rc-sums th { font-size: .8rem; font-weight: 600; color: var(--bs-primary); white-space: nowrap; padding-top: .55rem; }
+.rate-calc-table .rc-sums td { text-align: right; padding-right: .75rem; }
+.rate-calc-table .rc-sums strong { display: block; font-size: 1.4rem; line-height: 1.2; color: var(--bs-primary); overflow-wrap: anywhere; }
+.rate-calc-table .rc-sums .rc-kor { display: block; font-size: .95rem; font-weight: 600; color: var(--bs-primary); }

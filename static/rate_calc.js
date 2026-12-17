@@ -78,19 +78,18 @@
     });
   }
   function sums() {
-    let s1 = 0, s2 = 0, n = 0, ok = true;
+    let s1 = 0, s2 = 0;  // 못 읽은 칸이 있는 줄은 빼고 더한다
     for (const row of state.rows) {
       if (!filled(row)) continue; const [a, b] = vals(row);
-      if (isNaN(a) || isNaN(b) || a === null || b === null) { ok = false; continue; }
-      s1 += a; s2 += b; n++;
+      if (isNaN(a) || isNaN(b) || a === null || b === null) continue;
+      s1 += a; s2 += b;
     }
     $('rc-s1').textContent = fmt(Number(s1.toFixed(10)));
-    const k1 = kor(s1); $('rc-s1k').textContent = k1 ? ` ( ${k1} )` : ''; $('rc-s2').textContent = fmt(Number(s2.toFixed(10)));
-    $('rc-cnt').textContent = n ? `${n}줄 합계` + (ok ? '' : ' · 못 읽은 칸 제외') : '아직 입력이 없어요';
+    const k1 = kor(s1); $('rc-s1k').textContent = k1 ? `( ${k1} )` : ''; $('rc-s2').textContent = fmt(Number(s2.toFixed(10)));
   }
   function labels() {
     const [n1, n2] = names();
-    $('rc-h1').textContent = n1; $('rc-h2').textContent = n2; $('rc-s1l').textContent = `${n1} 합계 :`; $('rc-s2l').textContent = `${n2} 합계 :`;
+    $('rc-h1').textContent = n1; $('rc-h2').textContent = n2;
     const r = rate(), h = $('rc-hint');
     h.classList.toggle('text-danger', !r); h.classList.toggle('text-body-secondary', !!r);
     if (!r) { h.textContent = '기준 시세 두 칸에 0이 아닌 숫자를 넣어 주세요. 그동안은 줄을 환산하거나 합계를 내지 않아요.'; return; }
@@ -154,11 +153,6 @@
   function touched() { if (prev) { prev = null; $('rc-undo').hidden = true; } }
   $('rc-clear').onclick = () => { if (!state.rows.some(filled)) return; const keep = JSON.stringify(state.rows); touched(); prev = keep; state.rows = []; renderRows(); sums(); store(); $('rc-undo').hidden = false; };
   $('rc-undo').onclick = () => { if (!prev) return; state.rows = JSON.parse(prev); prev = null; $('rc-undo').hidden = true; renderRows(); sums(); store(); };
-  $('rc-copy').onclick = async () => {
-    const t = `${$('rc-s1l').textContent} ${$('rc-s1').textContent}${$('rc-s1k').textContent}, ${$('rc-s2l').textContent} ${$('rc-s2').textContent}`;
-    try { await navigator.clipboard.writeText(t); $('rc-copy').textContent = '복사했어요'; } catch (e) { $('rc-copy').textContent = '복사가 막혔어요'; }
-    setTimeout(() => { $('rc-copy').textContent = '합계 복사'; }, 1600);
-  };
 
   /* 창 열기·닫기·옮기기 — 열어 둔 채 다른 페이지로 가면 그 자리에 다시 연다 */
   function place() {

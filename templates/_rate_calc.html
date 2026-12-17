@@ -36,17 +36,11 @@
       <thead><tr><th class="rc-n">#</th><th id="rc-h1"></th><th id="rc-h2"></th><th class="rc-x"></th></tr></thead>
       <tbody id="rc-rows"></tbody>
       {# 합계는 표 안 각 컬럼 바로 아래 줄. 줄이 많아 스크롤돼도 아래에 붙어 있다 #}
-      <tfoot class="rc-sums"><tr><td></td>
-        <td><span id="rc-s1l"></span><strong id="rc-s1">0</strong><small class="rc-kor" id="rc-s1k"></small></td>
-        <td><span id="rc-s2l"></span><strong id="rc-s2">0</strong></td>
+      <tfoot class="rc-sums"><tr><th class="rc-n" scope="row">합계</th>
+        <td><strong id="rc-s1">0</strong><small class="rc-kor" id="rc-s1k"></small></td>
+        <td><strong id="rc-s2">0</strong></td>
         <td></td></tr></tfoot>
     </table>
     <p class="small text-body-secondary mb-0">한쪽만 적으면 다른 쪽이 시세대로 채워져요. 흐린 칸이 계산된 값이고, 그 칸에 새로 적으면 그쪽이 기준이 돼요. Enter나 ↑↓로 줄을 옮겨요.</p>
-  </div>
-  <div class="card-footer rate-calc-sum">
-    <div class="d-flex align-items-center gap-2">
-      <span class="small me-auto" id="rc-cnt"></span>
-      <button type="button" class="btn btn-sm btn-light" id="rc-copy">합계 복사</button>
-    </div>
   </div>
 </section>

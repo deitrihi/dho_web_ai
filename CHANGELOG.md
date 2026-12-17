@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/_rate_calc.html`, `static/rate_calc.js`, `static/style.css` — 기준 시세 계산기 합계 줄: 컬럼 이름 빼고 첫 칸에 "합계", 숫자 더 크게(한글 단위는 아래 줄), 아래 막대(줄 수·합계 복사) 삭제, 창 너비 480px
+- `dho_webapp.py`, `templates/base.html` — 공개 사이트에도 기준 시세 계산기: 위 메뉴 "시세 계산기" 버튼, `/public/rate-calc/bases`(비로그인은 쿠키 저장)
+- `test_user_settings.py` — 공개 사이트 버튼·저장 테스트
+
 ## 2026-12-17 | deb6741
 
 - `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 두캇(1번 컬럼) 합계 옆에 한글 단위 "( 525억 )" 표시, 합계 이름 뒤 " :"

@@ -295,11 +295,21 @@ class RateCalcBasesTest(unittest.TestCase):
         self.assertIn("rate_calc_bases=", r.headers["Set-Cookie"])
         self.assertEqual(c.get(self.URL, headers=h, base_url=BASE).get_json()["bases"], {"에이레네": {"r1": "50", "r2": "2"}})
 
-    def test_sidebar_button_and_popup_on_full_site_only(self):
+    def test_menu_button_and_popup_on_full_and_public_site(self):
         html = self.client(self.a).get("/", base_url=BASE).get_data(as_text=True)
         self.assertIn("data-rate-calc-open", html)
         self.assertIn('id="rate-calc"', html)
-        self.assertNotIn('id="rate-calc"', self.client(self.a).get("/public/", base_url=BASE).get_data(as_text=True))
+        html = dho_webapp.app.test_client().get("/public/", base_url=BASE).get_data(as_text=True)
+        self.assertIn("data-rate-calc-open", html)
+        self.assertIn('data-url="/public/rate-calc/bases"', html)
+
+    def test_public_visitor_saves_in_cookie(self):
+        c = dho_webapp.app.test_client()
+        r = c.post("/public" + self.URL, json={"server": "폴라리스", "r1": "10,000,000,000", "r2": "11,500"}, base_url=BASE)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("rate_calc_bases=", r.headers["Set-Cookie"])
+        self.assertEqual(c.get("/public" + self.URL, base_url=BASE).get_json()["bases"],
+                         {"폴라리스": {"r1": "10,000,000,000", "r2": "11,500"}})
 
 if __name__ == "__main__":
     unittest.main()

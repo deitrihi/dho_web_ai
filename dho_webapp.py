@@ -270,7 +270,7 @@ PUBLIC_MIRRORED = {
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
-    "ship_build_favorites",
+    "ship_build_favorites", "rate_calc_bases",
 }
 
 
@@ -6673,6 +6673,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/ship-build/<int:build_id>/copy", "ship_build_copy", ship_build_copy, ["POST"], None),
     ("/ship-build/<int:build_id>/delete", "ship_build_delete", ship_build_delete, ["POST"], None),
     ("/ship-build/favorites", "ship_build_favorites", ship_build_favorites, ["POST"], None),
+    ("/rate-calc/bases", "rate_calc_bases", rate_calc_bases, ["GET", "POST"], None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)
