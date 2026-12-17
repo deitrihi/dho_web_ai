@@ -73,6 +73,7 @@ class Planner:
         self.picks = picks or {}
         self.hints: dict[str, str] = {}  # 발견물 키 → 선행 조건 원문에 같이 적힌 발견 퀘스트 키
         self.amounts: dict[str, int] = {}  # 아이템 키 → 퀘스트 준비 아이템으로 필요한 수량(여러 퀘스트면 가장 큰 값)
+        self.prep: dict[str, dict[str, int]] = {}  # 퀘스트 키 → {아이템 키: 준비 수량}(할 일 계획에서 더하는 데)
         self._nodes: dict[str, dict] = {}
         self._closure: dict[str, frozenset] = {}
 
@@ -118,6 +119,8 @@ class Planner:
                             n["all"].append(k)
                         if isinstance(a.get("수량"), int):
                             self.amounts[k] = max(self.amounts.get(k, 0), a["수량"])
+                            prep = self.prep.setdefault(key, {})
+                            prep[k] = prep.get(k, 0) + a["수량"]
         elif cat == "recipe":
             n["kind"] = "레시피"
             n["skills"] = _skills(rec)
@@ -241,6 +244,21 @@ class Planner:
 
     # ── 전체 계획 ──
     def plan(self, goal: str) -> dict:
+        return {"goal": goal, **self._walk([goal])}
+
+    def plan_many(self, targets: list[dict]) -> dict:
+        """할 일 계획(plan-todo-plan.md) — 담은 순서대로 목표마다 아직 없는 선행을 그 앞에 붙인다. 겹치는 단계는 하나.
+        targets = [{"key", "with_prereq"(기본 True)}]. 선행을 끈 목표는 그 항목만 한 단계(다른 목표의 선행으로 이미 있으면 그대로).
+        단계마다 target(담은 목표인지), prep(계획에 든 퀘스트들의 준비 아이템 수량 합)을 붙인다."""
+        keys = [t["key"] for t in targets]
+        out = self._walk(keys, alone={t["key"] for t in targets if t.get("with_prereq") is False})
+        quests = [s["key"] for s in out["steps"] if s["key"] in self.prep]
+        for s in out["steps"]:
+            s["target"] = s["key"] in keys
+            s["prep"] = sum(self.prep[q].get(s["key"], 0) for q in quests) or None
+        return out
+
+    def _walk(self, goals: list[str], alone: set[str] = frozenset()) -> dict:
         order: list[str] = []
         deps: dict[str, list[str]] = {}
         chosen: dict[str, str] = {}
@@ -263,7 +281,14 @@ class Planner:
             deps[k] = [d for d in ds if d in deps]
             order.append(k)
 
-        visit(goal)
+        for g in goals:
+            if g in alone:
+                if g not in deps and len(deps) < MAX_NODES:
+                    self.node(g)
+                    deps[g] = []
+                    order.append(g)
+            else:
+                visit(g)
         steps = []
         for k in order:
             n = dict(self.node(k))
@@ -279,7 +304,7 @@ class Planner:
             r = by_key.get(s["chosen"]) if s["chosen"] else None
             if r is not None and r["category"] == "recipe" and r["makes"] is None:
                 r["makes"] = {"key": s["key"], "name": s["name"], "amount": s["amount"]}
-        return {"goal": goal, "steps": steps, "truncated": len(deps) >= MAX_NODES}
+        return {"steps": steps, "truncated": len(deps) >= MAX_NODES}
 
 
 _KIND_LABEL = {"quest": "퀘스트", "discovery": "발견물", "treasureMap": "보물지도", "pet": "애완동물", "recipe": "레시피",

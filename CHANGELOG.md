@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `goal_guide.py`, `test_goal_guide.py` — 할 일 계획용 여러 목표 계산(plan_many): 담은 순서, 겹치는 단계 하나, 선행 끄기, 준비 수량 합
+- `plan-todo-plan.md`, `checklist-todo-plan.md`, `context-notes-todo-plan.md` — 할 일 계획 기록
+
 ## 2026-12-17 | ac91511
 
 - `templates/public_index.html`, `static/public_theme.css` — 공개 첫 화면: 기능 카드를 목록(ul/li)으로, 키보드 초점에도 카드 강조(들뜨는 움직임은 움직임 줄이기 설정이 아닐 때만), 소개·설명 글을 낱말 중간에서 끊지 않게, 소개 문구와 목표 공략 설명 문구 정리

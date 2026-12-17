@@ -1,0 +1,9 @@
+# 할 일 계획 체크리스트
+
+- [ ] goal_guide.plan_many + 단위 테스트(담은 순서, 겹침, 선행 끄기, 준비 수량 더하기)
+- [ ] progress_plans 표, 목록·새 계획·보기·저장·복사·삭제 라우트(전체·공개)
+- [ ] /plan/compute, /plan/search
+- [ ] templates/plan.html, plan_list.html, static/plan.js(체크, 순서 바꾸기 막기, 직접 쓴 단계, 수량, 자동 저장)
+- [ ] 목표 공략 "계획에 담기", 저장 목록 탭, 메뉴·공개 첫 화면 카드
+- [ ] DB 없이 되는 테스트 통과
+- [ ] 미리보기(클라우드 DB) 비공개 artifact

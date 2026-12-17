@@ -165,6 +165,30 @@ class GoalGuideTest(unittest.TestCase):
         self.assertEqual(self.keys(plan), ["quest:1", "quest:2", "quest:3"])
         self.assertEqual({s["key"]: s["conds"] for s in plan["steps"]}["quest:3"], [])
 
+    def test_plan_many_order_merge_alone_and_prep_sum(self):
+        # 할 일 계획(plan-todo-plan.md) — 담은 순서대로, 겹치는 선행은 한 번, 선행 끈 목표는 그 항목만, 준비 수량은 더한다
+        data = {
+            ("quest", 1): {"name": "A", "준비 아이템": [{"아이템": r("consumable", 9, "닻"), "수량": 3}],
+                           "필요 조건": [{"종류": "선행 퀘스트", "내용": "S", "대상": [r("quest", 5, "S")]}]},
+            ("quest", 2): {"name": "B", "준비 아이템": [{"아이템": r("consumable", 9, "닻"), "수량": 2}],
+                           "필요 조건": [{"종류": "선행 퀘스트", "내용": "S", "대상": [r("quest", 5, "S")]}]},
+            ("quest", 3): {"name": "C", "필요 조건": [{"종류": "선행 퀘스트", "내용": "T", "대상": [r("quest", 6, "T")]}]},
+            ("quest", 5): {"name": "S"},
+            ("quest", 6): {"name": "T"},
+            ("consumable", 9): {"name": "닻", "획득처": [{"종류": "판매NPC", "출처": [r("npc", 1, "도구점")], "상세": {}}]},
+        }
+        planner = goal_guide.Planner(lambda c, i: data.get((c, i)))
+        out = planner.plan_many([{"key": "quest:2"}, {"key": "quest:1"}, {"key": "quest:3", "with_prereq": False}])
+        self.assertEqual(self.keys(out), ["quest:5", "consumable:9#0", "consumable:9", "quest:2", "quest:1", "quest:3"])
+        steps = {s["key"]: s for s in out["steps"]}
+        self.assertEqual(steps["consumable:9"]["prep"], 5)  # 두 퀘스트의 준비 수량 3 + 2
+        self.assertEqual(steps["quest:3"]["deps"], [])  # 선행을 끄면 T는 담지 않는다
+        self.assertNotIn("quest:6", steps)
+        self.assertEqual([k for k, s in steps.items() if s["target"]], ["quest:2", "quest:1", "quest:3"])
+        self.assertIsNone(steps["quest:5"]["prep"])
+        # 목표 공략(build)은 그대로 — 준비 수량은 가장 큰 값
+        self.assertEqual({s["key"]: s["amount"] for s in planner.plan("quest:1")["steps"]}["consumable:9"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()
