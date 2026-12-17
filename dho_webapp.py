@@ -3985,7 +3985,7 @@ def quest_guide(db: psycopg.Connection, item_id: int) -> dict | None:
     """퀘스트 하나의 공략 — {quest, stops(좌표 붙인 정류지), purchases, mode}. 없는 퀘스트면 None.
     공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처
     (plan-quest-auto-guide.md). 단순 납품 공략은 앞에 수주·구입 단계를 보충한다."""
-    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
+    quest = db.execute('SELECT q.item_id, q.name, q."계열", q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
                        "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
                        "WHERE q.item_id = %s", (item_id,)).fetchone()
     if quest is None:
@@ -5555,8 +5555,11 @@ def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[s
             g = quest_guide(db, s["item_id"])
             if g and g["stops"]:
                 guides.append(g)
+                # 여러 퀘스트가 이어지므로 수주·보고 줄에 어떤 퀘스트인지 "계열:이름"을 넣는다
+                named = f"{g['quest']['계열']}:{s['name']}" if g["quest"].get("계열") else s["name"]
                 for qs in with_report_stop(g, None):
-                    raw.append({**qs, "steps": [{**x, "badge": badge, "quest_name": s["name"]} for x in qs["steps"]]})
+                    raw.append({**qs, "steps": [{**x, "badge": badge, "quest_name": s["name"], "quest_label": named}
+                                                for x in qs["steps"]]})
                 continue
             here(_goal_step(f"퀘스트 {s['name']} — 동선 정보가 없어 공략 페이지 참고", badge,
                             [{"category": "quest", "item_id": s["item_id"], "name": s["name"]}]))
@@ -5600,6 +5603,9 @@ def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[s
             renumbered.append({**x, "no": no})
         s["steps"] = renumbered
     stops = attach_point_maps(db, attach_place_maps(db, resolve_quest_stops(db, merged)))
+    for st in (x for s in stops for x in s["steps"]):  # 행동 꼬리표는 원래 문구로 붙인 뒤에(퀘스트 이름 속 '조사' 등이 꼬리표가 되지 않게)
+        if st.get("quest_label") and st["text"] in ("퀘스트 수주", "퀘스트 보고"):
+            st["text"] = f'"{st["quest_label"]}" {st["text"]}'
     return dict(
         stops=stops,
         step_count=no,
