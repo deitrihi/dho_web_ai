@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 47318e9
 
 - `static/ship_enh_recommend.js` — 추천 계산에 cashRule 인자(false면 기본 + 2번째 줄부터의 캐시 줄 규칙을 끈다)
 - `templates/ship_build.html` — 추천 토글 옆 재료 추천 옵션(기본·일반·커스텀). 일반은 캐시 재료 없이 일반 재료만, 재료를 직접 고르면 커스텀, 다시 기본·일반을 고르면 그 규칙의 추천으로. 저장 빌드에 rec_option·rec_rule
