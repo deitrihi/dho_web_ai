@@ -70,6 +70,10 @@
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6zM12 3v13M12 5l6 9h-6M12 7l-5 7h5"/></svg></span>
       <span class="feature-body"><span class="feature-title">선박 빌드</span><span class="feature-text">선박을 골라 적재 변경·그레이드·강화 재료를 넣어 최종 성능을 계산합니다. 로그인하면 빌드를 저장·공개하고, 다른 사람의 공개 빌드를 복사해 고칠 수 있습니다.</span></span>
     </a></li>
+    <li><a class="feature tone-8" href="{{ url_for('plan_list') }}">
+      <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg></span>
+      <span class="feature-body"><span class="feature-title">할 일 계획</span><span class="feature-text">퀘스트·발견물·아이템을 담으면 선행 단계까지 한 줄로 순서를 세웁니다. 순서를 바꾸고 체크하며 진행하고, 로그인하면 계획을 저장·공개할 수 있습니다.</span></span>
+    </a></li>
   </ul>
   {% if login_enabled and not current_user %}
     <p class="small text-body-secondary mt-3">Google 계정으로 로그인하면 계산 결과를 저장 목록에 남겨 두고 다른 기기에서도 다시 볼 수 있습니다.</p>

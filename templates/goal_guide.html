@@ -19,6 +19,7 @@
     <div class="card-header d-flex align-items-center gap-2 flex-wrap">
       <h1 class="h5 mb-0 flex-grow-1">{{ item.name }} 목표 공략</h1>
       <a class="btn btn-sm btn-primary" href="{{ url_for('goal_route_page', category=category, item_id=item.item_id, pick=pick_args) }}">한눈에 보기</a>
+      <a class="btn btn-sm btn-outline-primary" href="{{ url_for('plan_new', add=category ~ ':' ~ item.item_id) }}">계획에 담기</a>
       {% if not public or category == 'recipe' %}
       <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item.item_id) }}">{{ category_label }}</a>
       {% endif %}

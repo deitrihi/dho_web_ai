@@ -42,6 +42,8 @@
            href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략">퀘스트 <span class="badge text-bg-primary" data-quest-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.goal_search') or request.path.endswith('/guide') or '/guide/' in request.path %}active{% endif %}"
            href="{{ url_for('public.goal_search') }}" title="직업·면허장 등 목표까지 할 일">목표 공략</a>
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('plan_list')) %}active{% endif %}"
+           href="{{ url_for('plan_list') }}" title="퀘스트·발견물·아이템을 담아 순서대로 할 일">할 일 계획</a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
            href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록">레시피</a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.sea_survey_draw') %}active{% endif %}"
@@ -148,6 +150,8 @@
            href="{{ url_for('sell_prices_page') }}">교역품 매각 단가</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('ship_build')) %}active{% endif %}"
            href="{{ url_for('ship_build') }}">선박 빌드</a>
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('plan_list')) %}active{% endif %}"
+           href="{{ url_for('plan_list') }}">할 일 계획</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
         <button type="button" class="btn btn-sm btn-secondary mt-2" data-rate-calc-open aria-controls="rate-calc">기준 시세 계산기</button>
