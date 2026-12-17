@@ -1,15 +1,15 @@
-// DHO 아카이브 Text-to-SQL 챗봇 API 라우트 (openwebui_tool_dho_sql.py 대체)
+// 챗봇 답변 파이프라인 — 1단계(gpt-5-mini가 도구로 자료 수집)와 2단계(deepseek가 답 작성). /api/ask와 /api/ask/[id]/move가 같이 쓴다
 import { createOpenAI } from "@ai-sdk/openai";
 import {
   convertToModelMessages,
-  createUIMessageStream,
-  createUIMessageStreamResponse,
   stepCountIs,
   streamText,
   tool,
   toUIMessageStream,
+  type ModelMessage,
   type TextStreamPart,
   type UIMessage,
+  type UIMessageChunk,
 } from "ai";
 import { z } from "zod";
 import {
@@ -33,8 +33,6 @@ import {
   type ProductionOptions,
 } from "@/lib/webapp-api";
 
-export const runtime = "nodejs"; // lib/dho-db.ts가 pg(TCP 소켓)를 쓰므로 Edge 런타임 불가
-export const maxDuration = 60;
 
 // 1단계(실행) 모델: gpt-5-mini가 도구를 직접 호출해서 DB/위키 원본 자료를 모은다.
 // 최종 답변 작성은 2단계(deepseek) 몫이므로, 여기서는 "자료 수집" 역할만 명시하고
@@ -184,17 +182,6 @@ const productionInputs = {
     .describe("창고 슬롯 용량 최대 4개. 주면 창고 배치를 계산한다"),
 };
 
-export async function POST(req: Request) {
-  try {
-    return await handleChat(req);
-  } catch (error) {
-    logError(error, { route: "/api/chat" });
-    return new Response(JSON.stringify({ error: "서버 에러가 발생했습니다." }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
 
 // 1단계(execution)가 모은 도구 호출 결과를 2단계(synthesis)의 system 프롬프트에 그대로
 // 첨부할 수 있는 텍스트 블록으로 직렬화한다.
@@ -210,10 +197,13 @@ function formatGatheredData(
     .join("\n\n");
 }
 
-async function handleChat(req: Request): Promise<Response> {
-  const { messages }: { messages: UIMessage[] } = await req.json();
-  const modelMessages = await convertToModelMessages(messages);
+// 1단계 도구 호출 한도(한 질문당 스텝 수)
+const MAX_STEPS = 24;
+// 모델에 보낼 앞 대화 — 최근 메시지 몇 개의 글만(도구 결과는 빼고). 앞 답의 글에 이름·수치가 남아 이어 묻기는 되고,
+// 대화가 길어져도 매번 보내는 양이 늘지 않는다(context-notes-chat-conversations.md).
+export const HISTORY_MESSAGES = 12;
 
+export function makeProviders() {
   // 요청 처리 시점(런타임)에 process.env를 읽어야 한다. 모듈 최상단에서 생성하면 Next.js
   // 빌드가 process.env.OPENAI_API_BASE_URL을 빌드 타임에 인라인해버려서(빌드 시점엔 이
   // 값이 없었으므로 빈 문자열로 굳어짐), 컨테이너 실행 시 docker-compose가 넣어주는 실제
@@ -232,8 +222,11 @@ async function handleChat(req: Request): Promise<Response> {
     baseURL: process.env.DEEPSEEK_API_BASE_URL ?? "https://api.deepseek.com",
     apiKey: process.env.DEEPSEEK_API_KEY,
   });
+  return { openai, deepseek };
+}
 
-  const tools = {
+function buildTools() {
+  return {
     list_categories: tool({
       description:
         "DHO 아카이브 DB에 존재하는 70개 아이템/컨텐츠 카테고리 이름과 카테고리별 항목 수를 " +
@@ -425,54 +418,82 @@ async function handleChat(req: Request): Promise<Response> {
         getQuestRoute(quest_ids, return_to_client ?? false, report_city),
     }),
   };
+}
 
-  // 1단계(gpt-5-mini, 도구 실행)와 2단계(deepseek, 최종 답변)를 하나의 응답 스트림으로
-  // 합친다. 1단계 도구 호출이 질문 직후부터 실시간으로 화면에 뜨고, 끝나는 대로 같은
-  // 말풍선에 2단계 답변이 이어서 스트리밍된다 — 전체가 끝날 때까지 기다렸다 한 번에
-  // 보내는 것보다 체감 대기시간이 짧다.
-  const stream = createUIMessageStream({
-    execute: async ({ writer }) => {
-      // 1단계(실행): gpt-5-mini가 실제 도구 호출로 DB/위키 원본 자료를 수집한다.
-      const execution = streamText({
-        model: openai(process.env.OPENAI_MODEL ?? "gpt-5-mini"),
-        system: EXECUTION_SYSTEM_PROMPT,
-        messages: modelMessages,
-        // 재료 여러 개의 구매처를 한 번에 조사하는 질문처럼 항목당 도구 호출이 여러 번
-        // 필요한 복합 질문에 여유를 주기 위해 16 -> 24로 상향(중복 호출 방지 규칙과 함께 적용).
-        stopWhen: stepCountIs(24),
-        onError: ({ error }) => logError(error, { route: "/api/chat", phase: "execution" }),
-        tools,
-      });
-      // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
-      // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
-      const executionWithoutText = execution.fullStream.pipeThrough(
-        new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
-          transform(part, controller) {
-            if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
-              controller.enqueue(part);
-            }
-          },
-        })
-      );
-      // sendFinish: false — 이어서 2단계 텍스트가 같은 메시지에 붙을 것이므로 여기서
-      // 메시지를 끝내지 않는다.
-      writer.merge(toUIMessageStream({ stream: executionWithoutText, tools, sendFinish: false }));
+// 저장된 대화(UIMessage) → 모델에 보낼 메시지. 마지막이 새 질문이다.
+export async function toModelHistory(messages: UIMessage[]): Promise<ModelMessage[]> {
+  const recent = messages.slice(-HISTORY_MESSAGES);
+  while (recent.length > 1 && recent[0].role !== "user") recent.shift();
+  const textOnly = recent
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      // 글만 남기고 providerMetadata는 버린다(다른 모델의 id가 섞여 들어가면 다음 질문이 막힌다).
+      parts: m.parts.flatMap((p) => (p.type === "text" ? [{ type: "text" as const, text: p.text }] : [])),
+    }))
+    .filter((m) => m.parts.length > 0);
+  return convertToModelMessages(textOnly);
+}
 
-      const toolResults = await execution.toolResults;
-      const gatheredData = formatGatheredData(toolResults);
+async function* chunks<T>(stream: ReadableStream<T>): AsyncGenerator<T> {
+  const reader = stream.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    yield value;
+  }
+}
 
-      // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
-      const synthesis = streamText({
-        model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
-        system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
-        messages: modelMessages,
-        onError: ({ error }) => logError(error, { route: "/api/chat", phase: "synthesis" }),
-      });
-      // sendStart: false — 1단계와 같은 메시지의 연속으로 이어붙인다.
-      writer.merge(toUIMessageStream({ stream: synthesis.fullStream, sendStart: false }));
-    },
-    onError: () => "서버 에러가 발생했습니다.",
+// 답 하나를 UI 메시지 조각으로 만들어 emit으로 내보낸다. start/finish 조각은 부르는 쪽이 쓴다.
+// incomplete: 1단계가 도구 호출 한도에 걸려 자료 수집을 끝내지 못함.
+export async function runPipeline(
+  modelMessages: ModelMessage[],
+  emit: (chunk: UIMessageChunk) => void,
+  logContext: Record<string, unknown>
+): Promise<{ incomplete: boolean }> {
+  const { openai, deepseek } = makeProviders();
+  const tools = buildTools();
+
+  // 1단계(실행): gpt-5-mini가 실제 도구 호출로 DB/위키 원본 자료를 수집한다.
+  const execution = streamText({
+    model: openai(process.env.OPENAI_MODEL ?? "gpt-5-mini"),
+    system: EXECUTION_SYSTEM_PROMPT,
+    messages: modelMessages,
+    // 재료 여러 개의 구매처를 한 번에 조사하는 질문처럼 항목당 도구 호출이 여러 번
+    // 필요한 복합 질문에 여유를 주기 위해 16 -> 24로 상향(중복 호출 방지 규칙과 함께 적용).
+    stopWhen: stepCountIs(MAX_STEPS),
+    onError: ({ error }) => logError(error, { ...logContext, phase: "execution" }),
+    tools,
   });
+  // 1단계 텍스트(완료 문구, 가끔 사용자에게 되묻는 글)는 화면에 보내지 않고 도구 호출만
+  // 보여준다 — 그대로 보내면 같은 말풍선에 2단계 답변과 섞여 앞뒤가 안 맞는다.
+  const executionWithoutText = execution.fullStream.pipeThrough(
+    new TransformStream<TextStreamPart<typeof tools>, TextStreamPart<typeof tools>>({
+      transform(part, controller) {
+        if (part.type !== "text-start" && part.type !== "text-delta" && part.type !== "text-end") {
+          controller.enqueue(part);
+        }
+      },
+    })
+  );
+  for await (const chunk of chunks(toUIMessageStream({ stream: executionWithoutText, tools, sendStart: false, sendFinish: false }))) {
+    emit(chunk);
+  }
 
-  return createUIMessageStreamResponse({ stream });
+  const steps = await execution.steps;
+  const last = steps[steps.length - 1];
+  const incomplete = steps.length >= MAX_STEPS && last?.finishReason === "tool-calls";
+  const gatheredData = formatGatheredData(await execution.toolResults);
+
+  // 2단계(정리): deepseek-v4-flash가 도구 없이, 수집된 원본 자료만으로 최종 답변을 작성한다.
+  const synthesis = streamText({
+    model: deepseek.chat(process.env.DEEPSEEK_MODEL ?? "deepseek-v4-flash"),
+    system: `${SYNTHESIS_SYSTEM_PROMPT}\n\n## 1단계에서 수집한 원본 자료\n${gatheredData}`,
+    messages: modelMessages,
+    onError: ({ error }) => logError(error, { ...logContext, phase: "synthesis" }),
+  });
+  for await (const chunk of chunks(toUIMessageStream({ stream: synthesis.fullStream, sendStart: false, sendFinish: false }))) {
+    emit(chunk);
+  }
+  return { incomplete };
 }
