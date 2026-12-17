@@ -42,7 +42,7 @@ npm run dev                        # http://localhost:3000
 
 ## 참고
 
-- API 라우트: `app/api/chat/route.ts` (Node.js 런타임 고정 — `pg`가 TCP 소켓을 쓰므로 Edge 불가)
+- API 라우트: `app/api/ask`, `app/api/conversations` (대화 저장·고르기는 `VOICE_API.md`, 1·2단계 답변은 `lib/chat-pipeline.ts`. Node.js 런타임 고정 — `pg`가 TCP 소켓을 쓰므로 Edge 불가)
 - 채팅 UI: `app/page.tsx`
 - DB 접근/도구 로직: `lib/dho-db.ts`
 

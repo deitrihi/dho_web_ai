@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/settings.html` — API 키에 쓰임새 칸(API·챗봇). 챗봇 키는 발급한 사람으로 `/auth/check`를 통과하고, `/api/v1`은 API 키만 받는다
+- `test_auth.py`, `test_api.py` — 챗봇 키 확인, 쓰임새별 거절 테스트
+- `chat/lib/conversations.ts` — 사용자별 대화·메시지 테이블(처음 쓸 때 생성), 목록·저장·옮기기·요약 유사도 조회
+- `chat/lib/chat-pipeline.ts` — 1·2단계 답변 파이프라인을 route에서 옮김, 모델에는 최근 12개 메시지의 글만
+- `chat/lib/conversation-router.ts` — 대화 고르기(이름 → 5분 안 → 요약 유사도 → gpt-5-mini → 새 대화), 답 뒤 제목·요약 갱신
+- `chat/lib/ask.ts`, `chat/app/api/ask`, `chat/app/api/conversations` — 질문하기(data-route·data-done 스트림), 새 대화로 옮기기, 대화 목록·메시지·제목·삭제 API. `chat/app/api/chat/route.ts` 지움
+- `chat/proxy.ts` — Authorization 키도 확인, 확인된 이메일을 x-dho-user로 넘김, API 오류를 {error:{code,message}}로
+- `chat/app/page.tsx` — 대화 목록, 새 대화, 이름 바꾸기·지우기, 알맞은 대화 찾기 체크
+- `chat/lib/dho-db.ts` — embedQuery 내보내기
+- `chat/VOICE_API.md`, `chat/README.md` — 음성 비서와 같이 쓰는 API 정리
+- `plan-chat-conversations.md`, `checklist-…`, `context-notes-…` — 작업 계획과 결정 기록
+
 ## 2026-12-17 | e17be88
 
 - `chat/lib/webapp-api.ts` — 웹앱 /api/v1 계산 API(비교·레시피 생산·여러 레시피 생산·퀘스트 동선)를 챗봇 전용 키로 내부 호출하고, 지도·선택지 등 화면 전용 값을 빼서 2단계에 넘길 만큼 줄임(6만 자 상한)
