@@ -38,3 +38,7 @@
   정제 데이터(refined.quest_route)라 배포 뒤 운영에서 build_refined_all.py(또는 build_refined_adventure.py)를 다시 돌려야 반영된다. 클라우드 DB 기준 바뀌는 퀘스트 3개(16591, 505667, 704657).
 - 2026-12-17 퀘스트 공략 수주 이름(사용자 요청): 한 퀘스트 공략(/quest/<id>/route, 공략 팝업)과 퀘스트 통합 공략에도 수주·보고 줄에 "계열:이름"을 붙인다.
   name_quest_steps(stops, quest_of)를 화면 계산 끝(resolve 뒤)에서 부른다. 통합 공략은 단계의 quest 번호로 퀘스트를 찾는다. 목표 공략 쪽은 quest_label 그대로.
+- 2026-12-17 세로 스크롤 두 개(사용자 요청, /plan/1): 화면 맨 아래 aria-live 영역(.visually-hidden = position:absolute)의 기준이
+  본문 스크롤 상자(.shell-main, overflow:auto지만 position 없음)가 아니라 페이지 전체라, 긴 진행 순서 아래 자리만큼 html이 길어져 두 번째 스크롤이 생겼다.
+  .shell-main에 position:relative를 줘 absolute 자식이 상자 안에 머물게 했다(모든 화면 공통). absolute를 쓰는 다른 곳(검색 결과 목록, 공개 첫 화면 그림)은 이미 가까운 relative 부모가 있어 영향 없음.
+  클라우드에 브라우저가 없어 실제 화면으로는 확인하지 못했다.

@@ -19,3 +19,5 @@
 - [x] 퀘스트 공략·통합 공략 수주·보고 줄에도 퀘스트 이름
 - [x] 가지 번호·공략 수주 이름 main 병합·배포(사용자 요청)
 - [ ] 운영 정제 재적재(build_refined_all.py) — 사용자가 NAS에서
+- [x] /plan 세로 스크롤 두 개(.shell-main position:relative)
+- [ ] 세로 스크롤 수정 main 병합·배포(사용자가 요청할 때)

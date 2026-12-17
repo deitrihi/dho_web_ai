@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 두 개 기록
+
+## 2026-12-17 | 8240d3f
+
 - `static/style.css` — 본문 스크롤 상자(.shell-main)를 position:relative로, 할 일 계획 등에서 페이지 세로 스크롤이 두 개 생기던 것 수정
 
 ## 2026-12-17 | 909d347
