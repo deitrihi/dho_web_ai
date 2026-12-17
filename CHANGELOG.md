@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-17 | 83e24f9
+
+- `dho_webapp.py` — 목표 공략·할 일 계획 한눈에 보기: 퀘스트 수주·보고 줄에 "계열:퀘스트 이름"(quest_guide에 계열 추가)
+
 ## 2026-12-17 | d2fba7e
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 한눈에 보기·지도 보기 병합·배포 기록
