@@ -33,3 +33,15 @@
 
 ### 미해결
 - chat 빌드에 Turbopack 경고(`lib/error-log.ts`의 process.cwd() 동적 경로)가 나오지만 빌드는 성공. 이번 병합 전부터 있던 코드
+
+## 2026-12-17 (chat 재배포)
+
+### 요청
+- chat 배포(21:27에 .env를 다시 고침)
+
+### 행동
+- `./deploy.sh chat` 실행. .env가 바뀌어 postgres도 다시 만들어짐
+- chat 기동 확인, webapp `/public/` 200, Wiki.js 200. Wiki.js 로그에 postgres 재시작 때 끊긴 연결 오류 한 줄이 있으나 이후 정상 응답
+
+### 결정
+- .env를 바꾼 뒤 서비스 하나만 배포해도 compose가 postgres까지 다시 만들 수 있으니, 배포 후 다른 서비스도 확인한다
