@@ -24,6 +24,7 @@
   const blockedEl = $("[data-plan-blocked]");
   const hideEl = $("[data-plan-hide]");
   const titleEl = $("[data-plan-title]");
+  const routeForm = $("[data-plan-route]");
   const publicEl = $("[data-plan-public]");
 
   // ── 상태 ──
@@ -144,6 +145,12 @@
   });
   titleEl?.addEventListener("input", changed);
   publicEl?.addEventListener("change", changed);
+
+  // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
+  routeForm.addEventListener("submit", () => {
+    routeForm.elements.data.value = JSON.stringify(planData());
+    if (titleEl) routeForm.elements.title.value = titleEl.value;
+  });
 
   // ── 계산 ──
   let computeSeq = 0;
@@ -344,6 +351,7 @@
       });
     }
     $("[data-plan-empty]").hidden = state.order.length > 0;
+    routeForm.hidden = state.order.length === 0;
     $("[data-plan-truncated]").hidden = !truncated;
     renderSummary();
   }

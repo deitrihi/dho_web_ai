@@ -280,7 +280,7 @@ PUBLIC_MIRRORED = {
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
-    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_search",
+    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search",
 }
 
 
@@ -1201,6 +1201,68 @@ def plan_compute():
     if targets is None:
         abort(400)
     return plan_compute_data(targets, plan_picks(body.get("picks")))
+
+
+def plan_arrange(steps: list[dict], order) -> list[dict]:
+    """plan.js arrange()와 같은 순서 — 저장한 순서를 먼저, 새 단계는 서버 순서로 뒤에. 선행이 아직 없으면 바로 앞으로."""
+    by = {s["key"]: s for s in steps}
+    seq = [k for k in order if isinstance(k, str) and k in by] if isinstance(order, list) else []
+    out, placed = [], set()
+
+    def place(k: str):
+        if k in placed:
+            return
+        placed.add(k)
+        for d in by[k]["deps"]:
+            if d in by:
+                place(d)
+        out.append(by[k])
+
+    for k in seq + [s["key"] for s in steps]:
+        place(k)
+    return out
+
+
+@app.route("/plan/route", methods=["POST"])
+def plan_route_page():
+    """할 일 계획 한눈에 보기 — 진행 순서대로(완료한 단계는 빼고) 이은 재료 구입 동선·정류지·지도.
+    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다."""
+    raw = request.form.get("data") or ""
+    try:
+        data = json.loads(raw) if len(raw) <= PLAN_DATA_MAX else None
+    except ValueError:
+        data = None
+    targets = plan_targets(data.get("targets")) if isinstance(data, dict) else None
+    if targets is None:
+        abort(400)
+    db = get_db()
+    steps = goal_guide.Planner(goal_fetcher(db), plan_picks(data.get("picks")), goal_rewarders(db)).plan_many(targets)["steps"] \
+        if targets else []
+    goal_steps_decorate(db, steps)
+    by = {s["key"]: s for s in steps}
+    amounts = {t["key"]: t["amount"] for t in data["targets"]
+               if isinstance(t, dict) and isinstance(t.get("amount"), int) and t["amount"] > 0}
+    for s in steps:
+        if s["makes"]:  # 만들 횟수 = 준비 수량 + 목표로 담은 수량(plan.js amountOf와 같이)
+            k = s["makes"]["key"]
+            s["makes"]["amount"] = ((by[k].get("prep") or 0) if k in by else 0) + amounts.get(k, 0) or 1
+    manual = [{"key": f"m:{m['id']}", "category": None, "item_id": None, "name": m["text"], "kind": "할 일",
+               "makes": None, "missing": False, "links": [], "deps": []}
+              for m in data.get("manual") or [] if isinstance(m, dict) and isinstance(m.get("id"), str)
+              and isinstance(m.get("text"), str)]
+    ordered = plan_arrange(steps + manual, data.get("order"))
+    for n, s in enumerate(ordered, 1):
+        s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
+    done = {k for k in data.get("done") or [] if isinstance(k, str)}
+    left = [s for s in ordered if s["key"] not in done]
+    plan_id = request.form.get("id", "")
+    response = make_response(render_template(
+        "plan_route.html", **goal_route_build(db, left, {t["key"] for t in targets}), steps=left,
+        done_count=len(ordered) - len(left), title=(request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE,
+        back_url=url_for("plan_view", plan_id=int(plan_id)) if plan_id.isdigit() else url_for("plan_new"),
+        form_data=raw, plan_id=plan_id, open_map=request.form.get("view") == "map", colors=QUEST_MARK_COLORS))
+    save_produce_ends(response, produce_ends())  # 출발 도시를 바꿨으면 생산 계획과 같이 저장
+    return response
 
 
 @app.route("/plan/search")
@@ -5389,8 +5451,13 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
     data = goal_guide_data(category, item_id, picks)
     if data is None:
         return None
-    db = get_db()
     steps = data["plan"]["steps"]
+    return dict(data, **goal_route_build(get_db(), steps, {steps[-1]["key"]}))
+
+
+def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[str]) -> dict:
+    """단계 목록(번호 no가 붙은 목표 공략·할 일 계획 단계) → 재료 구입 동선 + 단계 순서대로 이은 정류지·지도.
+    goal_keys의 단계에는 '— 목표'를 붙인다. category가 None인 단계(획득처 끝·직접 쓴 할 일)는 이름만 적는다."""
     cities = get_place_coords(db)
     cache: dict = {}
 
@@ -5477,7 +5544,7 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
                 here(_goal_step(text + " · 레시피 책으로 어디서나", badge))
         else:
             ref = [{"category": s["category"], "item_id": s["item_id"], "name": s["name"]}] if s["category"] else None
-            here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s is steps[-1] else ''}", badge, ref))
+            here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s['key'] in goal_keys else ''}", badge, ref))
 
     # 같은 곳 연달아면 한 정류지로, 단계 번호는 처음부터
     merged: list[dict] = []
@@ -5496,7 +5563,6 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
         s["steps"] = renumbered
     stops = attach_point_maps(db, attach_place_maps(db, resolve_quest_stops(db, merged)))
     return dict(
-        data,
         stops=stops,
         step_count=no,
         route_map=build_quest_map(stops),
@@ -6910,6 +6976,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/new", "plan_new", plan_new, None, None),
     ("/plan/<int:plan_id>", "plan_view", plan_view, None, None),
     ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
+    ("/plan/route", "plan_route_page", plan_route_page, ["POST"], None),
     ("/plan/search", "plan_search", plan_search, None, None),
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),

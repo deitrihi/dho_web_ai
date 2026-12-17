@@ -117,6 +117,14 @@
         <label class="form-check-label" for="plan-hide-done">완료 숨기기</label>
       </div>
       <button type="button" class="btn btn-sm btn-outline-secondary" data-plan-reset>체크 모두 해제</button>
+      {# 남은 단계를 이은 동선 — 저장 전 초안도 보도록 지금 계획 입력을 보낸다(plan.js가 data를 채운다) #}
+      <form method="post" action="{{ url_for('plan_route_page') }}" class="d-flex gap-2" data-plan-route hidden>
+        <input type="hidden" name="data">
+        <input type="hidden" name="title" value="{{ plan['title'] if plan else '' }}">
+        <input type="hidden" name="id" value="{{ plan['id'] if plan else '' }}">
+        <button type="submit" class="btn btn-sm btn-secondary" name="view" value="list">한눈에 보기</button>
+        <button type="submit" class="btn btn-sm btn-primary" name="view" value="map">지도 보기</button>
+      </form>
     </div>
     <p class="alert alert-warning small m-2 py-2" data-plan-blocked hidden></p>
     <ol class="list-group list-group-flush plan-steps" data-plan-steps></ol>
