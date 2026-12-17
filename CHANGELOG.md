@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/style.css` — 본문 스크롤 상자(.shell-main)를 position:relative로, 할 일 계획 등에서 페이지 세로 스크롤이 두 개 생기던 것 수정
+
 ## 2026-12-17 | 909d347
 
 - `checklist-public-mobile.md`, `claude_logs/공개-사이트-모바일.md` — 공개 사이트 휴대폰 화면 main 병합 기록

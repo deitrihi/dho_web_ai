@@ -53,6 +53,10 @@
      계산됨. */
   min-height: 0;
 }
+/* 본문 스크롤 상자를 absolute 자식의 기준으로 — 아니면 .visually-hidden(position:absolute) 같은 요소가
+   상자 밖 페이지 기준으로 자리 잡아, 긴 본문 아래쪽에 있을 때 페이지(html)에 두 번째 세로 스크롤이 생긴다
+   (할 일 계획 맨 아래 aria-live 영역). */
+.shell-main { position: relative; }
 @media (min-width: 992px) {
   #sidebar.offcanvas-lg {
     height: 100% !important;
