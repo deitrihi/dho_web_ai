@@ -13,6 +13,9 @@
     const s = JSON.parse(localStorage.getItem(KEY));
     if (s && typeof s === 'object') {
       for (const k of ['n1', 'n2', 'server']) if (typeof s[k] === 'string') state[k] = s[k];
+      // 예전 기본 이름(1번 컬럼·2번 컬럼)이 저장돼 있으면 새 기본 이름으로 바꾼다
+      if (state.n1 === '1번 컬럼') state.n1 = '두캇';
+      if (state.n2 === '2번 컬럼') state.n2 = 'ㄱㅈ';
       if ([0, 1, 2, 3, 4, 6].includes(s.dec)) state.dec = s.dec;
       if (Array.isArray(s.rows)) state.rows = s.rows.filter(r => r && typeof r.v === 'string').map(r => ({ v: r.v, s: r.s === 2 ? 2 : 1 }));
       state.open = !!s.open;

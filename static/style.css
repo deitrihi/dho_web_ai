@@ -101,7 +101,6 @@
 .rate-calc-table .rc-x { width: 2rem; }
 .rate-calc-table input.rc-calc { color: var(--bs-secondary-color); background-color: var(--bs-tertiary-bg); border-color: transparent; }
 .rate-calc-sum { padding: .5rem; background-color: var(--bs-primary); color: #fff; }
-.rate-calc-sum .rc-sums { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) minmax(0, 1fr) 2rem; }
-.rate-calc-sum .rc-sums > div { padding: 0 .75rem 0 .25rem; text-align: right; }  /* 표 칸 여백 + 입력칸 안쪽 여백만큼 띄워 숫자 끝을 맞춘다 */
-.rate-calc-sum .rc-sums span { display: block; font-size: .8rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rate-calc-sum .rc-sums strong { display: block; font-size: 1.15rem; line-height: 1.25; overflow-wrap: anywhere; }
+.rate-calc-table .rc-sums td { position: sticky; bottom: 0; background-color: var(--bs-primary-bg-subtle); border-top: 2px solid var(--bs-primary); text-align: right; padding-right: .75rem; }
+.rate-calc-table .rc-sums span { display: block; font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate-calc-table .rc-sums strong { display: block; font-size: 1.2rem; line-height: 1.25; color: var(--bs-primary); overflow-wrap: anywhere; }

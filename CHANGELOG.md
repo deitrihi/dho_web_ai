@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 합계를 표 안 각 컬럼 바로 아래 줄(스크롤해도 붙어 있음)로 옮기고, 브라우저에 저장된 예전 기본 이름(1번·2번 컬럼)을 두캇·ㄱㅈ로 바꿈
+
 ## 2026-12-17 | eda8751
 
 - `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 컬럼 이름 기본값 두캇·ㄱㅈ, 기준값 기본 100억 = 12000, 합계를 각 컬럼 아래에 조금 큰 글씨로, 창 너비 440px
