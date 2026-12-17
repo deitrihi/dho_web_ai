@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주·보고 퀘스트 이름 병합·배포 기록
+
 ## 2026-12-17 | 83e24f9
 
 - `dho_webapp.py` — 목표 공략·할 일 계획 한눈에 보기: 퀘스트 수주·보고 줄에 "계열:퀘스트 이름"(quest_guide에 계열 추가)
