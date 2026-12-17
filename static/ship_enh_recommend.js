@@ -114,9 +114,9 @@
   // need: {성능: 채워야 할 양}(0 이하는 이미 참, 남은 칸 채우기에만 쓴다), cap: {성능: 강화 상한}(남은 칸 채우기의 비교 잣대),
   // pools: {칸: [{id, stats: {성능: 기대값}, tier(즐겨찾기 0, 일반 1, 캐시 2), cash, order}]}, perRow: {칸: 강화 1줄당 칸 수},
   // rows: 남길 줄마다 {free: {칸: 빈 칸 수}, cash: 직접 넣은 캐시 재료가 있는지}, base: 기본 강화 횟수,
-  // avoid: 효율이 같을 때 덜 깎을 성능, maxRows: 줄 수 안전 상한.
+  // avoid: 효율이 같을 때 덜 깎을 성능, maxRows: 줄 수 안전 상한, cashRule: 기본 + 2번째 줄부터 줄마다 캐시 1개(false면 캐시 줄 없음 — 재료 추천 '일반').
   // 반환 {rows, slots: 줄마다 {칸: [id]}, left: {성능: 못 채운 양}, unreachable, cashRows: 캐시가 필요한 줄 수, cashShort: 캐시를 못 넣은 줄 수}
-  function recommend({need, cap = {}, pools, perRow, rows: kept = [], base = 0, avoid = [], maxRows = 60}) {
+  function recommend({need, cap = {}, pools, perRow, rows: kept = [], base = 0, avoid = [], maxRows = 60, cashRule = true}) {
     const kinds = Object.keys(perRow);
     const goalStats = Object.keys(need);
     const active = goalStats.filter((t) => need[t] > 0);
@@ -144,7 +144,7 @@
     // 줄 r개일 때 칸별 빈 칸 수와 캐시가 필요한 줄(기본 + 2번째 줄부터, 직접 넣은 캐시가 없고 빈 칸이 있는 줄)
     const layout = (r) => Array.from({length: r}, (_, i) => (i < kept.length
       ? {free: {...kept[i].free}, cash: !!kept[i].cash} : {free: {...perRow}, cash: false}));
-    const needsCash = (row, i) => i >= base + 1 && !row.cash && kinds.some((k) => row.free[k] > 0);
+    const needsCash = (row, i) => cashRule && i >= base + 1 && !row.cash && kinds.some((k) => row.free[k] > 0);
     const W = 1000;
     // 재료 비용 = 우선순위 × 목표를 채우는 몫. 줄 수는 이미 정해졌으니 칸(재료 개수)을 아낄 이유가 없다 —
     // 같은 양을 채우면 개수와 상관없이 우선순위(즐겨찾기 1~2, 일반 3~4, 캐시 5~6, 그 안에서는 설정한 재료 순서)가 앞선 재료를 쓴다.

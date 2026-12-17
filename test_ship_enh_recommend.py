@@ -71,6 +71,18 @@ class ShipEnhRecommendTest(unittest.TestCase):
         self.assertEqual(res["slots"][2]["일반"].count("cash"), 1)
         self.assertGreaterEqual(totals(res, pools)["장갑"], 12)
 
+    def test_no_cash_rows_when_cash_rule_off(self):
+        # 재료 추천 '일반': 캐시 재료가 후보에 없고 캐시 줄 규칙도 끈다 — 기본을 넘는 줄도 캐시 없이, 캐시 부족 경고 없음
+        per = {"일반": 2}
+        pools = {"일반": [mat("normal", {"장갑": 2}, order=0)]}
+        res = run({"need": {"장갑": 12}, "pools": pools, "perRow": per, "rows": empty_rows(1, per), "base": 1,
+                   "cashRule": False})
+        self.assertEqual(res["rows"], 3)
+        self.assertEqual(res["cashRows"], 0)
+        self.assertEqual(res["cashShort"], 0)
+        self.assertEqual(picked(res, "일반"), ["normal"] * 6)
+        self.assertEqual(res["left"], {})
+
     def test_normal_before_cash_within_base(self):
         # 기본 + 1번째 줄까지는 캐시가 더 좋아도 일반 재료로 채울 수 있으면 일반 재료
         per = {"일반": 2}
