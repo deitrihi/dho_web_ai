@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 95f1070
 
 - `dho_webapp.py`, `templates/settings.html` — API 키에 쓰임새 칸(API·챗봇). 챗봇 키는 발급한 사람으로 `/auth/check`를 통과하고, `/api/v1`은 API 키만 받는다
 - `test_auth.py`, `test_api.py` — 챗봇 키 확인, 쓰임새별 거절 테스트
