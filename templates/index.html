@@ -1,24 +1,27 @@
+{# 전체 기능 사이트 첫 화면(/) — 최근 등록·수정한 항목과 대분류별 카테고리 목록 #}
 {% extends "base.html" %}
 {% block title %}카테고리 목록 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb_bar %}{% endblock %}
 {% block content %}
+  <h1 class="visually-hidden">카테고리 목록</h1>
   {% if recent_items %}
     <div class="card mb-3">
       <div class="card-header">
-        <h2 class="h6 mb-0">최근 업데이트된 문서</h2>
+        <h2 class="h6 mb-0">최근 등록·수정한 항목</h2>
       </div>
       <div class="card-body">
-        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-4 g-2">
+        <ul class="list-unstyled mb-0 row row-cols-1 row-cols-md-2 row-cols-lg-4 g-2">
           {% for it in recent_items %}
-            <div class="col">
-              <a class="d-block text-truncate px-2 py-1 rounded text-decoration-none link-body-emphasis hover-bg"
-                 href="{{ url_for('item_detail', category=it['category'], item_id=it['item_id']) }}"
-                 title="{{ it['name'] or it['title'] or it['item_id'] }} - {{ it['category_label'] }} - {{ it['updated_at'].strftime('%Y-%m-%d') }}">
-                {{ it['name'] or it['title'] or it['item_id'] }} <span class="text-muted">- {{ it['category_label'] }} - {{ it['updated_at'].strftime('%Y-%m-%d') }}</span>
+            {% set day = it['updated_at'].strftime('%Y-%m-%d') %}
+            <li class="col">
+              <a class="d-block h-100 px-2 py-1 rounded text-decoration-none link-body-emphasis hover-bg"
+                 href="{{ url_for('item_detail', category=it['category'], item_id=it['item_id']) }}">
+                <span class="d-block home-name">{{ it['name'] or it['title'] or it['item_id'] }}</span>
+                <span class="d-block small text-body-secondary">{{ it['category_label'] }} · <time datetime="{{ day }}">{{ day }}</time></span>
               </a>
-            </div>
+            </li>
           {% endfor %}
-        </div>
+        </ul>
       </div>
     </div>
   {% endif %}
@@ -28,17 +31,17 @@
         <h2 class="h6 mb-0">{{ group.title }}</h2>
       </div>
       <div class="card-body">
-        <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-2">
+        <ul class="list-unstyled mb-0 row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-2">
           {% for c in group.categories %}
-            <div class="col">
-              <a class="d-flex justify-content-between align-items-center px-2 py-1 rounded text-decoration-none link-body-emphasis hover-bg"
+            <li class="col">
+              <a class="d-flex justify-content-between align-items-center gap-2 h-100 px-2 py-1 rounded text-decoration-none link-body-emphasis hover-bg"
                  href="{{ url_for('category_list', category=c.slug) }}">
                 <span>{{ c.label }}</span>
-                <span class="badge text-bg-secondary rounded-pill">{{ c.cnt }}</span>
+                <span class="badge text-bg-secondary rounded-pill tabular-nums">{{ '{:,}'.format(c.cnt) }}<span class="visually-hidden">개</span></span>
               </a>
-            </div>
+            </li>
           {% endfor %}
-        </div>
+        </ul>
       </div>
     </div>
   {% endfor %}

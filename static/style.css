@@ -9,8 +9,11 @@
 }
 
 /* 홈 화면 카테고리 그리드 링크 hover 배경 (list-group 밖이라 list-group-item-action의
-   hover 스타일을 못 씀) */
-.hover-bg:hover { background-color: var(--bs-tertiary-bg); }
+   hover 스타일을 못 씀). 키보드로 옮겨 왔을 때도 같은 배경을 보이고, 초점 테두리는 브라우저 기본을 쓴다. */
+.hover-bg:is(:hover, :focus-visible) { background-color: var(--bs-tertiary-bg); }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+/* 홈 화면 최근 항목 이름 — 잘라 내지 않고 어절 단위로 줄바꿈(긴 낱말만 중간에서 끊음) */
+.home-name { word-break: keep-all; overflow-wrap: break-word; text-wrap: pretty; }
 
 /* 상세 페이지 속성/표 값 — 원본 텍스트의 의도된 줄바꿈을 보존 */
 .value-text { white-space: pre-wrap; }
