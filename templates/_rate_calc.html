@@ -39,8 +39,16 @@
     <p class="small text-body-secondary mb-0">한쪽만 적으면 다른 쪽이 시세대로 채워져요. 흐린 칸이 계산된 값이고, 그 칸에 새로 적으면 그쪽이 기준이 돼요. Enter나 ↑↓로 줄을 옮겨요.</p>
   </div>
   <div class="card-footer rate-calc-sum">
-    <div><span id="rc-s1l"></span><strong id="rc-s1">0</strong></div>
-    <div><span id="rc-s2l"></span><strong id="rc-s2">0</strong></div>
-    <div class="text-end"><button type="button" class="btn btn-sm btn-light" id="rc-copy">합계 복사</button><div class="small" id="rc-cnt"></div></div>
+    {# 합계는 표의 각 컬럼 아래에 맞춰 놓는다(.rc-sums 칸 너비 = 표 칸 너비) #}
+    <div class="rc-sums">
+      <span></span>
+      <div><span id="rc-s1l"></span><strong id="rc-s1">0</strong></div>
+      <div><span id="rc-s2l"></span><strong id="rc-s2">0</strong></div>
+      <span></span>
+    </div>
+    <div class="d-flex align-items-center gap-2 mt-1">
+      <span class="small me-auto" id="rc-cnt"></span>
+      <button type="button" class="btn btn-sm btn-light" id="rc-copy">합계 복사</button>
+    </div>
   </div>
 </section>

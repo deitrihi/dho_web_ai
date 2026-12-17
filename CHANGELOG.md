@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 컬럼 이름 기본값 두캇·ㄱㅈ, 기준값 기본 100억 = 12000, 합계를 각 컬럼 아래에 조금 큰 글씨로, 창 너비 440px
+
 ## 2026-12-17 | 83fd3ab
 
 - `dho_webapp.py` — `GET/POST /rate-calc/bases`: 기준 시세 계산기의 게임 서버별 기준값을 계정(user_settings `rate_calc_bases`)에, 비로그인은 쿠키에 저장

@@ -3,10 +3,10 @@
   const box = document.getElementById('rate-calc');
   if (!box) return;
   const $ = id => document.getElementById(id);
-  const KEY = 'dho-rate-calc', MIN = 10, DEF = { r1: '100', r2: '1' };
+  const KEY = 'dho-rate-calc', MIN = 10, DEF = { r1: '10,000,000,000', r2: '12,000' };  // 기본 기준 시세: 두캇 100억 = ㄱㅈ 12000
   const url = box.dataset.url;
   // 브라우저에 두는 값: 컬럼 이름, 소수 자리, 입력 줄, 고른 서버, 창 열림·위치. bases는 서버 값을 받기 전까지 보여 줄 마지막 사본
-  const state = { n1: '1번 컬럼', n2: '2번 컬럼', dec: 4, rows: [], server: '', open: false, pos: null, bases: {} };
+  const state = { n1: '두캇', n2: 'ㄱㅈ', dec: 4, rows: [], server: '', open: false, pos: null, bases: {} };
   let servers = [], loaded = false, prev = null, saveTimer = null, pending = null;
 
   try {
@@ -37,7 +37,7 @@
   const filled = row => parse(row.v) !== null;
   const lastFilled = () => { for (let i = state.rows.length - 1; i >= 0; i--) if (filled(state.rows[i])) return i; return -1; };
   const target = () => Math.max(MIN, lastFilled() + 2);
-  const names = () => [state.n1.trim() || '1번 컬럼', state.n2.trim() || '2번 컬럼'];
+  const names = () => [state.n1.trim() || '두캇', state.n2.trim() || 'ㄱㅈ'];
 
   function cellHTML(row, i, c) {
     const own = row.s === c, [a, b] = vals(row), x = c === 1 ? a : b;
