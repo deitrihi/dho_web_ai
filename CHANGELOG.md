@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 8646a1a
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 수정 병합·배포 기록
 
