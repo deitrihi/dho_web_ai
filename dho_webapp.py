@@ -3698,22 +3698,28 @@ def supplement_quest_stops(head: list[dict], route_stops: list[dict]) -> list[di
     """자동으로 만든 앞 단계(수주·구입, auto 표시) 뒤에 공략 정류지를 잇는다. 공략 단계 번호는 앞 단계 수만큼 민다."""
     k = sum(len(s["steps"]) for s in head)
     head = [{**s, "steps": [{**st, "auto": True} for st in s["steps"]]} for s in head]
-    return head + [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+    rest = [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+    if head and rest and _place_key(head[-1]) and _place_key(head[-1]) == _place_key(rest[0]) \
+            and head[-1].get("xy") == rest[0].get("xy"):
+        # 같은 곳(의뢰 도시에서 바로 시작하는 공략)이면 한 정류지로 — 수주 단계가 그 정류지 맨 앞에 온다
+        return head[:-1] + [{**rest[0], "steps": head[-1]["steps"] + rest[0]["steps"]}] + rest[1:]
+    return head + rest
 
 
 def accept_quest_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> list[dict] | None:
-    """공략 첫 정류지가 의뢰 장소가 아니면 맨 앞에 붙일 "퀘스트 수주" 정류지(공략이 수주 다음부터 적힌 경우).
-    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 None. 의뢰 장소가 여럿이면 공략에서 처음으로
-    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다."""
+    """맨 앞에 붙일 "퀘스트 수주" 정류지 — 공략은 모두 수주 다음 단계부터 적혀 있다(공략의 시작은 항상 수주).
+    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 그 의뢰 도시. 의뢰 장소가 여럿이면 공략에서 처음으로
+    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다. 의뢰 도시가 없으면 None."""
     if not starts or not route_stops:
         return None
     first = route_stops[0]
-    if not first.get("xy") and _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
-        return None  # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 수주 단계를 붙인다
     step = {"no": 1, "text": "퀘스트 수주", "notes": [], "refs": []}
     cands = resolve_quest_stops(db, [{"place": c, "label": c["name"], "xy": None, "steps": [step]} for c in starts])
-    if first["map_xy"] and any(c["map_xy"] == first["map_xy"] for c in cands):
-        return None
+    # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 같은 곳으로 보지 않는다
+    same = [c for c in cands if not first.get("xy") and _place_key(c) == _place_key(first)] \
+        or [c for c in cands if first["map_xy"] and c["map_xy"] == first["map_xy"]]
+    if same:
+        return same[:1]
     target = next((s["map_xy"] for s in route_stops if s["map_xy"]), None)
     located = [c for c in cands if c["map_xy"]]
     if len(cands) == 1:
@@ -3730,7 +3736,7 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     - "auto": 공략이 없고 의뢰 장소·목적지가 있으면 수주 → 구입 → 전달을 통째로 만든다.
     - "supplement": 공략이 목적지에서 전달만 하는 단순 납품(정류지가 모두 목적지, 구입 안내 없음)이고 두캇으로 살 수
       있는 준비 아이템이 있으면, 공략 앞에 수주 → 구입 단계를 붙인다(전달 단계는 공략 원문 그대로).
-    - "accept": 그 외 공략인데 첫 정류지가 의뢰 장소가 아니면 맨 앞에 수주 정류지를 붙인다(accept_quest_head).
+    - "accept": 그 외 공략은 맨 앞에 의뢰 장소 수주 정류지를 붙인다(accept_quest_head, 의뢰 도시가 없으면 그대로).
     - None: 공략 정류지 그대로."""
     items = quest["준비 아이템"] or []
     dest = quest["목적지"]

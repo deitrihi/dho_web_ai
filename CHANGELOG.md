@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `test_quest_route.py` — 공략 첫 정류지가 의뢰 도시(안 건물)여도 맨 앞에 "퀘스트 수주"를 붙여, 연속 퀘스트 한눈에 보기에서 수주 단계가 빠지지 않게
+
 ## 2026-12-17 | 8646a1a
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 수정 병합·배포 기록
