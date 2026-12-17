@@ -16,3 +16,12 @@
 
 ## 미리보기
 - /mnt/project-files/previews/home-skills/build.py: Flask만 띄워(DB 없음) 예시 데이터로 전(before/ = main의 index.html·style.css)·후를 렌더해 index.html로 묶는다.
+
+## 공개 첫 화면(/public) — 12-17 사용자가 "공개도 적용"
+
+- 이미 h1이 있어서 제목은 그대로. 기능 카드 7개를 `<ul role="list">`/`<li>`로 바꿨다. `list-style:none`·grid를 쓰면 Safari가 목록 의미를 지우므로 role="list"를 단다(modern-web-guidance accessibility). 같은 이유로 전체 사이트 첫 화면 목록 2개에도 달았다.
+- 카드 강조(테두리·그림자)를 `:hover`뿐 아니라 `:focus-visible`에도 준다. 초점 테두리는 브라우저 기본. 위로 2px 들뜨는 움직임은 `prefers-reduced-motion: no-preference`일 때만.
+- 소개 글과 카드 설명이 좁은 칸에서 "선/박은", "구/매"처럼 낱말 중간에서 끊겨서 `word-break:keep-all`, `overflow-wrap:break-word`, `text-wrap:pretty`를 줬다. 제목에는 `text-wrap:balance`.
+- 문구(unslop): 소개 "퀘스트 동선, 생산 재료, 선박 강화까지. 출항 전에 필요한 계산을 여기서 끝내세요." → "퀘스트 동선, 생산 재료, 선박 강화 결과를 출항 전에 계산합니다." (조각 문장과 광고투 명령을 평서문으로, 사실은 그대로). 목표 공략 설명에서 군더더기 "한눈에"를 뺐다. 기능 이름·링크·다른 설명은 그대로.
+- 글자 대비는 확인만(설명 글 #93b2c8은 카드 배경에서 5.6:1 이상).
+- test_public·test_sea_survey는 DB가 있어야 돌아서 못 돌렸다. 링크(url_for) 목록은 main과 같음을 확인했다.
