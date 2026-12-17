@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 4fc0e6f
 
 - `templates/base.html`, `static/public_theme.css` — 공개 사이트 휴대폰: 위 메뉴 접기, 페이지 전체 스크롤, 터치 입력칸 16px
 - `templates/ship_build.html` — md 미만에서 선박·최종 결과 표를 세로로 돌리고 최종 결과 고정 해제
