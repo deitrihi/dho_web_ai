@@ -204,6 +204,7 @@
       <p class="text-body-secondary small">
         외부 개발자용 JSON API(<a href="{{ url_for('api_docs') }}">문서</a>) 키입니다.
         요청 헤더 <code>Authorization: Bearer &lt;키&gt;</code>로 보냅니다. 키 원문은 발급 직후 한 번만 보여줍니다.
+        쓰임새가 <strong>챗봇</strong>인 키는 /api/v1 대신 챗봇(음성 비서 등)을 부를 때 쓰고, 발급한 계정의 대화 목록에 저장됩니다.
       </p>
       {% if new_api_key %}
         <div class="alert alert-success">
@@ -215,18 +216,22 @@
         <label for="api-key-name" class="form-label mb-0 text-nowrap">이름</label>
         <input type="text" id="api-key-name" name="name" class="form-control" style="max-width: 20rem"
                maxlength="100" placeholder="사용처(개발자·앱 이름)" required>
+        <select name="scope" class="form-select" style="max-width: 14rem" aria-label="쓰임새">
+          {% for value, label in api_key_scopes.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
         <button type="submit" class="btn btn-primary text-nowrap">발급</button>
       </form>
       <div class="table-responsive">
         <table class="table table-sm table-hover mb-0 align-middle">
           <thead>
-            <tr><th>이름</th><th>키</th><th>발급자</th><th>발급</th><th>마지막 사용</th><th>상태</th></tr>
+            <tr><th>이름</th><th>키</th><th>쓰임새</th><th>발급자</th><th>발급</th><th>마지막 사용</th><th>상태</th></tr>
           </thead>
           <tbody>
             {% for k in api_keys %}
               <tr>
                 <td>{{ k['name'] }}</td>
                 <td><code>{{ k['key_prefix'] }}…</code></td>
+                <td>{{ api_key_scopes.get(k['scope'], k['scope']) }}</td>
                 <td>{{ k['created_by_email'] or '' }}</td>
                 <td class="text-nowrap">{{ k['created_at']|kst }}</td>
                 <td class="text-nowrap">{{ k['last_used_at']|kst if k['last_used_at'] else '' }}</td>
@@ -242,7 +247,7 @@
                 </td>
               </tr>
             {% else %}
-              <tr><td colspan="6" class="text-body-secondary">발급한 키가 없습니다.</td></tr>
+              <tr><td colspan="7" class="text-body-secondary">발급한 키가 없습니다.</td></tr>
             {% endfor %}
           </tbody>
         </table>
