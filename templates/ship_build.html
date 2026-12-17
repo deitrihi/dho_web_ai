@@ -304,6 +304,21 @@
     /* 강화 재료 결산: 표가 카드 바닥에 닿으므로 마지막 줄 아래 선은 카드 테두리에 맡긴다 */
     #ship-enh-summary tfoot tr:last-child > * { border-bottom-width: 0; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
+    /* 휴대폰(md 미만): 선박·최종 결과 표를 세로로 돌린다 — 원래 줄(기본·상한·강화 최종·현재·표기)이 열, 성능이 행.
+       JS가 그리는 표 구조는 그대로 두고 CSS 그리드로만 바꿔서 재질 선택 등 이벤트가 그대로 산다. 첫 열(성능 이름)은 고정,
+       넘치면 표 안에서 가로로 민다. 최종 결과는 너무 길어 위에 붙이지 않는다(plan-public-mobile.md) */
+    @media (max-width: 767.98px) {
+      #ship-final.sticky-top { position: static; }
+      :is(#ship-selected, #ship-final) table {
+        display: grid; grid-template-rows: repeat(12, auto); grid-auto-flow: column;
+        grid-template-columns: max-content; grid-auto-columns: minmax(min-content, 8rem);
+        overflow-x: auto; font-size: .8125rem; border: solid var(--bs-border-color); border-width: 1px 0 0 1px;
+      }
+      :is(#ship-selected, #ship-final) :is(thead, tbody, tr) { display: contents; }
+      :is(#ship-selected, #ship-final) :is(th, td) { border-style: solid; border-color: var(--bs-border-color); border-width: 0 1px 1px 0 !important; }
+      :is(#ship-selected, #ship-final) thead th { position: sticky; left: 0; z-index: 1; }
+      #ship-final .ship-final-mat { min-width: 0 !important; width: 100%; }
+    }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
