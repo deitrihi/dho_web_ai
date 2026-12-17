@@ -33,7 +33,13 @@
       <a class="navbar-brand" href="{{ url_for('index') }}">
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6zM12 3v13M12 5l6 9h-6M12 7l-5 7h5"/></svg>대항해시대 온라인 <small class="text-body-secondary fs-6">도우미</small>
       </a>
-      <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
+      {# 좁은 화면(lg 미만)에서는 메뉴 버튼 하나로 접는다(plan-public-mobile.md) #}
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#public-nav"
+              aria-controls="public-nav" aria-expanded="false" aria-label="메뉴 열기">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="public-nav">
+      <div class="ms-auto d-flex flex-wrap align-items-center gap-2 py-2 py-lg-0">
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
            href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
@@ -67,6 +73,7 @@
         {% elif login_enabled %}
         <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
         {% endif %}
+      </div>
       </div>
       {% else %}
       <button class="btn btn-secondary d-lg-none me-2" type="button"

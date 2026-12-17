@@ -88,3 +88,7 @@ body.public-theme{
 .public-theme .tone-7 .feature-icon{color:#ff9ab8}.public-theme .tone-8 .feature-icon{color:#b6f07a}
 @media (max-width:700px){.public-theme .hero{min-height:400px}.public-theme .hero-art{top:auto;height:52%}.public-theme .hero-text{max-width:none}}
 @media (prefers-reduced-motion:reduce){.public-theme .feature{transition:none}}
+
+/* 휴대폰·태블릿(lg 미만) — plan-public-mobile.md. 데스크톱은 그대로 둔다 */
+.public-theme .navbar-toggler{border-color:rgba(92,200,255,.35)}
+@media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
