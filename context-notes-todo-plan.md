@@ -36,3 +36,5 @@
   '1-1.', '1 - 2)'도 단계로 읽고 step에 sub(뒤 번호)를 둔다. no는 앞 번호 그대로라 수주 단계를 앞에 붙일 때 밀기(+k)와 보고 번호(max+1)가 그대로 맞는다.
   화면(_quest_stops.html)은 '1-1.'로 보인다. 목표 공략·할 일 계획 한눈에 보기는 처음부터 다시 번호를 매기므로 sub를 뗀다.
   정제 데이터(refined.quest_route)라 배포 뒤 운영에서 build_refined_all.py(또는 build_refined_adventure.py)를 다시 돌려야 반영된다. 클라우드 DB 기준 바뀌는 퀘스트 3개(16591, 505667, 704657).
+- 2026-12-17 퀘스트 공략 수주 이름(사용자 요청): 한 퀘스트 공략(/quest/<id>/route, 공략 팝업)과 퀘스트 통합 공략에도 수주·보고 줄에 "계열:이름"을 붙인다.
+  name_quest_steps(stops, quest_of)를 화면 계산 끝(resolve 뒤)에서 부른다. 통합 공략은 단계의 quest 번호로 퀘스트를 찾는다. 목표 공략 쪽은 quest_label 그대로.

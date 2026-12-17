@@ -2,6 +2,10 @@
 
 ## [미커밋]
 
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 퀘스트 공략 수주 이름 기록
+
+## 2026-12-17 | ee46f8c
+
 - `dho_webapp.py` — 퀘스트 공략·통합 공략에도 수주·보고 줄에 "계열:퀘스트 이름"(name_quest_steps)
 
 ## 2026-12-17 | 3aac34f
