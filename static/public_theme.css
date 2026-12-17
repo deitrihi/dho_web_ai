@@ -60,6 +60,8 @@ body.public-theme{
 .public-theme .goal-kind{background:#16405e;color:#d4e8f5}
 .public-theme .goal-kind-quest{background:#123f66;color:#8fd3ff}
 .public-theme .goal-kind-discovery{background:#4a3324;color:#ffc6a8}
+.public-theme .goal-kind-manual{background:#173f33;color:#9cf0c8}
+.public-theme .plan-steps>li.plan-lifted{background:#0e2b42;box-shadow:0 .5rem 1.25rem rgba(0,0,0,.5)}
 
 /* 첫 화면(public_index.html) — 바다 그림 배너와 기능 카드 */
 .public-theme .hero{position:relative;overflow:hidden;border-radius:14px;min-height:clamp(260px,32vw,340px);margin-bottom:1.25rem;isolation:isolate;
@@ -83,6 +85,6 @@ body.public-theme{
 .public-theme .feature-text{font-size:.92rem;color:var(--bs-secondary-color);word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
 .public-theme .tone-1 .feature-icon{color:#5cc8ff}.public-theme .tone-2 .feature-icon{color:#ff7a59}.public-theme .tone-3 .feature-icon{color:#6ee0b0}
 .public-theme .tone-4 .feature-icon{color:#ffd36b}.public-theme .tone-5 .feature-icon{color:#c3a6ff}.public-theme .tone-6 .feature-icon{color:#8ee3ff}
-.public-theme .tone-7 .feature-icon{color:#ff9ab8}
+.public-theme .tone-7 .feature-icon{color:#ff9ab8}.public-theme .tone-8 .feature-icon{color:#b6f07a}
 @media (max-width:700px){.public-theme .hero{min-height:400px}.public-theme .hero-art{top:auto;height:52%}.public-theme .hero-text{max-width:none}}
 @media (prefers-reduced-motion:reduce){.public-theme .feature{transition:none}}

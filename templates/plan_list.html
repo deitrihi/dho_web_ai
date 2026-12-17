@@ -1,0 +1,62 @@
+{# 할 일 계획 목록(plan-todo-plan.md) — 내 계획 / 공개 계획 탭, 페이징, 상·하단 새 계획 버튼 #}
+{% extends "base.html" %}
+{% block title %}할 일 계획 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">할 일 계획</li>
+{% endblock %}
+{% block content %}
+  {% macro new_plan() %}<a class="btn btn-primary" href="{{ url_for('plan_new') }}">새 계획</a>{% endmacro %}
+  {% macro pager() %}
+    {% if total_pages > 1 %}
+      <div class="d-flex gap-3 align-items-center small">
+        {% if page > 1 %}<a href="{{ url_for('plan_list', tab=tab, page=page - 1) }}">« 이전</a>{% endif %}
+        <span>{{ page }} / {{ total_pages }}</span>
+        {% if page < total_pages %}<a href="{{ url_for('plan_list', tab=tab, page=page + 1) }}">다음 »</a>{% endif %}
+      </div>
+    {% endif %}
+  {% endmacro %}
+  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">{{ new_plan() }}<span class="ms-auto">{{ pager() }}</span></div>
+  <div class="card">
+    <div class="card-header">
+      <ul class="nav nav-tabs card-header-tabs">
+        <li class="nav-item"><a class="nav-link {% if tab == 'mine' %}active{% endif %}" {% if tab == 'mine' %}aria-current="page"{% endif %} href="{{ url_for('plan_list', tab='mine') }}">내 계획</a></li>
+        <li class="nav-item"><a class="nav-link {% if tab == 'public' %}active{% endif %}" {% if tab == 'public' %}aria-current="page"{% endif %} href="{{ url_for('plan_list', tab='public') }}">공개 계획</a></li>
+      </ul>
+    </div>
+    {% if tab == 'mine' and not current_user %}
+      <div class="card-body">
+        <p class="text-body-secondary mb-0">
+          {% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면 계획을 저장하고 여러 기기에서 볼 수 있습니다.{% else %}로그인하면 계획을 저장하고 여러 기기에서 볼 수 있습니다.{% endif %}
+          로그인하지 않아도 "새 계획"에서 계획을 만들어 이 브라우저에 남겨 둘 수 있습니다.
+        </p>
+      </div>
+    {% elif rows %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr><th>계획 이름</th><th class="text-end">담은 목표</th>{% if tab == 'public' %}<th>작성자</th>{% else %}<th>공개</th>{% endif %}<th class="text-end">수정</th></tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+              <tr>
+                <td><a href="{{ url_for('plan_view', plan_id=r['id']) }}">{{ r['title'] }}</a></td>
+                <td class="text-end">{{ r['targets'] or 0 }}</td>
+                {% if tab == 'public' %}
+                  <td>{{ r['author'] }}{% if current_user and r['user_id'] == current_user['id'] %} <span class="badge text-bg-secondary">나</span>{% endif %}</td>
+                {% else %}
+                  <td>{% if r['is_public'] %}<span class="badge text-bg-primary">공개</span>{% else %}<span class="text-body-secondary small">비공개</span>{% endif %}</td>
+                {% endif %}
+                <td class="text-end small text-body-secondary text-nowrap">{{ r['updated_at'] | kst }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="card-body">
+        <p class="text-body-secondary mb-0">{% if tab == 'mine' %}저장한 계획이 없습니다. "새 계획"으로 만들어 저장하세요.{% else %}공개된 계획이 없습니다.{% endif %}</p>
+      </div>
+    {% endif %}
+  </div>
+  <div class="d-flex flex-wrap gap-2 align-items-center mt-3">{{ new_plan() }}<span class="ms-auto">{{ pager() }}</span></div>
+{% endblock %}

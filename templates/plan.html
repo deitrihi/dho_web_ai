@@ -1,0 +1,151 @@
+{# 할 일 계획(plan-todo-plan.md) — 퀘스트·발견물·아이템을 담고 직접 쓴 할 일을 더해 선행부터 한 순서로 체크한다.
+   단계·요약·담은 목표는 static/plan.js가 그린다. 저장한 계획이면 서버가 계산한 단계를 같이 넣어 준다 #}
+{% extends "base.html" %}
+{% block title %}{{ plan['title'] if plan else '새 할 일 계획' }} - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item"><a href="{{ url_for('plan_list') }}">할 일 계획</a></li>
+  <li class="breadcrumb-item active" aria-current="page">{{ plan['title'] if plan else '새 계획' }}</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      {% if readonly %}
+        <h1 class="h5 mb-0 flex-grow-1">{{ plan['title'] }} <span class="small fw-normal text-body-secondary">{{ plan['author'] }}</span></h1>
+      {% else %}
+        <h1 class="visually-hidden">할 일 계획</h1>
+        <label class="visually-hidden" for="plan-title">계획 이름</label>
+        <input type="text" class="form-control form-control-sm flex-grow-1 plan-title" id="plan-title" maxlength="100"
+               placeholder="계획 이름(비우면 '할 일 계획')" value="{{ plan['title'] if plan else '' }}" data-plan-title>
+        {% if current_user %}
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" id="plan-public" data-plan-public {% if plan and plan['is_public'] %}checked{% endif %}>
+            <label class="form-check-label" for="plan-public">공개하기</label>
+          </div>
+        {% endif %}
+        {% if not plan %}
+          {% if current_user %}
+            <button type="button" class="btn btn-sm btn-primary" data-plan-save>저장</button>
+          {% elif login_enabled %}
+            <a class="btn btn-sm btn-primary" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인하고 저장</a>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+      <span class="small text-body-secondary" role="status" data-plan-status></span>
+    </div>
+    <div class="card-body py-2 small text-body-secondary">
+      {% if readonly %}
+        다른 사람의 공개 계획입니다. 체크는 이 화면에서만 해 볼 수 있고 저장되지 않습니다.
+        {% if current_user %}고치거나 체크를 남기려면 복사하세요.{% else %}로그인하면 내 계획으로 복사할 수 있습니다.{% endif %}
+      {% elif plan %}
+        바꾸면 바로 저장됩니다.
+      {% elif current_user %}
+        저장하기 전까지는 이 브라우저에만 남습니다.
+      {% else %}
+        로그인하지 않으면 이 브라우저에만 남습니다.
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not readonly %}
+  <div class="card mb-3">
+    <div class="card-header"><h2 class="h6 mb-0">담기</h2></div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-lg-6">
+          <form class="d-flex gap-2" role="search" data-plan-search>
+            <label class="visually-hidden" for="plan-q">퀘스트·발견물·아이템 이름</label>
+            <input type="search" class="form-control" id="plan-q" name="q" placeholder="퀘스트·발견물·아이템 이름" autocomplete="off">
+            <button type="submit" class="btn btn-primary text-nowrap">찾기</button>
+          </form>
+          <ul class="list-group list-group-flush small mt-2" data-plan-results aria-live="polite"></ul>
+        </div>
+        <div class="col-lg-6">
+          <form class="d-flex gap-2" data-plan-manual>
+            <label class="visually-hidden" for="plan-manual">직접 쓸 할 일</label>
+            <input type="text" class="form-control" id="plan-manual" maxlength="200" placeholder="직접 쓸 할 일 (예: 리스본에서 선원 보충)" autocomplete="off">
+            <button type="submit" class="btn btn-secondary text-nowrap">할 일 추가</button>
+          </form>
+        </div>
+      </div>
+      <h3 class="h6 mt-3 mb-1">담은 목표 <span class="small fw-normal text-body-secondary" data-plan-target-count></span></h3>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-0">
+          <thead><tr><th>목표</th><th class="text-end">수량</th><th>선행</th><th class="text-end"><span class="visually-hidden">빼기</span></th></tr></thead>
+          <tbody data-plan-targets></tbody>
+        </table>
+      </div>
+      <p class="small text-body-secondary mb-0 mt-2">담은 순서대로 그 목표에 필요한 선행을 바로 앞에 놓습니다. 여러 목표에 겹치는 단계는 한 번만 나옵니다.
+        수량은 넣은 수량에 계획 속 퀘스트의 준비 아이템 수량을 더한 값입니다.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <p class="mb-2">
+        남은 단계 <strong data-plan-left>0</strong> / <span data-plan-total>0</span>
+        <span class="small text-body-secondary ms-1" data-plan-counts></span>
+      </p>
+      <div class="progress mb-3" role="progressbar" aria-label="진행률" style="height: .5rem;">
+        <div class="progress-bar" data-plan-bar style="width: 0%"></div>
+      </div>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <h2 class="h6">지금 할 수 있는 단계</h2>
+          <ul class="small mb-0 ps-3" data-plan-ready></ul>
+          <h2 class="h6 mt-3">기타 조건</h2>
+          <ul class="small mb-0 ps-3" data-plan-conds></ul>
+        </div>
+        <div class="col-md-6">
+          <h2 class="h6">필요 스킬 <span class="small fw-normal text-body-secondary">남은 단계 중 가장 높은 레벨</span></h2>
+          <table class="table table-sm small mb-0">
+            <thead><tr><th>스킬</th><th class="text-end">레벨</th><th>필요한 단계</th></tr></thead>
+            <tbody data-plan-skills></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="small text-warning-emphasis mt-3 mb-0" data-plan-truncated hidden>선행이 너무 많아 일부만 보여줍니다.</p>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2 flex-wrap">
+      <h2 class="h6 mb-0 flex-grow-1">진행 순서 <span class="small fw-normal text-body-secondary">체크하면 그 단계의 선행도 완료로 봅니다{% if not readonly %} · 손잡이를 끌거나 ▲▼로 옮깁니다{% endif %}</span></h2>
+      <div class="form-check form-switch mb-0 small">
+        <input class="form-check-input" type="checkbox" id="plan-hide-done" data-plan-hide>
+        <label class="form-check-label" for="plan-hide-done">완료 숨기기</label>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-plan-reset>체크 모두 해제</button>
+    </div>
+    <p class="alert alert-warning small m-2 py-2" data-plan-blocked hidden></p>
+    <ol class="list-group list-group-flush plan-steps" data-plan-steps></ol>
+    <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템을 찾아 담거나 할 일을 직접 쓰세요.</p>
+  </div>
+  <div class="visually-hidden" aria-live="polite" data-plan-live></div>
+
+  {% if plan %}
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      {% if current_user %}
+        <form method="post" action="{{ url_for('plan_copy', plan_id=plan['id']) }}">
+          <button type="submit" class="btn btn-{{ 'primary' if readonly else 'outline-secondary' }}">복사</button>
+        </form>
+      {% endif %}
+      {% if owner %}
+        <form method="post" action="{{ url_for('plan_delete', plan_id=plan['id']) }}" class="ms-auto"
+              onsubmit="return confirm('이 계획을 삭제할까요?')">
+          <button type="submit" class="btn btn-outline-danger">삭제</button>
+        </form>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <script type="application/json" id="plan-config">{{ {
+    "id": plan['id'] if plan else None,
+    "owner": owner, "readonly": readonly, "logged_in": current_user is not none,
+    "data": plan['data'] if plan else None,
+    "steps": initial_steps,
+    "targets_max": targets_max,
+    "urls": {"compute": url_for('plan_compute'), "search": url_for('plan_search'), "save": url_for('plan_save')},
+  } | tojson }}</script>
+  <script src="{{ url_for('static', filename='plan.js') }}" defer></script>
+{% endblock %}

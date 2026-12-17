@@ -78,6 +78,21 @@
 .goal-kind-treasureMap { background-color: var(--bs-info-bg-subtle); color: var(--bs-info-text-emphasis); }
 .goal-detail > div { overflow-wrap: anywhere; }
 
+/* 할 일 계획(templates/plan.html) — 끌기 손잡이, 들어 올린 단계, 놓일 자리 선 */
+.goal-kind-manual { background-color: var(--bs-success-bg-subtle); color: var(--bs-success-text-emphasis); }
+.plan-handle { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; padding: 0 .25rem; color: var(--bs-secondary-color); font-size: 1.1rem; line-height: 1; }
+html.plan-dragging, html.plan-dragging * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+.plan-steps > li.plan-lifted { position: relative; z-index: 2; pointer-events: none; background-color: var(--bs-body-bg); box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .18); }
+.plan-steps[data-drop]::after {
+  content: ""; position: fixed; z-index: 3; pointer-events: none;
+  left: var(--drop-x); top: calc(var(--drop-y) - 2px); width: var(--drop-w); height: 4px; border-radius: 2px;
+  background-color: var(--bs-primary);
+}
+.plan-steps[data-drop="blocked"]::after { background: repeating-linear-gradient(90deg, var(--bs-danger) 0 10px, transparent 10px 16px); }
+@media (forced-colors: active) { .plan-steps[data-drop]::after { background-color: Highlight; } }
+.plan-amount-input { width: 6rem; }
+.plan-title { max-width: 32rem; }
+
 /* 선박 목록 필터 — 표의 제목 칸 */
 .ship-filter { overflow: hidden; border-radius: var(--bs-card-inner-border-radius); }
 .ship-filter .ship-filter-title { width: 6.5rem; white-space: nowrap; background-color: var(--bs-tertiary-bg); }

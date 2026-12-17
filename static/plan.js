@@ -1,0 +1,735 @@
+// 할 일 계획 화면(plan-todo-plan.md) — 담은 목표·직접 쓴 할 일·순서·완료를 들고 단계 목록과 요약을 그린다.
+// 단계 계산은 서버(/plan/compute), 순서·체크·수량은 여기서. 내 계획은 바뀔 때마다 저장하고, 새 계획은 localStorage 초안에 둔다.
+(() => {
+  "use strict";
+  const cfgEl = document.getElementById("plan-config");
+  if (!cfgEl) return;
+  const cfg = JSON.parse(cfgEl.textContent);
+  const DRAFT_KEY = "dho-plan-draft";
+  const HIDE_KEY = "dho-plan-hide-done";
+  const NO_AMOUNT = new Set(["quest", "discovery", "treasureMap", "job", "pet"]);  // 수량을 넣지 않는 종류
+  const editable = !cfg.readonly;
+  const isNew = cfg.id === null;
+  const $ = (sel) => document.querySelector(sel);
+  // 받침에 맞는 조사(은/는, 을/를) — 한글이 아니면 둘 다 적는다
+  function josa(word, withFinal, without) {
+    const c = word.replace(/[’)]+$/, "").slice(-1).charCodeAt(0) - 0xac00;
+    if (c < 0 || c > 11171) return `${word}${withFinal}(${without})`;
+    return word + (c % 28 ? withFinal : without);
+  }
+
+  const list = $("[data-plan-steps]");
+  const live = $("[data-plan-live]");
+  const statusEl = $("[data-plan-status]");
+  const blockedEl = $("[data-plan-blocked]");
+  const hideEl = $("[data-plan-hide]");
+  const titleEl = $("[data-plan-title]");
+  const publicEl = $("[data-plan-public]");
+
+  // ── 상태 ──
+  function loadDraft() {
+    try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) { return null; }
+  }
+  const data = cfg.data || (isNew ? loadDraft() : null) || {};
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const state = {
+    targets: arr(data.targets).filter((t) => t && typeof t.key === "string"),
+    picks: data.picks && typeof data.picks === "object" ? data.picks : {},
+    manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
+    order: arr(data.order),
+  };
+  const done = new Set(arr(data.done));
+  if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
+  let steps = cfg.steps ? cfg.steps.steps : [];
+  let truncated = cfg.steps ? cfg.steps.truncated : false;
+  let byKey = new Map();
+  let dependents = new Map();
+
+  function indexSteps() {
+    byKey = new Map(steps.map((s) => [s.key, s]));
+    dependents = new Map();
+    steps.forEach((s) => s.deps.forEach((d) => {
+      if (!dependents.has(d)) dependents.set(d, []);
+      dependents.get(d).push(s.key);
+    }));
+  }
+  const manualKey = (m) => "m:" + m.id;
+  const manualBy = () => new Map(state.manual.map((m) => [manualKey(m), m]));
+  const depsOf = (k) => (byKey.has(k) ? byKey.get(k).deps : []);
+  const targetBy = () => new Map(state.targets.map((t) => [t.key, t]));
+  function nameOf(k) {
+    if (byKey.has(k)) return byKey.get(k).name;
+    const m = manualBy().get(k);
+    return m ? m.text : k;
+  }
+  function amountOf(k) {
+    const s = byKey.get(k);
+    const t = targetBy().get(k);
+    return ((s && s.prep) || 0) + ((t && t.amount) || 0);
+  }
+
+  // 저장한 순서를 먼저 따르고, 새로 생긴 단계는 서버 순서로 뒤에 붙인다. 어느 단계든 선행이 아직 없으면 바로 앞으로 끌어온다.
+  function arrange() {
+    const present = new Set([...steps.map((s) => s.key), ...state.manual.map(manualKey)]);
+    const seq = [...state.order.filter((k) => present.has(k)), ...steps.map((s) => s.key), ...state.manual.map(manualKey)];
+    const placed = new Set();
+    const out = [];
+    const place = (k) => {
+      if (placed.has(k) || !present.has(k)) return;
+      placed.add(k);
+      depsOf(k).forEach(place);
+      out.push(k);
+    };
+    seq.forEach(place);
+    state.order = out;
+  }
+
+  // ── 저장 ──
+  function planData() {
+    const keys = new Set(state.order);
+    return {
+      v: 1,
+      targets: state.targets.map((t) => {
+        const o = {key: t.key, name: t.name};
+        if (t.amount) o.amount = t.amount;
+        if (t.with_prereq === false) o.with_prereq = false;
+        return o;
+      }),
+      picks: state.picks,
+      manual: state.manual,
+      order: state.order,
+      done: [...done].filter((k) => keys.has(k)),
+    };
+  }
+  function setStatus(text, tone) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.className = "small " + (tone || "text-body-secondary");
+  }
+  async function post(url, body) {
+    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (!res.ok) throw new Error(res.status);
+    return res.json();
+  }
+  function saveBody(id) {
+    return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData()};
+  }
+  let saveTimer = null;
+  function changed() {
+    if (!editable) return;
+    if (isNew) {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify({...planData(), title: titleEl ? titleEl.value : ""})); } catch (e) {}
+      return;
+    }
+    clearTimeout(saveTimer);
+    setStatus("저장 중…");
+    saveTimer = setTimeout(async () => {
+      try {
+        await post(cfg.urls.save, saveBody(cfg.id));
+        setStatus("저장했습니다.", "text-success");
+      } catch (e) {
+        setStatus(`저장하지 못했습니다(${e.message}).`, "text-danger");
+      }
+    }, 800);
+  }
+  $("[data-plan-save]")?.addEventListener("click", async () => {
+    setStatus("저장 중…");
+    try {
+      const out = await post(cfg.urls.save, saveBody(null));
+      try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+      location.href = out.url;  // 저장한 계획 주소로 옮겨 이후 바뀐 내용이 같은 계획에 저장되게 한다
+    } catch (e) {
+      setStatus(`저장하지 못했습니다(${e.message}).`, "text-danger");
+    }
+  });
+  titleEl?.addEventListener("input", changed);
+  publicEl?.addEventListener("change", changed);
+
+  // ── 계산 ──
+  let computeSeq = 0;
+  async function compute() {
+    const seq = ++computeSeq;
+    if (!state.targets.length) {
+      steps = [];
+      truncated = false;
+      afterCompute();
+      return;
+    }
+    setStatus("계산 중…");
+    try {
+      const out = await post(cfg.urls.compute, {
+        targets: state.targets.map((t) => ({key: t.key, with_prereq: t.with_prereq !== false})), picks: state.picks,
+      });
+      if (seq !== computeSeq) return;
+      steps = out.steps;
+      truncated = out.truncated;
+      setStatus("");
+      afterCompute();
+      changed();
+    } catch (e) {
+      if (seq === computeSeq) setStatus(`단계를 계산하지 못했습니다(${e.message}).`, "text-danger");
+    }
+  }
+  function afterCompute() {
+    indexSteps();
+    state.targets.forEach((t) => { if (byKey.has(t.key)) t.name = byKey.get(t.key).name; });
+    items.clear();
+    list.textContent = "";
+    arrange();
+    renderTargets();
+    render();
+  }
+
+  // ── 단계 목록 ──
+  const items = new Map();  // 키 → li(옮겨도 같은 노드를 쓴다 — 누른 버튼의 초점이 남게)
+  let uid = 0;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function link(href, text, cls) {
+    const a = el("a", cls, text);
+    a.href = href;
+    return a;
+  }
+  function detailLine(parent, label, nodes) {
+    const d = el("div");
+    if (label) d.append(label + " ");
+    nodes.forEach((n, i) => { if (i) d.append(", "); d.append(n); });
+    parent.append(d);
+  }
+
+  function buildItem(k) {
+    const s = byKey.get(k);
+    const m = s ? null : manualBy().get(k);
+    const li = el("li", "list-group-item goal-step plan-step");
+    li.dataset.key = k;
+    const row = el("div", "d-flex gap-2 align-items-start");
+    const id = "plan-check-" + (++uid);
+    const box = el("input", "form-check-input mt-1 flex-shrink-0");
+    box.type = "checkbox";
+    box.id = id;
+    box.setAttribute("aria-label", nameOf(k) + " 완료");
+    box.addEventListener("change", () => toggle(k, box.checked));
+    const body = el("div", "flex-grow-1 min-w-0");
+    const label = el("label", "d-flex flex-wrap align-items-center gap-1");
+    label.htmlFor = id;
+    label.append(el("span", "text-body-secondary plan-no"));
+    label.append(el("span", "badge goal-kind goal-kind-" + (s ? s.category || "acq" : "manual"), s ? s.kind : "할 일"));
+    if (s && s.url) label.append(link(s.url, s.name, "fw-semibold"));
+    else label.append(el("span", "fw-semibold", s ? s.name : m.text));
+    if (s && s.target) label.append(el("span", "badge text-bg-primary", "목표"));
+    const next = el("span", "badge text-bg-success plan-next", "다음");
+    next.hidden = true;
+    label.append(next);
+    label.append(el("span", "text-body-secondary plan-amount"));
+    if (s && s.guide_url) label.append(link(s.guide_url, "공략", "btn btn-sm btn-outline-primary py-0 ms-1"));
+    if (s && s.produce_url) label.append(link(s.produce_url, "생산 계획", "btn btn-sm btn-outline-primary py-0 ms-1 plan-produce"));
+    body.append(label);
+
+    if (s) {
+      const det = el("div", "small text-body-secondary goal-detail");
+      if (s.places.length) detailLine(det, "의뢰 장소", s.places);
+      if (s.skills.length) {
+        detailLine(det, "필요 스킬", s.skills.map((sk) => {
+          const t = sk.name + (sk.level ? " " + sk.level : "");
+          return sk.url ? link(sk.url, t) : t;
+        }));
+      }
+      s.conds.forEach((c) => det.append(el("div", null, c.kind + " " + c.text)));
+      if (s.prepare.length) detailLine(det, "준비 아이템", s.prepare);
+      if (s.makes) det.append(el("div", null, s.makes.name + " 만들기 — 재료 구입 동선은 '생산 계획'에서"));
+      if (s.note) det.append(el("div", null, s.note));
+      if (s.links.length) detailLine(det, null, s.links.map((l) => (l.url ? link(l.url, l.name) : l.name)));
+      if (s.missing) det.append(el("div", "text-warning-emphasis", "정제 데이터가 없어 선행을 따라가지 못했습니다"));
+      if (s.dep_names.length) detailLine(det, "선행:", s.dep_names);
+      if (s.options.length > 1) {
+        if (editable) {
+          // 하나만 하면 되는 방법 고르기 — 바꾸면 다시 계산한다
+          const wrap = el("div", "d-flex flex-wrap align-items-center gap-2 mt-1");
+          const sid = "plan-pick-" + uid;
+          const lab = el("label", null, `다른 방법 ${s.options.length - 1}개 — 하나만 하면 됩니다`);
+          lab.htmlFor = sid;
+          const sel = el("select", "form-select form-select-sm w-auto");
+          sel.id = sid;
+          s.options.forEach((o) => {
+            const opt = el("option", null, `${o.name} (${o.kind})`);
+            opt.value = o.key;
+            opt.selected = o.key === s.chosen;
+            sel.append(opt);
+          });
+          sel.addEventListener("change", () => { state.picks[k] = sel.value; compute(); });
+          wrap.append(lab, sel);
+          det.append(wrap);
+        } else {
+          const chosen = s.options.find((o) => o.key === s.chosen);
+          if (chosen) det.append(el("div", null, `고른 방법 ${chosen.name} (다른 방법 ${s.options.length - 1}개)`));
+        }
+      }
+      body.append(det);
+    }
+    row.append(box, body);
+
+    if (editable) {
+      const tools = el("div", "d-flex gap-1 flex-shrink-0 align-items-center");
+      const handle = el("span", "plan-handle", "⠿");
+      handle.setAttribute("aria-hidden", "true");  // 키보드는 옆의 ▲▼ 버튼으로 옮긴다
+      handle.title = "끌어서 옮기기";
+      handle.addEventListener("pointerdown", (e) => startDrag(e, li));
+      const up = el("button", "btn btn-sm btn-outline-secondary py-0 plan-up", "▲");
+      up.type = "button";
+      up.setAttribute("aria-label", nameOf(k) + " 위로");
+      up.addEventListener("click", () => step(k, -1, up));
+      const down = el("button", "btn btn-sm btn-outline-secondary py-0 plan-down", "▼");
+      down.type = "button";
+      down.setAttribute("aria-label", nameOf(k) + " 아래로");
+      down.addEventListener("click", () => step(k, 1, down));
+      tools.append(handle, up, down);
+      if (m) {
+        const rm = el("button", "btn btn-sm btn-outline-danger py-0", "✕");
+        rm.type = "button";
+        rm.setAttribute("aria-label", m.text + " 빼기");
+        rm.addEventListener("click", () => removeManual(m.id));
+        tools.append(rm);
+      }
+      row.append(tools);
+    }
+    li.append(row);
+    return li;
+  }
+
+  function placeNode(node, ref) {
+    if ("moveBefore" in Element.prototype) list.moveBefore(node, ref);
+    else list.insertBefore(node, ref);
+  }
+
+  function render() {
+    const hide = hideEl && hideEl.checked;
+    for (const [k, li] of items) if (!state.order.includes(k)) { li.remove(); items.delete(k); }
+    let prev = null;
+    state.order.forEach((k, i) => {
+      let li = items.get(k);
+      if (!li) { li = buildItem(k); items.set(k, li); }
+      const want = prev ? prev.nextSibling : list.firstChild;
+      if (want !== li) placeNode(li, want);
+      prev = li;
+      const isDone = done.has(k);
+      const ready = !isDone && depsOf(k).every((d) => done.has(d));
+      li.id = "plan-step-" + (i + 1);
+      li.querySelector(".plan-no").textContent = (i + 1) + ".";
+      li.querySelector("input[type=checkbox]").checked = isDone;
+      li.classList.toggle("goal-done", isDone);
+      li.classList.toggle("goal-ready", ready);
+      li.hidden = isDone && hide;
+      li.querySelector(".plan-next").hidden = !ready;
+      const amount = amountOf(k);
+      li.querySelector(".plan-amount").textContent = amount ? "× " + amount.toLocaleString() : "";
+      const s = byKey.get(k);
+      const prod = li.querySelector(".plan-produce");
+      if (prod && s.makes) {
+        const u = new URL(s.produce_url, location.href);
+        u.searchParams.set("count", amountOf(s.makes.key) || 1);
+        prod.href = u.pathname + u.search;
+      }
+    });
+    if (editable) {
+      const visible = state.order.filter((k) => !items.get(k).hidden);
+      state.order.forEach((k) => {
+        const li = items.get(k);
+        li.querySelector(".plan-up").disabled = visible[0] === k;
+        li.querySelector(".plan-down").disabled = visible[visible.length - 1] === k;
+      });
+    }
+    $("[data-plan-empty]").hidden = state.order.length > 0;
+    $("[data-plan-truncated]").hidden = !truncated;
+    renderSummary();
+  }
+
+  function fill(target, nodes, empty, cols) {
+    target.textContent = "";
+    if (!nodes.length) {
+      if (cols) {
+        const tr = el("tr");
+        const td = el("td", "text-body-secondary", empty);
+        td.colSpan = cols;
+        tr.append(td);
+        target.append(tr);
+      } else {
+        target.append(el("li", "text-body-secondary", empty));
+      }
+      return;
+    }
+    target.append(...nodes);
+  }
+
+  function renderSummary() {
+    const all = state.order;
+    const left = all.filter((k) => !done.has(k));
+    $("[data-plan-left]").textContent = left.length;
+    $("[data-plan-total]").textContent = all.length;
+    $("[data-plan-bar]").style.width = (all.length ? Math.round((all.length - left.length) * 100 / all.length) : 0) + "%";
+    const counts = new Map();
+    left.forEach((k) => {
+      const kind = byKey.has(k) ? byKey.get(k).kind : "할 일";
+      counts.set(kind, (counts.get(kind) || 0) + 1);
+    });
+    $("[data-plan-counts]").textContent = [...counts].map(([k, v]) => `${k} ${v}`).join(" · ");
+
+    const ready = left.filter((k) => depsOf(k).every((d) => done.has(d)));
+    fill($("[data-plan-ready]"), ready.slice(0, 10).map((k) => {
+      const li = el("li");
+      li.append(link("#plan-step-" + (all.indexOf(k) + 1), `${all.indexOf(k) + 1}. ${nameOf(k)}`));
+      return li;
+    }).concat(ready.length > 10 ? [el("li", "text-body-secondary", `그 밖에 ${ready.length - 10}개`)] : []),
+    all.length ? "모두 끝났습니다" : "없음");
+
+    const skills = new Map();
+    left.forEach((k) => (byKey.get(k)?.skills || []).forEach((sk) => {
+      const cur = skills.get(sk.skill);
+      if (!cur || (sk.level || 0) > (cur.level || 0)) skills.set(sk.skill, {...sk, step: nameOf(k)});
+    }));
+    const rows = [...skills.values()].sort((a, b) => (b.level || 0) - (a.level || 0) || a.name.localeCompare(b.name));
+    fill($("[data-plan-skills]"), rows.map((r) => {
+      const tr = el("tr");
+      const td = el("td");
+      td.append(r.url ? link(r.url, r.name) : r.name);
+      tr.append(td, el("td", "text-end", r.level ? String(r.level) : "–"), el("td", null, r.step));
+      return tr;
+    }), "없음", 3);
+
+    const conds = new Map();
+    left.forEach((k) => (byKey.get(k)?.conds || []).forEach((c) => {
+      const key = c.kind + "\u0000" + c.text;
+      if (!conds.has(key)) conds.set(key, {c, steps: []});
+      conds.get(key).steps.push(nameOf(k));
+    }));
+    fill($("[data-plan-conds]"), [...conds.values()].map(({c, steps: names}) => {
+      const li = el("li");
+      li.append(el("span", "fw-semibold", c.kind), ` ${c.text} `, el("span", "text-body-secondary", `(${names.join(", ")})`));
+      return li;
+    }), "없음");
+  }
+
+  // ── 체크 ──
+  function walk(start, next, fn) {
+    const seen = new Set();
+    const stack = [start];
+    while (stack.length) {
+      const k = stack.pop();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      fn(k);
+      (next(k) || []).forEach((n) => stack.push(n));
+    }
+  }
+  function toggle(k, on) {
+    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제
+    if (on) walk(k, depsOf, (x) => done.add(x));
+    else walk(k, (x) => dependents.get(x), (x) => done.delete(x));
+    render();
+    changed();
+  }
+  $("[data-plan-reset]").addEventListener("click", () => {
+    if (!done.size || !confirm("이 계획의 체크를 모두 해제할까요?")) return;
+    done.clear();
+    render();
+    changed();
+  });
+  if (hideEl) {
+    try { hideEl.checked = localStorage.getItem(HIDE_KEY) === "1"; } catch (e) {}
+    hideEl.addEventListener("change", () => {
+      try { localStorage.setItem(HIDE_KEY, hideEl.checked ? "1" : "0"); } catch (e) {}
+      render();
+    });
+  }
+
+  // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──
+  let announceTimer = null;
+  function announce(text) {
+    clearTimeout(announceTimer);
+    live.textContent = "";
+    announceTimer = setTimeout(() => { live.textContent = text; }, 500);
+  }
+  function blocked(k, from, to) {
+    // 선행의 선행은 사이에 바로 앞 선행이 반드시 있어서 바로 이어진 단계만 보면 된다
+    if (to < from) {
+      const dep = state.order.slice(to, from).find((x) => depsOf(k).includes(x));
+      if (dep) return `${josa(`‘${nameOf(k)}’`, "은", "는")} 선행인 ‘${nameOf(dep)}’보다 위로 옮길 수 없습니다.`;
+    } else if (to > from) {
+      const after = state.order.slice(from + 1, to + 1).find((x) => depsOf(x).includes(k));
+      if (after) return `${josa(`‘${nameOf(k)}’`, "은", "는")} 이 단계가 선행인 ‘${nameOf(after)}’보다 아래로 옮길 수 없습니다.`;
+    }
+    return null;
+  }
+  function moveTo(k, to, focusEl) {
+    const from = state.order.indexOf(k);
+    if (to === from || to < 0 || to >= state.order.length) return false;
+    const why = blocked(k, from, to);
+    if (why) {
+      blockedEl.textContent = why;
+      blockedEl.hidden = false;
+      announce(why);
+      return false;
+    }
+    blockedEl.hidden = true;
+    state.order.splice(from, 1);
+    state.order.splice(to, 0, k);
+    render();
+    const li = items.get(k);
+    li.scrollIntoView({block: "nearest", inline: "nearest"});
+    if (focusEl) {
+      // 끝에 닿아 누른 버튼이 꺼지면 같은 줄의 반대 버튼으로
+      const target = focusEl.disabled ? li.querySelector(focusEl.classList.contains("plan-up") ? ".plan-down" : ".plan-up") : focusEl;
+      if (document.activeElement !== target) target.focus({preventScroll: true});
+    }
+    announce(`${nameOf(k)}, ${to + 1}번째로 옮겼습니다.`);
+    changed();
+    return true;
+  }
+  function step(k, dir, btn) {
+    // 완료 숨기기 중이면 보이는 이웃 단계 너머로 옮긴다
+    const from = state.order.indexOf(k);
+    let to = from + dir;
+    while (to >= 0 && to < state.order.length && items.get(state.order[to]).hidden) to += dir;
+    moveTo(k, to, btn);
+  }
+
+  // 손잡이로 끌기 — 놓을 자리는 이웃 단계의 가운데 선으로 정하고 선을 그려 보여 준다. Esc는 취소
+  let drag = null;
+  function scrollerOf(node) {
+    for (let p = node.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p).overflowY;
+      if (o === "auto" || o === "scroll") return p;
+    }
+    return document.scrollingElement;
+  }
+  function startDrag(e, li) {
+    if (e.button !== 0 || drag) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const scroller = scrollerOf(list);
+    drag = {li, handle, id: e.pointerId, y0: e.clientY, y: e.clientY, top0: scroller.scrollTop, scroller, before: undefined, raf: 0, t: 0};
+    handle.setPointerCapture(e.pointerId);
+    document.documentElement.classList.add("plan-dragging");
+    li.classList.add("plan-lifted");
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+  function dropSpot() {
+    const rect = list.getBoundingClientRect();
+    const y = Math.min(Math.max(drag.y, rect.top), rect.bottom) - rect.top - list.clientTop;
+    const sibs = [...list.children].filter((x) => x !== drag.li && !x.hidden);
+    const before = sibs.find((x) => x.offsetTop + x.offsetHeight / 2 > y) || null;
+    return {before, sibs};
+  }
+  function targetIndex(k, before) {
+    const from = state.order.indexOf(k);
+    if (before === null) return state.order.length - 1;
+    const b = state.order.indexOf(before.dataset.key);
+    return b > from ? b - 1 : b;
+  }
+  function updateDrag() {
+    drag.li.style.translate = `0 ${drag.y - drag.y0 + drag.scroller.scrollTop - drag.top0}px`;
+    const {before, sibs} = dropSpot();
+    drag.before = before;
+    const k = drag.li.dataset.key;
+    const from = state.order.indexOf(k);
+    const to = targetIndex(k, before);
+    if (to === from) { delete list.dataset.drop; return; }
+    // 선은 놓일 자리 앞뒤 단계 사이 가운데에(fixed 좌표)
+    const i = before ? sibs.indexOf(before) : sibs.length;
+    const prev = sibs[i - 1]?.getBoundingClientRect();
+    const next = sibs[i]?.getBoundingClientRect();
+    const lr = list.getBoundingClientRect();
+    const y = prev && next ? (prev.bottom + next.top) / 2 : prev ? prev.bottom : next.top;
+    list.dataset.drop = blocked(k, from, to) ? "blocked" : "ok";
+    list.style.setProperty("--drop-x", lr.left + "px");
+    list.style.setProperty("--drop-w", lr.width + "px");
+    list.style.setProperty("--drop-y", y + "px");
+  }
+  function autoScroll(t) {
+    if (!drag) return;
+    const dt = drag.t ? Math.min(t - drag.t, 50) : 16;
+    drag.t = t;
+    const r = drag.scroller === document.scrollingElement ? {top: 0, bottom: innerHeight} : drag.scroller.getBoundingClientRect();
+    const zone = Math.min(drag.li.offsetHeight, (r.bottom - r.top) / 3);
+    let v = 0;
+    if (drag.y < r.top + zone) v = -Math.min(1.5, (r.top + zone - drag.y) / zone);
+    else if (drag.y > r.bottom - zone) v = Math.min(1.5, (drag.y - (r.bottom - zone)) / zone);
+    if (v) {
+      drag.scroller.scrollTop += v * dt;
+      updateDrag();
+    }
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+  function endDrag(commit) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    document.documentElement.classList.remove("plan-dragging");
+    d.li.classList.remove("plan-lifted");
+    d.li.style.translate = "";
+    delete list.dataset.drop;
+    if (d.handle.hasPointerCapture(d.id)) d.handle.releasePointerCapture(d.id);
+    if (commit === "cancel") { announce("옮기기를 취소했습니다."); return; }
+    if (commit && d.before !== undefined) moveTo(d.li.dataset.key, targetIndex(d.li.dataset.key, d.before), null);
+  }
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.y = e.clientY;
+    updateDrag();
+  });
+  document.addEventListener("pointerup", (e) => { if (drag && e.pointerId === drag.id) endDrag(true); });
+  document.addEventListener("pointercancel", (e) => { if (drag && e.pointerId === drag.id) endDrag(false); });
+  document.addEventListener("lostpointercapture", (e) => { if (drag && e.pointerId === drag.id) endDrag(false); }, true);
+  document.addEventListener("keydown", (e) => { if (drag && e.key === "Escape") endDrag("cancel"); });
+
+  // ── 담은 목표 ──
+  function renderTargets() {
+    const body = $("[data-plan-targets]");
+    if (!body) return;
+    const focusId = document.activeElement?.dataset.focusId;  // 다시 그려도 쓰던 칸에 초점을 돌려준다
+    $("[data-plan-target-count]").textContent = `${state.targets.length} / ${cfg.targets_max}`;
+    fill(body, state.targets.map((t) => {
+      const tr = el("tr");
+      const s = byKey.get(t.key);
+      const name = el("td");
+      name.append(el("span", "fw-semibold", t.name || t.key));
+      if (s) name.append(" ", el("span", "text-body-secondary", s.kind));
+      const amt = el("td", "text-end");
+      if (!NO_AMOUNT.has(t.key.split(":")[0])) {
+        const input = el("input", "form-control form-control-sm d-inline-block text-end plan-amount-input");
+        input.type = "number";
+        input.min = "1";
+        input.max = "99999";
+        input.inputMode = "numeric";
+        input.placeholder = "수량";
+        input.value = t.amount || "";
+        input.setAttribute("aria-label", (t.name || t.key) + " 수량");
+        input.dataset.focusId = t.key + "|amount";
+        input.addEventListener("change", () => {
+          const n = Math.floor(Number(input.value));
+          t.amount = n >= 1 ? Math.min(n, 99999) : undefined;
+          input.value = t.amount || "";
+          render();
+          changed();
+        });
+        amt.append(input);
+      } else {
+        amt.append(el("span", "text-body-secondary", "–"));
+      }
+      const pre = el("td");
+      const sw = el("div", "form-check form-switch mb-0");
+      const cb = el("input", "form-check-input");
+      cb.type = "checkbox";
+      cb.id = "plan-pre-" + (++uid);
+      cb.checked = t.with_prereq !== false;
+      cb.dataset.focusId = t.key + "|prereq";
+      cb.addEventListener("change", () => { t.with_prereq = cb.checked; compute(); });
+      const lab = el("label", "form-check-label", "선행 함께 담기");
+      lab.htmlFor = cb.id;
+      sw.append(cb, lab);
+      pre.append(sw);
+      const rmTd = el("td", "text-end");
+      const rm = el("button", "btn btn-sm btn-outline-danger py-0", "빼기");
+      rm.type = "button";
+      rm.setAttribute("aria-label", (t.name || t.key) + " 빼기");
+      rm.addEventListener("click", () => {
+        state.targets = state.targets.filter((x) => x !== t);
+        $("#plan-q")?.focus();
+        compute();
+      });
+      rmTd.append(rm);
+      tr.append(name, amt, pre, rmTd);
+      return tr;
+    }), "아직 담은 목표가 없습니다.", 4);
+    if (focusId) body.querySelector(`[data-focus-id="${CSS.escape(focusId)}"]`)?.focus();
+  }
+  function addTarget(key, name) {
+    if (state.targets.some((t) => t.key === key)) return "이미 담았습니다.";
+    if (state.targets.length >= cfg.targets_max) return `목표는 ${cfg.targets_max}개까지 담을 수 있습니다.`;
+    state.targets.push({key, name, with_prereq: true});
+    compute();
+    return null;
+  }
+  function removeManual(id) {
+    state.manual = state.manual.filter((m) => m.id !== id);
+    arrange();
+    render();
+    changed();
+  }
+
+  const searchForm = $("[data-plan-search]");
+  searchForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = searchForm.q.value.trim();
+    const out = $("[data-plan-results]");
+    if (!q) return;
+    out.textContent = "";
+    out.append(el("li", "list-group-item text-body-secondary", "찾는 중…"));
+    try {
+      const res = await fetch(cfg.urls.search + "?q=" + encodeURIComponent(q));
+      if (!res.ok) throw new Error(res.status);
+      const {results} = await res.json();
+      fill(out, results.map((r) => {
+        const li = el("li", "list-group-item d-flex align-items-center gap-2");
+        const name = el("span", "flex-grow-1", r.name);
+        if (r.place) name.append(" ", el("span", "text-body-secondary", r.place));
+        li.append(el("span", "badge text-bg-secondary", r.label), name);
+        const b = el("button", "btn btn-sm btn-outline-primary py-0 text-nowrap", "담기");
+        b.type = "button";
+        b.setAttribute("aria-label", r.name + " 담기");
+        const has = state.targets.some((t) => t.key === r.key);
+        if (has) { b.disabled = true; b.textContent = "담음"; }
+        b.addEventListener("click", () => {
+          const why = addTarget(r.key, r.name);
+          if (why) { setStatus(why, "text-warning-emphasis"); return; }
+          b.disabled = true;
+          b.textContent = "담음";
+          announce(`${josa(r.name, "을", "를")} 담았습니다.`);
+        });
+        li.append(b);
+        return li;
+      }), `‘${q}’에 해당하는 항목이 없습니다.`);
+      out.querySelectorAll(":scope > li.text-body-secondary").forEach((x) => x.classList.add("list-group-item"));
+    } catch (err) {
+      out.textContent = "";
+      out.append(el("li", "list-group-item text-danger", `찾지 못했습니다(${err.message}).`));
+    }
+  });
+
+  const manualForm = $("[data-plan-manual]");
+  manualForm?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const input = manualForm.querySelector("input");
+    const text = input.value.trim();
+    if (!text) return;
+    const m = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text};
+    state.manual.push(m);
+    state.order.push(manualKey(m));
+    input.value = "";
+    arrange();
+    render();
+    announce(`할 일 ${josa(`‘${text}’`, "을", "를")} 맨 아래에 더했습니다.`);
+    changed();
+  });
+
+  // ── 시작 ──
+  indexSteps();
+  // 목표 공략의 '계획에 담기'(?add=category:id)로 들어오면 초안에 그 목표를 더한다
+  const params = new URLSearchParams(location.search);
+  const add = params.get("add");
+  if (isNew && add && /^[A-Za-z]+:\d+$/.test(add) && !state.targets.some((t) => t.key === add)
+      && state.targets.length < cfg.targets_max) {
+    state.targets.push({key: add, name: add, with_prereq: true});
+    params.delete("add");
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : ""));
+    compute();
+  } else if (!cfg.steps && state.targets.length) {
+    compute();
+  } else {
+    afterCompute();
+  }
+})();
