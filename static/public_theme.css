@@ -66,19 +66,21 @@ body.public-theme{
   background:linear-gradient(var(--sky1),var(--sky2));border:1px solid rgba(92,200,255,.25);box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .public-theme .hero-art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .public-theme .hero-text{padding:clamp(1.25rem,3vw,2.5rem) clamp(1rem,4vw,3rem);max-width:40rem;color:#fff}
-.public-theme .hero-text h1{color:#fff;font-size:clamp(1.8rem,3.6vw,2.7rem);line-height:1.1;margin:0 0 .6rem;text-shadow:0 2px 16px rgba(0,0,0,.5)}
-.public-theme .hero-text p{font-size:1.05rem;margin:0 0 1.1rem;color:#b8d0e2}
+.public-theme .hero-text h1{color:#fff;font-size:clamp(1.8rem,3.6vw,2.7rem);line-height:1.1;margin:0 0 .6rem;text-shadow:0 2px 16px rgba(0,0,0,.5);text-wrap:balance}
+.public-theme .hero-text p{font-size:1.05rem;margin:0 0 1.1rem;color:#b8d0e2;word-break:keep-all;text-wrap:pretty}
 .public-theme .hero-actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .public-theme .hero-actions .btn{padding:.55rem 1.1rem;font-weight:700}
-.public-theme .feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1rem}
-.public-theme .feature{display:flex;gap:.9rem;align-items:flex-start;padding:1.1rem;text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s;
+.public-theme .feature-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1rem}
+.public-theme .feature{height:100%;display:flex;gap:.9rem;align-items:flex-start;padding:1.1rem;text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s;
   background:linear-gradient(180deg,#123653,#0e2b42);border:1px solid rgba(92,200,255,.2);border-radius:12px}
-.public-theme .feature:hover{border-color:#5cc8ff;box-shadow:0 0 0 1px #5cc8ff,0 10px 26px rgba(0,0,0,.4);transform:translateY(-2px)}
+/* 키보드로 옮겨 왔을 때도 마우스와 같은 강조를 보이고, 초점 테두리는 브라우저 기본을 쓴다. 들뜨는 움직임은 움직임 줄이기 설정이 아닐 때만 */
+.public-theme .feature:is(:hover,:focus-visible){border-color:#5cc8ff;box-shadow:0 0 0 1px #5cc8ff,0 10px 26px rgba(0,0,0,.4)}
+@media (prefers-reduced-motion:no-preference){.public-theme .feature:is(:hover,:focus-visible){transform:translateY(-2px)}}
 .public-theme .feature-icon{flex:none;width:3rem;height:3rem;display:grid;place-items:center;border-radius:50%;border:1px solid currentColor;background:rgba(255,255,255,.03)}
 .public-theme .feature-icon svg{width:1.6rem;height:1.6rem;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .public-theme .feature-body{display:flex;flex-direction:column;gap:.25rem;min-width:0}
 .public-theme .feature-title{color:#fff;font-size:1.25rem;line-height:1.25}
-.public-theme .feature-text{font-size:.92rem;color:var(--bs-secondary-color)}
+.public-theme .feature-text{font-size:.92rem;color:var(--bs-secondary-color);word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}
 .public-theme .tone-1 .feature-icon{color:#5cc8ff}.public-theme .tone-2 .feature-icon{color:#ff7a59}.public-theme .tone-3 .feature-icon{color:#6ee0b0}
 .public-theme .tone-4 .feature-icon{color:#ffd36b}.public-theme .tone-5 .feature-icon{color:#c3a6ff}.public-theme .tone-6 .feature-icon{color:#8ee3ff}
 .public-theme .tone-7 .feature-icon{color:#ff9ab8}

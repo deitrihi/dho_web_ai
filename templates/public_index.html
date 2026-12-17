@@ -34,43 +34,43 @@
     </svg>
     <div class="hero-text">
       <h1>대항해시대 온라인 도우미</h1>
-      <p>퀘스트 동선, 생산 재료, 선박 강화까지. 출항 전에 필요한 계산을 여기서 끝내세요.</p>
+      <p>퀘스트 동선, 생산 재료, 선박 강화 결과를 출항 전에 계산합니다.</p>
       <div class="hero-actions">
         <a class="btn btn-cta" href="{{ url_for('public.goal_search') }}">목표 공략 찾기</a>
         <a class="btn btn-ghost" href="{{ url_for('ship_build') }}">선박 빌드 열기</a>
       </div>
     </div>
   </section>
-  <div class="feature-grid">
-    <a class="feature tone-1" href="{{ url_for('compare_page') }}">
+  <ul class="feature-grid" role="list">
+    <li><a class="feature tone-1" href="{{ url_for('compare_page') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M6 21h12M4 7h16M7 7l-3 6a3 3 0 0 0 6 0zM17 7l-3 6a3 3 0 0 0 6 0z"/></svg></span>
       <span class="feature-body"><span class="feature-title">비교</span><span class="feature-text">선박·장비 등 여러 항목을 검색해 담고 수치를 나란히 비교합니다. 선박은 기본 재질을 바꿔 내구도·돛을 환산할 수 있습니다.</span></span>
-    </a>
-    <a class="feature tone-2" href="{{ url_for('produce_cart') }}">
+    </a></li>
+    <li><a class="feature tone-2" href="{{ url_for('produce_cart') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M6 20v-3h12v3M9 17l1-6h4l1 6M8 7h8M12 3v4"/></svg></span>
       <span class="feature-body"><span class="feature-title">생산</span><span class="feature-text">여러 레시피를 담아 필요한 재료·구매 목록과 도시 방문 동선을 한 번에 계산합니다.</span></span>
-    </a>
-    <a class="feature tone-3" href="{{ url_for('quest_combo') }}">
+    </a></li>
+    <li><a class="feature tone-3" href="{{ url_for('quest_combo') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h10a2 2 0 0 1 2 2v2h-4M8 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8M9.5 10h5M9.5 13.5h5M9.5 17h3"/></svg></span>
       <span class="feature-body"><span class="feature-title">퀘스트 공략</span><span class="feature-text">퀘스트를 검색해 담으면 공략 정류지와 항로 지도, 준비 아이템 구입처를 보여줍니다. 두 퀘스트를 담으면 같이 진행하는 동선을 만듭니다.</span></span>
-    </a>
-    <a class="feature tone-4" href="{{ url_for('public.goal_search') }}">
+    </a></li>
+    <li><a class="feature tone-4" href="{{ url_for('public.goal_search') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/></svg></span>
-      <span class="feature-body"><span class="feature-title">목표 공략</span><span class="feature-text">직업·면허장·애완동물 등 목표를 고르면 처음부터 해야 할 퀘스트·발견물·제작을 순서대로 체크 목록으로 보여주고, 필요한 재료 구입과 전체 동선을 지도로 한눈에 보여줍니다.</span></span>
-    </a>
-    <a class="feature tone-5" href="{{ url_for('category_list', category='recipe') }}">
+      <span class="feature-body"><span class="feature-title">목표 공략</span><span class="feature-text">직업·면허장·애완동물 등 목표를 고르면 처음부터 해야 할 퀘스트·발견물·제작을 순서대로 체크 목록으로 보여주고, 필요한 재료 구입과 전체 동선을 지도로 보여줍니다.</span></span>
+    </a></li>
+    <li><a class="feature tone-5" href="{{ url_for('category_list', category='recipe') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2zM5 20a2 2 0 0 0 2 1h12M9 7h6M9 10.5h4"/></svg></span>
       <span class="feature-body"><span class="feature-title">레시피</span><span class="feature-text">레시피 재료와 결과물을 보고, 제작 횟수에 맞춘 생산 계획을 세웁니다.</span></span>
-    </a>
-    <a class="feature tone-6" href="{{ url_for('public.sea_survey_draw') }}">
+    </a></li>
+    <li><a class="feature tone-6" href="{{ url_for('public.sea_survey_draw') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span>
       <span class="feature-body"><span class="feature-title">해역조사 지도 그리기</span><span class="feature-text">갖고 있는 세계 지도 이미지에 해역 125곳의 해역조사 경로를 그려 새 이미지로 저장합니다.</span></span>
-    </a>
-    <a class="feature tone-7" href="{{ url_for('ship_build') }}">
+    </a></li>
+    <li><a class="feature tone-7" href="{{ url_for('ship_build') }}">
       <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6zM12 3v13M12 5l6 9h-6M12 7l-5 7h5"/></svg></span>
       <span class="feature-body"><span class="feature-title">선박 빌드</span><span class="feature-text">선박을 골라 적재 변경·그레이드·강화 재료를 넣어 최종 성능을 계산합니다. 로그인하면 빌드를 저장·공개하고, 다른 사람의 공개 빌드를 복사해 고칠 수 있습니다.</span></span>
-    </a>
-  </div>
+    </a></li>
+  </ul>
   {% if login_enabled and not current_user %}
     <p class="small text-body-secondary mt-3">Google 계정으로 로그인하면 계산 결과를 저장 목록에 남겨 두고 다른 기기에서도 다시 볼 수 있습니다.</p>
   {% endif %}
