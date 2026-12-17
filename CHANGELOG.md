@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | eda8751
 
 - `static/rate_calc.js`, `templates/_rate_calc.html`, `static/style.css` — 기준 시세 계산기 컬럼 이름 기본값 두캇·ㄱㅈ, 기준값 기본 100억 = 12000, 합계를 각 컬럼 아래에 조금 큰 글씨로, 창 너비 440px
 
