@@ -17,6 +17,14 @@ SDK 기반의 직접 구축한 프론트엔드다. Next.js(App Router) + `ai`/`@
 - `get_table_schema` — CREATE TABLE 구문 + 샘플 행 3개
 - `run_sql` — SELECT 전용 쿼리 실행 (최대 200행)
 
+웹앱 계산 API(`/api/v1`, `lib/webapp-api.ts`)를 부르는 도구. 웹사이트 화면과 같은 계산 결과를 쓴다.
+`WEBAPP_INTERNAL_URL`(webapp 주소)과 `DHO_CHAT_API_KEY`(웹앱 설정 > 사이트 관리 > API 키에서 발급한 챗봇 전용 키)가 필요하다.
+
+- `compare_items` — 항목 비교(`/compare`)
+- `plan_recipe_production` — 레시피 하나 생산 계획(`/recipes/<id>/produce`)
+- `plan_multi_production` — 레시피 여러 개 같이 생산(`/produce`)
+- `get_quest_route` — 퀘스트 공략 동선 1개(`/quests/<id>/route`) 또는 2개 통합(`/quests/route`)
+
 ## 실행
 
 ```bash

@@ -25,6 +25,13 @@ import {
   semanticSearchWiki,
 } from "@/lib/dho-db";
 import { logError } from "@/lib/error-log";
+import {
+  compareItems,
+  getQuestRoute,
+  planMultiProduction,
+  planRecipeProduction,
+  type ProductionOptions,
+} from "@/lib/webapp-api";
 
 export const runtime = "nodejs"; // lib/dho-db.ts가 pg(TCP 소켓)를 쓰므로 Edge 런타임 불가
 export const maxDuration = 60;
@@ -87,6 +94,23 @@ semantic_search_wiki는 DHO 위키(사람이 직접 편집한 설명/가이드 �
 바꿔서 이어지는 검색(get_item_detail/semantic_search_items 등)을 진행하세요 — 원래
 용어 그대로는 다른 도구들이 못 찾습니다.
 
+웹앱 계산 도구(compare_items, plan_recipe_production, plan_multi_production, get_quest_route)는
+웹사이트의 비교·생산 계획·퀘스트 공략 화면과 같은 계산 결과를 그대로 줍니다. 아래 질문은 run_sql이나
+get_item_detail로 직접 계산하지 말고 이 도구를 쓰세요.
+- 두 개 이상 항목(선박, 대포, 장비 등)을 나란히 비교하는 질문 → compare_items
+- "X를 N개 만들려면 재료/구매처/동선", "X 생산 계획" → plan_recipe_production(레시피 하나)
+  또는 plan_multi_production(레시피 여러 개를 한 번에)
+- "퀘스트 공략", "어디로 가서 뭘 하나", "퀘스트 동선" → get_quest_route(1개, 또는 2개를 한 번에 도는 통합 공략)
+이 도구들은 이름이 아니라 id를 받습니다. 먼저 get_item_detail(또는 search_items)로 category와 item_id를
+찾으세요. 생산은 생산품이 아니라 레시피(category 'recipe')의 id가 필요합니다 — 생산품을 get_item_detail로
+조회해서 획득처 중 종류 '레시피 생산'의 출처에 있는 레시피 id를 쓰세요. 퀘스트는 같은 이름이 도시마다 있으니
+질문에 나온 의뢰 장소에 맞는 퀘스트 id를 고르세요(알 수 없으면 후보마다 호출해도 됩니다).
+생산 결과의 재료 트리 노드에는 key(조달 방법·보유량 지정용)와 recipes(고를 수 있는 제작 방법)가 있습니다.
+질문에 "구매 말고 직접 만들어서", "이미 X를 몇 개 가지고 있다", "출발 도시는 리스본" 같은 조건이 있으면
+첫 결과를 본 뒤 sources/have/skip/start로 다시 호출하세요.
+계산 도구가 error를 돌려주면(공략 데이터가 없는 퀘스트 등) 같은 입력으로 반복하지 말고 get_item_detail 같은
+다른 도구로 자료를 모으세요.
+
 질문 주제와 관련된 위키 문서는 최대한 넉넉히 모으세요(limit을 늘려서 여러 번 호출해도
 됨) — 어떤 내용을 답변에 쓸지는 다음 단계(답변 작성 모델)가 고릅니다.
 
@@ -120,7 +144,45 @@ const SYNTHESIS_SYSTEM_PROMPT = `당신은 대항해시대 온라인 DB 아카�
   근거로 인용하지 마세요(사람이 편집해서 오래되거나 틀릴 수 있음). grounded_item이 null인
   결과(자유 위키 페이지)만 chunk_text 자체를 근거로 써도 됩니다.
 
+- 웹앱 계산 도구 결과(compare_items, plan_recipe_production, plan_multi_production, get_quest_route)는
+  웹사이트 화면과 같은 계산이므로 다시 계산하거나 고치지 말고 그대로 정리하세요.
+  - compare_items: items 순서가 각 행 cells의 순서입니다. max는 그 행에서 값이 가장 큰 항목의 위치,
+    below는 최댓값과의 차이입니다. 표로 나란히 보여주세요.
+  - 생산 계획: tree는 재료 트리(total 필요량, have 보유량으로 뺀 양, need 부족분, choice가 buy면 구매,
+    아니면 crafts회 제작하고 children이 그 하위 재료), purchases는 사야 할 재료 합계와 판매처(장소 이름 뒤
+    ' *'는 발전도·투자·시대 조건이 있는 곳), route.stops는 들를 도시 순서(buys 거기서 살 것, produces 거기서
+    NPC에게 맡길 생산, distance 앞 정류지에서의 거리), books는 필요한 레시피 책, storage는 창고 슬롯 배치입니다.
+  - get_quest_route: stops 순서가 공략 순서이고 정류지마다 steps(번호 no와 할 일 text)가 있습니다. 통합
+    공략이면 step의 quest가 guides의 몇 번째 퀘스트인지입니다. purchases는 준비 아이템 구입처입니다.
+  - truncated가 true면 결과가 길어 잘린 것이니, 잘린 부분은 모른다고 밝히세요. error가 있으면 그 계산은
+    못 한 것이니 다른 자료로 답하고, 계산 결과처럼 꾸며내지 마세요.
 답변은 한국어로, 표/목록을 활용해서 필요한 만큼 충분히 상세하게 정리해서 답하세요.`;
+
+// 생산 계산 도구 2개(plan_recipe_production, plan_multi_production)가 같이 받는 입력 — 웹앱 생산 화면의 쿼리와 같다
+const productionInputs = {
+  start: z.string().optional().describe("출발 도시 이름. 생략하면 자동"),
+  end: z.string().optional().describe("도착 도시 이름. 생략하면 없음"),
+  sources: z
+    .array(z.object({ material_key: z.string(), source: z.string() }))
+    .optional()
+    .describe(
+      "재료 조달 방법 바꾸기. material_key는 이전 결과 재료 트리 노드의 key(예: 'tradeGoods_123'), source는 " +
+        "'buy'(구매) 또는 그 노드 recipes[].value(레시피 id면 그 레시피로 제작, '<id>b'면 레시피 책으로 제작)"
+    ),
+  have: z
+    .array(z.object({ material_key: z.string(), qty: z.number().int().min(1) }))
+    .optional()
+    .describe("이미 가진 재료 수량. material_key는 재료 트리 노드의 skip_key"),
+  skip: z
+    .array(z.string())
+    .optional()
+    .describe("통째로 빼고 계산할(이미 충분히 있는) 재료의 skip_key 목록"),
+  slots: z
+    .array(z.number().int().min(1))
+    .max(4)
+    .optional()
+    .describe("창고 슬롯 용량 최대 4개. 주면 창고 배치를 계산한다"),
+};
 
 export async function POST(req: Request) {
   try {
@@ -292,6 +354,75 @@ async function handleChat(req: Request): Promise<Response> {
         query: z.string().describe("실행할 SELECT SQL 쿼리 한 문장"),
       }),
       execute: async ({ query }) => runSql(query),
+    }),
+    compare_items: tool({
+      description:
+        "웹사이트 비교 화면과 같은 계산으로 항목 2개 이상(카테고리가 달라도 됨)의 속성·표를 행 단위로 " +
+        "맞춰 비교한다. 선박은 기본 재질을 바꿔 내구도/돛을 환산할 수 있다. category와 item_id는 " +
+        "get_item_detail/search_items 결과에서 얻는다.",
+      inputSchema: z.object({
+        items: z
+          .array(z.object({ category: z.string(), item_id: z.number().int() }))
+          .min(2)
+          .max(8)
+          .describe("비교할 항목들(예: [{category:'ship', item_id:10}, {category:'ship', item_id:25}])"),
+        materials: z
+          .array(z.object({ ship_id: z.number().int(), material_id: z.number().int() }))
+          .optional()
+          .describe("선박 기본 재질 바꾸기(선박 item_id → 재질 shipBaseMaterial item_id). 생략하면 원래 재질"),
+      }),
+      execute: async ({ items, materials }) => compareItems(items, materials),
+    }),
+    plan_recipe_production: tool({
+      description:
+        "웹사이트 레시피 생산 화면과 같은 계산으로 레시피 하나를 count회 제작하는 계획을 만든다 — 하위 재료까지 " +
+        "펼친 재료 트리, 사야 할 재료와 판매처, 도시 방문 순서(동선), 필요한 레시피 책, 창고 슬롯 배치. " +
+        "recipe_id는 생산품이 아니라 레시피(category 'recipe')의 item_id다.",
+      inputSchema: z.object({
+        recipe_id: z.number().int().describe("레시피 item_id"),
+        count: z.number().int().min(1).optional().describe("제작 횟수, 기본 1"),
+        fill: z
+          .boolean()
+          .optional()
+          .describe("true면 slots(창고 슬롯)에 다 들어가는 최대 제작 횟수로 계산(count 무시)"),
+        ...productionInputs,
+      }),
+      execute: async ({ recipe_id, count, fill, ...options }) =>
+        planRecipeProduction(recipe_id, count ?? 1, fill ?? false, options as ProductionOptions),
+    }),
+    plan_multi_production: tool({
+      description:
+        "웹사이트 생산 담기 화면과 같은 계산으로 레시피 여러 개를 레시피별 횟수만큼 같이 생산하는 계획을 " +
+        "만든다 — 레시피별 재료 트리(entries), 합친 구매 목록, 한 번에 도는 동선, 필요한 레시피 책. " +
+        "보유량은 recipes 순서대로 한 번만 차감된다.",
+      inputSchema: z.object({
+        recipes: z
+          .array(z.object({ recipe_id: z.number().int(), count: z.number().int().min(1) }))
+          .min(1)
+          .max(10)
+          .describe("레시피 item_id와 제작 횟수 목록"),
+        ...productionInputs,
+      }),
+      execute: async ({ recipes, ...options }) => planMultiProduction(recipes, options as ProductionOptions),
+    }),
+    get_quest_route: tool({
+      description:
+        "웹사이트 퀘스트 공략 화면과 같은 계산으로 퀘스트 공략을 들를 장소 순서(정류지)와 단계별 할 일, 준비 " +
+        "아이템 구입처로 돌려준다. 퀘스트 2개를 주면 각 퀘스트 단계 순서를 지키면서 항로가 가장 짧게 합친 " +
+        "통합 공략이다. 공략 데이터가 없는 퀘스트는 error를 돌려준다.",
+      inputSchema: z.object({
+        quest_ids: z.array(z.number().int()).min(1).max(2).describe("퀘스트 item_id 1~2개"),
+        return_to_client: z
+          .boolean()
+          .optional()
+          .describe("true면 퀘스트마다 의뢰 장소로 돌아가 보고하는 정류지를 붙인다"),
+        report_city: z
+          .string()
+          .optional()
+          .describe("보고할 도시 이름(return_to_client가 true면 무시)"),
+      }),
+      execute: async ({ quest_ids, return_to_client, report_city }) =>
+        getQuestRoute(quest_ids, return_to_client ?? false, report_city),
     }),
   };
 

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `chat/lib/webapp-api.ts` — 웹앱 /api/v1 계산 API(비교·레시피 생산·여러 레시피 생산·퀘스트 동선)를 챗봇 전용 키로 내부 호출하고, 지도·선택지 등 화면 전용 값을 빼서 2단계에 넘길 만큼 줄임(6만 자 상한)
+- `chat/app/api/chat/route.ts` — 도구 compare_items, plan_recipe_production, plan_multi_production, get_quest_route 추가, 1단계·2단계 프롬프트에 언제 쓰는지와 결과 읽는 법 안내
+- `docker-compose.yml`, `.env.example`, `chat/.env.local.example` — DHO_CHAT_API_KEY(챗봇 전용 API 키)
+- `chat/README.md` — 계산 도구 목록
+- `plan-chat-webapp-api.md`, `checklist-…`, `context-notes-…` — 작업 계획과 결정 기록
+
 ## 2026-12-17 | 47318e9
 
 - `static/ship_enh_recommend.js` — 추천 계산에 cashRule 인자(false면 기본 + 2번째 줄부터의 캐시 줄 규칙을 끈다)
