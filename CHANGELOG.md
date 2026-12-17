@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | f9609ae
 
 - `static/plan.js`, `templates/plan.html` — 할 일 계획: 담은 목표를 ▲▼로 옮기고, 옮기면 진행 순서도 목표별로 다시 묶기
 
