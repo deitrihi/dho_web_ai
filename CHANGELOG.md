@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-17 | 38ac5c8
+
+- `dho_webapp.py`, `templates/plan_route.html`, `templates/plan.html`, `static/plan.js` — 할 일 계획 진행 순서에 한눈에 보기·지도 보기(목표 공략 동선 계산을 goal_route_build로 나눠 같이 씀)
+
 ## 2026-12-17 | 7537f54
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 목표 순서 바꾸기 병합·배포 기록
