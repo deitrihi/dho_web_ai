@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 2ba5219
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 가지 번호·공략 수주 이름 병합·배포 기록
 
