@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-public-mobile.md`, `claude_logs/공개-사이트-모바일.md` — 공개 사이트 휴대폰 화면 main 병합 기록
+
 ## 2026-12-17 | 4fc0e6f
 
 - `templates/base.html`, `static/public_theme.css` — 공개 사이트 휴대폰: 위 메뉴 접기, 페이지 전체 스크롤, 터치 입력칸 16px
