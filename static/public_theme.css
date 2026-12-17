@@ -97,3 +97,5 @@ body.public-theme{
   .public-theme .shell-row.overflow-hidden,.public-theme .shell-main.overflow-auto{overflow:visible!important}
 }
 @media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
+/* 터치 화면에서는 입력칸 글자를 16px로 — 아이폰이 칸을 누를 때마다 화면을 확대하지 않게 */
+@media (pointer:coarse){.public-theme :is(.form-control,.form-select){font-size:16px}}
