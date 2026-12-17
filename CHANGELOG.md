@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | d2fba7e
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 한눈에 보기·지도 보기 병합·배포 기록
 
