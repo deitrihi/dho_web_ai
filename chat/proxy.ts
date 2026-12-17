@@ -1,4 +1,4 @@
-// chat 접근 제한 — webapp 로그인 세션(같은 도메인 쿠키)을 webapp /auth/check로 확인해 허용 이메일만 통과시킨다
+// chat 접근 제한 — webapp 로그인 세션(같은 도메인 쿠키)이나 챗봇 키(Authorization: Bearer)를 webapp /auth/check로 확인해 허용 이메일만 통과시킨다
 import { NextResponse, type NextRequest } from "next/server";
 
 function page(status: number, message: string, loginUrl: string | null): NextResponse {
@@ -18,15 +18,19 @@ function escapeHtml(s: string): string {
 }
 
 export async function proxy(request: NextRequest) {
-  // 런타임 환경변수는 요청 처리 시점에 읽는다(모듈 최상단에서 읽으면 빌드 때 값이 굳을 수 있음, app/api/chat/route.ts 참고)
+  // 런타임 환경변수는 요청 처리 시점에 읽는다(모듈 최상단에서 읽으면 빌드 때 값이 굳을 수 있음, lib/chat-pipeline.ts makeProviders 참고)
   const webapp = process.env.WEBAPP_INTERNAL_URL ?? "http://localhost:5050";
   const publicUrl = (process.env.WEBAPP_PUBLIC_URL ?? "").replace(/\/$/, "");
 
   let status = 503;
   let email = "";
   try {
+    const headers: Record<string, string> = { cookie: request.headers.get("cookie") ?? "" };
+    // 음성 비서 같은 프로그램은 쿠키 대신 챗봇 키(설정 > API 키, 쓰임새 "챗봇")를 보낸다
+    const authorization = request.headers.get("authorization");
+    if (authorization) headers.authorization = authorization;
     const res = await fetch(`${webapp}/auth/check`, {
-      headers: { cookie: request.headers.get("cookie") ?? "" },
+      headers,
       cache: "no-store",
     });
     status = res.status;
@@ -34,7 +38,12 @@ export async function proxy(request: NextRequest) {
   } catch {
     status = 503;
   }
-  if (status === 200) return NextResponse.next();
+  if (status === 200) {
+    // API 라우트가 사용자를 알 수 있게 확인한 이메일을 넘긴다(밖에서 온 같은 이름 헤더는 덮어쓴다)
+    const forwarded = new Headers(request.headers);
+    forwarded.set("x-dho-user", email);
+    return NextResponse.next({ request: { headers: forwarded } });
+  }
 
   const message =
     status === 401
@@ -45,7 +54,8 @@ export async function proxy(request: NextRequest) {
 
   // API 요청(대화 전송)은 화면 대신 JSON으로 거절 — 비용이 드는 모델 호출을 막는 곳
   if (request.nextUrl.pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: message }, { status });
+    const code = status === 401 ? "unauthorized" : status === 403 ? "forbidden" : "server_error";
+    return NextResponse.json({ error: { code, message } }, { status });
   }
   // 돌아갈 곳은 webapp의 챗봇 래퍼 페이지 /assistant — "/chat"으로 시작하는 경로(/chat-ai 등)는
   // nginx `location /chat` 접두어 매칭에 걸려 chat 컨테이너로 가서 404가 난다(dho_webapp.py chat_ai 참고)

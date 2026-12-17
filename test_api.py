@@ -83,6 +83,12 @@ class ApiTest(unittest.TestCase):
             conn.execute("UPDATE api_keys SET revoked_at = now() WHERE key_hash = %s", (dho_webapp.hash_api_key(key),))
         self.assertEqual(self.get("/categories", key).status_code, 401)
 
+    def test_chat_scope_key_rejected(self):
+        key = make_key("test-api-chat-scope")
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("UPDATE api_keys SET scope = 'chat' WHERE key_hash = %s", (dho_webapp.hash_api_key(key),))
+        self.assertEqual(self.get("/categories", key).status_code, 403)
+
     def test_categories_and_items(self):
         cats = {c["category"]: c for c in self.ok("/categories")["categories"]}
         self.assertGreater(cats["recipe"]["count"], 0)
@@ -162,6 +168,10 @@ class ApiTest(unittest.TestCase):
         [(key_id,)] = q("SELECT id FROM api_keys WHERE name = 'test-api-issued'")
         editor.post(f"/settings/api-keys/{key_id}/revoke", base_url=BASE)
         self.assertEqual(self.get("/categories", key).status_code, 401)
+        # 챗봇 키는 발급자가 대화 주인
+        editor.post("/settings/api-keys", data={"name": "test-api-chat-issued", "scope": "chat"}, base_url=BASE)
+        self.assertEqual(q("SELECT scope, created_by FROM api_keys WHERE name = 'test-api-chat-issued'"), [("chat", self.editor)])
+        self.assertEqual(editor.post("/settings/api-keys", data={"name": "test-api-bad", "scope": "x"}, base_url=BASE).status_code, 400)
 
     def client(self, user_id):
         c = dho_webapp.app.test_client()
