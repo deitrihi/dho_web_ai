@@ -664,7 +664,7 @@
   const searchForm = $("[data-plan-search]");
   searchForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const q = searchForm.q.value.trim();
+    const q = searchForm.elements.q.value.trim();
     const out = $("[data-plan-results]");
     if (!q) return;
     out.textContent = "";
