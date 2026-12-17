@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-17 | 27911e7
 
 - `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 할 일 계획 구현 기록
 - `templates/base.html`, `templates/goal_guide.html`, `templates/public_index.html` — 할 일 계획 메뉴(공개 위쪽 메뉴·전체 왼쪽 메뉴), 공개 첫 화면 카드, 목표 공략의 '계획에 담기' 버튼
