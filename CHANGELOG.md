@@ -2,6 +2,7 @@
 
 ## [미커밋]
 
+- `dho_webapp.py`, `templates/saved_list.html` — 할 일 계획 서버: progress_plans 테이블, 목록·새 계획·보기·계산·담기 검색·저장·복사·삭제 경로(공개 사이트 포함), 저장 목록에 '할 일 계획' 탭
 - `goal_guide.py`, `test_goal_guide.py` — 할 일 계획용 여러 목표 계산(plan_many): 담은 순서, 겹치는 단계 하나, 선행 끄기, 준비 수량 합
 - `plan-todo-plan.md`, `checklist-todo-plan.md`, `context-notes-todo-plan.md` — 할 일 계획 기록
 

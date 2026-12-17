@@ -26,6 +26,14 @@
                 <span class="small text-body-secondary">{{ r['ship_name'] }}</span>{% endif %}</span>
               <span class="small text-body-secondary text-nowrap">{{ '공개' if r['is_public'] else '비공개' }} · 최근 수정 {{ r['updated_at'] | kst }}</span>
             </a>
+          {% elif r['kind'] == plan_kind %}
+            {# 내 할 일 계획 — 계획 화면으로(단계는 지금 데이터로 다시 계산) #}
+            <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2"
+               href="{{ url_for('plan_view', plan_id=r['id']) }}">
+              <span class="badge text-bg-info">{{ labels[r['kind']] }}</span>
+              <span class="flex-grow-1">{{ r['title'] }}</span>
+              <span class="small text-body-secondary text-nowrap">{{ '공개' if r['is_public'] else '비공개' }} · 최근 수정 {{ r['updated_at'] | kst }}</span>
+            </a>
           {% else %}
             <a class="list-group-item list-group-item-action d-flex flex-wrap align-items-center gap-2"
                href="{{ url_for('saved_view', saved_id=r['id']) }}">
@@ -41,6 +49,8 @@
         <p class="text-body-secondary mb-0">
           {% if kind == ship_kind %}
             저장한 선박 빌드가 없습니다. <a href="{{ url_for('ship_build_new') }}">새 빌드</a>를 만들어 저장하세요.
+          {% elif kind == plan_kind %}
+            저장한 할 일 계획이 없습니다. <a href="{{ url_for('plan_new') }}">새 계획</a>을 만들어 저장하세요.
           {% else %}
             저장한 결과가 없습니다. 생산·비교·퀘스트 통합 공략·목표 공략 페이지 위쪽의 "새로 저장"으로 계산 결과를 저장하세요.
           {% endif %}

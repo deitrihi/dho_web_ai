@@ -229,6 +229,15 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS ship_builds_user_idx ON ship_builds (user_id, updated_at DESC)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS ship_builds_public_idx ON ship_builds (updated_at DESC) WHERE is_public")
+    # 할 일 계획(plan-todo-plan.md) — data는 입력(목표·선택·직접 쓴 단계·순서·완료), 단계는 열 때 다시 계산한다.
+    _init_conn.execute(
+        "CREATE TABLE IF NOT EXISTS progress_plans ("
+        "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "title TEXT NOT NULL, data JSONB NOT NULL, is_public BOOLEAN NOT NULL DEFAULT false, "
+        "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_user_idx ON progress_plans (user_id, updated_at DESC)")
+    _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_public_idx ON progress_plans (updated_at DESC) WHERE is_public")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -271,6 +280,7 @@ PUBLIC_MIRRORED = {
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
+    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_search",
 }
 
 
@@ -1070,6 +1080,211 @@ def ship_build_delete(build_id):
     if not deleted:
         abort(404)
     return redirect(url_for("ship_build", tab="mine"))
+
+
+# ---- 할 일 계획(plan-todo-plan.md) ----
+# 퀘스트·발견물·아이템을 담으면 목표 공략 계산기로 선행부터 한 순서로 늘어놓고, 직접 쓴 할 일을 더해 체크하며 진행한다.
+# 체크는 계획마다 따로(목표 공략·캐릭터 기록과 나누지 않는다). 선박 빌드처럼 저장·공개·복사.
+PLAN_TARGETS_MAX = 30
+PLAN_DATA_MAX = 30_000  # 저장하는 입력 JSON 글자 수 한도
+PLANS_PER_PAGE = 20
+PLAN_DEFAULT_TITLE = "할 일 계획"
+
+
+def plan_targets(raw) -> list[dict] | None:
+    """[{key, with_prereq}] 검사 — 키가 category:id가 아니면 None. 같은 키는 처음 것만, 최대 PLAN_TARGETS_MAX개."""
+    if not isinstance(raw, list):
+        return None
+    out, seen = [], set()
+    for t in raw:
+        key = t.get("key") if isinstance(t, dict) else None
+        if not isinstance(key, str) or goal_guide.parse_key(key) is None:
+            return None
+        if key not in seen:
+            seen.add(key)
+            out.append({"key": key, "with_prereq": t.get("with_prereq") is not False})
+    return out[:PLAN_TARGETS_MAX]
+
+
+def plan_picks(raw) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in list(raw.items())[:200] if isinstance(k, str) and isinstance(v, str)}
+
+
+def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
+    """담은 목표 → 화면이 그릴 단계 목록(JSON). 수량은 준비 수량(prep)만 — 목표 수량은 브라우저가 더한다."""
+    db = get_db()
+    out = goal_guide.Planner(goal_fetcher(db), picks, goal_rewarders(db)).plan_many(targets)
+    labels = goal_steps_decorate(db, out["steps"])
+    public = public_mode()
+    steps = []
+    for s in out["steps"]:
+        steps.append({
+            **{k: s[k] for k in ("key", "category", "item_id", "name", "kind", "url", "target", "prep", "deps",
+                                 "dep_names", "conds", "note", "missing", "chosen")},
+            "skills": [{k: sk[k] for k in ("skill", "name", "level", "url")} for sk in s["skills"]],
+            "places": s.get("places") or [], "prepare": s.get("prepare") or [],
+            "links": [{"name": l.get("name"), "url": None if public and l["category"] != "recipe"
+                       else url_for("item_detail", category=l["category"], item_id=l["item_id"])}
+                      for l in s.get("links") or []],
+            "options": [{"key": o["key"], "name": labels.get(o["key"], o["name"]), "kind": o["kind"]}
+                        for o in s["option_nodes"]],
+            "makes": s["makes"] and {"key": s["makes"]["key"], "name": s["makes"]["name"]},
+            "produce_url": s["makes"] and url_for("recipe_produce", item_id=s["item_id"]),
+            "guide_url": (url_for("quest_combo", items=s["item_id"]) if public else url_for("quest_route", item_id=s["item_id"]))
+            if s["category"] == "quest" and not s["missing"] else None,
+        })
+    return {"steps": steps, "truncated": out["truncated"]}
+
+
+def _visible_plan(plan_id: int) -> dict:
+    """본인 계획이거나 공개 계획만. 그 밖은 있는지도 알리지 않고 404."""
+    user = current_user()
+    row = get_db().execute(
+        "SELECT p.id, p.user_id, p.title, p.data, p.is_public, COALESCE(u.name, '익명') AS author "
+        "FROM progress_plans p JOIN users u ON u.id = p.user_id "
+        "WHERE p.id = %s AND (p.is_public OR p.user_id = %s)", (plan_id, user["id"] if user else None)).fetchone()
+    if row is None:
+        abort(404)
+    return row
+
+
+@app.route("/plan")
+def plan_list():
+    """할 일 계획 목록 — 내 계획 / 공개 계획 탭, 최근 수정순 페이징. 비로그인은 공개 계획만."""
+    user = current_user()
+    tab = request.args.get("tab") or ("mine" if user else "public")
+    if tab not in ("mine", "public"):
+        tab = "public"
+    page = max(1, request.args.get("page", 1, type=int))
+    rows, total = [], 0
+    if tab == "public" or user:
+        where, params = ("p.is_public", []) if tab == "public" else ("p.user_id = %s", [user["id"]])
+        db = get_db()
+        total = db.execute(f"SELECT COUNT(*) AS n FROM progress_plans p WHERE {where}", params).fetchone()["n"]
+        rows = db.execute(
+            "SELECT p.id, p.title, p.is_public, p.updated_at, p.user_id, jsonb_array_length(p.data->'targets') AS targets, "
+            "COALESCE(u.name, '익명') AS author FROM progress_plans p JOIN users u ON u.id = p.user_id "
+            f"WHERE {where} ORDER BY p.updated_at DESC, p.id DESC LIMIT %s OFFSET %s",
+            [*params, PLANS_PER_PAGE, (page - 1) * PLANS_PER_PAGE]).fetchall()
+    total_pages = max(1, (total + PLANS_PER_PAGE - 1) // PLANS_PER_PAGE)
+    return render_template("plan_list.html", rows=rows, tab=tab, page=page, total_pages=total_pages)
+
+
+def plan_editor(plan: dict | None):
+    """할 일 계획 화면. 저장한 계획이면 단계를 지금 데이터로 다시 계산해 넣고, 새 계획은 브라우저가 초안으로 계산한다."""
+    user = current_user()
+    owner = plan is not None and user is not None and plan["user_id"] == user["id"]
+    steps = None
+    if plan is not None:
+        data = plan["data"] or {}
+        steps = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
+    return render_template("plan.html", plan=plan, owner=owner, readonly=plan is not None and not owner,
+                           initial_steps=steps, targets_max=PLAN_TARGETS_MAX)
+
+
+@app.route("/plan/new")
+def plan_new():
+    return plan_editor(None)
+
+
+@app.route("/plan/<int:plan_id>")
+def plan_view(plan_id):
+    return plan_editor(_visible_plan(plan_id))
+
+
+@app.route("/plan/compute", methods=["POST"])
+def plan_compute():
+    body = request.get_json(silent=True) or {}
+    targets = plan_targets(body.get("targets"))
+    if targets is None:
+        abort(400)
+    return plan_compute_data(targets, plan_picks(body.get("picks")))
+
+
+@app.route("/plan/search")
+def plan_search():
+    """담을 목표 찾기 — 이름이 맞는 항목 중 정제 데이터가 있는 것(아이템은 획득처가 판매뿐이어도 담을 수 있다)."""
+    q = request.args.get("q", "").strip()
+    if not q:
+        return {"results": []}
+    db = get_db()
+    fetch = goal_fetcher(db)
+    rows = goal_search_rows(db, q)
+    places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
+    results = [{"key": goal_guide.key_of(r["category"], r["item_id"]), "name": r["name"], "label": r["label_ko"] or r["category"],
+                "place": places.get(r["item_id"]) if r["category"] == "quest" else None}
+               for r in rows if fetch(r["category"], r["item_id"]) is not None][:GOAL_SEARCH_MAX]
+    return {"results": results}
+
+
+@app.route("/plan/save", methods=["POST"])
+def plan_save():
+    """계획 저장 — id가 없으면 새로 만들고, 있으면 본인 계획만 덮어쓴다. {id, url}을 돌려준다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    data, plan_id = body.get("data"), body.get("id")
+    if (not isinstance(data, dict) or len(json.dumps(data, ensure_ascii=False)) > PLAN_DATA_MAX
+            or plan_targets(data.get("targets")) is None
+            or (plan_id is not None and (not isinstance(plan_id, int) or isinstance(plan_id, bool)))):
+        abort(400)
+    title = str(body.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE
+    is_public = body.get("is_public") is True
+    wdb = get_write_db()
+    try:
+        if plan_id is None:
+            plan_id = wdb.execute(
+                "INSERT INTO progress_plans (user_id, title, data, is_public) VALUES (%s, %s, %s, %s) RETURNING id",
+                (user["id"], title, json.dumps(data, ensure_ascii=False), is_public)).fetchone()[0]
+        elif wdb.execute(
+                "UPDATE progress_plans SET title = %s, data = %s, is_public = %s, updated_at = now() "
+                "WHERE id = %s AND user_id = %s",
+                (title, json.dumps(data, ensure_ascii=False), is_public, plan_id, user["id"])).rowcount == 0:
+            abort(404)
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"id": plan_id, "url": url_for("plan_view", plan_id=plan_id)}
+
+
+@app.route("/plan/<int:plan_id>/copy", methods=["POST"])
+def plan_copy(plan_id):
+    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크는 넘기지 않는다."""
+    user = current_user()
+    if user is None:
+        if not LOGIN_ENABLED:
+            abort(403)
+        return redirect(url_for("login", next=url_for("plan_view", plan_id=plan_id)))
+    src = _visible_plan(plan_id)
+    data = {k: v for k, v in (src["data"] or {}).items() if k != "done"}
+    wdb = get_write_db()
+    try:
+        new_id = wdb.execute(
+            "INSERT INTO progress_plans (user_id, title, data) VALUES (%s, %s, %s) RETURNING id",
+            (user["id"], (src["title"] + " (복사)")[:100], json.dumps(data, ensure_ascii=False))).fetchone()[0]
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("plan_view", plan_id=new_id))
+
+
+@app.route("/plan/<int:plan_id>/delete", methods=["POST"])
+def plan_delete(plan_id):
+    user = current_user()
+    if user is None:
+        abort(403)
+    wdb = get_write_db()
+    try:
+        deleted = wdb.execute("DELETE FROM progress_plans WHERE id = %s AND user_id = %s", (plan_id, user["id"])).rowcount
+        wdb.commit()
+    finally:
+        wdb.close()
+    if not deleted:
+        abort(404)
+    return redirect(url_for("plan_list", tab="mine"))
 
 
 def ship_build_materials(db: psycopg.Connection) -> list[dict]:
@@ -5121,23 +5336,7 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
     if item is None:
         return None
     plan = goal_guide.build(goal_fetcher(db), goal_guide.key_of(category, item_id), picks, goal_rewarders(db))
-    names = _item_names(db, [(s["category"], s["item_id"]) for s in plan["steps"] if s["category"]])
-    for s in plan["steps"]:
-        if s["category"] and (s["category"], s["item_id"]) in names:
-            s["name"] = names[(s["category"], s["item_id"])] or s["name"]
-    labels = {s["key"]: s["name"] for s in plan["steps"]}
-    public = public_mode()  # 공개 화면은 레시피 외 상세가 없어 글자만 보인다(item_link와 같은 규칙)
-    for n, s in enumerate(plan["steps"], 1):
-        s["no"] = n
-        s["url"] = url_for("item_detail", category=s["category"], item_id=s["item_id"]) \
-            if s["category"] and (not public or s["category"] == "recipe") else None
-        for sk in s["skills"]:
-            sk["url"] = None if public else url_for("item_detail", category="skill", item_id=sk["item_id"])
-        s["dep_names"] = [labels[d] for d in s["deps"]]
-        if s["makes"]:
-            # 레시피 단계 → 기존 생산 계획(재료·구입 동선). 횟수 = 준비 수량(대성공이면 더 나와 최대치)
-            s["makes"]["name"] = labels.get(s["makes"]["key"], s["makes"]["name"])
-            s["produce_url"] = url_for("recipe_produce", item_id=s["item_id"], count=s["makes"]["amount"] or 1)
+    labels = goal_steps_decorate(db, plan["steps"])
     plan["summary"] = goal_guide.summarize(plan["steps"])  # 이름·주소를 붙인 뒤 다시(템플릿 첫 화면용)
     for s in plan["steps"]:
         for o in s["option_nodes"]:
@@ -5151,6 +5350,28 @@ def goal_guide_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
                   for s in plan["steps"]]
     return dict(item=item, plan=plan, picks=picks, goal_steps_json=steps_json,
                 pick_args=[f"{k}>{v}" for k, v in picks.items()])  # 한눈에 보기 ↔ 목표 공략 주소에 선택 유지
+
+
+def goal_steps_decorate(db: psycopg.Connection, steps: list[dict]) -> dict[str, str]:
+    """목표 공략·할 일 계획 단계에 items_core 이름·번호·상세 주소·선행 이름·생산 계획 주소를 붙인다. 키 → 이름을 돌려준다."""
+    names = _item_names(db, [(s["category"], s["item_id"]) for s in steps if s["category"]])
+    for s in steps:
+        if s["category"] and (s["category"], s["item_id"]) in names:
+            s["name"] = names[(s["category"], s["item_id"])] or s["name"]
+    labels = {s["key"]: s["name"] for s in steps}
+    public = public_mode()  # 공개 화면은 레시피 외 상세가 없어 글자만 보인다(item_link와 같은 규칙)
+    for n, s in enumerate(steps, 1):
+        s["no"] = n
+        s["url"] = url_for("item_detail", category=s["category"], item_id=s["item_id"]) \
+            if s["category"] and (not public or s["category"] == "recipe") else None
+        for sk in s["skills"]:
+            sk["url"] = None if public else url_for("item_detail", category="skill", item_id=sk["item_id"])
+        s["dep_names"] = [labels[d] for d in s["deps"]]
+        if s["makes"]:
+            # 레시피 단계 → 기존 생산 계획(재료·구입 동선). 횟수 = 준비 수량(대성공이면 더 나와 최대치)
+            s["makes"]["name"] = labels.get(s["makes"]["key"], s["makes"]["name"])
+            s["produce_url"] = url_for("recipe_produce", item_id=s["item_id"], count=s["makes"]["amount"] or 1)
+    return labels
 
 
 def _goal_stop(place: dict | None, label: str | None, steps: list[dict]) -> dict:
@@ -6207,6 +6428,7 @@ SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생�
 SAVE_KIND_LABELS = {**SAVE_KINDS, "goal_route_page": "목표 공략 한눈에 보기"}
 # 저장 목록에 같이 보이는 내 선박 빌드(ship_builds — 입력 JSON 저장이라 버전·다시 계산 없이 빌드 화면으로 간다)
 SAVED_SHIP_KIND = "ship_build"
+SAVED_PLAN_KIND = "progress_plan"  # 저장 목록에 같이 보이는 내 할 일 계획(progress_plans)
 
 
 def save_kind(endpoint: str | None) -> str | None:
@@ -6346,13 +6568,13 @@ def inject_save_bar():
 @app.route("/saved")
 @login_required
 def saved_list():
-    kinds = {**SAVE_KINDS, SAVED_SHIP_KIND: "선박 빌드"}
+    kinds = {**SAVE_KINDS, SAVED_SHIP_KIND: "선박 빌드", SAVED_PLAN_KIND: "할 일 계획"}
     kind = request.args.get("kind")
     if kind not in kinds:
         kind = None
     db, user_id = get_db(), current_user()["id"]
     rows = []
-    if kind != SAVED_SHIP_KIND:
+    if kind not in (SAVED_SHIP_KIND, SAVED_PLAN_KIND):
         rows += db.execute(
             "SELECT s.id, s.kind, s.title, s.updated_at, COUNT(v.id) AS versions, MAX(v.computed_at) AS computed_at "
             "FROM saved_results s JOIN saved_versions v ON v.saved_id = s.id "
@@ -6367,9 +6589,14 @@ def saved_list():
             "WHERE b.user_id = %s ORDER BY b.updated_at DESC",
             (SAVED_SHIP_KIND, user_id),
         ).fetchall()
-        rows.sort(key=lambda r: r["updated_at"], reverse=True)
+    if kind in (None, SAVED_PLAN_KIND):
+        rows += db.execute(
+            "SELECT id, %s AS kind, title, updated_at, is_public FROM progress_plans WHERE user_id = %s ORDER BY updated_at DESC",
+            (SAVED_PLAN_KIND, user_id),
+        ).fetchall()
+    rows.sort(key=lambda r: r["updated_at"], reverse=True)
     return render_template("saved_list.html", rows=rows, kind=kind, kinds=kinds, labels={**SAVE_KIND_LABELS, **kinds},
-                           ship_kind=SAVED_SHIP_KIND)
+                           ship_kind=SAVED_SHIP_KIND, plan_kind=SAVED_PLAN_KIND)
 
 
 @app.route("/saved", methods=["POST"])
@@ -6616,14 +6843,7 @@ def goal_search():
     results = []
     if q:
         db = get_db()
-        rows = db.execute(
-            "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
-            "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
-            "WHERE COALESCE(ic.name, ic.title) ILIKE %s "
-            "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
-            "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT %s",
-            (f"%{q}%", q, f"{q}%", GOAL_SEARCH_SCAN),
-        ).fetchall()
+        rows = goal_search_rows(db, q)
         places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
         results = [r | {"place": places.get(r["item_id"]) if r["category"] == "quest" else None}
                    for r in rows if goal_guide_available(db, r["category"], r["item_id"])][:GOAL_SEARCH_MAX]
@@ -6631,6 +6851,18 @@ def goal_search():
 
 
 GOAL_SEARCH_SCAN, GOAL_SEARCH_MAX = 100, 30  # 이름이 맞는 후보 중 목표 공략이 되는 것만 남긴다
+
+
+def goal_search_rows(db: psycopg.Connection, q: str) -> list[dict]:
+    """이름에 q가 든 항목 후보(같은 이름 → 앞이 같은 이름 → 짧은 이름 순). 목표 공략 입구와 할 일 계획 담기가 같이 쓴다."""
+    return db.execute(
+        "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
+        "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s "
+        "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
+        "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT %s",
+        (f"%{q}%", q, f"{q}%", GOAL_SEARCH_SCAN),
+    ).fetchall()
 
 
 @public_bp.route("/sea-survey/draw")
@@ -6674,6 +6906,14 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/ship-build/<int:build_id>/delete", "ship_build_delete", ship_build_delete, ["POST"], None),
     ("/ship-build/favorites", "ship_build_favorites", ship_build_favorites, ["POST"], None),
     ("/rate-calc/bases", "rate_calc_bases", rate_calc_bases, ["GET", "POST"], None),
+    ("/plan", "plan_list", plan_list, None, None),
+    ("/plan/new", "plan_new", plan_new, None, None),
+    ("/plan/<int:plan_id>", "plan_view", plan_view, None, None),
+    ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
+    ("/plan/search", "plan_search", plan_search, None, None),
+    ("/plan/save", "plan_save", plan_save, ["POST"], None),
+    ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),
+    ("/plan/<int:plan_id>/delete", "plan_delete", plan_delete, ["POST"], None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)
