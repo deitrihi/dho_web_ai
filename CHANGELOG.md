@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 할 일 계획 병합·배포 기록
+
 ## 2026-12-17 | 27911e7
 
 - `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 할 일 계획 구현 기록
