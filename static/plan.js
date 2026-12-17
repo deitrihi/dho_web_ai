@@ -300,10 +300,10 @@
     return li;
   }
 
-  function placeNode(node, ref) {
-    // moveBefore는 이미 문서에 붙은 노드만 옮길 수 있어, 새로 만든 단계는 insertBefore로 넣는다
-    if ("moveBefore" in Element.prototype && node.isConnected) list.moveBefore(node, ref);
-    else list.insertBefore(node, ref);
+  function placeNode(node, ref, parent = list) {
+    // moveBefore는 이미 문서에 붙은 노드만 옮길 수 있어, 새로 만든 노드는 insertBefore로 넣는다
+    if ("moveBefore" in Element.prototype && node.isConnected) parent.moveBefore(node, ref);
+    else parent.insertBefore(node, ref);
   }
 
   function render() {
@@ -633,7 +633,18 @@
       lab.htmlFor = cb.id;
       sw.append(cb, lab);
       pre.append(sw);
-      const rmTd = el("td", "text-end");
+      const rmTd = el("td", "text-end text-nowrap");
+      const up = el("button", "btn btn-sm btn-outline-secondary py-0 plan-up", "▲");
+      up.type = "button";
+      up.setAttribute("aria-label", (t.name || t.key) + " 목표 위로");
+      up.dataset.focusId = t.key + "|up";
+      up.addEventListener("click", () => moveTarget(t, -1, up));
+      const down = el("button", "btn btn-sm btn-outline-secondary py-0 plan-down", "▼");
+      down.type = "button";
+      down.setAttribute("aria-label", (t.name || t.key) + " 목표 아래로");
+      down.dataset.focusId = t.key + "|down";
+      down.addEventListener("click", () => moveTarget(t, 1, down));
+      rmTd.append(up, " ", down, " ");
       const rm = el("button", "btn btn-sm btn-outline-danger py-0", "빼기");
       rm.type = "button";
       rm.setAttribute("aria-label", (t.name || t.key) + " 빼기");
@@ -646,7 +657,53 @@
       tr.append(name, amt, pre, rmTd);
       return tr;
     }), "아직 담은 목표가 없습니다.", 4);
+    updateTargetButtons(body);
     if (focusId) body.querySelector(`[data-focus-id="${CSS.escape(focusId)}"]`)?.focus();
+  }
+  function updateTargetButtons(body) {
+    const rows = [...body.children].filter((tr) => tr.querySelector(".plan-up"));
+    rows.forEach((tr, i) => {
+      tr.querySelector(".plan-up").disabled = i === 0;
+      tr.querySelector(".plan-down").disabled = i === rows.length - 1;
+    });
+  }
+  // 목표 순서대로 진행 순서를 묶는다. 단계는 그것을 선행으로 쓰는 첫 목표의 묶음으로,
+  // 직접 쓴 할 일은 바로 위 단계의 묶음으로 간다. 묶음 안의 순서(사용자가 바꾼 순서)는 그대로 둔다.
+  function regroup() {
+    const group = new Map();
+    state.targets.forEach((t, i) => {
+      const stack = [t.key];
+      while (stack.length) {
+        const k = stack.pop();
+        if (group.has(k) || !byKey.has(k)) continue;  // 앞 목표에 이미 묶였으면 그 선행도 이미 묶였다
+        group.set(k, i);
+        stack.push(...depsOf(k));
+      }
+    });
+    let g = -1;
+    const rank = new Map(state.order.map((k) => {
+      if (!k.startsWith("m:")) g = group.has(k) ? group.get(k) : state.targets.length;
+      return [k, g];
+    }));
+    state.order = state.order.map((k, i) => [k, i])
+      .sort((a, b) => rank.get(a[0]) - rank.get(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    arrange();
+  }
+  function moveTarget(t, dir, btn) {
+    const from = state.targets.indexOf(t);
+    const to = from + dir;
+    if (to < 0 || to >= state.targets.length) return;
+    state.targets.splice(from, 1);
+    state.targets.splice(to, 0, t);
+    const tr = btn.closest("tr");
+    const body = tr.parentNode;
+    placeNode(tr, dir < 0 ? tr.previousElementSibling : tr.nextElementSibling.nextElementSibling, body);
+    updateTargetButtons(body);
+    if (btn.disabled) tr.querySelector(dir < 0 ? ".plan-down" : ".plan-up").focus();
+    regroup();
+    render();
+    announce(`${josa(`‘${t.name || t.key}’`, "을", "를")} ${to + 1}번째 목표로 옮겼습니다. 진행 순서도 목표 순서에 맞췄습니다.`);
+    changed();
   }
   function addTarget(key, name) {
     if (state.targets.some((t) => t.key === key)) return "이미 담았습니다.";

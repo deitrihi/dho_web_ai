@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/plan.js`, `templates/plan.html` — 할 일 계획: 담은 목표를 ▲▼로 옮기고, 옮기면 진행 순서도 목표별로 다시 묶기
+
 ## 2026-12-17 | d7e3b0d
 
 - `static/plan.js` — 할 일 계획: 새로 만든 단계는 insertBefore로 넣기(붙지 않은 노드에 moveBefore를 불러 Chrome에서 계산 오류가 나던 문제)
