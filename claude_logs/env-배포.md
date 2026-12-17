@@ -16,3 +16,12 @@
 
 ### 미해결
 - 저장소에 추적하지 않는 파일(browser.json, headers.txt 등)이 있어 deploy.sh가 NAS로 함께 보냄
+
+## 2026-12-17 (main 병합)
+
+### 행동
+- origin/main(0fcc75b, 챗봇 계산 도구·대화 목록)을 2026-12-15 브랜치에 병합, CHANGELOG 충돌은 두 항목을 모두 남겨 해결
+- DB 없이 되는 테스트 154개 통과(1개 건너뜀)
+
+### 결정
+- main이 `DHO_CHAT_API_KEY`를 `.env.example`과 chat 서비스에 넣었으므로 앞서 "서버가 읽지 않는 키"라고 본 판단은 이제 맞지 않음. 예시는 main 것을 그대로 씀
