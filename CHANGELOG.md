@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `.env.example` — webapp 로그인·GA 환경변수(SECRET_KEY, GOOGLE_CLIENT_ID/SECRET, ALLOWED_EMAILS, GA_MEASUREMENT_ID) 예시 추가
+
 ## 2026-12-17 | 7537f54
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 목표 순서 바꾸기 병합·배포 기록
