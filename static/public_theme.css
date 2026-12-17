@@ -91,4 +91,9 @@ body.public-theme{
 
 /* 휴대폰·태블릿(lg 미만) — plan-public-mobile.md. 데스크톱은 그대로 둔다 */
 .public-theme .navbar-toggler{border-color:rgba(92,200,255,.35)}
+@media (max-width:991.98px){
+  /* 화면 높이에 고정된 안쪽 상자 대신 보통 페이지처럼 스크롤 — 주소창이 줄어들고 맨 아래가 브라우저 바에 가리지 않는다 */
+  body.public-theme.vh-100{height:auto!important;min-height:100dvh}
+  .public-theme .shell-row.overflow-hidden,.public-theme .shell-main.overflow-auto{overflow:visible!important}
+}
 @media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
