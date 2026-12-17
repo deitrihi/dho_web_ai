@@ -1,0 +1,46 @@
+{# 기준 시세 계산기 — 왼쪽 메뉴 버튼이 여는 떠 있는 창(static/rate_calc.js, context-notes-rate-calc.md). 페이지를 막지 않는다. #}
+<section class="rate-calc card shadow" id="rate-calc" role="dialog" aria-labelledby="rate-calc-title" hidden
+         data-url="{{ url_for('rate_calc_bases') }}">
+  <div class="card-header d-flex align-items-center gap-2 py-1 rate-calc-head" data-rc-drag title="끌어서 옮길 수 있어요">
+    <h2 class="h6 mb-0 me-auto" id="rate-calc-title">기준 시세 계산기</h2>
+    <button type="button" class="btn-close" data-rc-close aria-label="닫기"></button>
+  </div>
+  <div class="card-body p-2 rate-calc-body">
+    <div class="d-flex align-items-center gap-2 mb-2">
+      <label class="small text-body-secondary" for="rc-server">서버</label>
+      <select class="form-select form-select-sm w-auto" id="rc-server"></select>
+      <span class="small text-body-secondary ms-auto text-end" id="rc-status"></span>
+    </div>
+    <div class="rate-calc-rate">
+      <div>
+        <input id="rc-n1" class="form-control form-control-sm rc-name" aria-label="1번 컬럼 이름" autocomplete="off">
+        <input id="rc-r1" class="form-control rc-rate" inputmode="decimal" aria-label="1번 컬럼 기준 값" autocomplete="off">
+      </div>
+      <span class="rc-eq">=</span>
+      <div>
+        <input id="rc-n2" class="form-control form-control-sm rc-name" aria-label="2번 컬럼 이름" autocomplete="off">
+        <input id="rc-r2" class="form-control rc-rate" inputmode="decimal" aria-label="2번 컬럼 기준 값" autocomplete="off">
+      </div>
+    </div>
+    <p class="small text-body-secondary mt-1 mb-2" id="rc-hint"></p>
+    <div class="d-flex align-items-center gap-2 mb-1 small">
+      <label class="text-body-secondary" for="rc-dec">소수 자리</label>
+      <select class="form-select form-select-sm w-auto" id="rc-dec">
+        <option value="0">0자리</option><option value="1">1자리</option><option value="2">2자리</option>
+        <option value="3">3자리</option><option value="4">4자리</option><option value="6">6자리</option>
+      </select>
+      <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" id="rc-undo" hidden>되돌리기</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="rc-clear">전체 지우기</button>
+    </div>
+    <table class="table table-sm align-middle mb-1 rate-calc-table">
+      <thead><tr><th class="rc-n">#</th><th id="rc-h1"></th><th id="rc-h2"></th><th class="rc-x"></th></tr></thead>
+      <tbody id="rc-rows"></tbody>
+    </table>
+    <p class="small text-body-secondary mb-0">한쪽만 적으면 다른 쪽이 시세대로 채워져요. 흐린 칸이 계산된 값이고, 그 칸에 새로 적으면 그쪽이 기준이 돼요. Enter나 ↑↓로 줄을 옮겨요.</p>
+  </div>
+  <div class="card-footer rate-calc-sum">
+    <div><span id="rc-s1l"></span><strong id="rc-s1">0</strong></div>
+    <div><span id="rc-s2l"></span><strong id="rc-s2">0</strong></div>
+    <div class="text-end"><button type="button" class="btn btn-sm btn-light" id="rc-copy">합계 복사</button><div class="small" id="rc-cnt"></div></div>
+  </div>
+</section>

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — `GET/POST /rate-calc/bases`: 기준 시세 계산기의 게임 서버별 기준값을 계정(user_settings `rate_calc_bases`)에, 비로그인은 쿠키에 저장
+- `templates/_rate_calc.html`, `static/rate_calc.js` — 기준 시세 계산기 떠 있는 창(두 칸 환산·줄 자동 추가·합계·되돌리기·복사, 서버 선택, 끌어 옮기기). 입력 줄·컬럼 이름·소수 자리·창 상태는 브라우저 저장
+- `templates/base.html`, `static/style.css` — 왼쪽 메뉴 맨 아래 "기준 시세 계산기" 버튼과 창(전체 사이트만)
+- `test_user_settings.py` — 서버별·계정별 저장, 잘못된 값 거부, 비로그인 쿠키, 메뉴 버튼 테스트
+- `plan-rate-calc.md`, `checklist-…`, `context-notes-…` — 작업 계획과 결정 기록
+
 ## 2026-12-17 | 47318e9
 
 - `static/ship_enh_recommend.js` — 추천 계산에 cashRule 인자(false면 기본 + 2번째 줄부터의 캐시 줄 규칙을 끈다)

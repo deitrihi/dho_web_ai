@@ -1569,6 +1569,60 @@ GAME_NAME_MAX = 50
 GAME_EMAIL_MAX = 254
 
 
+RATE_CALC_KEY = "rate_calc_bases"  # 기준 시세 계산기 서버별 기준값 — user_settings 키이자 비로그인 쿠키 이름
+RATE_NUMBER_RE = re.compile(r"-?(\d+\.?\d*|\.\d+)")
+
+
+def _rate_value(value) -> str | None:
+    """기준값 한 칸(static/rate_calc.js와 같은 규칙: 쉼표·공백 허용, 0이 아닌 숫자). 못 읽으면 None."""
+    if not isinstance(value, str) or len(value) > 30:
+        return None
+    text = re.sub(r"[,\s]", "", value)
+    if not RATE_NUMBER_RE.fullmatch(text) or float(text) == 0:
+        return None
+    return value.strip()
+
+
+def get_rate_calc_bases() -> dict:
+    """게임 서버별 기준값 {서버: {r1, r2}}. 로그인 사용자는 계정에, 비로그인은 쿠키에 둔다.
+    로그인 사용자도 계정에 값이 없으면 쿠키를 읽어서, 로그인 전에 정한 기준값이 이어진다."""
+    mine = get_user_setting(RATE_CALC_KEY)
+    raw = mine if mine is not None else unquote(request.cookies.get(RATE_CALC_KEY, ""))
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    bases = {}
+    for server in GAME_SERVERS:
+        entry = data.get(server) if isinstance(data, dict) else None
+        if isinstance(entry, dict):
+            r1, r2 = _rate_value(entry.get("r1")), _rate_value(entry.get("r2"))
+            if r1 and r2:
+                bases[server] = {"r1": r1, "r2": r2}
+    return bases
+
+
+@app.route("/rate-calc/bases", methods=["GET", "POST"])
+def rate_calc_bases():
+    """기준 시세 계산기(static/rate_calc.js)의 서버별 기준값. POST {server, r1, r2}는 그 서버 값만 바꾼다."""
+    bases = get_rate_calc_bases()
+    if request.method == "GET":
+        return {"servers": GAME_SERVERS, "bases": bases}
+    body = request.get_json(silent=True) or {}
+    server, r1, r2 = body.get("server"), _rate_value(body.get("r1")), _rate_value(body.get("r2"))
+    if server not in GAME_SERVERS or not r1 or not r2:
+        abort(400)
+    bases[server] = {"r1": r1, "r2": r2}
+    value = json.dumps(bases, ensure_ascii=False)
+    result = {"servers": GAME_SERVERS, "bases": bases}
+    if current_user() is not None:
+        set_user_setting(RATE_CALC_KEY, value)
+        return result
+    response = make_response(result)
+    response.set_cookie(RATE_CALC_KEY, quote(value), max_age=365 * 24 * 3600, samesite="Lax")
+    return response
+
+
 def game_nations(db: psycopg.Connection) -> list[str]:
     """캐릭터 국가 선택지 — 국가 카테고리 항목 이름(원본 사이트 순서)."""
     return [r["name"] for r in db.execute("SELECT name FROM items_core WHERE category = 'nation' ORDER BY item_id")]

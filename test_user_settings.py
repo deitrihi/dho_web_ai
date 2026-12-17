@@ -245,5 +245,61 @@ class ClientStateTest(unittest.TestCase):
         self.assertNotIn('id="dho-user-state"', self.client().get("/", base_url=BASE).get_data(as_text=True))
 
 
+
+class RateCalcBasesTest(unittest.TestCase):
+    """기준 시세 계산기 — 게임 서버별 기준값은 계정에(비로그인은 쿠키에) 저장된다."""
+    URL = "/rate-calc/bases"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.a = make_user("test-sub-rate-a")
+        cls.b = make_user("test-sub-rate-b")
+        cls.emails = {"test-sub-rate-a@example.com", "test-sub-rate-b@example.com"}
+        dho_webapp.ALLOWED_EMAILS.update(cls.emails)
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-rate-%'")
+        dho_webapp.ALLOWED_EMAILS.difference_update(cls.emails)
+
+    def client(self, user_id):
+        c = dho_webapp.app.test_client()
+        with c.session_transaction(base_url=BASE) as s:
+            s["user_id"] = user_id
+        return c
+
+    def test_per_server_and_per_user(self):
+        c = self.client(self.a)
+        self.assertEqual(c.get(self.URL, base_url=BASE).get_json(),
+                         {"servers": dho_webapp.GAME_SERVERS, "bases": {}})
+        r = c.post(self.URL, json={"server": "헬레네", "r1": "1,000", "r2": "3"}, base_url=BASE)
+        self.assertEqual(r.get_json()["bases"], {"헬레네": {"r1": "1,000", "r2": "3"}})
+        c.post(self.URL, json={"server": "폴라리스", "r1": "120", "r2": "1.5"}, base_url=BASE)
+        c.post(self.URL, json={"server": "헬레네", "r1": "900", "r2": "3"}, base_url=BASE)
+        self.assertEqual(c.get(self.URL, base_url=BASE).get_json()["bases"],
+                         {"헬레네": {"r1": "900", "r2": "3"}, "폴라리스": {"r1": "120", "r2": "1.5"}})
+        self.assertEqual(self.client(self.b).get(self.URL, base_url=BASE).get_json()["bases"], {})
+
+    def test_rejects_bad_values(self):
+        c = self.client(self.b)
+        for body in ({"server": "없는서버", "r1": "1", "r2": "1"}, {"server": "헬레네", "r1": "0", "r2": "1"},
+                     {"server": "헬레네", "r1": "abc", "r2": "1"}, {"server": "헬레네", "r1": 100, "r2": "1"},
+                     {"server": "헬레네", "r1": "1" * 31, "r2": "1"}):
+            self.assertEqual(c.post(self.URL, json=body, base_url=BASE).status_code, 400, body)
+        self.assertEqual(c.get(self.URL, base_url=BASE).get_json()["bases"], {})
+
+    def test_admin_token_without_login_uses_cookie(self):
+        c, h = dho_webapp.app.test_client(), {"Authorization": "Bearer test-admin-token"}
+        r = c.post(self.URL, json={"server": "에이레네", "r1": "50", "r2": "2"}, headers=h, base_url=BASE)
+        self.assertIn("rate_calc_bases=", r.headers["Set-Cookie"])
+        self.assertEqual(c.get(self.URL, headers=h, base_url=BASE).get_json()["bases"], {"에이레네": {"r1": "50", "r2": "2"}})
+
+    def test_sidebar_button_and_popup_on_full_site_only(self):
+        html = self.client(self.a).get("/", base_url=BASE).get_data(as_text=True)
+        self.assertIn("data-rate-calc-open", html)
+        self.assertIn('id="rate-calc"', html)
+        self.assertNotIn('id="rate-calc"', self.client(self.a).get("/public/", base_url=BASE).get_data(as_text=True))
+
 if __name__ == "__main__":
     unittest.main()

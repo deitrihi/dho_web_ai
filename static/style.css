@@ -84,3 +84,23 @@
 .ship-list-table table { border-collapse: separate; border-spacing: 0; }  /* collapse면 고정 헤더 위로 아래 행이 비친다 */
 .ship-list-table th, .ship-list-table td { border-width: 0 1px 1px 0 !important; }
 .ship-list-table thead th { position: sticky; top: 0; z-index: 2; }
+
+/* 기준 시세 계산기 떠 있는 창(templates/_rate_calc.html) — 페이지를 막지 않고 오른쪽 아래에 뜬다. 끌어 옮기면 static/rate_calc.js가 left/top을 정한다 */
+.rate-calc { position: fixed; right: 1rem; bottom: 1rem; z-index: 1050; width: 400px; max-width: calc(100vw - 1rem);
+  max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+.rate-calc[hidden] { display: none !important; }
+.rate-calc-head { cursor: move; user-select: none; touch-action: none; }
+.rate-calc-body { overflow-y: auto; }
+.rate-calc-rate { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; align-items: end; }
+.rate-calc-rate .rc-name { margin-bottom: .25rem; color: var(--bs-secondary-color); }
+.rate-calc-rate .rc-rate { font-size: 1.25rem; font-weight: 700; color: var(--bs-primary); }
+.rate-calc .rc-eq { font-size: 1.25rem; font-weight: 700; color: var(--bs-secondary-color); padding-bottom: .3rem; }
+.rate-calc-table { table-layout: fixed; }
+.rate-calc-table th { font-weight: 500; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate-calc-table .rc-n { width: 2.2rem; text-align: right; color: var(--bs-secondary-color); }
+.rate-calc-table .rc-x { width: 2rem; }
+.rate-calc-table input.rc-calc { color: var(--bs-secondary-color); background-color: var(--bs-tertiary-bg); border-color: transparent; }
+.rate-calc-sum { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .5rem; align-items: center;
+  background-color: var(--bs-primary); color: #fff; }
+.rate-calc-sum span { display: block; font-size: .8rem; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate-calc-sum strong { display: block; font-size: 1.35rem; line-height: 1.2; overflow-wrap: anywhere; }
