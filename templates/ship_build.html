@@ -1568,7 +1568,7 @@
       document.getElementById("ship-enh-add").addEventListener("click", () => { addEnh(); renderFinal(); });
       document.getElementById("ship-enh-reset-count").addEventListener("click", () => { resetEnh(true); renderFinal(); });
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
-      // 랭크%를 넘으면 페널티 1단계, 그 뒤 1%마다 1단계 더(사용자 2026-12-19: 랭크 20이면 20% 초과 21% 미만 1단계). 경계 값은 내림
+      // 랭크%를 넘은 만큼을 올림한 값이 페널티 단계(사용자 2026-12-19: 랭크 20이면 20% 초과 21% 이하 1단계). 경계 값은 내림
       const rankSel = document.getElementById("ship-load-rank");
       const loadInput = document.getElementById("ship-load-value");
       const loadBase = () => ["선실", "포실", "창고"].reduce((sum, k) => sum + (selected[k] || 0), 0);
@@ -1649,12 +1649,12 @@
         pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
-        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 미만 1단계, 21% 이상 22% 미만 2단계 … 25% 이상 6단계.
+        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 이하 1단계, 21% 초과 22% 이하 2단계 … 25% 초과 6단계.
         // 최저값은 내림이라 25%를 조금 넘을 수 있고 게임은 6단계를 준다(사용자 2026-12-19: 특제 나폴리안 갤리 547 = 6단계, 548 = 5단계)
         // 소수 오차 없이 비교하려고 |변경량|×100과 L×(랭크+k)를 정수로 비교한다
         const d = Math.abs(v - L) * 100;
-        let level = d > L * r ? 1 : 0;
-        while (level && d >= L * (r + level)) level++;
+        let level = 0;
+        while (d > L * (r + level)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
         capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;

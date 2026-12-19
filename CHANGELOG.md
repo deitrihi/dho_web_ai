@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재 페널티 단계를 랭크%를 넘은 만큼의 올림으로(21.00% = 1단계)
+
 ## 2026-12-19 | 7d77882
 
 - `templates/ship_build.html` — 적재 페널티 5단계 상한을 없애 최저값(25% 초과)에서 6단계가 나오게
