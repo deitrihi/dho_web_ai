@@ -64,7 +64,7 @@
       </div>
     </div>
     <div class="card-body">
-      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(랭크% 초과부터 페널티 1~5단계) #}
+      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(랭크% 초과부터 페널티 1~6단계) #}
       <div class="row g-2">
         <label class="col-auto col-form-label col-form-label-sm load-label text-nowrap" for="ship-load-value">적재량<span id="ship-load-pct"></span></label>
         <div class="col">
@@ -1649,11 +1649,12 @@
         pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
-        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 미만 1단계, 21% 이상 22% 미만 2단계 … 24% 이상 5단계.
+        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 미만 1단계, 21% 이상 22% 미만 2단계 … 25% 이상 6단계.
+        // 최저값은 내림이라 25%를 조금 넘을 수 있고 게임은 6단계를 준다(사용자 2026-12-19: 특제 나폴리안 갤리 547 = 6단계, 548 = 5단계)
         // 소수 오차 없이 비교하려고 |변경량|×100과 L×(랭크+k)를 정수로 비교한다
         const d = Math.abs(v - L) * 100;
         let level = d > L * r ? 1 : 0;
-        while (level && level < 5 && d >= L * (r + level)) level++;
+        while (level && d >= L * (r + level)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
         capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;
