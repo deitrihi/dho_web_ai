@@ -64,7 +64,7 @@
       </div>
     </div>
     <div class="card-body">
-      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(페널티 1~5단계) #}
+      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(랭크% 초과부터 페널티 1~5단계) #}
       <div class="row g-2">
         <label class="col-auto col-form-label col-form-label-sm load-label text-nowrap" for="ship-load-value">적재량<span id="ship-load-pct"></span></label>
         <div class="col">
@@ -1568,7 +1568,7 @@
       document.getElementById("ship-enh-add").addEventListener("click", () => { addEnh(); renderFinal(); });
       document.getElementById("ship-enh-reset-count").addEventListener("click", () => { resetEnh(true); renderFinal(); });
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
-      // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(1% 미만은 없음, 1% 이상 2% 미만 1단계 …). 경계 값은 내림
+      // 랭크%를 넘으면 페널티 1단계, 그 뒤 1%마다 1단계 더(사용자 2026-12-19: 랭크 20이면 20% 초과 21% 미만 1단계). 경계 값은 내림
       const rankSel = document.getElementById("ship-load-rank");
       const loadInput = document.getElementById("ship-load-value");
       const loadBase = () => ["선실", "포실", "창고"].reduce((sum, k) => sum + (selected[k] || 0), 0);
@@ -1649,10 +1649,11 @@
         pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
-        // 랭크 범위를 넘은 정도: 0% 이상 1% 미만 페널티 없음, 1% 이상 2% 미만 1단계 … 5% 이상 5단계.
-        // 소수 오차 없이 비교하려고 |변경량|×100 ≥ L×(랭크+k)를 정수로 센다
-        let level = 0;
-        while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
+        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 미만 1단계, 21% 이상 22% 미만 2단계 … 24% 이상 5단계.
+        // 소수 오차 없이 비교하려고 |변경량|×100과 L×(랭크+k)를 정수로 비교한다
+        const d = Math.abs(v - L) * 100;
+        let level = d > L * r ? 1 : 0;
+        while (level && level < 5 && d >= L * (r + level)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
         capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;

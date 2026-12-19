@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재 페널티 1단계를 랭크% 초과부터로(랭크 20이면 20% 초과 21% 미만 1단계)
+
 ## 2026-12-18 | e32058b
 
 - `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주 단계 수정 병합·배포 기록
