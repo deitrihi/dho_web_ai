@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 병합 기록
+
 ## 2026-12-20 | 5b4b441
 
 - `chat/app/components/tool-steps.tsx`, `chat/app/page.tsx`, `chat/app/globals.css` — 도구 호출을 접힌 진행 표시 한 줄로 묶고, 누르면 호출별 입력·결과를 펼쳐 보이게

@@ -7,4 +7,5 @@
 - [x] `npm run lint` / `npm run build`, DB 없이 되는 파이썬 테스트
 - [x] 미리보기(컴포넌트 서버 렌더링 HTML)
 - [ ] 실제 휴대폰 브라우저에서 확인(사용자)
-- [ ] main 병합·chat 배포(사용자 요청 시)
+- [x] main 병합(2026-12-20 사용자 요청 "병합해주고 배포까지 해줘")
+- [ ] chat 배포(Actions NAS 배포, chat)
