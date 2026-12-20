@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-20 | 5b4b441
 
 - `chat/app/components/tool-steps.tsx`, `chat/app/page.tsx`, `chat/app/globals.css` — 도구 호출을 접힌 진행 표시 한 줄로 묶고, 누르면 호출별 입력·결과를 펼쳐 보이게
 - `plan-chat-tool-steps.md`, `checklist-chat-tool-steps.md`, `context-notes-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 작업 기록
