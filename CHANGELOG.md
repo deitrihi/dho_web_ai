@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 병합 기록
+
 ## 2026-12-21 | 37b80f6
 
 - `templates/ship_build.html` — 수정 전에 상한을 넘겨 저장한 실측 회차의 증가분을 빌드를 열 때 다시 계산
