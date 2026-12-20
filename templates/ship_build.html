@@ -597,6 +597,8 @@
         // '1856 (140 / 285)' = 값 (실측 + N / 강화 최종 + N), 아래 막대는 실측(진한)과 다음 회차 기대치(옅은)를 강화 최종 + N에 대해, 그 아래 '다음 +60'
         const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
         const cur = plusOf(sumUpTo(doneCount));
+        // 강화 창에 보이는 내부 수치(상한 없이 쌓인 값). 상한을 넘은 성능은 다음 실측을 이 숫자에 이어 적으므로 함께 보인다(사용자 2026-12-20)
+        const curRaw = plusOf(sumUpTo(doneCount), false);
         // 다음 회차(완료 안 한 첫 회차) 재료가 이번에 올려야 할 양 = 그 회차까지 넣었을 때의 + N − 지금 + N(기대값 기준)
         const nextRow = enhList.children[doneCount], nextRange = nextRow ? rowRange(nextRow) : {};
         const nextPlus = nextRow ? plusOf(sumUpTo(doneCount + 1)) : cur;
@@ -608,6 +610,13 @@
             const got = cur[k] || 0, goal = extra[k] || 0, next = nextPlus[k] - got;
             if (value == null || (!got && !goal)) return td;
             td.append(` (${got} / ${goal})`);
+            if (curRaw[k] > got) {
+              const line = document.createElement("div");
+              line.className = "small text-body-secondary";
+              line.textContent = `강화 창 ${signed(curRaw[k])}`;
+              line.title = `강화 창에는 상한을 넘은 ${signed(curRaw[k])}까지 쌓여 있고, 적용되는 값은 ${signed(got)}이에요`;
+              td.append(line);
+            }
             if (goal > 0) {
               const track = document.createElement("div"), fill = document.createElement("div");
               track.className = "enh-bar";
@@ -1092,7 +1101,7 @@
       }
       // 입력 칸: 이미 한 강화 횟수, 적용 재질(재질 재료를 넣었으면), 성능마다 게임 강화 창의 누적 + N
       function openStart() {
-        const base0 = plusOf({}), limit = gradeLimit(selected["강화 상한"] || {});
+        const base0 = plusOf({}, false), limit = gradeLimit(selected["강화 상한"] || {});
         const stats = ENTRY_STATS.filter((k) => selected[k] != null);
         const form = document.createElement("form");
         const head = document.createElement("div");
@@ -1148,9 +1157,9 @@
           const note = document.createElement("span");
           note.className = "text-body-secondary";
           const show = () => {
+            // 강화 창 숫자는 상한을 넘을 수 있다(사용자 2026-12-20). 넘으면 실제로 적용되는 값을 함께 보인다
             const v = Number(input.value), over = limit[k] != null && v > limit[k];
-            note.textContent = `재료분 ${signed(v - base0[k])}${limit[k] != null ? ` · 상한 ${limit[k]}` : ""}`;
-            note.classList.toggle("text-danger", over);
+            note.textContent = `재료분 ${signed(v - base0[k])}${limit[k] != null ? ` · 상한 ${limit[k]}` : ""}${over ? ` · 적용 ${limit[k]}` : ""}`;
           };
           input.addEventListener("input", () => { show(); warn.textContent = ""; });
           show();
@@ -1270,14 +1279,15 @@
         });
         return sum;
       }
-      // 재료 합에 대한 게임 강화 창의 + N(형식 누적 + 그레이드 보너스 + 재료 − 적재 페널티, 상한까지) — renderFinal의 extra와 같은 식
-      function plusOf(matSum) {
+      // 재료 합에 대한 + N(형식 누적 + 그레이드 보너스 + 재료 − 적재 페널티). 기본은 상한까지 적용되는 값(renderFinal의 extra와 같은 식),
+      // capped = false면 게임 강화 창에 보이는 내부 수치(상한 없이 쌓인 값, renderFinal의 raw와 같은 식. 사용자 2026-12-20: 강화치 190·상한 157이면 창에는 190)
+      function plusOf(matSum, capped = true) {
         const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus(), out = {};
         for (const k of STATS) {
           const pen = (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
           const sum = (gradeExtra[k] || 0) + (matSum[k] || 0) - pen, g = bonus[k] || 0;
           const gradeIn = limit[k] != null ? Math.min(g, limit[k]) : g;
-          out[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
+          out[k] = !capped ? g + sum : gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
         }
         return out;
       }
@@ -1330,7 +1340,8 @@
         const box = row.querySelector(".enh-actual");
         if (!stats.length) { box.textContent = "이 회차에 재료가 없어요. 재료를 넣은 뒤 완료해 주세요."; box.className = "col-12 small enh-actual text-danger"; return; }
         box.className = "col-12 small enh-actual";
-        const prev = plusOf(sumUpTo(i)), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))});
+        // 강화 창 숫자는 상한을 넘어도 계속 쌓이므로(사용자 2026-12-20) 직전 값·기대값도 상한 없이 계산한다
+        const prev = plusOf(sumUpTo(i), false), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))}, false);
         const limit = gradeLimit(selected["강화 상한"] || {});
         const form = document.createElement("form");
         const head = document.createElement("div");
@@ -1355,10 +1366,11 @@
           const note = document.createElement("span");
           note.className = "text-body-secondary";
           const show = () => {
-            const d = Number(input.value) - prev[k], [lo, hi] = range[k];
-            const capped = limit[k] != null && Number(input.value) >= limit[k];
-            note.textContent = `이번 회차 ${signed(d)} · 범위 ${signed(lo)}~${signed(hi)}${capped ? " · 상한" : ""}`;
-            note.classList.toggle("text-danger", !capped && (d < lo || d > hi));
+            const v = Number(input.value), d = v - prev[k], [lo, hi] = range[k];
+            // 상한을 넘으면 실제로 적용되는 값을 함께 보인다
+            const over = limit[k] != null && v > limit[k];
+            note.textContent = `이번 회차 ${signed(d)} · 범위 ${signed(lo)}~${signed(hi)}${over ? ` · 적용 ${limit[k]}(상한)` : ""}`;
+            note.classList.toggle("text-danger", d < lo || d > hi);
           };
           input.addEventListener("input", () => { show(); ok.textContent = "완료"; warn.textContent = ""; });
           show();
@@ -1384,8 +1396,7 @@
             if (inputs[k].value === "") { warn.textContent = `${k} 칸이 비어 있어요.`; return; }
             seen[k] = Number(inputs[k].value);
             gain[k] = seen[k] - prev[k];
-            const capped = limit[k] != null && seen[k] >= limit[k];
-            if (!capped && (gain[k] < range[k][0] || gain[k] > range[k][1])) out.push(k);
+            if (gain[k] < range[k][0] || gain[k] > range[k][1]) out.push(k);
           }
           // 범위 밖이면 한 번 알리고, 다시 누르면 그대로 기록한다(재료 범위 자료가 틀렸을 수도 있어서)
           if (out.length && ok.textContent !== "그래도 완료") {
