@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 적재량 안전 범위 아래 끝을 올림으로(페널티 없는 가장 낮은 값)
+
 ## 2026-12-19 | d18a138
 
 - `templates/ship_build.html` — 적재 페널티 단계를 랭크%를 넘은 만큼의 올림으로(21.00% = 1단계)
