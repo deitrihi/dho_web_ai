@@ -1765,6 +1765,27 @@
         cabinInput.value = d.cabin ?? "";
         gunInput.value = d.gun ?? "";
         renderLoad();
+        fixCappedGains();
+      }
+      // 2026-12-20 전에는 실측 직전 값을 상한까지로 계산해서, 상한을 넘긴 다음 회차의 증가분(gain)이 크게 저장됐다(사용자: 열 때 자동으로 고치기).
+      // 그 회차는 저장된 직전 값(seen − gain)이 지금의 상한까지 값과 같고 상한 없는 값은 그보다 크다. 그 성능만 상한 없는 직전 값으로 다시 계산한다.
+      // 앞 회차부터 차례로 고쳐야 뒤 회차의 직전 값이 맞다. 다시 저장하면 고친 값이 남는다
+      function fixCappedGains() {
+        const limit = gradeLimit(selected["강화 상한"] || {});
+        let changed = false;
+        [...enhList.children].forEach((row, i) => {
+          if (!row.dataset.done) return;
+          const capped = plusOf(sumUpTo(i)), raw = plusOf(sumUpTo(i), false), gain = {...row.actualGain};
+          let fixed = false;
+          for (const k of Object.keys(gain)) {
+            if (limit[k] == null || !(k in row.actualSeen) || raw[k] <= capped[k]) continue;
+            if (row.actualSeen[k] - gain[k] !== capped[k]) continue;
+            gain[k] = row.actualSeen[k] - raw[k];
+            fixed = true;
+          }
+          if (fixed) { setDone(row, row.actualSeen, gain); changed = true; }
+        });
+        if (changed) renderFinal();
       }
       const savedEl = document.getElementById("ship-build-saved");
       let buildId = savedEl ? Number(savedEl.dataset.id) : null;

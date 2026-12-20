@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 수정 전에 상한을 넘겨 저장한 실측 회차의 증가분을 빌드를 열 때 다시 계산
+
 ## 2026-12-20 | 0f3d982
 
 - `templates/ship_build.html` — 실측·중간부터 시작 입력을 상한 없는 강화 창 숫자 기준으로, 현재 값에 상한 넘은 강화 창 숫자 표시
