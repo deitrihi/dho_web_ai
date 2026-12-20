@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `claude_logs/선박-적재-페널티-경계.md` — 적재 페널티 수정 main 병합 기록
+
 ## 2026-12-20 | 92c0163
 
 - `templates/ship_build.html` — 적재량 안전 범위 아래 끝을 올림으로(페널티 없는 가장 낮은 값)
