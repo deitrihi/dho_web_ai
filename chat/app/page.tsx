@@ -4,10 +4,27 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { JsonValue, MarkdownText } from "./components/rich-content";
+import { MarkdownText } from "./components/rich-content";
+import { ToolSteps, type ToolPart } from "./components/tool-steps";
 
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const LAST_KEY = "dho-chat-last-conversation";
+
+// 연달아 나온 도구 호출은 한 묶음으로 모아 하나의 접힌 진행 표시로 보여 준다
+type Segment = { kind: "text"; key: number; text: string } | { kind: "tools"; key: number; parts: ToolPart[] };
+function groupParts(parts: UIMessage["parts"]): Segment[] {
+  const out: Segment[] = [];
+  parts.forEach((part, i) => {
+    if (part.type === "text") {
+      out.push({ kind: "text", key: i, text: part.text });
+    } else if (part.type === "dynamic-tool" || part.type.startsWith("tool-")) {
+      const last = out[out.length - 1];
+      if (last?.kind === "tools") last.parts.push(part as ToolPart);
+      else out.push({ kind: "tools", key: i, parts: [part as ToolPart] });
+    }
+  });
+  return out;
+}
 
 type Conversation = { id: string; title: string; summary: string | null; last_used_at: string; message_count: number };
 
@@ -184,40 +201,17 @@ export default function Home() {
                   (m.role === "user" ? "bg-primary text-white" : "bg-body-secondary border")
                 }
               >
-                {m.parts.map((part, i) => {
-                  if (part.type === "text") {
-                    return <MarkdownText key={i} text={part.text} />;
-                  }
-                  if (part.type === "dynamic-tool" || part.type.startsWith("tool-")) {
-                    const p = part as {
-                      type: string;
-                      toolName?: string;
-                      state: string;
-                      input?: unknown;
-                      output?: unknown;
-                      errorText?: string;
-                    };
-                    const name = p.toolName ?? p.type.replace(/^tool-/, "");
-                    const finished = p.state === "output-available" || p.state === "output-error";
-                    return (
-                      <details key={i} className="my-1 rounded border bg-body-tertiary">
-                        <summary className="chat-tool-summary px-2 py-1 font-monospace text-body-secondary" style={{ fontSize: "0.7rem" }}>
-                          🔧 {name}
-                          {p.input ? ` ${JSON.stringify(p.input)}` : ""} — {p.state}
-                        </summary>
-                        {finished && (
-                          <div className="border-top px-2 py-2" style={{ fontSize: "0.7rem" }}>
-                            {p.state === "output-available" && <JsonValue value={p.output} />}
-                            {p.state === "output-error" && (
-                              <span className="text-danger">{p.errorText}</span>
-                            )}
-                          </div>
-                        )}
-                      </details>
-                    );
-                  }
-                  return null;
-                })}
+                {groupParts(m.parts).map((g, gi, groups) =>
+                  g.kind === "text" ? (
+                    <MarkdownText key={g.key} text={g.text} />
+                  ) : (
+                    <ToolSteps
+                      key={g.key}
+                      parts={g.parts}
+                      active={busy && idx === messages.length - 1 && gi === groups.length - 1}
+                    />
+                  )
+                )}
               </div>
               {stalled && (
                 <p className="mt-1 small text-warning">
