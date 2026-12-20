@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | c2046a3
 
 - `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 배포 기록
 
