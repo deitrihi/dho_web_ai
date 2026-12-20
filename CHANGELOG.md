@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-20 | fe52abf
 
 - `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 chat 배포 기록
 
