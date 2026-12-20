@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | 6bbfb70
 
 - `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 병합 기록
 
