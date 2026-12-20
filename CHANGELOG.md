@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 chat 배포 기록
+
 ## 2026-12-20 | 9004bfa
 
 - `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 병합 기록
