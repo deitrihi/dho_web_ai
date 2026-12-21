@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | a820bea
 
 - `templates/ship_build.html` — 선실·포실 개조 범위와 입력칸을 강화 최종 + N만큼 옮겨 게임 목수 화면과 맞춤
 - `plan-ship-build.md`, `checklist-ship-build.md`, `claude_logs/선박-빌드-페이지.md` — 개조 범위 강화 반영 기록
