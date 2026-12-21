@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | fcfd348
 
 - `templates/ship_build.html`, `dho_webapp.py` — 스킬 추가의 스킬 이름에 스킬 설명 툴팁
 - `claude_logs/ship-skill-add.md` — 스킬 설명 툴팁 기록
