@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `test_refined_source.py` — 폼 파서가 name 없는 select(시세 계산기)를 건너뛰게 해 KeyError로 깨지던 테스트 6개 수정
+
 ## 2026-12-21 | 4a5f87b
 
 - `templates/base.html` — 상단 메뉴 버튼에 Bootstrap Icons 아이콘 추가, 992px 미만에서는 글자를 숨기고 아이콘만 표시

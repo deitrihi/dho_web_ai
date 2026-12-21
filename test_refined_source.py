@@ -34,7 +34,7 @@ class FormScraper(HTMLParser):
             self._textarea = a["name"]
             self.data[self._textarea] = ""
         elif tag == "select":
-            self._select = a["name"]
+            self._select = a.get("name")  # name 없는 select(시세 계산기 등)는 폼으로 보내지 않는다
         elif tag == "option" and self._select and ("selected" in a or self._select not in self.data):
             self.data[self._select] = a.get("value", "")
         elif tag == "label" and a.get("for"):
