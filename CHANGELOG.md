@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | cc9009b
 
 - `claude_logs/ship-skill-add.md` — 스킬 추가 병합·배포 기록
 
