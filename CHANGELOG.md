@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | 576b14a
 
 - `templates/ship_build.html` — 허용 계정은 강화 재료 결산의 재료 이름을 재료 상세(새 탭) 링크로
 - `claude_logs/ship-skill-add.md` — 결산 재료 링크 기록
