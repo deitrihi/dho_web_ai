@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | 4a5f87b
 
 - `templates/base.html` — 상단 메뉴 버튼에 Bootstrap Icons 아이콘 추가, 992px 미만에서는 글자를 숨기고 아이콘만 표시
 
