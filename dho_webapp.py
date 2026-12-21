@@ -283,7 +283,7 @@ PUBLIC_MIRRORED = {
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
-    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_search",
+    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search",
 }
 
 
@@ -1217,6 +1217,68 @@ def plan_compute():
     return plan_compute_data(targets, plan_picks(body.get("picks")))
 
 
+def plan_arrange(steps: list[dict], order) -> list[dict]:
+    """plan.js arrange()와 같은 순서 — 저장한 순서를 먼저, 새 단계는 서버 순서로 뒤에. 선행이 아직 없으면 바로 앞으로."""
+    by = {s["key"]: s for s in steps}
+    seq = [k for k in order if isinstance(k, str) and k in by] if isinstance(order, list) else []
+    out, placed = [], set()
+
+    def place(k: str):
+        if k in placed:
+            return
+        placed.add(k)
+        for d in by[k]["deps"]:
+            if d in by:
+                place(d)
+        out.append(by[k])
+
+    for k in seq + [s["key"] for s in steps]:
+        place(k)
+    return out
+
+
+@app.route("/plan/route", methods=["POST"])
+def plan_route_page():
+    """할 일 계획 한눈에 보기 — 진행 순서대로(완료한 단계는 빼고) 이은 재료 구입 동선·정류지·지도.
+    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다."""
+    raw = request.form.get("data") or ""
+    try:
+        data = json.loads(raw) if len(raw) <= PLAN_DATA_MAX else None
+    except ValueError:
+        data = None
+    targets = plan_targets(data.get("targets")) if isinstance(data, dict) else None
+    if targets is None:
+        abort(400)
+    db = get_db()
+    steps = goal_guide.Planner(goal_fetcher(db), plan_picks(data.get("picks")), goal_rewarders(db)).plan_many(targets)["steps"] \
+        if targets else []
+    goal_steps_decorate(db, steps)
+    by = {s["key"]: s for s in steps}
+    amounts = {t["key"]: t["amount"] for t in data["targets"]
+               if isinstance(t, dict) and isinstance(t.get("amount"), int) and t["amount"] > 0}
+    for s in steps:
+        if s["makes"]:  # 만들 횟수 = 준비 수량 + 목표로 담은 수량(plan.js amountOf와 같이)
+            k = s["makes"]["key"]
+            s["makes"]["amount"] = ((by[k].get("prep") or 0) if k in by else 0) + amounts.get(k, 0) or 1
+    manual = [{"key": f"m:{m['id']}", "category": None, "item_id": None, "name": m["text"], "kind": "할 일",
+               "makes": None, "missing": False, "links": [], "deps": []}
+              for m in data.get("manual") or [] if isinstance(m, dict) and isinstance(m.get("id"), str)
+              and isinstance(m.get("text"), str)]
+    ordered = plan_arrange(steps + manual, data.get("order"))
+    for n, s in enumerate(ordered, 1):
+        s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
+    done = {k for k in data.get("done") or [] if isinstance(k, str)}
+    left = [s for s in ordered if s["key"] not in done]
+    plan_id = request.form.get("id", "")
+    response = make_response(render_template(
+        "plan_route.html", **goal_route_build(db, left, {t["key"] for t in targets}), steps=left,
+        done_count=len(ordered) - len(left), title=(request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE,
+        back_url=url_for("plan_view", plan_id=int(plan_id)) if plan_id.isdigit() else url_for("plan_new"),
+        form_data=raw, plan_id=plan_id, open_map=request.form.get("view") == "map", colors=QUEST_MARK_COLORS))
+    save_produce_ends(response, produce_ends())  # 출발 도시를 바꿨으면 생산 계획과 같이 저장
+    return response
+
+
 @app.route("/plan/search")
 def plan_search():
     """담을 목표 찾기 — 이름이 맞는 항목 중 정제 데이터가 있는 것(아이템은 획득처가 판매뿐이어도 담을 수 있다)."""
@@ -1356,7 +1418,7 @@ def ship_build_editor(build: dict | None):
     build가 있으면 저장된 입력 상태를 복원하고, 본인 빌드가 아니면 읽기 전용(복사만)."""
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
-        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", '
+        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", s."선박 스킬", '
         # 주돛·부돛(너도밤나무 기준)은 정제를 다시 적재하기 전엔 칸이 없어 jsonb로 읽는다(없으면 null → 화면은 범위 표시)
         + ", ".join(f"(to_jsonb(s)->>'{c}')::int AS \"{c}\"" for c in ("주세로돛", "부세로돛", "주가로돛", "부가로돛")) + ", "
         'mi.name AS "기본 재질", m."내구도(%)", m."세로돛(%)", m."가로돛(%)" FROM refined.ship s '
@@ -1381,13 +1443,26 @@ def ship_build_editor(build: dict | None):
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
     materials = ship_build_materials(get_db())
+    # 선박 스킬 재료(돛·포문·선박 재료 1·2) — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
+    skill_mat_ids = sorted({m["item_id"] for s in ships for r in (s["선박 스킬"] or []) for m in r.get("필요 재료") or []
+                            if m.get("category") == "shipMaterial"})
+    skill_materials = get_db().execute(
+        'SELECT m.item_id, m.name, m."재료 종류", '
+        "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
+        "AND a.item_id = m.item_id AND a.\"종류\" IN ('레시피 생산', '판매NPC', '변성연금')) AS cash "
+        'FROM refined."shipMaterial" m WHERE m.item_id = ANY(%s)', (skill_mat_ids,)).fetchall()
+    # 스킬 추가 버튼·표의 툴팁 — 선박 스킬 설명 {item_id: 설명}
+    skill_ids = sorted({r["스킬"]["item_id"] for s in ships for r in (s["선박 스킬"] or []) if isinstance(r.get("스킬"), dict)})
+    skill_desc = {r["item_id"]: r["description"] for r in get_db().execute(
+        "SELECT item_id, description FROM items_core WHERE category = 'shipSkill' AND item_id = ANY(%s) "
+        "AND description IS NOT NULL", (skill_ids,))}
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
     user = current_user()
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
-                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
+                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials, skill_desc=skill_desc,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            favorites=get_ship_material_favorites(),
                            dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)
@@ -3636,22 +3711,28 @@ def supplement_quest_stops(head: list[dict], route_stops: list[dict]) -> list[di
     """자동으로 만든 앞 단계(수주·구입, auto 표시) 뒤에 공략 정류지를 잇는다. 공략 단계 번호는 앞 단계 수만큼 민다."""
     k = sum(len(s["steps"]) for s in head)
     head = [{**s, "steps": [{**st, "auto": True} for st in s["steps"]]} for s in head]
-    return head + [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+    rest = [{**s, "steps": [{**st, "no": st["no"] + k} for st in s["steps"]]} for s in route_stops]
+    if head and rest and _place_key(head[-1]) and _place_key(head[-1]) == _place_key(rest[0]) \
+            and head[-1].get("xy") == rest[0].get("xy"):
+        # 같은 곳(의뢰 도시에서 바로 시작하는 공략)이면 한 정류지로 — 수주 단계가 그 정류지 맨 앞에 온다
+        return head[:-1] + [{**rest[0], "steps": head[-1]["steps"] + rest[0]["steps"]}] + rest[1:]
+    return head + rest
 
 
 def accept_quest_head(db: psycopg.Connection, starts: list[dict], route_stops: list[dict]) -> list[dict] | None:
-    """공략 첫 정류지가 의뢰 장소가 아니면 맨 앞에 붙일 "퀘스트 수주" 정류지(공략이 수주 다음부터 적힌 경우).
-    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 None. 의뢰 장소가 여럿이면 공략에서 처음으로
-    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다."""
+    """맨 앞에 붙일 "퀘스트 수주" 정류지 — 공략은 모두 수주 다음 단계부터 적혀 있다(공략의 시작은 항상 수주).
+    첫 정류지가 의뢰 장소이거나 같은 좌표(의뢰 도시 안 건물·내륙)면 그 의뢰 도시. 의뢰 장소가 여럿이면 공략에서 처음으로
+    좌표가 있는 정류지에 항로가 가장 가까운 곳, 그런 정류지가 없으면 장소 없이 후보를 적는다. 의뢰 도시가 없으면 None."""
     if not starts or not route_stops:
         return None
     first = route_stops[0]
-    if not first.get("xy") and _place_key(first) in {(c["category"], c["item_id"]) for c in starts}:
-        return None  # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 수주 단계를 붙인다
     step = {"no": 1, "text": "퀘스트 수주", "notes": [], "refs": []}
     cands = resolve_quest_stops(db, [{"place": c, "label": c["name"], "xy": None, "steps": [step]} for c in starts])
-    if first["map_xy"] and any(c["map_xy"] == first["map_xy"] for c in cands):
-        return None
+    # 의뢰 도시 + 좌표('고어에서 서쪽 … (3193, 4111)')는 도시 밖 바다 지점이라 같은 곳으로 보지 않는다
+    same = [c for c in cands if not first.get("xy") and _place_key(c) == _place_key(first)] \
+        or [c for c in cands if first["map_xy"] and c["map_xy"] == first["map_xy"]]
+    if same:
+        return same[:1]
     target = next((s["map_xy"] for s in route_stops if s["map_xy"]), None)
     located = [c for c in cands if c["map_xy"]]
     if len(cands) == 1:
@@ -3668,7 +3749,7 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
     - "auto": 공략이 없고 의뢰 장소·목적지가 있으면 수주 → 구입 → 전달을 통째로 만든다.
     - "supplement": 공략이 목적지에서 전달만 하는 단순 납품(정류지가 모두 목적지, 구입 안내 없음)이고 두캇으로 살 수
       있는 준비 아이템이 있으면, 공략 앞에 수주 → 구입 단계를 붙인다(전달 단계는 공략 원문 그대로).
-    - "accept": 그 외 공략인데 첫 정류지가 의뢰 장소가 아니면 맨 앞에 수주 정류지를 붙인다(accept_quest_head).
+    - "accept": 그 외 공략은 맨 앞에 의뢰 장소 수주 정류지를 붙인다(accept_quest_head, 의뢰 도시가 없으면 그대로).
     - None: 공략 정류지 그대로."""
     items = quest["준비 아이템"] or []
     dest = quest["목적지"]
@@ -3923,7 +4004,7 @@ def quest_guide(db: psycopg.Connection, item_id: int) -> dict | None:
     """퀘스트 하나의 공략 — {quest, stops(좌표 붙인 정류지), purchases, mode}. 없는 퀘스트면 None.
     공략 동선이 없으면 의뢰 장소·준비 아이템·목적지로 만든 자동 공략, 준비 아이템이 있으면 구입처
     (plan-quest-auto-guide.md). 단순 납품 공략은 앞에 수주·구입 단계를 보충한다."""
-    quest = db.execute('SELECT q.item_id, q.name, q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
+    quest = db.execute('SELECT q.item_id, q.name, q."계열", q."공략", q."의뢰 장소", q."목적지", q."준비 아이템", ic.description '
                        "FROM refined.quest q LEFT JOIN items_core ic ON ic.category = 'quest' AND ic.item_id = q.item_id "
                        "WHERE q.item_id = %s", (item_id,)).fetchone()
     if quest is None:
@@ -5284,6 +5365,15 @@ def quest_route(item_id):
     )
 
 
+def name_quest_steps(stops: list[dict], quest_of) -> None:
+    """수주·보고 줄에 어떤 퀘스트인지 '"계열:이름" 퀘스트 수주'처럼 붙인다. quest_of(단계) = 그 단계의 퀘스트 행.
+    행동 꼬리표는 resolve_quest_stops가 원래 문구로 붙인 뒤라 이름 속 '조사' 등이 꼬리표가 되지 않는다."""
+    for st in (x for s in stops for x in s["steps"]):
+        if st["text"] in ("퀘스트 수주", "퀘스트 보고"):
+            q = quest_of(st)
+            st["text"] = f'"{q["계열"]}:{q["name"]}" {st["text"]}' if q.get("계열") else f'"{q["name"]}" {st["text"]}'
+
+
 def quest_route_data(item_id: int) -> dict | None:
     """퀘스트 하나의 공략 동선 계산 — 화면(quest_route)과 API가 같이 쓴다. 정제 데이터가 없거나 없는 퀘스트면 None."""
     db = get_db()
@@ -5293,6 +5383,7 @@ def quest_route_data(item_id: int) -> dict | None:
     if guide is None:
         return None
     stops = attach_point_maps(db, attach_place_maps(db, guide["stops"]))
+    name_quest_steps(stops, lambda st: guide["quest"])
     return dict(
         quest=guide["quest"],
         stops=stops,
@@ -5427,8 +5518,13 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
     data = goal_guide_data(category, item_id, picks)
     if data is None:
         return None
-    db = get_db()
     steps = data["plan"]["steps"]
+    return dict(data, **goal_route_build(get_db(), steps, {steps[-1]["key"]}))
+
+
+def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[str]) -> dict:
+    """단계 목록(번호 no가 붙은 목표 공략·할 일 계획 단계) → 재료 구입 동선 + 단계 순서대로 이은 정류지·지도.
+    goal_keys의 단계에는 '— 목표'를 붙인다. category가 None인 단계(획득처 끝·직접 쓴 할 일)는 이름만 적는다."""
     cities = get_place_coords(db)
     cache: dict = {}
 
@@ -5488,8 +5584,11 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
             g = quest_guide(db, s["item_id"])
             if g and g["stops"]:
                 guides.append(g)
+                # 여러 퀘스트가 이어지므로 수주·보고 줄에 어떤 퀘스트인지 "계열:이름"을 넣는다
+                named = f"{g['quest']['계열']}:{s['name']}" if g["quest"].get("계열") else s["name"]
                 for qs in with_report_stop(g, None):
-                    raw.append({**qs, "steps": [{**x, "badge": badge, "quest_name": s["name"]} for x in qs["steps"]]})
+                    raw.append({**qs, "steps": [{**x, "badge": badge, "quest_name": s["name"], "quest_label": named}
+                                                for x in qs["steps"]]})
                 continue
             here(_goal_step(f"퀘스트 {s['name']} — 동선 정보가 없어 공략 페이지 참고", badge,
                             [{"category": "quest", "item_id": s["item_id"], "name": s["name"]}]))
@@ -5515,7 +5614,7 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
                 here(_goal_step(text + " · 레시피 책으로 어디서나", badge))
         else:
             ref = [{"category": s["category"], "item_id": s["item_id"], "name": s["name"]}] if s["category"] else None
-            here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s is steps[-1] else ''}", badge, ref))
+            here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s['key'] in goal_keys else ''}", badge, ref))
 
     # 같은 곳 연달아면 한 정류지로, 단계 번호는 처음부터
     merged: list[dict] = []
@@ -5530,11 +5629,13 @@ def goal_route_data(category: str, item_id: int, picks: dict[str, str]) -> dict 
         renumbered = []
         for x in s["steps"]:
             no += 1
-            renumbered.append({**x, "no": no})
+            renumbered.append({**x, "no": no, "sub": None})  # 이어 붙인 번호라 공략의 '1-2.' 가지 번호는 뗀다
         s["steps"] = renumbered
     stops = attach_point_maps(db, attach_place_maps(db, resolve_quest_stops(db, merged)))
+    for st in (x for s in stops for x in s["steps"]):  # 행동 꼬리표는 원래 문구로 붙인 뒤에(퀘스트 이름 속 '조사' 등이 꼬리표가 되지 않게)
+        if st.get("quest_label") and st["text"] in ("퀘스트 수주", "퀘스트 보고"):
+            st["text"] = f'"{st["quest_label"]}" {st["text"]}'
     return dict(
-        data,
         stops=stops,
         step_count=no,
         route_map=build_quest_map(stops),
@@ -5620,6 +5721,7 @@ def quest_combo_data() -> dict | None:
                                                "label": report, "xy": None, "steps": []}])[0]
         seqs = [with_report_stop(g, target) for g in guides]
     stops = attach_point_maps(db, attach_place_maps(db, merge_quest_stops(seqs, sea_distance, QUEST_STOP_PENALTY)))
+    name_quest_steps(stops, lambda st: guides[st["quest"]]["quest"])
     return dict(
         guides=guides,
         back=back,
@@ -6948,6 +7050,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/new", "plan_new", plan_new, None, None),
     ("/plan/<int:plan_id>", "plan_view", plan_view, None, None),
     ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
+    ("/plan/route", "plan_route_page", plan_route_page, ["POST"], None),
     ("/plan/search", "plan_search", plan_search, None, None),
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),

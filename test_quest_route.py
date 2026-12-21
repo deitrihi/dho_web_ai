@@ -56,6 +56,14 @@ class ParseRouteTest(unittest.TestCase):
         stops = parse_route("1. 히혼 , 대화\n※ 이벤트 대화 발생\n2. 낭트 , 대화", [HIHON, NANTES])
         self.assertEqual(stops[0]["steps"][0]["notes"], ["※ 이벤트 대화 발생"])
 
+    def test_sub_numbered_steps(self):
+        # '1-1.', '1-2.'처럼 가지 번호가 붙은 단계도 단계로 읽는다(예전에는 버려져 공략이 2.부터 보였다)
+        stops = parse_route("1-1. 히혼 , 마스터와 대화\n1 - 2) 히혼 , 사무원과 대화\n2. 낭트 , 대화", [HIHON, NANTES])
+        self.assertEqual([s["label"] for s in stops], ["히혼", "낭트"])
+        self.assertEqual([(st["no"], st.get("sub")) for st in stops[0]["steps"]], [(1, 1), (1, 2)])
+        self.assertNotIn("sub", stops[1]["steps"][0])
+        self.assertIsNone(parse_route("3-4개 구입한다", [HIHON]))
+
     def test_request_city(self):
         req = [{"category": "city", "item_id": 1, "name": "리스본"}]
         stop = parse_route("1. 의뢰도시 , 주점주인에게 보고", [], req)[0]
@@ -301,11 +309,23 @@ class QuestMapTest(unittest.TestCase):
         g = self.guide(15898, ["아르긴", "북대서양"])
         self.assertEqual(g["stops"][0]["label"], "세비야")
 
-    def test_no_accept_stop_inside_request_city(self):
-        """모험가라는 상인(16023): 첫 정류지 리스본 주점은 의뢰 도시 리스본 안이라 그대로."""
+    def test_accept_stop_inside_request_city(self):
+        """모험가라는 상인(16023): 첫 정류지 리스본 주점이 의뢰 도시 리스본 안이어도 공략은 수주부터 — 리스본 수주를 앞에 붙인다."""
         g = self.guide(16023, ["리스본 주점"])
-        self.assertIsNone(g["mode"])
-        self.assertEqual(len(g["stops"]), 1)
+        self.assertEqual(g["mode"], "accept")
+        self.assertEqual([s["label"] for s in g["stops"]], ["리스본", "리스본 주점"])
+        self.assertEqual([(st["no"], st["text"]) for st in g["stops"][0]["steps"]], [(1, "퀘스트 수주")])
+        self.assertEqual(g["stops"][1]["steps"][0]["no"], 2)
+
+    def test_supplement_merges_same_place(self):
+        """수주 정류지와 공략 첫 정류지가 같은 곳이면 한 정류지로 묶고 수주가 맨 앞."""
+        city = {"category": "city", "item_id": 1, "name": "세비야"}
+        head = [{"place": city, "label": "세비야", "xy": None, "steps": [{"no": 1, "text": "퀘스트 수주"}]}]
+        route = [{"place": city, "label": "세비야", "xy": None, "steps": [{"no": 1, "text": "대화"}]},
+                 {"place": {**city, "item_id": 2}, "label": "팔마", "xy": None, "steps": [{"no": 2, "text": "전달"}]}]
+        stops = self.w.supplement_quest_stops(head, route)
+        self.assertEqual([[(st["no"], st["text"]) for st in s["steps"]] for s in stops],
+                         [[(1, "퀘스트 수주"), (2, "대화")], [(3, "전달")]])
 
     def test_refresh_quest_route_uses_edited_text(self):
         """수정 화면 저장 때 그 퀘스트 동선을 수정본으로 다시 만든다(트랜잭션 롤백, DB 그대로)."""
@@ -371,8 +391,8 @@ class QuestMapTest(unittest.TestCase):
             self.skipTest("두 퀘스트 공략이 바뀜")
         out = self.w.merge_quest_stops([g["stops"] for g in gs], self.w.sea_distance, self.w.QUEST_STOP_PENALTY)
         self.assertEqual([(s["label"], [(st["quest"], st["no"]) for st in s["steps"]]) for s in out][:4],
-                         [("세비야", [(0, 1)]), ("팔마", [(0, 2)]), ("마르세이유", [(1, 1)]),
-                          ("바르셀로나", [(0, 3), (1, 2)])])
+                         [("세비야", [(0, 1)]), ("팔마", [(0, 2)]), ("마르세이유", [(1, 1), (1, 2)]),
+                          ("바르셀로나", [(0, 3), (1, 3)])])  # 마르세이유 1 = 공략 앞에 붙인 수주
 
     def test_report_stop_returns_to_first_stop_or_report_city(self):
         """돌아가기 = 첫 정류지로 보고 단계 추가(번호는 이어서), 보고 도시 = 그 도시, 의뢰 장소 없으면 그대로."""

@@ -8,6 +8,178 @@
 
 - `templates/base.html` — 상단 메뉴 제목을 "대항해시대 온라인 도우미"로 줄이고, 검색·버튼을 한 묶음으로 감싸 좁은 화면에서도 정렬되게 함
 
+## 2026-12-21 | 0a19f93
+
+- `templates/ship_build.html` — 최종 결과 표 줄바꿈 없앰(재질 드롭다운을 카드 머리로, 필요 선원 열 제외, 글자·여백 축소, 넘치면 가로 스크롤)
+- `claude_logs/ship-final-nowrap.md` — 최종 결과 줄바꿈 작업 기록
+
+## 2026-12-21 | 0b0147d
+
+- `claude_logs/ship-skill-add.md` — 재료 링크·툴팁 병합·배포 기록
+
+## 2026-12-21 | fcfd348
+
+- `templates/ship_build.html`, `dho_webapp.py` — 스킬 추가의 스킬 이름에 스킬 설명 툴팁
+- `claude_logs/ship-skill-add.md` — 스킬 설명 툴팁 기록
+
+## 2026-12-21 | 576b14a
+
+- `templates/ship_build.html` — 허용 계정은 강화 재료 결산의 재료 이름을 재료 상세(새 탭) 링크로
+- `claude_logs/ship-skill-add.md` — 결산 재료 링크 기록
+
+## 2026-12-21 | cc9009b
+
+- `claude_logs/ship-skill-add.md` — 스킬 추가 병합·배포 기록
+
+## 2026-12-21 | 910114c
+
+- `templates/ship_build.html`, `dho_webapp.py` — 강화 위에 스킬 추가 섹션, 고른 스킬 재료를 강화 재료 결산에 합산
+- `plan-ship-skill-add.md`, `checklist-ship-skill-add.md`, `context-notes-ship-skill-add.md`, `claude_logs/ship-skill-add.md` — 스킬 추가 작업 기록
+
+## 2026-12-21 | f082413
+
+- `claude_logs/선박-빌드-페이지.md` — 개조 범위 강화 반영 병합·배포 기록
+
+## 2026-12-21 | a820bea
+
+- `templates/ship_build.html` — 선실·포실 개조 범위와 입력칸을 강화 최종 + N만큼 옮겨 게임 목수 화면과 맞춤
+- `plan-ship-build.md`, `checklist-ship-build.md`, `claude_logs/선박-빌드-페이지.md` — 개조 범위 강화 반영 기록
+
+## 2026-12-21 | b7ab77a
+
+- `claude_logs/선박-빌드-페이지.md` — 강화 뒤 선실·포실 개조 범위 인게임 확인 기록
+
+## 2026-12-21 | 6192d50
+
+- `claude_logs/선박-빌드-페이지.md` — 선실·포실 강화와 개조 범위 조사 기록
+
+## 2026-12-21 | c4250c8
+
+- `claude_logs/선박-빌드-페이지.md` — 적재량과 선실·포실 개조 범위 조사 기록
+
+## 2026-12-21 | c2046a3
+
+- `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 배포 기록
+
+## 2026-12-21 | 6bbfb70
+
+- `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 병합 기록
+
+## 2026-12-21 | 37b80f6
+
+- `templates/ship_build.html` — 수정 전에 상한을 넘겨 저장한 실측 회차의 증가분을 빌드를 열 때 다시 계산
+
+## 2026-12-20 | 0f3d982
+
+- `templates/ship_build.html` — 실측·중간부터 시작 입력을 상한 없는 강화 창 숫자 기준으로, 현재 값에 상한 넘은 강화 창 숫자 표시
+
+## 2026-12-20 | 9d933d7
+
+- `claude_logs/선박-적재-페널티-경계.md` — 적재 페널티 수정 배포 기록
+
+## 2026-12-20 | 0e532de
+
+- `claude_logs/선박-적재-페널티-경계.md` — 적재 페널티 수정 main 병합 기록
+
+## 2026-12-20 | 92c0163
+
+- `templates/ship_build.html` — 적재량 안전 범위 아래 끝을 올림으로(페널티 없는 가장 낮은 값)
+
+## 2026-12-19 | d18a138
+
+- `templates/ship_build.html` — 적재 페널티 단계를 랭크%를 넘은 만큼의 올림으로(21.00% = 1단계)
+
+## 2026-12-19 | 7d77882
+
+- `templates/ship_build.html` — 적재 페널티 5단계 상한을 없애 최저값(25% 초과)에서 6단계가 나오게
+
+## 2026-12-19 | c9c3d42
+
+- `templates/ship_build.html` — 적재 페널티 1단계를 랭크% 초과부터로(랭크 20이면 20% 초과 21% 미만 1단계)
+
+## 2026-12-20 | fe52abf
+
+- `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 chat 배포 기록
+
+## 2026-12-20 | 9004bfa
+
+- `checklist-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 도구 과정 접기 병합 기록
+
+## 2026-12-20 | 5b4b441
+
+- `chat/app/components/tool-steps.tsx`, `chat/app/page.tsx`, `chat/app/globals.css` — 도구 호출을 접힌 진행 표시 한 줄로 묶고, 누르면 호출별 입력·결과를 펼쳐 보이게
+- `plan-chat-tool-steps.md`, `checklist-chat-tool-steps.md`, `context-notes-chat-tool-steps.md`, `claude_logs/chat-tool-steps.md` — 작업 기록
+
+## 2026-12-18 | e32058b
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주 단계 수정 병합·배포 기록
+
+## 2026-12-18 | 1fe5995
+
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주 단계 누락 기록
+
+## 2026-12-18 | 2c31089
+
+- `dho_webapp.py`, `test_quest_route.py` — 공략 첫 정류지가 의뢰 도시(안 건물)여도 맨 앞에 "퀘스트 수주"를 붙여, 연속 퀘스트 한눈에 보기에서 수주 단계가 빠지지 않게
+
+## 2026-12-17 | 8646a1a
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 수정 병합·배포 기록
+
+## 2026-12-17 | eed95a7
+
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 세로 스크롤 두 개 기록
+
+## 2026-12-17 | 8240d3f
+
+- `static/style.css` — 본문 스크롤 상자(.shell-main)를 position:relative로, 할 일 계획 등에서 페이지 세로 스크롤이 두 개 생기던 것 수정
+
+## 2026-12-17 | 909d347
+
+- `checklist-public-mobile.md`, `claude_logs/공개-사이트-모바일.md` — 공개 사이트 휴대폰 화면 main 병합 기록
+
+## 2026-12-17 | 4fc0e6f
+
+- `templates/base.html`, `static/public_theme.css` — 공개 사이트 휴대폰: 위 메뉴 접기, 페이지 전체 스크롤, 터치 입력칸 16px
+- `templates/ship_build.html` — md 미만에서 선박·최종 결과 표를 세로로 돌리고 최종 결과 고정 해제
+- `plan-public-mobile.md`, `checklist-public-mobile.md`, `context-notes-public-mobile.md`, `claude_logs/공개-사이트-모바일.md` — 공개 사이트 휴대폰 화면 계획·기록
+
+## 2026-12-17 | 2ba5219
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 가지 번호·공략 수주 이름 병합·배포 기록
+
+## 2026-12-17 | 4a492fa
+
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 퀘스트 공략 수주 이름 기록
+
+## 2026-12-17 | ee46f8c
+
+- `dho_webapp.py` — 퀘스트 공략·통합 공략에도 수주·보고 줄에 "계열:퀘스트 이름"(name_quest_steps)
+
+## 2026-12-17 | 3aac34f
+
+- `checklist-todo-plan.md`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 공략 가지 번호 단계 기록
+
+## 2026-12-17 | c03cda9
+
+- `quest_route.py`, `templates/_quest_stops.html`, `dho_webapp.py`, `test_quest_route.py` — 공략의 '1-1.', '1-2.' 가지 번호 단계도 읽어 '1-1.'로 표시(한눈에 보기는 이어 붙인 번호)
+
+## 2026-12-17 | 6952a3f
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 수주·보고 퀘스트 이름 병합·배포 기록
+
+## 2026-12-17 | 83e24f9
+
+- `dho_webapp.py` — 목표 공략·할 일 계획 한눈에 보기: 퀘스트 수주·보고 줄에 "계열:퀘스트 이름"(quest_guide에 계열 추가)
+
+## 2026-12-17 | d2fba7e
+
+- `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 한눈에 보기·지도 보기 병합·배포 기록
+
+## 2026-12-17 | 38ac5c8
+
+- `dho_webapp.py`, `templates/plan_route.html`, `templates/plan.html`, `static/plan.js` — 할 일 계획 진행 순서에 한눈에 보기·지도 보기(목표 공략 동선 계산을 goal_route_build로 나눠 같이 씀)
+
 ## 2026-12-17 | fceacb8
 
 - `.env.example` — webapp 로그인·GA 환경변수(SECRET_KEY, GOOGLE_CLIENT_ID/SECRET, ALLOWED_EMAILS, GA_MEASUREMENT_ID) 예시 추가

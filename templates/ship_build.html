@@ -31,8 +31,10 @@
   </div>
 
   <div class="card mt-3 d-none sticky-top shadow-sm" id="ship-final">
-    <div class="card-header">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <h2 class="h5 mb-0">최종 결과</h2>
+      {# 재질 드롭다운은 표 밖 머리 오른쪽에(사용자 2026-12-21, 구분 칸이 넓어져 표가 줄바꿈되던 것) #}
+      <div class="ms-auto" id="ship-final-mat"></div>
     </div>
     <div class="card-body">
       <table class="table table-sm table-bordered text-center mb-0">
@@ -64,7 +66,7 @@
       </div>
     </div>
     <div class="card-body">
-      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(페널티 1~5단계) #}
+      {# 적재량 = 선실 + 포실 + 창고. 랭크당 ±1%까지 페널티 없음, 그 밖으로 5%까지 더(랭크% 초과부터 페널티 1~6단계) #}
       <div class="row g-2">
         <label class="col-auto col-form-label col-form-label-sm load-label text-nowrap" for="ship-load-value">적재량<span id="ship-load-pct"></span></label>
         <div class="col">
@@ -136,6 +138,20 @@
     </div>
   </div>
   </div>
+  </div>
+
+  {# 스킬 추가: 이 선박이 배울 수 있는 선박 스킬(정제 선박의 '선박 스킬', 재료 칸이 빈 스킬은 기본 보유). 고른 스킬의 재료를 보이고 강화 재료 결산에 더한다 #}
+  <div class="card mt-3 d-none" id="ship-skill">
+    <div class="card-header">
+      <h2 class="h5 mb-0">스킬 추가</h2>
+    </div>
+    <div class="card-body">
+      <div class="d-flex flex-wrap gap-1" id="ship-skill-list"></div>
+      <table class="table table-sm align-middle mt-3 mb-0 d-none" id="ship-skill-table">
+        <thead class="table-light"><tr><th style="width: 12rem">스킬</th><th>필요 재료</th></tr></thead>
+        <tbody id="ship-skill-rows"></tbody>
+      </table>
+    </div>
   </div>
 
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
@@ -304,16 +320,43 @@
     /* 강화 재료 결산: 표가 카드 바닥에 닿으므로 마지막 줄 아래 선은 카드 테두리에 맡긴다 */
     #ship-enh-summary tfoot tr:last-child > * { border-bottom-width: 0; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
+    /* 최종 결과(md 이상): 칸 안 줄바꿈 없이 한 줄로(사용자 2026-12-21). 재질 드롭다운은 가장 긴 재질 이름만큼 넓어져
+       구분 칸이 다른 칸 폭을 빼앗으므로 카드 머리로 옮겼고, 글자·여백을 줄인다. 그래도 넘치면 표만 가로로 민다 */
+    @media (min-width: 768px) {
+      #ship-final .card-body { overflow-x: auto; }
+      #ship-final table { font-size: .8125rem; }
+      #ship-final :is(th, td) { white-space: nowrap; padding: .25rem; }
+    }
+    /* 휴대폰(md 미만): 선박·최종 결과 표를 세로로 돌린다 — 원래 줄(기본·상한·강화 최종·현재·표기)이 열, 성능이 행.
+       JS가 그리는 표 구조는 그대로 두고 CSS 그리드로만 바꿔서 재질 선택 등 이벤트가 그대로 산다. 첫 열(성능 이름)은 고정,
+       넘치면 표 안에서 가로로 민다. 최종 결과는 너무 길어 위에 붙이지 않는다(plan-public-mobile.md) */
+    @media (max-width: 767.98px) {
+      #ship-final.sticky-top { position: static; }
+      :is(#ship-selected, #ship-final) table {
+        display: grid; grid-template-rows: repeat(12, auto); grid-auto-flow: column;
+        grid-template-columns: max-content; grid-auto-columns: minmax(min-content, 8rem);
+        overflow-x: auto; font-size: .8125rem; border: solid var(--bs-border-color); border-width: 1px 0 0 1px;
+      }
+      :is(#ship-selected, #ship-final) :is(thead, tbody, tr) { display: contents; }
+      :is(#ship-selected, #ship-final) :is(th, td) { border-style: solid; border-color: var(--bs-border-color); border-width: 0 1px 1px 0 !important; }
+      :is(#ship-selected, #ship-final) thead th { position: sticky; left: 0; z-index: 1; }
+      /* 최종 결과는 필요 선원 열이 없어 한 열에 11칸 */
+      #ship-final table { grid-template-rows: repeat(11, auto); }
+    }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
-  <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
+  {# 결산 재료 이름 링크(획득처를 보러 상세로) — 허용 계정만, 공개 사이트에는 상세가 없다. __c__/0을 분류/item_id로 바꾼다 #}
+  <script id="ship-materials" type="application/json"
+          {% if user_allowed and not public %}data-item-url="{{ url_for('item_detail', category='__c__', item_id=0) }}"{% endif %}>{{ materials | tojson }}</script>
   <script id="ship-material-order" type="application/json">{{ material_order | tojson }}</script>
   <script id="ship-material-favorites" type="application/json"
           data-url="{{ url_for('ship_build_favorites') }}">{{ favorites | tojson }}</script>
   <script id="ship-material-dislikes" type="application/json">{{ dislikes | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
+  <script id="ship-skill-materials" type="application/json">{{ skill_materials | tojson }}</script>
+  <script id="ship-skill-desc" type="application/json">{{ skill_desc | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
@@ -324,6 +367,8 @@
       const dataEl = document.getElementById("ship-data");
       const ships = JSON.parse(dataEl.textContent);
       const STATS = ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고"];
+      // 최종 결과 표의 열 — 필요 선원은 강화로 바뀌지 않아 뺀다(사용자 2026-12-21)
+      const FINAL_STATS = STATS.filter((k) => k !== "필요 선원");
       const size = document.getElementById("ship-filter-size");
       const drive = document.getElementById("ship-filter-drive");
       const name = document.getElementById("ship-filter-name");
@@ -357,7 +402,7 @@
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
         // 첫 칸 머리: 선박 카드는 '기본 재질', 최종 결과는 재질을 바꿀 수 있어 '구분'(사용자)
-        const head = (first = "기본 재질") => [first, ...STATS].map((k) => {
+        const head = (first = "기본 재질", stats = STATS) => [first, ...stats].map((k) => {
           const th = document.createElement("th");
           th.textContent = k;
           return th;
@@ -375,9 +420,11 @@
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
         selected = s;
         fillForms();
-        document.getElementById("ship-final-head").replaceChildren(...head("구분"));
+        document.getElementById("ship-final-head").replaceChildren(...head("구분", FINAL_STATS));
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
+        chosenSkills = [];
+        renderSkills();
         resetEnh();
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
@@ -498,10 +545,12 @@
           extra[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
           raw[k] = g + sum;
         }
+        // 개조 범위는 강화 최종 + N만큼 옮겨 보인다(사용자 2026-12-21). rooms를 아래 startValue가 쓰므로 먼저 계산한다
+        renderRooms(Number(loadInput.value) || 0, extra);
         // 아랫줄: 성능별 강화 상한(그레이드만큼 오른 값, + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
         const limitRow = document.getElementById("ship-final-limit");
         // 그레이드로 오른 상한은 조타 숙련도가 최대일 때만 열린다(인벤 2024 조선 가이드, 인게임 3G 비교)
-        limitRow.replaceChildren(cell("강화 상한 (조타 숙련도 최대)"), ...STATS.map((k) => cell(limit[k])));
+        limitRow.replaceChildren(cell("강화 상한 (조타 숙련도 최대)"), ...FINAL_STATS.map((k) => cell(limit[k])));
         limitRow.classList.toggle("d-none", !STATS.some((k) => limit[k] != null));
         document.getElementById("ship-grade-bonus").textContent =
           STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
@@ -532,7 +581,8 @@
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
         // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N.
         // 적재 페널티가 있으면 강화와 따로 '339 - 25 + 185'처럼 보인다(사용자)
-        document.getElementById("ship-final-values").replaceChildren(materialCell(mat), ...STATS.map((k) => {
+        document.getElementById("ship-final-mat").replaceChildren(materialSelect(mat));
+        document.getElementById("ship-final-values").replaceChildren(cell("시작 값 + 강화"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, raw);
           if (value == null) return cell(value);
           const td = cell(rangeText(value)), diff = value.map((v) => v - s[k]);
@@ -547,7 +597,7 @@
         // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼.
         // 그 아래에 인게임처럼 채움 막대(+ N / 강화 상한, 깎이면 빨강)를 두고, 상한 없이 더한 강화(raw)가
         // 상한에 닿은 순간부터 넘친 만큼 바탕을 진하게 한다(사용자: 어느 성능이 닿았고 얼마나 넘쳐 줄여도 되는지 한눈에)
-        document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
+        document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, extra), td = cell(value && rangeText(value));
           if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
           if (value == null || !limit[k]) return td;
@@ -582,17 +632,26 @@
         // '1856 (140 / 285)' = 값 (실측 + N / 강화 최종 + N), 아래 막대는 실측(진한)과 다음 회차 기대치(옅은)를 강화 최종 + N에 대해, 그 아래 '다음 +60'
         const doneCount = [...enhList.children].filter((r) => r.dataset.done).length;
         const cur = plusOf(sumUpTo(doneCount));
+        // 강화 창에 보이는 내부 수치(상한 없이 쌓인 값). 상한을 넘은 성능은 다음 실측을 이 숫자에 이어 적으므로 함께 보인다(사용자 2026-12-20)
+        const curRaw = plusOf(sumUpTo(doneCount), false);
         // 다음 회차(완료 안 한 첫 회차) 재료가 이번에 올려야 할 양 = 그 회차까지 넣었을 때의 + N − 지금 + N(기대값 기준)
         const nextRow = enhList.children[doneCount], nextRange = nextRow ? rowRange(nextRow) : {};
         const nextPlus = nextRow ? plusOf(sumUpTo(doneCount + 1)) : cur;
         document.getElementById("ship-final-current").replaceChildren(
-          cell(startCount() + doneCount ? `현재 값 (${startCount() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...STATS.map((k) => {
+          cell(startCount() + doneCount ? `현재 값 (${startCount() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...FINAL_STATS.map((k) => {
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
             const got = cur[k] || 0, goal = extra[k] || 0, next = nextPlus[k] - got;
             if (value == null || (!got && !goal)) return td;
             td.append(` (${got} / ${goal})`);
+            if (curRaw[k] > got) {
+              const line = document.createElement("div");
+              line.className = "small text-body-secondary";
+              line.textContent = `강화 창 ${signed(curRaw[k])}`;
+              line.title = `강화 창에는 상한을 넘은 ${signed(curRaw[k])}까지 쌓여 있고, 적용되는 값은 ${signed(got)}이에요`;
+              td.append(line);
+            }
             if (goal > 0) {
               const track = document.createElement("div"), fill = document.createElement("div");
               track.className = "enh-bar";
@@ -613,7 +672,7 @@
             }
             return td;
           }));
-        document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
+        document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, extra, true);
           // 페널티로 0 아래가 되면 0에서 멈춘다
           return cell(value == null ? value
@@ -624,7 +683,8 @@
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
       // 칸 이름은 묶음 첫 줄에만 한 번(rowspan). 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다.
       // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 아래 비용 줄은 빌더에서 하는 회차의 허가증·두캇
-      const SUMMARY_KINDS = ["돛", "포문", "일반", "재질"];
+      // 스킬 추가에서 고른 스킬의 재료도 더한다(남음 쪽). 스킬 재료에는 선체 재료나 선박 재료가 아닌 아이템(기타)도 있다
+      const SUMMARY_KINDS = ["돛", "포문", "일반", "재질", "선체", "기타"];
       function renderSummary() {
         const counts = new Map();
         let total = 0, first = null, last = null;
@@ -645,8 +705,15 @@
             last = i;
           }
         });
+        const enhTotal = total;
+        for (const m of chosenSkills.flatMap((key) => skillMats(skillByKey.get(key)))) {
+          const c = counts.get(m) || {all: 0, done: 0, order: counts.size};
+          c.all++;
+          counts.set(m, c);
+          total++;
+        }
         const doneN = [...counts.values()].reduce((a, c) => a + c.done, 0), anyDone = doneN > 0;
-        const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "일반");
+        const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "기타");
         const rows = [...counts.entries()].sort(([a, x], [b, y]) =>
           SUMMARY_KINDS.indexOf(kind(a)) - SUMMARY_KINDS.indexOf(kind(b)) || y.all - x.all || x.order - y.order);
         const nums = anyDone ? ["전체", "완료", "남음"] : ["개수"], cols = 2 + nums.length;
@@ -679,7 +746,16 @@
             tr.append(k);
             if (i) tr.classList.add("border-top");
           }
-          const name = td(m.name);
+          const name = td(matUrl ? "" : m.name);
+          // 허용 계정: 재료 상세(획득처)로 가는 링크. 빌드 화면을 잃지 않게 새 탭으로
+          if (matUrl && m.item_id != null) {
+            const a = document.createElement("a");
+            a.href = matUrl.replace(/__c__\/0$/, `${m.category || "shipMaterial"}/${m.item_id}`);
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.textContent = m.name;
+            name.append(a);
+          } else if (matUrl) name.textContent = m.name;
           if (m.cash) {
             const badge = document.createElement("span");
             badge.className = "badge text-bg-warning ms-1";
@@ -740,15 +816,78 @@
         }
         document.getElementById("ship-enh-summary-foot").replaceChildren(...foot);
         const from = off + first + 1, to = off + last + 1;
-        document.getElementById("ship-enh-summary-info").textContent =
-          total ? `${from === to ? `강화 ${from}` : `강화 ${from}~${to}`} · 재료 ${total}개` : "";
+        document.getElementById("ship-enh-summary-info").textContent = [
+          enhTotal ? (from === to ? `강화 ${from}` : `강화 ${from}~${to}`) : "",
+          chosenSkills.length ? `스킬 ${chosenSkills.length}개` : "", total ? `재료 ${total}개` : "",
+        ].filter(Boolean).join(" · ");
         document.getElementById("ship-enh-summary").classList.remove("d-none");
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
       const materials = JSON.parse(document.getElementById("ship-materials").textContent);
+      const matUrl = document.getElementById("ship-materials").dataset.itemUrl;
       const matById = new Map(materials.map((m) => [String(m.item_id), m]));
       const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
         .map((b) => [b.item_id, b]));
+      // ── 스킬 추가 ──
+      // 선박의 '선박 스킬' [{스킬: {item_id, name} | 글자, 필요 재료: [{category, item_id, name}]}]. 재료가 없으면 기본 보유 스킬
+      // 결산에서 같은 재료가 한 줄로 합쳐지도록 재료는 강화 재료(matById) → 스킬 재료 → 그 밖(이름만) 순으로 같은 객체를 쓴다
+      const skillMatById = new Map(JSON.parse(document.getElementById("ship-skill-materials").textContent)
+        .map((m) => [String(m.item_id), m]));
+      const otherMats = new Map();
+      const skillMat = (ref) => {
+        const id = String(ref.item_id);
+        if (ref.category === "shipMaterial" && (matById.has(id) || skillMatById.has(id))) return matById.get(id) || skillMatById.get(id);
+        const key = `${ref.category}:${id}`;
+        if (!otherMats.has(key)) otherMats.set(key, {name: ref.name, category: ref.category, item_id: ref.item_id});
+        return otherMats.get(key);
+      };
+      const skillMats = (row) => (row ? row["필요 재료"] || [] : []).map(skillMat);
+      const skillName = (row) => (row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].name : row["스킬"]) || "";
+      // 스킬 설명(items_core) — 스킬 버튼·배지·표의 스킬 이름에 툴팁으로
+      const skillDesc = JSON.parse(document.getElementById("ship-skill-desc").textContent);
+      const skillTip = (row) => skillDesc[skillKey(row)] || "";
+      const skillKey = (row) => String(row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].item_id : row["스킬"]);
+      let skillByKey = new Map(), chosenSkills = [];  // 고른 스킬 키(스킬 item_id), 고른 순서
+      // 스킬 버튼: 기본 보유는 눌리지 않는 회색 배지, 배울 수 있는 스킬은 켜고 끄는 버튼. 고른 스킬은 아래 표에 재료와 함께
+      function renderSkills() {
+        const rows = selected["선박 스킬"] || [];
+        skillByKey = new Map(rows.filter((r) => (r["필요 재료"] || []).length).map((r) => [skillKey(r), r]));
+        chosenSkills = chosenSkills.filter((k) => skillByKey.has(k));
+        document.getElementById("ship-skill-list").replaceChildren(...rows.map((r) => {
+          const key = skillKey(r), learn = skillByKey.has(key);
+          if (!learn) {
+            const span = document.createElement("span");
+            span.className = "badge text-bg-light border align-self-center";
+            span.textContent = `${skillName(r)} (기본)`;
+            span.title = skillTip(r);
+            return span;
+          }
+          const btn = document.createElement("button"), on = chosenSkills.includes(key);
+          btn.type = "button";
+          btn.className = `btn btn-sm ${on ? "btn-primary" : "btn-outline-primary"}`;
+          btn.setAttribute("aria-pressed", on);
+          btn.textContent = skillName(r);
+          btn.title = skillTip(r);
+          btn.addEventListener("click", () => {
+            chosenSkills = on ? chosenSkills.filter((k) => k !== key) : [...chosenSkills, key];
+            renderSkills();
+            renderSummary();
+          });
+          return btn;
+        }));
+        if (!rows.length) document.getElementById("ship-skill-list").textContent = "이 선박은 스킬 정보가 없어요.";
+        document.getElementById("ship-skill-rows").replaceChildren(...chosenSkills.map((key) => {
+          const r = skillByKey.get(key), tr = document.createElement("tr");
+          const name = document.createElement("td"), mats = document.createElement("td");
+          name.textContent = skillName(r);
+          name.title = skillTip(r);
+          mats.textContent = skillMats(r).map((m) => (m["재료 종류"] ? `${m.name} (${m["재료 종류"]})` : m.name)).join(", ");
+          tr.append(name, mats);
+          return tr;
+        }));
+        document.getElementById("ship-skill-table").classList.toggle("d-none", !chosenSkills.length);
+        document.getElementById("ship-skill").classList.remove("d-none");
+      }
       // [칸 이름, 순서 목록 키] — 칸별 재료 순서는 설정(/settings/ship-build)에서 정한다(일반 칸은 일반·재질 재료)
       const ENH_SLOTS = [["돛", "돛"], ["포문", "포문"], ["일반 1", "일반"], ["일반 2", "일반"]];
       const materialOrder = JSON.parse(document.getElementById("ship-material-order").textContent);
@@ -1077,7 +1216,7 @@
       }
       // 입력 칸: 이미 한 강화 횟수, 적용 재질(재질 재료를 넣었으면), 성능마다 게임 강화 창의 누적 + N
       function openStart() {
-        const base0 = plusOf({}), limit = gradeLimit(selected["강화 상한"] || {});
+        const base0 = plusOf({}, false), limit = gradeLimit(selected["강화 상한"] || {});
         const stats = ENTRY_STATS.filter((k) => selected[k] != null);
         const form = document.createElement("form");
         const head = document.createElement("div");
@@ -1133,9 +1272,9 @@
           const note = document.createElement("span");
           note.className = "text-body-secondary";
           const show = () => {
+            // 강화 창 숫자는 상한을 넘을 수 있다(사용자 2026-12-20). 넘으면 실제로 적용되는 값을 함께 보인다
             const v = Number(input.value), over = limit[k] != null && v > limit[k];
-            note.textContent = `재료분 ${signed(v - base0[k])}${limit[k] != null ? ` · 상한 ${limit[k]}` : ""}`;
-            note.classList.toggle("text-danger", over);
+            note.textContent = `재료분 ${signed(v - base0[k])}${limit[k] != null ? ` · 상한 ${limit[k]}` : ""}${over ? ` · 적용 ${limit[k]}` : ""}`;
           };
           input.addEventListener("input", () => { show(); warn.textContent = ""; });
           show();
@@ -1196,13 +1335,11 @@
       const openMatSlots = () => [...enhList.children].filter((r) => !r.dataset.done)
         .flatMap((r) => [...r.querySelectorAll('.enh-select[data-slot="일반"]')])
         .filter((sel) => isMatItem(matById.get(sel.value)));
-      // 최종 결과 첫 칸: 재질 드롭다운(사용자 2026-12-16). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
+      // 최종 결과 머리의 재질 드롭다운(사용자 2026-12-16, 2026-12-21 첫 칸에서 머리로). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
       // 없으면 '선택 없음' 자리에 지금 적용되는 재질(선박 기본 재질, 완료 회차·앞 회차 묶음의 재질)을 보인다
-      function materialCell(mat) {
-        const td = document.createElement("td");
+      function materialSelect(mat) {
         const sel = document.createElement("select");
         sel.className = "form-select form-select-sm ship-final-mat";
-        sel.style.minWidth = "12rem";
         sel.setAttribute("aria-label", "재질 바꾸기");
         sel.title = "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요";
         sel.dataset.slot = "일반";
@@ -1214,8 +1351,7 @@
         fillMaterials(sel);
         sel.value = placed.length ? placed[placed.length - 1].value : "";
         sel.addEventListener("change", () => changeMaterial(sel.value));
-        td.append(sel);
-        return td;
+        return sel;
       }
       // 재질을 바꾼다(사용자): 완료하지 않은 회차에 재질 재료가 있으면 그 칸들을 바꾸고(빼기면 비우고),
       // 없으면 완료하지 않은 첫 회차의 일반 1에 넣는다(모든 회차가 완료면 회차를 하나 늘린다). 강화 칸에서 고른 것과 같은 처리
@@ -1255,14 +1391,15 @@
         });
         return sum;
       }
-      // 재료 합에 대한 게임 강화 창의 + N(형식 누적 + 그레이드 보너스 + 재료 − 적재 페널티, 상한까지) — renderFinal의 extra와 같은 식
-      function plusOf(matSum) {
+      // 재료 합에 대한 + N(형식 누적 + 그레이드 보너스 + 재료 − 적재 페널티). 기본은 상한까지 적용되는 값(renderFinal의 extra와 같은 식),
+      // capped = false면 게임 강화 창에 보이는 내부 수치(상한 없이 쌓인 값, renderFinal의 raw와 같은 식. 사용자 2026-12-20: 강화치 190·상한 157이면 창에는 190)
+      function plusOf(matSum, capped = true) {
         const limit = gradeLimit(selected["강화 상한"] || {}), bonus = gradeBonus(), gradeExtra = extraBonus(), out = {};
         for (const k of STATS) {
           const pen = (PENALTY_PER_LEVEL[k] || 0) * penaltyLevel;
           const sum = (gradeExtra[k] || 0) + (matSum[k] || 0) - pen, g = bonus[k] || 0;
           const gradeIn = limit[k] != null ? Math.min(g, limit[k]) : g;
-          out[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
+          out[k] = !capped ? g + sum : gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
         }
         return out;
       }
@@ -1315,7 +1452,8 @@
         const box = row.querySelector(".enh-actual");
         if (!stats.length) { box.textContent = "이 회차에 재료가 없어요. 재료를 넣은 뒤 완료해 주세요."; box.className = "col-12 small enh-actual text-danger"; return; }
         box.className = "col-12 small enh-actual";
-        const prev = plusOf(sumUpTo(i)), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))});
+        // 강화 창 숫자는 상한을 넘어도 계속 쌓이므로(사용자 2026-12-20) 직전 값·기대값도 상한 없이 계산한다
+        const prev = plusOf(sumUpTo(i), false), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))}, false);
         const limit = gradeLimit(selected["강화 상한"] || {});
         const form = document.createElement("form");
         const head = document.createElement("div");
@@ -1340,10 +1478,11 @@
           const note = document.createElement("span");
           note.className = "text-body-secondary";
           const show = () => {
-            const d = Number(input.value) - prev[k], [lo, hi] = range[k];
-            const capped = limit[k] != null && Number(input.value) >= limit[k];
-            note.textContent = `이번 회차 ${signed(d)} · 범위 ${signed(lo)}~${signed(hi)}${capped ? " · 상한" : ""}`;
-            note.classList.toggle("text-danger", !capped && (d < lo || d > hi));
+            const v = Number(input.value), d = v - prev[k], [lo, hi] = range[k];
+            // 상한을 넘으면 실제로 적용되는 값을 함께 보인다
+            const over = limit[k] != null && v > limit[k];
+            note.textContent = `이번 회차 ${signed(d)} · 범위 ${signed(lo)}~${signed(hi)}${over ? ` · 적용 ${limit[k]}(상한)` : ""}`;
+            note.classList.toggle("text-danger", d < lo || d > hi);
           };
           input.addEventListener("input", () => { show(); ok.textContent = "완료"; warn.textContent = ""; });
           show();
@@ -1369,8 +1508,7 @@
             if (inputs[k].value === "") { warn.textContent = `${k} 칸이 비어 있어요.`; return; }
             seen[k] = Number(inputs[k].value);
             gain[k] = seen[k] - prev[k];
-            const capped = limit[k] != null && seen[k] >= limit[k];
-            if (!capped && (gain[k] < range[k][0] || gain[k] > range[k][1])) out.push(k);
+            if (gain[k] < range[k][0] || gain[k] > range[k][1]) out.push(k);
           }
           // 범위 밖이면 한 번 알리고, 다시 누르면 그대로 기록한다(재료 범위 자료가 틀렸을 수도 있어서)
           if (out.length && ok.textContent !== "그래도 완료") {
@@ -1553,21 +1691,22 @@
       document.getElementById("ship-enh-add").addEventListener("click", () => { addEnh(); renderFinal(); });
       document.getElementById("ship-enh-reset-count").addEventListener("click", () => { resetEnh(true); renderFinal(); });
       // 적재 변경: 기본 적재량(선실+포실+창고) 기준 ±(랭크)%는 페널티 없음, ±(랭크+5)%까지 변경 가능.
-      // 랭크 범위를 넘은 만큼 1%마다 페널티 1단계(1% 미만은 없음, 1% 이상 2% 미만 1단계 …). 경계 값은 내림
+      // 랭크%를 넘은 만큼을 올림한 값이 페널티 단계(사용자 2026-12-19: 랭크 20이면 20% 초과 21% 이하 1단계). 변경 범위 끝값은 내림.
+      // 페널티 없는 범위의 아래 끝은 올림(사용자 2026-12-20 인게임: 기본 1139면 912 없음, 911 1단계)
       const rankSel = document.getElementById("ship-load-rank");
       const loadInput = document.getElementById("ship-load-value");
       const loadBase = () => ["선실", "포실", "창고"].reduce((sum, k) => sum + (selected[k] || 0), 0);
       function loadBounds() {
         const L = loadBase(), r = Number(rankSel.value);
-        return {L, r, min: Math.floor(L * (100 - r - 5) / 100), safeMin: Math.floor(L * (100 - r) / 100),
+        return {L, r, min: Math.floor(L * (100 - r - 5) / 100), safeMin: Math.floor((L * (100 - r) + 99) / 100),
                 safeMax: Math.floor(L * (100 + r) / 100), max: Math.floor(L * (100 + r + 5) / 100)};
       }
       const cabinInput = document.getElementById("ship-cabin-value");
       const gunInput = document.getElementById("ship-gun-value");
       function resetLoad() {
         loadInput.value = loadBase();
-        cabinInput.value = selected["선실"] || 0;
-        gunInput.value = selected["포실"] || 0;
+        cabinInput.value = (selected["선실"] || 0) + roomShift["선실"];
+        gunInput.value = (selected["포실"] || 0) + roomShift["포실"];
         renderLoad();
       }
       // 범위 숫자: 숫자는 누르면 그 값을 넣는 링크, 기호는 글자. 지금 값과 같은 숫자는 굵게
@@ -1609,16 +1748,23 @@
       let capPct = 100;  // 용량 %(소수점 버림)
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원의 120%(내림) 이상(단, 기본 선실보다 높이진 않음). 창고 = 적재량 − 선실 − 포실(0 미만 불가)
-      function renderRooms(total) {
+      // 게임 목수 화면은 이 범위의 양 끝과 지금 값에 선실·포실 강화(+ N)를 더해 보인다(사용자 2026-12-21 특제 나폴리탄 갤리: 선실 245 +6 → 128~373, 포실 110 +50 → 105~215).
+      // 입력칸·범위 숫자는 강화 최종 + N(shift)을 더한 게임 숫자, rooms와 저장 값은 강화 전 숫자
+      let roomShift = {"선실": 0, "포실": 0};
+      function renderRooms(total, shift = roomShift) {
         const c0 = selected["선실"] || 0, g0 = selected["포실"] || 0;
         const cMin = Math.min(c0, Math.max(Math.floor(c0 / 2), Math.floor((selected["필요 선원"] || 0) * 12 / 10))), cMax = Math.floor(c0 * 3 / 2);
         const gMin = Math.floor(g0 / 2), gMax = Math.floor(g0 * 3 / 2);
-        const cabin = clamp(cabinInput.value, cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
-        const gun = clamp(gunInput.value, gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
-        cabinInput.value = cabin;
-        gunInput.value = gun;
-        renderMarks("ship-cabin-range", cabinInput, [cMin, "›", c0, "‹", cMax]);
-        renderMarks("ship-gun-range", gunInput, [gMin, "›", g0, "‹", gMax]);
+        // 입력칸은 지난번 shift를 더한 숫자라 그만큼 빼서 강화 전 숫자로 되돌린다
+        const toBase = (input, k) => input.value === "" ? "" : Number(input.value) - roomShift[k];
+        const cabin = clamp(toBase(cabinInput, "선실"), cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
+        const gun = clamp(toBase(gunInput, "포실"), gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
+        const sc = shift["선실"] || 0, sg = shift["포실"] || 0;
+        roomShift = {"선실": sc, "포실": sg};
+        cabinInput.value = cabin + sc;
+        gunInput.value = gun + sg;
+        renderMarks("ship-cabin-range", cabinInput, [cMin + sc, "›", c0 + sc, "‹", cMax + sc]);
+        renderMarks("ship-gun-range", gunInput, [gMin + sg, "›", g0 + sg, "‹", gMax + sg]);
         rooms = {"선실": cabin, "포실": gun, "창고": total - cabin - gun};
       }
       function renderLoad() {
@@ -1634,14 +1780,15 @@
         pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
         pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
-        // 랭크 범위를 넘은 정도: 0% 이상 1% 미만 페널티 없음, 1% 이상 2% 미만 1단계 … 5% 이상 5단계.
-        // 소수 오차 없이 비교하려고 |변경량|×100 ≥ L×(랭크+k)를 정수로 센다
+        // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 이하 1단계, 21% 초과 22% 이하 2단계 … 25% 초과 6단계.
+        // 최저값은 내림이라 25%를 조금 넘을 수 있고 게임은 6단계를 준다(사용자 2026-12-19: 특제 나폴리안 갤리 547 = 6단계, 548 = 5단계)
+        // 소수 오차 없이 비교하려고 |변경량|×100과 L×(랭크+k)를 정수로 비교한다
+        const d = Math.abs(v - L) * 100;
         let level = 0;
-        while (level < 5 && Math.abs(v - L) * 100 >= L * (r + level + 1)) level++;
+        while (d > L * (r + level)) level++;
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
         capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;
-        renderRooms(v);
         renderFinal();
       }
       // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
@@ -1678,8 +1825,9 @@
       function buildState() {
         return {
           ship_id: selected.item_id, rank: Number(rankSel.value), load: Number(loadInput.value),
-          cabin: Number(cabinInput.value), gun: Number(gunInput.value),
+          cabin: rooms["선실"], gun: rooms["포실"],  // 강화 전 숫자(입력칸은 강화 최종 + N을 더한 게임 숫자)
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
+          skills: chosenSkills,  // 스킬 추가에서 고른 스킬(스킬 item_id 글자)
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
           rec_goals: [...recGoal],
@@ -1704,6 +1852,8 @@
         levelSel.value = d.grade_level || "";
         updateBonusSlots();
         bonusSels.forEach((sel, i) => { if (!sel.disabled) sel.value = (d.bonuses || [])[i] || ""; });
+        chosenSkills = Array.isArray(d.skills) ? d.skills.map(String) : [];
+        renderSkills();  // 지금 선박에 없는 스킬은 버린다
         enhList.replaceChildren();
         const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
         const st = d.enh_start;
@@ -1733,9 +1883,30 @@
         if (document.querySelector(".ship-enh-rec")) (d.rec_goals || []).forEach((m) => { if (m in REC_MODES) setGoal(m, true); });
         rankSel.value = d.rank || 20;
         loadInput.value = d.load ?? "";
-        cabinInput.value = d.cabin ?? "";
-        gunInput.value = d.gun ?? "";
+        cabinInput.value = d.cabin == null ? "" : d.cabin + roomShift["선실"];
+        gunInput.value = d.gun == null ? "" : d.gun + roomShift["포실"];
         renderLoad();
+        fixCappedGains();
+      }
+      // 2026-12-20 전에는 실측 직전 값을 상한까지로 계산해서, 상한을 넘긴 다음 회차의 증가분(gain)이 크게 저장됐다(사용자: 열 때 자동으로 고치기).
+      // 그 회차는 저장된 직전 값(seen − gain)이 지금의 상한까지 값과 같고 상한 없는 값은 그보다 크다. 그 성능만 상한 없는 직전 값으로 다시 계산한다.
+      // 앞 회차부터 차례로 고쳐야 뒤 회차의 직전 값이 맞다. 다시 저장하면 고친 값이 남는다
+      function fixCappedGains() {
+        const limit = gradeLimit(selected["강화 상한"] || {});
+        let changed = false;
+        [...enhList.children].forEach((row, i) => {
+          if (!row.dataset.done) return;
+          const capped = plusOf(sumUpTo(i)), raw = plusOf(sumUpTo(i), false), gain = {...row.actualGain};
+          let fixed = false;
+          for (const k of Object.keys(gain)) {
+            if (limit[k] == null || !(k in row.actualSeen) || raw[k] <= capped[k]) continue;
+            if (row.actualSeen[k] - gain[k] !== capped[k]) continue;
+            gain[k] = row.actualSeen[k] - raw[k];
+            fixed = true;
+          }
+          if (fixed) { setDone(row, row.actualSeen, gain); changed = true; }
+        });
+        if (changed) renderFinal();
       }
       const savedEl = document.getElementById("ship-build-saved");
       let buildId = savedEl ? Number(savedEl.dataset.id) : null;

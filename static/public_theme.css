@@ -88,3 +88,14 @@ body.public-theme{
 .public-theme .tone-7 .feature-icon{color:#ff9ab8}.public-theme .tone-8 .feature-icon{color:#b6f07a}
 @media (max-width:700px){.public-theme .hero{min-height:400px}.public-theme .hero-art{top:auto;height:52%}.public-theme .hero-text{max-width:none}}
 @media (prefers-reduced-motion:reduce){.public-theme .feature{transition:none}}
+
+/* 휴대폰·태블릿(lg 미만) — plan-public-mobile.md. 데스크톱은 그대로 둔다 */
+.public-theme .navbar-toggler{border-color:rgba(92,200,255,.35)}
+@media (max-width:991.98px){
+  /* 화면 높이에 고정된 안쪽 상자 대신 보통 페이지처럼 스크롤 — 주소창이 줄어들고 맨 아래가 브라우저 바에 가리지 않는다 */
+  body.public-theme.vh-100{height:auto!important;min-height:100dvh}
+  .public-theme .shell-row.overflow-hidden,.public-theme .shell-main.overflow-auto{overflow:visible!important}
+}
+@media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
+/* 터치 화면에서는 입력칸 글자를 16px로 — 아이폰이 칸을 누를 때마다 화면을 확대하지 않게 */
+@media (pointer:coarse){.public-theme :is(.form-control,.form-select){font-size:16px}}

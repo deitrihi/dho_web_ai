@@ -5,7 +5,7 @@
 연속으로 같은 장소에서 하는 단계는 정류지 하나로 묶는다.
 
 정류지: {"place": {category, item_id, name} | None, "label": 원문 장소 글자, "xy": {x, y} | None,
-         "steps": [{"no": 원래 번호, "text": 행동, "notes": [다음 줄 보충 설명]}]}
+         "steps": [{"no": 원래 번호, "sub": '1-2.'의 뒤 번호(있을 때만), "text": 행동, "notes": [다음 줄 보충 설명]}]}
 - xy는 바다 지점(해역·도시 단계나 장소를 못 정한 단계 — 도시는 '도시에서 본 어느 지점')의 공략 좌표 '× x, y'(웹앱 수정본은 'x:5680, y:4285'도)와
   글 속 좌표('(12950, 6055 근처)', '좌표 3123,3878 부근' 등 — _coord)만 남긴다.
   단계 줄에 없으면 그 아래 보충 줄의 첫 좌표를 쓴다(도시는 단계가 하나인 정류지만).
@@ -21,7 +21,7 @@ from psycopg.rows import tuple_row
 PLACE_TABLES = ("city", "field", "sea", "dungeon", "privateFarm")
 REQUEST_WORDS = {"의뢰도시", "의뢰 도시", "각 의뢰도시", "각 의뢰 도시"}
 
-_STEP = re.compile(r"^\s*(\d+)\s*[.)]\s*(.*)$")
+_STEP = re.compile(r"^\s*(\d+)(?:\s*-\s*(\d+))?\s*[.)]\s*(.*)$")  # '1-1.'처럼 가지 번호가 붙은 단계도
 _COORD = re.compile(r"×\s*(\d+),\s*(\d+)|(?<![A-Za-z])x\s*[:：]\s*(\d+)\s*,\s*y\s*[:：]\s*(\d+)", re.I)
 _NOISE = [
     _COORD,
@@ -121,7 +121,7 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
                 if _clean(line):
                     last_step["notes"].append(_clean(line))
             continue
-        body = m.group(2)
+        body = m.group(3)
         cxy = _coord(body)
         place, label, action = _place_of(_clean(body), by_name)
         if label in REQUEST_WORDS:
@@ -132,6 +132,8 @@ def parse_route(text: str | None, places: list[dict], request: list[dict] | None
         # 좌표는 바다 지점에만 — 장소 미상·해역, 그리고 도시('고어에서 정서쪽 … (좌표 3193, 4111)' = 도시에서 본 바다 지점)
         xy = cxy if place is None or place["category"] in ("sea", "city") else None
         step = {"no": int(m.group(1)), "text": action, "notes": []}
+        if m.group(2):
+            step["sub"] = int(m.group(2))  # '1-1.'의 뒤 번호 — 화면에 '1-1.'로 보인다
         prev = stops[-1] if stops else None
         # '출항 후 …', '항구 출항하자마자 …'처럼 장소 없이 출항을 말하면 바로 앞 도시에서 나온 직후 지점.
         # 좌표가 있으면 그 바다 지점(place 없음), 없으면 그 도시 위치.
