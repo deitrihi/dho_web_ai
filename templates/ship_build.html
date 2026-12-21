@@ -513,6 +513,8 @@
           extra[k] = gradeIn + (limit[k] != null ? Math.min(sum, limit[k] - gradeIn) : sum);
           raw[k] = g + sum;
         }
+        // 개조 범위는 강화 최종 + N만큼 옮겨 보인다(사용자 2026-12-21). rooms를 아래 startValue가 쓰므로 먼저 계산한다
+        renderRooms(Number(loadInput.value) || 0, extra);
         // 아랫줄: 성능별 강화 상한(그레이드만큼 오른 값, + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
         const limitRow = document.getElementById("ship-final-limit");
         // 그레이드로 오른 상한은 조타 숙련도가 최대일 때만 열린다(인벤 2024 조선 가이드, 인게임 3G 비교)
@@ -1593,8 +1595,8 @@
       const gunInput = document.getElementById("ship-gun-value");
       function resetLoad() {
         loadInput.value = loadBase();
-        cabinInput.value = selected["선실"] || 0;
-        gunInput.value = selected["포실"] || 0;
+        cabinInput.value = (selected["선실"] || 0) + roomShift["선실"];
+        gunInput.value = (selected["포실"] || 0) + roomShift["포실"];
         renderLoad();
       }
       // 범위 숫자: 숫자는 누르면 그 값을 넣는 링크, 기호는 글자. 지금 값과 같은 숫자는 굵게
@@ -1636,16 +1638,23 @@
       let capPct = 100;  // 용량 %(소수점 버림)
       const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
       // 선실·포실 개조: 기본 수치의 50%~150%(내림), 선실은 필요 선원의 120%(내림) 이상(단, 기본 선실보다 높이진 않음). 창고 = 적재량 − 선실 − 포실(0 미만 불가)
-      function renderRooms(total) {
+      // 게임 목수 화면은 이 범위의 양 끝과 지금 값에 선실·포실 강화(+ N)를 더해 보인다(사용자 2026-12-21 특제 나폴리탄 갤리: 선실 245 +6 → 128~373, 포실 110 +50 → 105~215).
+      // 입력칸·범위 숫자는 강화 최종 + N(shift)을 더한 게임 숫자, rooms와 저장 값은 강화 전 숫자
+      let roomShift = {"선실": 0, "포실": 0};
+      function renderRooms(total, shift = roomShift) {
         const c0 = selected["선실"] || 0, g0 = selected["포실"] || 0;
         const cMin = Math.min(c0, Math.max(Math.floor(c0 / 2), Math.floor((selected["필요 선원"] || 0) * 12 / 10))), cMax = Math.floor(c0 * 3 / 2);
         const gMin = Math.floor(g0 / 2), gMax = Math.floor(g0 * 3 / 2);
-        const cabin = clamp(cabinInput.value, cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
-        const gun = clamp(gunInput.value, gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
-        cabinInput.value = cabin;
-        gunInput.value = gun;
-        renderMarks("ship-cabin-range", cabinInput, [cMin, "›", c0, "‹", cMax]);
-        renderMarks("ship-gun-range", gunInput, [gMin, "›", g0, "‹", gMax]);
+        // 입력칸은 지난번 shift를 더한 숫자라 그만큼 빼서 강화 전 숫자로 되돌린다
+        const toBase = (input, k) => input.value === "" ? "" : Number(input.value) - roomShift[k];
+        const cabin = clamp(toBase(cabinInput, "선실"), cMin, Math.max(cMin, Math.min(cMax, total - gMin)));
+        const gun = clamp(toBase(gunInput, "포실"), gMin, Math.max(gMin, Math.min(gMax, total - cabin)));
+        const sc = shift["선실"] || 0, sg = shift["포실"] || 0;
+        roomShift = {"선실": sc, "포실": sg};
+        cabinInput.value = cabin + sc;
+        gunInput.value = gun + sg;
+        renderMarks("ship-cabin-range", cabinInput, [cMin + sc, "›", c0 + sc, "‹", cMax + sc]);
+        renderMarks("ship-gun-range", gunInput, [gMin + sg, "›", g0 + sg, "‹", gMax + sg]);
         rooms = {"선실": cabin, "포실": gun, "창고": total - cabin - gun};
       }
       function renderLoad() {
@@ -1670,7 +1679,6 @@
         document.getElementById("ship-load-penalty").textContent = level ? `(${level}단계)` : "";
         penaltyLevel = level;
         capPct = L ? Math.floor(v * 100 / L + 1e-9) : 100;
-        renderRooms(v);
         renderFinal();
       }
       // −/+ 버튼은 1씩, 직접 입력은 change 때 범위에 맞춘다
@@ -1707,7 +1715,7 @@
       function buildState() {
         return {
           ship_id: selected.item_id, rank: Number(rankSel.value), load: Number(loadInput.value),
-          cabin: Number(cabinInput.value), gun: Number(gunInput.value),
+          cabin: rooms["선실"], gun: rooms["포실"],  // 강화 전 숫자(입력칸은 강화 최종 + N을 더한 게임 숫자)
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
@@ -1762,8 +1770,8 @@
         if (document.querySelector(".ship-enh-rec")) (d.rec_goals || []).forEach((m) => { if (m in REC_MODES) setGoal(m, true); });
         rankSel.value = d.rank || 20;
         loadInput.value = d.load ?? "";
-        cabinInput.value = d.cabin ?? "";
-        gunInput.value = d.gun ?? "";
+        cabinInput.value = d.cabin == null ? "" : d.cabin + roomShift["선실"];
+        gunInput.value = d.gun == null ? "" : d.gun + roomShift["포실"];
         renderLoad();
         fixCappedGains();
       }
