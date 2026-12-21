@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | 6c9d826
 
 - `claude_logs/ship-final-nowrap.md` — 병합·배포 기록
 
