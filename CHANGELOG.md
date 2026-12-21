@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-21 | 0a19f93
+
+- `templates/ship_build.html` — 최종 결과 표 줄바꿈 없앰(재질 드롭다운을 카드 머리로, 필요 선원 열 제외, 글자·여백 축소, 넘치면 가로 스크롤)
+- `claude_logs/ship-final-nowrap.md` — 최종 결과 줄바꿈 작업 기록
+
 ## 2026-12-21 | 0b0147d
 
 - `claude_logs/ship-skill-add.md` — 재료 링크·툴팁 병합·배포 기록

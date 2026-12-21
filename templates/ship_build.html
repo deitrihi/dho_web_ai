@@ -31,8 +31,10 @@
   </div>
 
   <div class="card mt-3 d-none sticky-top shadow-sm" id="ship-final">
-    <div class="card-header">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
       <h2 class="h5 mb-0">최종 결과</h2>
+      {# 재질 드롭다운은 표 밖 머리 오른쪽에(사용자 2026-12-21, 구분 칸이 넓어져 표가 줄바꿈되던 것) #}
+      <div class="ms-auto" id="ship-final-mat"></div>
     </div>
     <div class="card-body">
       <table class="table table-sm table-bordered text-center mb-0">
@@ -318,6 +320,13 @@
     /* 강화 재료 결산: 표가 카드 바닥에 닿으므로 마지막 줄 아래 선은 카드 테두리에 맡긴다 */
     #ship-enh-summary tfoot tr:last-child > * { border-bottom-width: 0; }
     #ship-enh .enh-select.enh-rec { border-color: var(--bs-info); background-color: rgba(var(--bs-info-rgb), .08); }
+    /* 최종 결과(md 이상): 칸 안 줄바꿈 없이 한 줄로(사용자 2026-12-21). 재질 드롭다운은 가장 긴 재질 이름만큼 넓어져
+       구분 칸이 다른 칸 폭을 빼앗으므로 카드 머리로 옮겼고, 글자·여백을 줄인다. 그래도 넘치면 표만 가로로 민다 */
+    @media (min-width: 768px) {
+      #ship-final .card-body { overflow-x: auto; }
+      #ship-final table { font-size: .8125rem; }
+      #ship-final :is(th, td) { white-space: nowrap; padding: .25rem; }
+    }
     /* 휴대폰(md 미만): 선박·최종 결과 표를 세로로 돌린다 — 원래 줄(기본·상한·강화 최종·현재·표기)이 열, 성능이 행.
        JS가 그리는 표 구조는 그대로 두고 CSS 그리드로만 바꿔서 재질 선택 등 이벤트가 그대로 산다. 첫 열(성능 이름)은 고정,
        넘치면 표 안에서 가로로 민다. 최종 결과는 너무 길어 위에 붙이지 않는다(plan-public-mobile.md) */
@@ -331,7 +340,8 @@
       :is(#ship-selected, #ship-final) :is(thead, tbody, tr) { display: contents; }
       :is(#ship-selected, #ship-final) :is(th, td) { border-style: solid; border-color: var(--bs-border-color); border-width: 0 1px 1px 0 !important; }
       :is(#ship-selected, #ship-final) thead th { position: sticky; left: 0; z-index: 1; }
-      #ship-final .ship-final-mat { min-width: 0 !important; width: 100%; }
+      /* 최종 결과는 필요 선원 열이 없어 한 열에 11칸 */
+      #ship-final table { grid-template-rows: repeat(11, auto); }
     }
   </style>
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
@@ -357,6 +367,8 @@
       const dataEl = document.getElementById("ship-data");
       const ships = JSON.parse(dataEl.textContent);
       const STATS = ["내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑", "선실", "필요 선원", "포실", "창고"];
+      // 최종 결과 표의 열 — 필요 선원은 강화로 바뀌지 않아 뺀다(사용자 2026-12-21)
+      const FINAL_STATS = STATS.filter((k) => k !== "필요 선원");
       const size = document.getElementById("ship-filter-size");
       const drive = document.getElementById("ship-filter-drive");
       const name = document.getElementById("ship-filter-name");
@@ -390,7 +402,7 @@
         document.getElementById("ship-selected-kind").textContent =
           [s["용도"], s["선박 크기"], s["추진 방식"]].filter(Boolean).join(" · ");
         // 첫 칸 머리: 선박 카드는 '기본 재질', 최종 결과는 재질을 바꿀 수 있어 '구분'(사용자)
-        const head = (first = "기본 재질") => [first, ...STATS].map((k) => {
+        const head = (first = "기본 재질", stats = STATS) => [first, ...stats].map((k) => {
           const th = document.createElement("th");
           th.textContent = k;
           return th;
@@ -408,7 +420,7 @@
         beech.classList.toggle("d-none", s["내구도(%)"] == null);
         selected = s;
         fillForms();
-        document.getElementById("ship-final-head").replaceChildren(...head("구분"));
+        document.getElementById("ship-final-head").replaceChildren(...head("구분", FINAL_STATS));
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
         chosenSkills = [];
@@ -538,7 +550,7 @@
         // 아랫줄: 성능별 강화 상한(그레이드만큼 오른 값, + N이 넘을 수 없는 값). 상한이 없는 칸은 비운다
         const limitRow = document.getElementById("ship-final-limit");
         // 그레이드로 오른 상한은 조타 숙련도가 최대일 때만 열린다(인벤 2024 조선 가이드, 인게임 3G 비교)
-        limitRow.replaceChildren(cell("강화 상한 (조타 숙련도 최대)"), ...STATS.map((k) => cell(limit[k])));
+        limitRow.replaceChildren(cell("강화 상한 (조타 숙련도 최대)"), ...FINAL_STATS.map((k) => cell(limit[k])));
         limitRow.classList.toggle("d-none", !STATS.some((k) => limit[k] != null));
         document.getElementById("ship-grade-bonus").textContent =
           STATS.filter((k) => bonus[k]).map((k) => `${k} ${bonus[k]}`).join(", ");
@@ -569,7 +581,8 @@
         const sign = (n) => `${n > 0 ? "+" : "-"}${Math.abs(n)}`;
         // 첫 줄: '1000(▲100) + 260' — 선박 원래 값보다 달라진 만큼 ▲▼, 강화는 상한 없이 + N.
         // 적재 페널티가 있으면 강화와 따로 '339 - 25 + 185'처럼 보인다(사용자)
-        document.getElementById("ship-final-values").replaceChildren(materialCell(mat), ...STATS.map((k) => {
+        document.getElementById("ship-final-mat").replaceChildren(materialSelect(mat));
+        document.getElementById("ship-final-values").replaceChildren(cell("시작 값 + 강화"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, raw);
           if (value == null) return cell(value);
           const td = cell(rangeText(value)), diff = value.map((v) => v - s[k]);
@@ -584,7 +597,7 @@
         // 강화 상한 아래: 상한까지만 넣은 강화를 '1750(+180)'처럼.
         // 그 아래에 인게임처럼 채움 막대(+ N / 강화 상한, 깎이면 빨강)를 두고, 상한 없이 더한 강화(raw)가
         // 상한에 닿은 순간부터 넘친 만큼 바탕을 진하게 한다(사용자: 어느 성능이 닿았고 얼마나 넘쳐 줄여도 되는지 한눈에)
-        document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...STATS.map((k) => {
+        document.getElementById("ship-final-applied").replaceChildren(cell("강화 최종"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, extra), td = cell(value && rangeText(value));
           if (value != null && extra[k]) td.append(colored(`(${sign(extra[k])})`, extra[k]));
           if (value == null || !limit[k]) return td;
@@ -625,7 +638,7 @@
         const nextRow = enhList.children[doneCount], nextRange = nextRow ? rowRange(nextRow) : {};
         const nextPlus = nextRow ? plusOf(sumUpTo(doneCount + 1)) : cur;
         document.getElementById("ship-final-current").replaceChildren(
-          cell(startCount() + doneCount ? `현재 값 (${startCount() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...STATS.map((k) => {
+          cell(startCount() + doneCount ? `현재 값 (${startCount() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...FINAL_STATS.map((k) => {
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
@@ -659,7 +672,7 @@
             }
             return td;
           }));
-        document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...STATS.map((k) => {
+        document.getElementById("ship-final-total").replaceChildren(cell("선박 정보 표기"), ...FINAL_STATS.map((k) => {
           const value = startValue(k, extra, true);
           // 페널티로 0 아래가 되면 0에서 멈춘다
           return cell(value == null ? value
@@ -1322,13 +1335,11 @@
       const openMatSlots = () => [...enhList.children].filter((r) => !r.dataset.done)
         .flatMap((r) => [...r.querySelectorAll('.enh-select[data-slot="일반"]')])
         .filter((sel) => isMatItem(matById.get(sel.value)));
-      // 최종 결과 첫 칸: 재질 드롭다운(사용자 2026-12-16). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
+      // 최종 결과 머리의 재질 드롭다운(사용자 2026-12-16, 2026-12-21 첫 칸에서 머리로). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
       // 없으면 '선택 없음' 자리에 지금 적용되는 재질(선박 기본 재질, 완료 회차·앞 회차 묶음의 재질)을 보인다
-      function materialCell(mat) {
-        const td = document.createElement("td");
+      function materialSelect(mat) {
         const sel = document.createElement("select");
         sel.className = "form-select form-select-sm ship-final-mat";
-        sel.style.minWidth = "12rem";
         sel.setAttribute("aria-label", "재질 바꾸기");
         sel.title = "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요";
         sel.dataset.slot = "일반";
@@ -1340,8 +1351,7 @@
         fillMaterials(sel);
         sel.value = placed.length ? placed[placed.length - 1].value : "";
         sel.addEventListener("change", () => changeMaterial(sel.value));
-        td.append(sel);
-        return td;
+        return sel;
       }
       // 재질을 바꾼다(사용자): 완료하지 않은 회차에 재질 재료가 있으면 그 칸들을 바꾸고(빼기면 비우고),
       // 없으면 완료하지 않은 첫 회차의 일반 1에 넣는다(모든 회차가 완료면 회차를 하나 늘린다). 강화 칸에서 고른 것과 같은 처리
