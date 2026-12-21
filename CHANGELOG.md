@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-21 | 0b0147d
 
 - `claude_logs/ship-skill-add.md` — 재료 링크·툴팁 병합·배포 기록
 
