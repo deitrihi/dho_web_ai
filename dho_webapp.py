@@ -1451,13 +1451,18 @@ def ship_build_editor(build: dict | None):
         "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
         "AND a.item_id = m.item_id AND a.\"종류\" IN ('레시피 생산', '판매NPC', '변성연금')) AS cash "
         'FROM refined."shipMaterial" m WHERE m.item_id = ANY(%s)', (skill_mat_ids,)).fetchall()
+    # 스킬 추가 버튼·표의 툴팁 — 선박 스킬 설명 {item_id: 설명}
+    skill_ids = sorted({r["스킬"]["item_id"] for s in ships for r in (s["선박 스킬"] or []) if isinstance(r.get("스킬"), dict)})
+    skill_desc = {r["item_id"]: r["description"] for r in get_db().execute(
+        "SELECT item_id, description FROM items_core WHERE category = 'shipSkill' AND item_id = ANY(%s) "
+        "AND description IS NOT NULL", (skill_ids,))}
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
     user = current_user()
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
-                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials,
+                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials, skill_desc=skill_desc,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            favorites=get_ship_material_favorites(),
                            dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)

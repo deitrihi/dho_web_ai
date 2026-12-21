@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html`, `dho_webapp.py` — 스킬 추가의 스킬 이름에 스킬 설명 툴팁
+- `claude_logs/ship-skill-add.md` — 스킬 설명 툴팁 기록
+
 ## 2026-12-21 | 576b14a
 
 - `templates/ship_build.html` — 허용 계정은 강화 재료 결산의 재료 이름을 재료 상세(새 탭) 링크로

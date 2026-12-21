@@ -346,6 +346,7 @@
   <script id="ship-material-dislikes" type="application/json">{{ dislikes | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-skill-materials" type="application/json">{{ skill_materials | tojson }}</script>
+  <script id="ship-skill-desc" type="application/json">{{ skill_desc | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
@@ -829,6 +830,9 @@
       };
       const skillMats = (row) => (row ? row["필요 재료"] || [] : []).map(skillMat);
       const skillName = (row) => (row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].name : row["스킬"]) || "";
+      // 스킬 설명(items_core) — 스킬 버튼·배지·표의 스킬 이름에 툴팁으로
+      const skillDesc = JSON.parse(document.getElementById("ship-skill-desc").textContent);
+      const skillTip = (row) => skillDesc[skillKey(row)] || "";
       const skillKey = (row) => String(row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].item_id : row["스킬"]);
       let skillByKey = new Map(), chosenSkills = [];  // 고른 스킬 키(스킬 item_id), 고른 순서
       // 스킬 버튼: 기본 보유는 눌리지 않는 회색 배지, 배울 수 있는 스킬은 켜고 끄는 버튼. 고른 스킬은 아래 표에 재료와 함께
@@ -842,6 +846,7 @@
             const span = document.createElement("span");
             span.className = "badge text-bg-light border align-self-center";
             span.textContent = `${skillName(r)} (기본)`;
+            span.title = skillTip(r);
             return span;
           }
           const btn = document.createElement("button"), on = chosenSkills.includes(key);
@@ -849,6 +854,7 @@
           btn.className = `btn btn-sm ${on ? "btn-primary" : "btn-outline-primary"}`;
           btn.setAttribute("aria-pressed", on);
           btn.textContent = skillName(r);
+          btn.title = skillTip(r);
           btn.addEventListener("click", () => {
             chosenSkills = on ? chosenSkills.filter((k) => k !== key) : [...chosenSkills, key];
             renderSkills();
@@ -861,6 +867,7 @@
           const r = skillByKey.get(key), tr = document.createElement("tr");
           const name = document.createElement("td"), mats = document.createElement("td");
           name.textContent = skillName(r);
+          name.title = skillTip(r);
           mats.textContent = skillMats(r).map((m) => (m["재료 종류"] ? `${m.name} (${m["재료 종류"]})` : m.name)).join(", ");
           tr.append(name, mats);
           return tr;
