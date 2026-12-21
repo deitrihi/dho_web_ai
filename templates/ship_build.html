@@ -138,6 +138,20 @@
   </div>
   </div>
 
+  {# 스킬 추가: 이 선박이 배울 수 있는 선박 스킬(정제 선박의 '선박 스킬', 재료 칸이 빈 스킬은 기본 보유). 고른 스킬의 재료를 보이고 강화 재료 결산에 더한다 #}
+  <div class="card mt-3 d-none" id="ship-skill">
+    <div class="card-header">
+      <h2 class="h5 mb-0">스킬 추가</h2>
+    </div>
+    <div class="card-body">
+      <div class="d-flex flex-wrap gap-1" id="ship-skill-list"></div>
+      <table class="table table-sm align-middle mt-3 mb-0 d-none" id="ship-skill-table">
+        <thead class="table-light"><tr><th style="width: 12rem">스킬</th><th>필요 재료</th></tr></thead>
+        <tbody id="ship-skill-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
   <div class="card mt-3 d-none" id="ship-enh">
     <div class="card-header d-flex flex-wrap gap-2 align-items-start">
@@ -329,6 +343,7 @@
           data-url="{{ url_for('ship_build_favorites') }}">{{ favorites | tojson }}</script>
   <script id="ship-material-dislikes" type="application/json">{{ dislikes | tojson }}</script>
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
+  <script id="ship-skill-materials" type="application/json">{{ skill_materials | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
@@ -393,6 +408,8 @@
         document.getElementById("ship-final-head").replaceChildren(...head("구분"));
         document.getElementById("ship-final").classList.remove("d-none");
         document.getElementById("ship-build-row").classList.remove("d-none");
+        chosenSkills = [];
+        renderSkills();
         resetEnh();
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
@@ -650,7 +667,8 @@
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
       // 칸 이름은 묶음 첫 줄에만 한 번(rowspan). 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다.
       // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 아래 비용 줄은 빌더에서 하는 회차의 허가증·두캇
-      const SUMMARY_KINDS = ["돛", "포문", "일반", "재질"];
+      // 스킬 추가에서 고른 스킬의 재료도 더한다(남음 쪽). 스킬 재료에는 선체 재료나 선박 재료가 아닌 아이템(기타)도 있다
+      const SUMMARY_KINDS = ["돛", "포문", "일반", "재질", "선체", "기타"];
       function renderSummary() {
         const counts = new Map();
         let total = 0, first = null, last = null;
@@ -671,8 +689,15 @@
             last = i;
           }
         });
+        const enhTotal = total;
+        for (const m of chosenSkills.flatMap((key) => skillMats(skillByKey.get(key)))) {
+          const c = counts.get(m) || {all: 0, done: 0, order: counts.size};
+          c.all++;
+          counts.set(m, c);
+          total++;
+        }
         const doneN = [...counts.values()].reduce((a, c) => a + c.done, 0), anyDone = doneN > 0;
-        const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "일반");
+        const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "기타");
         const rows = [...counts.entries()].sort(([a, x], [b, y]) =>
           SUMMARY_KINDS.indexOf(kind(a)) - SUMMARY_KINDS.indexOf(kind(b)) || y.all - x.all || x.order - y.order);
         const nums = anyDone ? ["전체", "완료", "남음"] : ["개수"], cols = 2 + nums.length;
@@ -766,8 +791,10 @@
         }
         document.getElementById("ship-enh-summary-foot").replaceChildren(...foot);
         const from = off + first + 1, to = off + last + 1;
-        document.getElementById("ship-enh-summary-info").textContent =
-          total ? `${from === to ? `강화 ${from}` : `강화 ${from}~${to}`} · 재료 ${total}개` : "";
+        document.getElementById("ship-enh-summary-info").textContent = [
+          enhTotal ? (from === to ? `강화 ${from}` : `강화 ${from}~${to}`) : "",
+          chosenSkills.length ? `스킬 ${chosenSkills.length}개` : "", total ? `재료 ${total}개` : "",
+        ].filter(Boolean).join(" · ");
         document.getElementById("ship-enh-summary").classList.remove("d-none");
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
@@ -775,6 +802,60 @@
       const matById = new Map(materials.map((m) => [String(m.item_id), m]));
       const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
         .map((b) => [b.item_id, b]));
+      // ── 스킬 추가 ──
+      // 선박의 '선박 스킬' [{스킬: {item_id, name} | 글자, 필요 재료: [{category, item_id, name}]}]. 재료가 없으면 기본 보유 스킬
+      // 결산에서 같은 재료가 한 줄로 합쳐지도록 재료는 강화 재료(matById) → 스킬 재료 → 그 밖(이름만) 순으로 같은 객체를 쓴다
+      const skillMatById = new Map(JSON.parse(document.getElementById("ship-skill-materials").textContent)
+        .map((m) => [String(m.item_id), m]));
+      const otherMats = new Map();
+      const skillMat = (ref) => {
+        const id = String(ref.item_id);
+        if (ref.category === "shipMaterial" && (matById.has(id) || skillMatById.has(id))) return matById.get(id) || skillMatById.get(id);
+        const key = `${ref.category}:${id}`;
+        if (!otherMats.has(key)) otherMats.set(key, {name: ref.name});
+        return otherMats.get(key);
+      };
+      const skillMats = (row) => (row ? row["필요 재료"] || [] : []).map(skillMat);
+      const skillName = (row) => (row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].name : row["스킬"]) || "";
+      const skillKey = (row) => String(row["스킬"] && typeof row["스킬"] === "object" ? row["스킬"].item_id : row["스킬"]);
+      let skillByKey = new Map(), chosenSkills = [];  // 고른 스킬 키(스킬 item_id), 고른 순서
+      // 스킬 버튼: 기본 보유는 눌리지 않는 회색 배지, 배울 수 있는 스킬은 켜고 끄는 버튼. 고른 스킬은 아래 표에 재료와 함께
+      function renderSkills() {
+        const rows = selected["선박 스킬"] || [];
+        skillByKey = new Map(rows.filter((r) => (r["필요 재료"] || []).length).map((r) => [skillKey(r), r]));
+        chosenSkills = chosenSkills.filter((k) => skillByKey.has(k));
+        document.getElementById("ship-skill-list").replaceChildren(...rows.map((r) => {
+          const key = skillKey(r), learn = skillByKey.has(key);
+          if (!learn) {
+            const span = document.createElement("span");
+            span.className = "badge text-bg-light border align-self-center";
+            span.textContent = `${skillName(r)} (기본)`;
+            return span;
+          }
+          const btn = document.createElement("button"), on = chosenSkills.includes(key);
+          btn.type = "button";
+          btn.className = `btn btn-sm ${on ? "btn-primary" : "btn-outline-primary"}`;
+          btn.setAttribute("aria-pressed", on);
+          btn.textContent = skillName(r);
+          btn.addEventListener("click", () => {
+            chosenSkills = on ? chosenSkills.filter((k) => k !== key) : [...chosenSkills, key];
+            renderSkills();
+            renderSummary();
+          });
+          return btn;
+        }));
+        if (!rows.length) document.getElementById("ship-skill-list").textContent = "이 선박은 스킬 정보가 없어요.";
+        document.getElementById("ship-skill-rows").replaceChildren(...chosenSkills.map((key) => {
+          const r = skillByKey.get(key), tr = document.createElement("tr");
+          const name = document.createElement("td"), mats = document.createElement("td");
+          name.textContent = skillName(r);
+          mats.textContent = skillMats(r).map((m) => (m["재료 종류"] ? `${m.name} (${m["재료 종류"]})` : m.name)).join(", ");
+          tr.append(name, mats);
+          return tr;
+        }));
+        document.getElementById("ship-skill-table").classList.toggle("d-none", !chosenSkills.length);
+        document.getElementById("ship-skill").classList.remove("d-none");
+      }
       // [칸 이름, 순서 목록 키] — 칸별 재료 순서는 설정(/settings/ship-build)에서 정한다(일반 칸은 일반·재질 재료)
       const ENH_SLOTS = [["돛", "돛"], ["포문", "포문"], ["일반 1", "일반"], ["일반 2", "일반"]];
       const materialOrder = JSON.parse(document.getElementById("ship-material-order").textContent);
@@ -1717,6 +1798,7 @@
           ship_id: selected.item_id, rank: Number(rankSel.value), load: Number(loadInput.value),
           cabin: rooms["선실"], gun: rooms["포실"],  // 강화 전 숫자(입력칸은 강화 최종 + N을 더한 게임 숫자)
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
+          skills: chosenSkills,  // 스킬 추가에서 고른 스킬(스킬 item_id 글자)
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
           rec_goals: [...recGoal],
@@ -1741,6 +1823,8 @@
         levelSel.value = d.grade_level || "";
         updateBonusSlots();
         bonusSels.forEach((sel, i) => { if (!sel.disabled) sel.value = (d.bonuses || [])[i] || ""; });
+        chosenSkills = Array.isArray(d.skills) ? d.skills.map(String) : [];
+        renderSkills();  // 지금 선박에 없는 스킬은 버린다
         enhList.replaceChildren();
         const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
         const st = d.enh_start;

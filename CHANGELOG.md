@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html`, `dho_webapp.py` — 강화 위에 스킬 추가 섹션, 고른 스킬 재료를 강화 재료 결산에 합산
+- `plan-ship-skill-add.md`, `checklist-ship-skill-add.md`, `context-notes-ship-skill-add.md`, `claude_logs/ship-skill-add.md` — 스킬 추가 작업 기록
+
 ## 2026-12-21 | f082413
 
 - `claude_logs/선박-빌드-페이지.md` — 개조 범위 강화 반영 병합·배포 기록

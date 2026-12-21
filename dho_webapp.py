@@ -1418,7 +1418,7 @@ def ship_build_editor(build: dict | None):
     build가 있으면 저장된 입력 상태를 복원하고, 본인 빌드가 아니면 읽기 전용(복사만)."""
     ships = get_db().execute(
         'SELECT s.item_id, ic.name, s."용도", s."선박 크기", s."추진 방식", s."내구도", s."세로돛", s."가로돛", '
-        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", '
+        's."조력", s."선회", s."내파", s."장갑", s."선실", s."필요 선원", s."포실", s."창고", s."기본 강화", s."강화 상한", s."선박 스킬", '
         # 주돛·부돛(너도밤나무 기준)은 정제를 다시 적재하기 전엔 칸이 없어 jsonb로 읽는다(없으면 null → 화면은 범위 표시)
         + ", ".join(f"(to_jsonb(s)->>'{c}')::int AS \"{c}\"" for c in ("주세로돛", "부세로돛", "주가로돛", "부가로돛")) + ", "
         'mi.name AS "기본 재질", m."내구도(%)", m."세로돛(%)", m."가로돛(%)" FROM refined.ship s '
@@ -1443,13 +1443,21 @@ def ship_build_editor(build: dict | None):
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
     materials = ship_build_materials(get_db())
+    # 선박 스킬 재료(돛·포문·선박 재료 1·2) — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
+    skill_mat_ids = sorted({m["item_id"] for s in ships for r in (s["선박 스킬"] or []) for m in r.get("필요 재료") or []
+                            if m.get("category") == "shipMaterial"})
+    skill_materials = get_db().execute(
+        'SELECT m.item_id, m.name, m."재료 종류", '
+        "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
+        "AND a.item_id = m.item_id AND a.\"종류\" IN ('레시피 생산', '판매NPC', '변성연금')) AS cash "
+        'FROM refined."shipMaterial" m WHERE m.item_id = ANY(%s)', (skill_mat_ids,)).fetchall()
     base_materials = get_db().execute(
         'SELECT b.item_id, ic.name, b."내구도(%)", b."세로돛(%)", b."가로돛(%)" FROM refined."shipBaseMaterial" b '
         "JOIN items_core ic ON ic.category = 'shipBaseMaterial' AND ic.item_id = b.item_id").fetchall()
     user = current_user()
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
-                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials,
+                           bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            favorites=get_ship_material_favorites(),
                            dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)
