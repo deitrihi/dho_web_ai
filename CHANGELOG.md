@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html` — 상단 메뉴 제목을 "대항해시대 온라인 도우미"로 줄이고, 검색·버튼을 한 묶음으로 감싸 좁은 화면에서도 정렬되게 함
+
 ## 2026-12-17 | fceacb8
 
 - `.env.example` — webapp 로그인·GA 환경변수(SECRET_KEY, GOOGLE_CLIENT_ID/SECRET, ALLOWED_EMAILS, GA_MEASUREMENT_ID) 예시 추가
