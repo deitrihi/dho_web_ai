@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootswatch@5.3.3/dist/spacelab/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   {% if public %}
   {# 외부 공개 페이지 전용 밤바다 테마(context-notes-public-theme.md) #}
@@ -76,36 +77,36 @@
       <a class="navbar-brand me-auto" href="{{ url_for('index') }}">
         대항해시대 온라인 <small class="text-body-secondary fs-6">도우미</small>
       </a>
-      {# 화면이 좁으면 검색·버튼 묶음이 통째로 다음 줄로 내려가 오른쪽 정렬된다 #}
+      {# 화면이 좁으면 검색·버튼 묶음이 통째로 다음 줄로 내려가 오른쪽 정렬되고, lg 미만에서는 버튼 글자를 숨겨 아이콘만 보인다 #}
       <div class="ms-auto d-flex flex-wrap align-items-center justify-content-end gap-2">
         <form class="d-flex" action="{{ url_for('search') }}" method="get" role="search">
           <input class="form-control form-control-sm me-2" type="search" name="q" placeholder="검색어 입력"
                  value="{{ request.args.get('q', '') }}" style="width: 220px; max-width: 40vw;">
-          <button class="btn btn-sm btn-secondary text-nowrap" type="submit">검색</button>
+          <button class="btn btn-sm btn-secondary text-nowrap" type="submit" title="검색"><i class="bi bi-search"></i><span class="d-none d-lg-inline ms-1">검색</span></button>
         </form>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
-           href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
+           href="{{ url_for('compare_page') }}" title="항목 비교"><i class="bi bi-layout-split"></i><span class="d-none d-lg-inline ms-1">비교</span> <span class="badge text-bg-primary" data-compare-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
-           href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
+           href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산"><i class="bi bi-hammer"></i><span class="d-none d-lg-inline ms-1">생산</span> <span class="badge text-bg-primary" data-produce-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('quest_combo') %}active{% endif %}"
-           href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략">퀘스트 <span class="badge text-bg-primary" data-quest-count hidden></span></a>
+           href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략"><i class="bi bi-flag"></i><span class="d-none d-lg-inline ms-1">퀘스트</span> <span class="badge text-bg-primary" data-quest-count hidden></span></a>
         {% if user_allowed %}
         <a class="btn btn-sm btn-secondary {% if request.path == url_for('item_import') %}active{% endif %}"
-           href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록">🔗</a>
+           href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록"><i class="bi bi-link-45deg"></i></a>
         {% endif %}
         {% if current_user %}
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
-           href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
+           href="{{ url_for('saved_list') }}" title="저장한 계산 결과"><i class="bi bi-bookmark"></i><span class="d-none d-lg-inline ms-1">저장 목록</span></a>
         {% endif %}
         <a class="btn btn-sm btn-secondary {% if request.path.startswith(url_for('settings')) %}active{% endif %}"
-           href="{{ url_for('settings') }}" aria-label="설정" title="설정">⚙</a>
+           href="{{ url_for('settings') }}" aria-label="설정" title="설정"><i class="bi bi-gear"></i></a>
         {% if current_user %}
         <form action="{{ url_for('logout') }}" method="post" data-logout-form>
           <button class="btn btn-sm btn-secondary text-nowrap" type="submit"
-                  title="{{ current_user['email'] }} 로그아웃">{{ current_user['name'] or current_user['email'] }} · 로그아웃</button>
+                  title="{{ current_user['email'] }} 로그아웃"><i class="bi bi-box-arrow-right"></i><span class="d-none d-lg-inline ms-1">{{ current_user['name'] or current_user['email'] }} · 로그아웃</span></button>
         </form>
         {% elif login_enabled %}
-        <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}" title="로그인"><i class="bi bi-box-arrow-in-right"></i><span class="d-none d-lg-inline ms-1">로그인</span></a>
         {% endif %}
       </div>
       {% endif %}

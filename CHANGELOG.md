@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html` — 상단 메뉴 버튼에 Bootstrap Icons 아이콘 추가, 992px 미만에서는 글자를 숨기고 아이콘만 표시
+
 ## 2026-12-21 | 689c799
 
 - `templates/base.html` — 상단 메뉴 제목을 "대항해시대 온라인 도우미"로 줄이고, 검색·버튼을 한 묶음으로 감싸 좁은 화면에서도 정렬되게 함
