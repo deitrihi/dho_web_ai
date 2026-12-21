@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `claude_logs/선박-빌드-페이지.md` — 적재량과 선실·포실 개조 범위 조사 기록
+
 ## 2026-12-21 | c2046a3
 
 - `claude_logs/ship-enh-actual.md` — 실측값 상한 수정 배포 기록
