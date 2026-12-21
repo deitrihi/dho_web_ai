@@ -337,7 +337,9 @@
   {% if build %}<script id="ship-build-saved" type="application/json" data-id="{{ build['id'] }}">{{ build['data'] | tojson }}</script>{% endif %}
   <script id="ship-grades" type="application/json">{{ grades | tojson }}</script>
   <script id="ship-bonuses" type="application/json">{{ bonuses | tojson }}</script>
-  <script id="ship-materials" type="application/json">{{ materials | tojson }}</script>
+  {# 결산 재료 이름 링크(획득처를 보러 상세로) — 허용 계정만, 공개 사이트에는 상세가 없다. __c__/0을 분류/item_id로 바꾼다 #}
+  <script id="ship-materials" type="application/json"
+          {% if user_allowed and not public %}data-item-url="{{ url_for('item_detail', category='__c__', item_id=0) }}"{% endif %}>{{ materials | tojson }}</script>
   <script id="ship-material-order" type="application/json">{{ material_order | tojson }}</script>
   <script id="ship-material-favorites" type="application/json"
           data-url="{{ url_for('ship_build_favorites') }}">{{ favorites | tojson }}</script>
@@ -730,7 +732,16 @@
             tr.append(k);
             if (i) tr.classList.add("border-top");
           }
-          const name = td(m.name);
+          const name = td(matUrl ? "" : m.name);
+          // 허용 계정: 재료 상세(획득처)로 가는 링크. 빌드 화면을 잃지 않게 새 탭으로
+          if (matUrl && m.item_id != null) {
+            const a = document.createElement("a");
+            a.href = matUrl.replace(/__c__\/0$/, `${m.category || "shipMaterial"}/${m.item_id}`);
+            a.target = "_blank";
+            a.rel = "noopener";
+            a.textContent = m.name;
+            name.append(a);
+          } else if (matUrl) name.textContent = m.name;
           if (m.cash) {
             const badge = document.createElement("span");
             badge.className = "badge text-bg-warning ms-1";
@@ -799,6 +810,7 @@
       }
       // 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질). 재료는 선박 크기(소형2 → 소형)·추진 방식에 맞는 것만
       const materials = JSON.parse(document.getElementById("ship-materials").textContent);
+      const matUrl = document.getElementById("ship-materials").dataset.itemUrl;
       const matById = new Map(materials.map((m) => [String(m.item_id), m]));
       const baseMatById = new Map(JSON.parse(document.getElementById("ship-base-materials").textContent)
         .map((b) => [b.item_id, b]));
@@ -812,7 +824,7 @@
         const id = String(ref.item_id);
         if (ref.category === "shipMaterial" && (matById.has(id) || skillMatById.has(id))) return matById.get(id) || skillMatById.get(id);
         const key = `${ref.category}:${id}`;
-        if (!otherMats.has(key)) otherMats.set(key, {name: ref.name});
+        if (!otherMats.has(key)) otherMats.set(key, {name: ref.name, category: ref.category, item_id: ref.item_id});
         return otherMats.get(key);
       };
       const skillMats = (row) => (row ? row["필요 재료"] || [] : []).map(skillMat);
