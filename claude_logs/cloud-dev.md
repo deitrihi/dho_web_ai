@@ -8,6 +8,8 @@
 ### 행동
 - `dev/setup_cloud.sh`, `dev/fake_data.py`, `dev/shot.js` 추가, `CLAUDE.md` 테스트 절에 안내 추가
 - 설치 폴더와 `node_modules`를 지우고 다시 실행해 확인: 선박 테스트 13개 통과, `/ship-build/new`와 `/ship` 화면 200, 챗봇 lint·build 통과
+- main의 검색 결과 배경 수정과 `CHANGELOG.md`가 충돌해 양쪽 기록을 모두 남기고 해결
+- 사용자 요청으로 PR #3을 main에 병합(운영 코드 변경이 없어 배포 안 함)
 
 ### 결정과 이유
 - 작업마다 컨테이너가 새로 만들어져 저장소에 설치 스크립트를 둔다. 나머지 이유는 `context-notes-cloud-dev.md`

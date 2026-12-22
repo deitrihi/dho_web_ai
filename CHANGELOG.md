@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `checklist-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 병합 기록
+
 ## 2026-12-22 | 3c54e85
 
 - `dev/setup_cloud.sh`, `dev/fake_data.py`, `dev/shot.js` — 클라우드 컨테이너에 가상 데이터 DB와 웹앱·챗봇 개발 환경을 갖추는 스크립트, 화면 캡처 스크립트 추가
