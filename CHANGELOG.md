@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `claude_logs/전용함-스킬-조건.md` — 전용함 스킬의 선박별 장착 조건 조사 기록
+
 ## 2026-12-22 | 5f8041b
 
 - `templates/base.html`, `static/public_theme.css` — 공개 화면 메뉴를 좁은 화면에서 다시 ☰ 버튼으로 접고, 펼치면 아이콘과 글자를 함께 표시
