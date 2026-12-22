@@ -77,7 +77,7 @@
               <button class="btn btn-outline-secondary" type="button" id="ship-load-plus" aria-label="적재량 늘리기">+</button>
             </div>
             <span class="small text-body-secondary text-nowrap" id="ship-load-range"></span>
-            <span class="small text-nowrap" id="ship-load-penalty" style="color: #dc3545;"></span>
+            <span class="small text-nowrap" id="ship-load-penalty" style="color: var(--diff-up, #dc3545);"></span>
           </div>
         </div>
       </div>
@@ -340,6 +340,9 @@
       :is(#ship-selected, #ship-final) :is(thead, tbody, tr) { display: contents; }
       :is(#ship-selected, #ship-final) :is(th, td) { border-style: solid; border-color: var(--bs-border-color); border-width: 0 1px 1px 0 !important; }
       :is(#ship-selected, #ship-final) thead th { position: sticky; left: 0; z-index: 1; }
+      /* 그레이드 선택칸 두 개는 한 줄에 하나씩 — 나란히 두면 화면보다 넓어진다 */
+      #ship-grade .card-header > div:last-child { display: grid !important; grid-template-columns: max-content minmax(0, 1fr); width: 100%; }
+      #ship-grade .card-header > div:last-child > * { width: 100% !important; margin-left: 0 !important; }
       /* 최종 결과는 필요 선원 열이 없어 한 열에 11칸 */
       #ship-final table { grid-template-rows: repeat(11, auto); }
     }
@@ -574,7 +577,7 @@
         };
         const colored = (text, n) => {
           const span = document.createElement("span");
-          span.style.color = n > 0 ? "#dc3545" : "#0d6efd";  // 상승 빨강, 하강 파랑
+          span.style.color = n > 0 ? "var(--diff-up, #dc3545)" : "var(--diff-down, #0d6efd)";  // 상승 빨강, 하강 파랑
           span.textContent = text;
           return span;
         };
@@ -1433,7 +1436,7 @@
             span.append(`${k} `);
             const v = document.createElement("span");
             const diff = gain[k] - (range[k] ? range[k][2] : 0);
-            if (diff) v.style.color = diff > 0 ? "#dc3545" : "#0d6efd";
+            if (diff) v.style.color = diff > 0 ? "var(--diff-up, #dc3545)" : "var(--diff-down, #0d6efd)";
             v.className = "fw-semibold";
             v.textContent = signed(gain[k]);
             span.append(v);
@@ -1778,7 +1781,7 @@
         // 소수 첫째 자리에서 0 쪽으로 버림 — 반올림하면 -20.98%가 -21%로 보여 페널티 단계와 어긋난다
         const shown = Math.trunc(pct * 10 + Math.sign(pct) * 1e-9) / 10;
         pctEl.textContent = v === L ? "" : `(${pct > 0 ? "+" : ""}${shown}%)`;
-        pctEl.style.color = pct > 0 ? "#dc3545" : "#0d6efd";
+        pctEl.style.color = pct > 0 ? "var(--diff-up, #dc3545)" : "var(--diff-down, #0d6efd)";
         renderMarks("ship-load-range", loadInput, [min, "›", safeMin, "›", L, "‹", safeMax, "‹", max]);
         // 랭크 20 기준: 20% 이하 없음, 20% 초과 21% 이하 1단계, 21% 초과 22% 이하 2단계 … 25% 초과 6단계.
         // 최저값은 내림이라 25%를 조금 넘을 수 있고 게임은 6단계를 준다(사용자 2026-12-19: 특제 나폴리안 갤리 547 = 6단계, 548 = 5단계)

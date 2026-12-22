@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-22 | 4362514
+
+- `static/public_theme.css`, `templates/ship_build.html` — 휴대폰에서 표가 있는 공개 화면이 옆으로 넘치던 문제 수정, 그레이드 선택칸을 한 줄에 하나씩
+- `static/public_theme.css` — 공개 화면의 버튼·배지·빨간 글자·흐린 링크를 읽히는 색으로 변경, 선박 빌드 증감 색 변수 추가
+- `templates/ship_build.html` — 증감 숫자 색을 변수로 변경(전체 기능 사이트는 그대로)
+
+## 2026-12-22 | 7f0ad03
+
+- `claude_logs/public-design-review.md` — 공개 페이지 디자인 검토 결과 기록(코드 변경 없음)
+
 ## 2026-12-22 | ce26ccf
 
 - `dho_webapp.py` — 공개 비교 화면에서 선박 재질 선택이 사라지던 문제 수정(비교 값을 읽을 때는 공개 화면에서도 항목 링크를 모두 만든다)
