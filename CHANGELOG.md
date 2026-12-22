@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 4e8e48d
 
 - `checklist-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 병합 기록
 
