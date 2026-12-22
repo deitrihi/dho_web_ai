@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 7f0ad03
 
 - `claude_logs/public-design-review.md` — 공개 페이지 디자인 검토 결과 기록(코드 변경 없음)
 
