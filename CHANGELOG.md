@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 1a4f64e
 
 - `static/public_theme.css` — 공개 화면의 검색 결과 레이어(비교·퀘스트·생산)가 투명하게 나와 아래 내용과 겹치던 것을 불투명 배경으로 수정
 - `claude_logs/public-theme.md` — 검색 결과 배경 작업 기록
