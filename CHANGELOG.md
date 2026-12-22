@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `claude_logs/public-design-review.md` — 공개 페이지 디자인 검토 결과 기록(코드 변경 없음)
+
 ## 2026-12-22 | ce26ccf
 
 - `dho_webapp.py` — 공개 비교 화면에서 선박 재질 선택이 사라지던 문제 수정(비교 값을 읽을 때는 공개 화면에서도 항목 링크를 모두 만든다)
