@@ -1,0 +1,118 @@
+# 클라우드 개발용 빈 DB에 원본 테이블과 가상 항목을 넣는 스크립트(실제 게임 데이터 아님). dev/setup_cloud.sh가 부른다
+"""
+python dev/fake_data.py schema   # 확장, 원본 테이블, 카테고리 목록. 뒤이어 build_refined_all.py가 빈 정제 테이블을 만든다
+python dev/fake_data.py items    # 가상 항목. 정제 테이블에 바로 넣으므로 build_refined_all.py를 다시 돌리면 사라진다
+
+다른 기능을 확인할 때는 ITEMS에 필요한 항목을 더한다.
+"""
+import os
+import sys
+
+import psycopg
+from psycopg import sql
+from psycopg.types.json import Jsonb
+
+from build_category_localization import GROUPS, LABELS
+from build_sea_survey import load_points
+from migrate_to_postgres import INDEX_DDL, TABLE_DDL
+from refined_db import param_ident
+
+
+def ref(category: str, item_id: int) -> dict:
+    return {"category": category, "item_id": item_id, "name": ITEMS[category][item_id]["name"]}
+
+
+def span(lo: int, hi: int) -> dict:
+    return {"최소": lo, "최대": hi, "기대": (lo + hi) / 2}
+
+
+def ship(name, use, size, drive, material, stats, load, limit) -> dict:
+    return {"name": name, "용도": use, "선박 크기": size, "추진 방식": drive, "기본 재질": material,
+            "강화 횟수": 7, "기본 강화": 5, "재강화": 2,
+            **dict(zip(("내구도", "세로돛", "가로돛", "조력", "선회", "내파", "장갑"), stats)),
+            **dict(zip(("선실", "필요 선원", "포실", "창고"), load)),
+            "강화 상한": dict(zip(("내구도", "세로돛", "가로돛", "선회", "내파", "장갑", "선실", "포실", "창고"), limit))}
+
+
+# {카테고리: {item_id: {name, 정제 칸…}}}
+ITEMS = {
+    "shipBaseMaterial": {
+        1: {"name": "가상 너도밤나무", "내구도(%)": 100, "세로돛(%)": 100, "가로돛(%)": 100, "일반 건조": True},
+        2: {"name": "가상 철판", "내구도(%)": 140, "세로돛(%)": 90, "가로돛(%)": 90, "일반 건조": True},
+    },
+    "shipSkill": {
+        1: {"name": "가상 기본 스킬", "자동효과": True, "범위": "자신"},
+        2: {"name": "가상 추가 스킬", "행동력": 30, "범위": "함대"},
+    },
+    "shipMaterial": {
+        1: {"name": "가상 일반 돛", "재료 종류": "돛", "성능 범위": {"세로돛": span(0, 20), "가로돛": span(0, 10)}},
+        2: {"name": "가상 캐시 돛", "재료 종류": "돛", "성능 범위": {"세로돛": span(20, 40), "내파": span(-2, 0)}},
+        3: {"name": "가상 대형 포문", "재료 종류": "포문", "장착 선박 크기": "대형", "성능 범위": {"포실": span(4, 10)}},
+        4: {"name": "가상 보강재", "재료 종류": "일반", "성능 범위": {"내구도": span(10, 30), "선회": span(-1, 0)}},
+        5: {"name": "가상 장갑재", "재료 종류": "일반", "성능 범위": {"장갑": span(1, 3), "창고": span(-10, 0)}},
+        6: {"name": "가상 철판 재질", "재료 종류": "재질", "성능 범위": {"내구도": span(0, 20)}, "선박 기본 재질": 2},
+        7: {"name": "가상 선체", "재료 종류": "선체"},
+    },
+    "ship": {
+        1: ship("가상 대형 범선", "전투용", "대형1", "범선", 1, (1000, 300, 250, 0, 12, 14, 30), (200, 90, 120, 400),
+                (200, 80, 80, 5, 5, 10, 40, 40, 100)),
+        2: ship("가상 중형 철판선", "교역용", "중형1", "범선", 2, (700, 180, 225, 0, 13, 11, 20), (100, 45, 50, 600),
+                (150, 60, 60, 4, 4, 8, 20, 20, 120)),
+        3: ship("가상 소형 갤리", "모험용", "소형1", "갤리", 1, (200, 90, 80, 40, 14, 8, 5), (40, 15, 10, 100),
+                (60, 30, 30, 3, 3, 3, 10, 5, 30)),
+    },
+    "gradePerformance": {
+        n: {"name": f"가상 대형 그레이드 {n}", "선박 크기": "대형", "선박 형식": "가상 형식", "그레이드": n,
+            "누적 수치": {"내구도": 10 * n, "세로돛": 5 * n}} for n in (1, 2, 3)
+    },
+    "gradeBonus": {
+        1: {"name": "가상 내구 보너스", "분류": "기본 성능", "성능 강화": {"내구도": {"소형1": 10, "중형1": 20, "대형1": 40}}},
+    },
+}
+for s in ITEMS["ship"].values():
+    s["선박 스킬"] = [
+        {"스킬": ref("shipSkill", 1), "필요 재료": []},
+        {"스킬": ref("shipSkill", 2), "필요 재료": [ref("shipMaterial", 1), ref("shipMaterial", 7)]},
+    ]
+
+# 획득처가 레시피 생산·판매NPC·변성연금이면 일반 재료, 아니면 캐시 재료로 나뉜다 {shipMaterial item_id: 종류}
+MATERIAL_ACQUISITIONS = {1: "판매NPC", 2: "메모리얼 앨범 보상", 3: "판매NPC", 4: "레시피 생산"}
+
+
+def create_schema(db) -> None:
+    db.execute("CREATE EXTENSION vector")
+    db.execute("CREATE EXTENSION pg_trgm")
+    for table, ddl in TABLE_DDL.items():
+        db.execute(ddl)
+        for index in INDEX_DDL.get(table, []):
+            db.execute(index)
+    for group_order, (title, flag, slugs) in enumerate(GROUPS):
+        for order, slug in enumerate(slugs):
+            db.execute("INSERT INTO category_localization VALUES (%s, %s, %s, %s, %s, %s)",
+                       (slug, LABELS[slug], title, flag, group_order, order))
+    # 해역조사 CSV의 해역이 하나라도 없으면 build_refined_all.py가 실패하므로 이름만 넣어 둔다
+    for item_id, name in enumerate(sorted({p["region_name"] for p in load_points()}), start=1):
+        db.execute("INSERT INTO items_core (category, item_id, name) VALUES ('sea', %s, %s)", (item_id, name))
+
+
+def insert_items(db) -> None:
+    for category, items in ITEMS.items():
+        for item_id, item in items.items():
+            db.execute("INSERT INTO items_core (category, item_id, name, description) VALUES (%s, %s, %s, %s)",
+                       (category, item_id, item["name"], "개발용 가상 데이터"))
+            row = {"item_id": item_id, **item}
+            db.execute(
+                sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+                    sql.Identifier("refined", category), sql.SQL(", ").join(map(param_ident, row)),
+                    sql.SQL(", ").join(sql.Placeholder() * len(row))),
+                [Jsonb(v) if isinstance(v, (dict, list)) else v for v in row.values()])
+        db.execute("UPDATE refined.categories SET item_count = %s WHERE category = %s", (len(items), category))
+    for item_id, kind in MATERIAL_ACQUISITIONS.items():
+        db.execute("INSERT INTO refined.item_acquisitions VALUES ('shipMaterial', %s, 0, %s, '[]', '{}', false, NULL)",
+                   (item_id, kind))
+
+
+if __name__ == "__main__":
+    step = {"schema": create_schema, "items": insert_items}[sys.argv[1]]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        step(conn)

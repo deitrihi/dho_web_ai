@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-12-22 | 4e8e48d
+
+- `checklist-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 병합 기록
+
+## 2026-12-22 | 3c54e85
+
+- `dev/setup_cloud.sh`, `dev/fake_data.py`, `dev/shot.js` — 클라우드 컨테이너에 가상 데이터 DB와 웹앱·챗봇 개발 환경을 갖추는 스크립트, 화면 캡처 스크립트 추가
+- `CLAUDE.md` — 테스트 절에 클라우드 개발 환경 안내 추가
+- `plan-cloud-dev.md`, `checklist-cloud-dev.md`, `context-notes-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 작업 기록
+
 ## 2026-12-22 | 1a4f64e
 
 - `static/public_theme.css` — 공개 화면의 검색 결과 레이어(비교·퀘스트·생산)가 투명하게 나와 아래 내용과 겹치던 것을 불투명 배경으로 수정
