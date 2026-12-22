@@ -23,6 +23,8 @@ body.public-theme{
 .public-theme .navbar-brand{font-size:1.5rem;color:#fff!important}
 .public-theme .navbar-brand small{color:#7fd4ff!important;font-family:"Noto Sans KR",sans-serif}
 .public-theme .brand-mark{width:1.6rem;height:1.6rem;margin-right:.45rem;vertical-align:-.3rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* 메뉴의 선박 아이콘 — Bootstrap Icons에 배가 없어 로고와 같은 그림을 쓴다 */
+.public-theme .menu-ship{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .public-theme .navbar .btn-secondary{background:transparent;border:1px solid rgba(92,200,255,.35);color:#d4e8f5;border-radius:8px}
 .public-theme .navbar .btn-secondary:hover{background:rgba(92,200,255,.12);border-color:#5cc8ff;color:#fff}
 .public-theme .navbar .btn-secondary.active{background:#5cc8ff;border-color:#5cc8ff;color:#06263a}
