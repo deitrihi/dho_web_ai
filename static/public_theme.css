@@ -54,6 +54,8 @@ body.public-theme{
 .public-theme .progress{background:#0b2438;border-radius:999px}
 .public-theme .progress-bar{background:linear-gradient(90deg,#5cc8ff,#8ee3ff);box-shadow:0 0 10px #5cc8ff}
 .public-theme .list-group{--bs-list-group-bg:transparent;--bs-list-group-border-color:#1f4864}
+/* 검색 결과 레이어(비교·퀘스트·생산)는 아래 내용 위에 떠서 불투명해야 한다 */
+.public-theme .list-group.position-absolute{--bs-list-group-bg:var(--bs-body-bg)}
 
 /* 목표 공략 체크 목록 */
 .public-theme .goal-step.goal-ready{box-shadow:inset 3px 0 0 #ff7a59;background:rgba(255,122,89,.06)}
