@@ -6,6 +6,11 @@
 - `CLAUDE.md` — 테스트 절에 클라우드 개발 환경 안내 추가
 - `plan-cloud-dev.md`, `checklist-cloud-dev.md`, `context-notes-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 작업 기록
 
+## 2026-12-22 | 1a4f64e
+
+- `static/public_theme.css` — 공개 화면의 검색 결과 레이어(비교·퀘스트·생산)가 투명하게 나와 아래 내용과 겹치던 것을 불투명 배경으로 수정
+- `claude_logs/public-theme.md` — 검색 결과 배경 작업 기록
+
 ## 2026-12-21 | 3ea2ab0
 
 - `test_refined_source.py` — 폼 파서가 name 없는 select(시세 계산기)를 건너뛰게 해 KeyError로 깨지던 테스트 6개 수정
