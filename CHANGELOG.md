@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 737a4d0
 
 - `templates/base.html` — 공개 화면 메뉴에 아이콘 추가, 992px 미만에서는 접는 메뉴 버튼 대신 아이콘만 표시
 - `static/public_theme.css` — 메뉴의 선박 아이콘 모양 추가, 쓰지 않게 된 메뉴 버튼 규칙 삭제
