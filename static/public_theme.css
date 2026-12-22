@@ -9,6 +9,8 @@ body.public-theme{
   --sky1:#071a2b;--sky2:#17426a;--sun:#eef4ff;--cloud:#24527a;--star:#dceaff;--land:#0d2c45;--land2:#0a2236;
   --sea1:#061a2a;--sea2:#0e3a5c;--sea3:#12476e;--hull:#2b1c18;--hull2:#160e0c;--mast:#160e0c;
   --sail:#c9d8e6;--sail2:#9fb6cb;--flag:#ff7a59;--lamp:#ff9a6b;--gull:#9fb6cb;
+  /* 선박 빌드 증감 숫자(ship_build.html) — 어두운 카드 위에서 읽히는 밝은 빨강·파랑 */
+  --diff-up:#ff8a80;--diff-down:#7fb4ff;
   background:var(--bs-body-bg);
 }
 .public-theme h1,.public-theme .card-header h1,.public-theme .card-header h2,.public-theme .navbar-brand,.public-theme .feature-title{
@@ -24,20 +26,25 @@ body.public-theme{
 .public-theme .navbar .btn-secondary{background:transparent;border:1px solid rgba(92,200,255,.35);color:#d4e8f5;border-radius:8px}
 .public-theme .navbar .btn-secondary:hover{background:rgba(92,200,255,.12);border-color:#5cc8ff;color:#fff}
 .public-theme .navbar .btn-secondary.active{background:#5cc8ff;border-color:#5cc8ff;color:#06263a}
-.public-theme .navbar .badge.text-bg-primary{background:#ff7a59!important;color:#fff!important}
+.public-theme .navbar .badge.text-bg-primary{background:#ff7a59!important}
 
-/* 버튼 — 주요 버튼은 산호색 */
+/* 버튼 — 주요 버튼은 산호색. 밝은 바탕(산호·초록·하늘·회색)의 글자는 짙은 남색(흰 글자는 대비 3:1 미만) */
 .public-theme .btn-primary,.public-theme .btn-cta{--bs-btn-bg:#ff7a59;--bs-btn-border-color:#ff7a59;--bs-btn-hover-bg:#ff906f;--bs-btn-hover-border-color:#ff906f;
-  --bs-btn-active-bg:#f0663f;--bs-btn-active-border-color:#f0663f;--bs-btn-color:#fff;--bs-btn-hover-color:#fff;--bs-btn-active-color:#fff;
+  --bs-btn-active-bg:#f0663f;--bs-btn-active-border-color:#f0663f;--bs-btn-color:#06263a;--bs-btn-hover-color:#06263a;--bs-btn-active-color:#06263a;
   --bs-btn-disabled-bg:#7a4a3e;--bs-btn-disabled-border-color:#7a4a3e;box-shadow:0 0 18px rgba(255,122,89,.3)}
 .public-theme .btn-ghost{background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.4)}
 .public-theme .btn-ghost:hover{background:rgba(255,255,255,.16);color:#fff}
-.public-theme .btn-success{--bs-btn-bg:#2bb58a;--bs-btn-border-color:#2bb58a;--bs-btn-hover-bg:#35c99b;--bs-btn-hover-border-color:#35c99b}
+.public-theme .btn-success{--bs-btn-bg:#2bb58a;--bs-btn-border-color:#2bb58a;--bs-btn-hover-bg:#35c99b;--bs-btn-hover-border-color:#35c99b;
+  --bs-btn-active-bg:#2bb58a;--bs-btn-active-border-color:#2bb58a;--bs-btn-color:#06263a;--bs-btn-hover-color:#06263a;--bs-btn-active-color:#06263a}
 .public-theme .btn-secondary{--bs-btn-bg:#1d4767;--bs-btn-border-color:#2c5878;--bs-btn-color:#e3eef6;--bs-btn-hover-bg:#265a82;--bs-btn-hover-border-color:#3a6f96;
   --bs-btn-hover-color:#fff;--bs-btn-active-bg:#2f6d94;--bs-btn-active-border-color:#3a6f96;--bs-btn-active-color:#fff}
 .public-theme .btn-outline-secondary{--bs-btn-color:#b8d0e2;--bs-btn-border-color:#2c5878}
 .public-theme .btn-outline-primary{--bs-btn-color:#7fd4ff;--bs-btn-border-color:#2f6d94;--bs-btn-hover-bg:#5cc8ff;--bs-btn-hover-border-color:#5cc8ff;--bs-btn-hover-color:#06263a;
   --bs-btn-active-bg:#5cc8ff;--bs-btn-active-color:#06263a}
+.public-theme .btn-outline-danger{--bs-btn-color:#ff8a80;--bs-btn-border-color:#ff8a80}
+.public-theme :is(.text-bg-primary,.text-bg-success,.text-bg-secondary,.text-bg-warning,.text-bg-info){color:#06263a!important}
+.public-theme .text-danger{color:#ff8a80!important}
+.public-theme .link-secondary{color:#b8d0e2!important}
 
 /* 카드·표·입력 */
 .public-theme .card{--bs-card-bg:#0e2b42;background:linear-gradient(180deg,#123653,#0e2b42);border:1px solid rgba(92,200,255,.2);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
@@ -97,6 +104,8 @@ body.public-theme{
   /* 화면 높이에 고정된 안쪽 상자 대신 보통 페이지처럼 스크롤 — 주소창이 줄어들고 맨 아래가 브라우저 바에 가리지 않는다 */
   body.public-theme.vh-100{height:auto!important;min-height:100dvh}
   .public-theme .shell-row.overflow-hidden,.public-theme .shell-main.overflow-auto{overflow:visible!important}
+  /* overflow를 풀면 최소 너비가 표 너비로 늘어나 페이지가 옆으로 넘친다 — 넓은 표는 .table-responsive 안에서만 밀리게 */
+  .public-theme .shell-main{min-width:0}
 }
 @media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
 /* 터치 화면에서는 입력칸 글자를 16px로 — 아이폰이 칸을 누를 때마다 화면을 확대하지 않게 */
