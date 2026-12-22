@@ -1443,9 +1443,16 @@ def ship_build_editor(build: dict | None):
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
     materials = ship_build_materials(get_db())
-    # 선박 스킬 재료(돛·포문·선박 재료 1·2) — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
+    # 전용함 스킬로 붙일 수 있는 스킬과 재료 [{아이템: ref, 수량}] — 선박 제한은 static/ship_exclusive_skill.js
+    exclusive_skills = get_db().execute(
+        "SELECT s.item_id, ic.name, ic.description, s.\"전용함 스킬\"->'재료' AS \"재료\" FROM refined.\"shipSkill\" s "
+        "JOIN items_core ic ON ic.category = 'shipSkill' AND ic.item_id = s.item_id "
+        "WHERE s.\"전용함 스킬\"->>'가능' = 'true' ORDER BY ic.name").fetchall()
+    # 선박 스킬 재료(돛·포문·선박 재료 1·2)와 전용함 스킬 재료 — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
     skill_mat_ids = sorted({m["item_id"] for s in ships for r in (s["선박 스킬"] or []) for m in r.get("필요 재료") or []
-                            if m.get("category") == "shipMaterial"})
+                            if m.get("category") == "shipMaterial"}
+                           | {m["아이템"]["item_id"] for r in exclusive_skills for m in r["재료"]
+                              if m["아이템"]["category"] == "shipMaterial"})
     skill_materials = get_db().execute(
         'SELECT m.item_id, m.name, m."재료 종류", '
         "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
@@ -1463,6 +1470,7 @@ def ship_build_editor(build: dict | None):
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
                            bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials, skill_desc=skill_desc,
+                           exclusive_skills=exclusive_skills,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            favorites=get_ship_material_favorites(),
                            dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)
