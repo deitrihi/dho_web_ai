@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 4362514
 
 - `static/public_theme.css`, `templates/ship_build.html` — 휴대폰에서 표가 있는 공개 화면이 옆으로 넘치던 문제 수정, 그레이드 선택칸을 한 줄에 하나씩
 - `static/public_theme.css` — 공개 화면의 버튼·배지·빨간 글자·흐린 링크를 읽히는 색으로 변경, 선박 빌드 증감 색 변수 추가
