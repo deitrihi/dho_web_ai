@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | 5f8041b
 
 - `templates/base.html`, `static/public_theme.css` — 공개 화면 메뉴를 좁은 화면에서 다시 ☰ 버튼으로 접고, 펼치면 아이콘과 글자를 함께 표시
 - `context-notes-public-mobile.md`, `claude_logs/상단-메뉴-정리.md` — 결정과 작업 기록
