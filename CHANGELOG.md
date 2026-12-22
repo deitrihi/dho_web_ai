@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dev/setup_cloud.sh`, `dev/fake_data.py`, `dev/shot.js` — 클라우드 컨테이너에 가상 데이터 DB와 웹앱·챗봇 개발 환경을 갖추는 스크립트, 화면 캡처 스크립트 추가
+- `CLAUDE.md` — 테스트 절에 클라우드 개발 환경 안내 추가
+- `plan-cloud-dev.md`, `checklist-cloud-dev.md`, `context-notes-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 작업 기록
+
 ## 2026-12-21 | 3ea2ab0
 
 - `test_refined_source.py` — 폼 파서가 name 없는 select(시세 계산기)를 건너뛰게 해 KeyError로 깨지던 테스트 6개 수정

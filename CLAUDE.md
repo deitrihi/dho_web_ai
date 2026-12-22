@@ -42,6 +42,7 @@ python -m unittest test_compare test_completion test_goal_guide test_linked_amou
 
 - 나머지 `test_*.py`는 `dho_webapp`을 import하므로 PostgreSQL과 데이터가 필요하다. DB가 없으면 실패하지 않고 **멈춘 채 기다리므로** 실행하지 않는다.
 - DB가 있으면 `DATABASE_URL`만 넣고 `python -m unittest`로 전체를 돌린다. `.env`를 통째로 넣으면 테스트용 값이 덮여 실패한다.
+- 클라우드(claude.ai)에서는 `bash dev/setup_cloud.sh`로 가상 데이터 DB, 웹앱, 챗봇 환경을 한 번에 갖춘다. 끝나면 실행 명령을 알려 준다. 가상 데이터는 선박 위주라 도시, 퀘스트 등이 필요한 테스트는 실패한다(`context-notes-cloud-dev.md`). 필요한 항목은 `dev/fake_data.py`에 더한다.
 - 챗봇은 `chat/`에서 `npm ci` 후 `npm run lint`, `npm run build`.
 - DB가 없어 확인하지 못한 테스트나 화면은 무엇을 못 했는지 분명히 알린다.
 
