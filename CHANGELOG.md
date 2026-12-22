@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/base.html` — 공개 화면 메뉴에 아이콘 추가, 992px 미만에서는 접는 메뉴 버튼 대신 아이콘만 표시
+- `static/public_theme.css` — 메뉴의 선박 아이콘 모양 추가, 쓰지 않게 된 메뉴 버튼 규칙 삭제
+- `context-notes-public-mobile.md`, `claude_logs/상단-메뉴-정리.md` — 결정과 작업 기록
+
 ## 2026-12-22 | 4362514
 
 - `static/public_theme.css`, `templates/ship_build.html` — 휴대폰에서 표가 있는 공개 화면이 옆으로 넘치던 문제 수정, 그레이드 선택칸을 한 줄에 하나씩

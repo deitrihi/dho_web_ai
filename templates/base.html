@@ -34,47 +34,41 @@
       <a class="navbar-brand" href="{{ url_for('index') }}">
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6zM12 3v13M12 5l6 9h-6M12 7l-5 7h5"/></svg>대항해시대 온라인 <small class="text-body-secondary fs-6">도우미</small>
       </a>
-      {# 좁은 화면(lg 미만)에서는 메뉴 버튼 하나로 접는다(plan-public-mobile.md) #}
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#public-nav"
-              aria-controls="public-nav" aria-expanded="false" aria-label="메뉴 열기">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse" id="public-nav">
-      <div class="ms-auto d-flex flex-wrap align-items-center gap-2 py-2 py-lg-0">
+      {# 전체 기능 사이트처럼 lg 미만에서는 버튼 글자를 숨겨 아이콘만 보인다 #}
+      <div class="ms-auto d-flex flex-wrap align-items-center justify-content-end gap-2 gap-lg-1">
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('compare_page') %}active{% endif %}"
-           href="{{ url_for('compare_page') }}" title="항목 비교">비교 <span class="badge text-bg-primary" data-compare-count hidden></span></a>
+           href="{{ url_for('compare_page') }}" title="항목 비교"><i class="bi bi-layout-split"></i><span class="d-none d-lg-inline ms-1">비교</span> <span class="badge text-bg-primary" data-compare-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('produce_cart') %}active{% endif %}"
-           href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산">생산 <span class="badge text-bg-primary" data-produce-count hidden></span></a>
+           href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산"><i class="bi bi-hammer"></i><span class="d-none d-lg-inline ms-1">생산</span> <span class="badge text-bg-primary" data-produce-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('quest_combo') %}active{% endif %}"
-           href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략">퀘스트 <span class="badge text-bg-primary" data-quest-count hidden></span></a>
+           href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략"><i class="bi bi-flag"></i><span class="d-none d-lg-inline ms-1">퀘스트</span> <span class="badge text-bg-primary" data-quest-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.goal_search') or request.path.endswith('/guide') or '/guide/' in request.path %}active{% endif %}"
-           href="{{ url_for('public.goal_search') }}" title="직업·면허장 등 목표까지 할 일">목표 공략</a>
+           href="{{ url_for('public.goal_search') }}" title="직업·면허장 등 목표까지 할 일"><i class="bi bi-bullseye"></i><span class="d-none d-lg-inline ms-1">목표 공략</span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('plan_list')) %}active{% endif %}"
-           href="{{ url_for('plan_list') }}" title="퀘스트·발견물·아이템을 담아 순서대로 할 일">할 일 계획</a>
+           href="{{ url_for('plan_list') }}" title="퀘스트·발견물·아이템을 담아 순서대로 할 일"><i class="bi bi-list-check"></i><span class="d-none d-lg-inline ms-1">할 일 계획</span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
-           href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록">레시피</a>
+           href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록"><i class="bi bi-journal-text"></i><span class="d-none d-lg-inline ms-1">레시피</span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.sea_survey_draw') %}active{% endif %}"
-           href="{{ url_for('public.sea_survey_draw') }}" title="내 지도에 해역조사 경로 그리기">해역조사</a>
+           href="{{ url_for('public.sea_survey_draw') }}" title="내 지도에 해역조사 경로 그리기"><i class="bi bi-compass"></i><span class="d-none d-lg-inline ms-1">해역조사</span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('ship_build')) %}active{% endif %}"
-           href="{{ url_for('ship_build') }}" title="선박 빌드 목록·공개 빌드">선박 빌드</a>
+           href="{{ url_for('ship_build') }}" title="선박 빌드 목록·공개 빌드"><svg class="menu-ship" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18l-3 4H6zM12 3v13M12 5l6 9h-6M12 7l-5 7h5"/></svg><span class="d-none d-lg-inline ms-1">선박 빌드</span></a>
         <button type="button" class="btn btn-sm btn-secondary text-nowrap" data-rate-calc-open aria-controls="rate-calc"
-                title="두캇·ㄱㅈ 기준 시세 환산">시세 계산기</button>
+                title="두캇·ㄱㅈ 기준 시세 환산"><i class="bi bi-calculator"></i><span class="d-none d-lg-inline ms-1">시세 계산기</span></button>
         {% if current_user %}
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('saved_list')) %}active{% endif %}"
-           href="{{ url_for('saved_list') }}" title="저장한 계산 결과">저장 목록</a>
+           href="{{ url_for('saved_list') }}" title="저장한 계산 결과"><i class="bi bi-bookmark"></i><span class="d-none d-lg-inline ms-1">저장 목록</span></a>
         {% endif %}
         {% if user_allowed %}
-        <a class="btn btn-sm btn-secondary text-nowrap" href="/" title="전체 기능 사이트로">전체 기능</a>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="/" title="전체 기능 사이트로"><i class="bi bi-grid"></i><span class="d-none d-lg-inline ms-1">전체 기능</span></a>
         {% endif %}
         {% if current_user %}
         <form action="{{ url_for('logout') }}" method="post" data-logout-form>
           <button class="btn btn-sm btn-secondary text-nowrap" type="submit"
-                  title="{{ current_user['email'] }} 로그아웃">{{ current_user['name'] or current_user['email'] }} · 로그아웃</button>
+                  title="{{ current_user['email'] }} 로그아웃"><i class="bi bi-box-arrow-right"></i><span class="d-none d-lg-inline ms-1">{{ current_user['name'] or current_user['email'] }} · 로그아웃</span></button>
         </form>
         {% elif login_enabled %}
-        <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>
+        <a class="btn btn-sm btn-secondary text-nowrap" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}" title="로그인"><i class="bi bi-box-arrow-in-right"></i><span class="d-none d-lg-inline ms-1">로그인</span></a>
         {% endif %}
-      </div>
       </div>
       {% else %}
       <button class="btn btn-secondary d-lg-none me-2" type="button"
