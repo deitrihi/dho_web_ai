@@ -289,7 +289,7 @@ PUBLIC_MIRRORED = {
 
 def public_mode() -> bool:
     """지금 요청이 외부 공개 페이지(Blueprint public)인지."""
-    return has_request_context() and request.blueprint == "public"
+    return has_request_context() and request.blueprint == "public" and not g.get("full_links")
 
 
 class DhoFlask(Flask):
@@ -1657,8 +1657,14 @@ def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -
     ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
     rows = load_item_rows(db, category, item_id)
     # 판매 표는 비교에서 원본 표 그대로(sales=False) — 도시 교역품 수십 줄을 나란히 놓는 용도가 아님
-    display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
-                              {"acquisitions": acquisitions, "sales": False})
+    # 아래에서 HTML의 링크를 다시 읽으므로 공개 화면에서도 링크를 다 만든다(선박 재질 id도 여기서 나온다).
+    # 공개 화면의 링크 제한은 템플릿이 그릴 때(with_links → item_link) 적용된다
+    g.full_links = True
+    try:
+        display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
+                                  {"acquisitions": acquisitions, "sales": False})
+    finally:
+        g.pop("full_links", None)
     attrs, tables = [], []
     for n, d in enumerate(display):
         if d["type"] == "raw":

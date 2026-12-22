@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 2026-12-22 | ce26ccf
+
+- `dho_webapp.py` — 공개 비교 화면에서 선박 재질 선택이 사라지던 문제 수정(비교 값을 읽을 때는 공개 화면에서도 항목 링크를 모두 만든다)
+- `test_public.py` — 공개 비교의 재질 변경이 기존 화면과 같은지 테스트 추가
+- `context-notes-compare-material.md`, `claude_logs/비교-선박-재질-맞추기.md` — 원인과 결정 기록
+
 ## 2026-12-22 | 4e8e48d
 
 - `checklist-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 병합 기록
