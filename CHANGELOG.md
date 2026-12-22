@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-22 | c80c8e2
 
 - `templates/ship_build.html`, `dho_webapp.py` — 선박 빌드에 전용함 스킬 섹션 추가(하나 선택, 재료는 결산에 합산, 저장)
 - `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 선박 크기·추진 방식별 전용함 스킬 제한과 테스트
