@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | c9f3751
 
 - `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 전용함 스킬 제한을 원본 '제외 선박' 칸 기준으로 수정(집중장전, 장갑열화탄, 증기기관)
 - `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
