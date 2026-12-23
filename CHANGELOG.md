@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-23 | 7ae56ff
+
+- `field_maps.json` — 필드 173곳의 지도 파일 이름, 땅 범위, 깃발 위치와 이름 연결표
+- `field_map.py`, `templates/_field_map.html` — 필드 지도에 깃발과 이름표를 그리고 아래에 표식 정보 출처(대항온인포) 표시
+- `dho_webapp.py`, `templates/item.html`, `templates/_quest_stops.html` — 필드 상세와 공략 정류지의 깨진 원본 이미지를 필드 지도로 교체, 지도 그림 경로 추가
+- `Dockerfile`, `docker-compose.yml`, `deploy.sh`, `.gitignore`, `.dockerignore` — 지도 그림 폴더(`field_maps/`)를 저장소와 이미지에서 빼고 볼륨으로 연결
+- `test_field_map.py`, `dev/fake_data.py`, `CLAUDE.md`, `README.md` — 테스트, 가상 필드, 안내
+- `plan-`, `checklist-`, `context-notes-field-maps.md`, `claude_logs/필드-지도.md` — 작업 기록
+
 ## 2026-12-23 | d1af1e6
 
 - `templates/search.html` — 검색 결과 카테고리 필터를 기본 해제로 변경, 하나도 고르지 않으면 전체·고르면 해당 카테고리만 표시

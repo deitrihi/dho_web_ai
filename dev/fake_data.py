@@ -106,11 +106,15 @@ ITEMS["quest"][1] |= {"종류": "일반", "난이도": 3, "보상금": 56000, "�
 ITEMS["discovery"] = {1: {"name": "가상 도자기", "발견 방법 종류": "퀘스트", "발견 방법 출처": [ref("quest", 1)]}}
 ITEMS["quest"][1]["발견물"] = 1
 ITEMS["quest"][2]["필요 조건"] = [{"종류": "선행 발견/퀘스트", "내용": "가상 도자기", "대상": [ref("discovery", 1)]}]
+# 필드 지도 확인용 — 번호는 field_maps.json에 있는 실제 필드, 그림은 field_maps/에 따로 넣어야 나온다
+ITEMS["field"] = {11785: {"name": "가상 남쪽 해안"}, 1522440: {"name": "가상 광산"}}
 # 공략 동선(refined.quest_route) {quest item_id: 정류지 목록}
 QUEST_ROUTES = {i: [
     {"place": ref("city", 2), "label": "가상 암스테르담", "xy": None,
      "steps": [{"no": 1, "text": f"주점주인과 대화 {i}", "notes": []}, {"no": 2, "text": f"학자와 대화 {i}", "notes": []}]},
 ] for i in ITEMS["quest"]}
+QUEST_ROUTES[1].append({"place": ref("field", 11785), "label": "가상 남쪽 해안", "xy": None,
+                        "steps": [{"no": 3, "text": "뒤집힌 바위 부근에서 탐색", "notes": []}]})
 
 # 획득처가 레시피 생산·판매NPC·변성연금이면 일반 재료, 아니면 캐시 재료로 나뉜다 {shipMaterial item_id: 종류}
 MATERIAL_ACQUISITIONS = {1: "판매NPC", 2: "메모리얼 앨범 보상", 3: "판매NPC", 4: "레시피 생산"}

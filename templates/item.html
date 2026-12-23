@@ -107,6 +107,14 @@
           {% endif %}
           {# 원본 화면 배치(속성·표 순서와 모양) 그대로, 값만 정제 데이터 — refined_display() #}
           {% if refined.display %}
+            {% set fm = field_map(item['category'], item['item_id']) %}
+            {% set fm_name = item['name'] or item['title'] %}
+            {# 필드 지도는 원본 '이미지' 자리에, 원본에 이미지가 없던 필드는 맨 끝에 놓는다 #}
+            {% set map_row %}{% if fm %}
+              <dt class="col-sm-3 col-lg-2 border-top py-2">지도</dt>
+              <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0">{% include "_field_map.html" %}</dd>
+            {% endif %}{% endset %}
+            {% set map_at = namespace(done=false) %}
             <dl class="row mb-0">
               {% for d in refined.display %}
                 {% set badge %}{% if d.overridden %} <span class="badge text-bg-warning fw-normal" title="웹앱에서 고친 값 — 크롤링이 바뀌어도 유지">수정됨</span>{% endif %}{% endset %}
@@ -117,6 +125,8 @@
                   <dt class="col-12 border-top py-2">{{ d.heading }}{{ badge }}</dt>
                   <dd class="col-12 mb-0">{{ d.html }}</dd>
                   {% if d.recipe_plan %}{% set plan = d.recipe_plan %}{% include "_recipe_plan.html" %}{% endif %}
+                {% elif fm and d.type == 'raw' and d.row.type == 'attr' and d.row.label == '이미지' %}
+                  {{ map_row }}{% set map_at.done = true %}
                 {% elif d.type == 'raw' and d.row.type == 'attr' %}
                   <dt class="col-sm-3 col-lg-2 border-top py-2">{{ d.row.label }}</dt>
                   <dd class="col-sm-9 col-lg-10 border-top py-2 mb-0">
@@ -207,6 +217,7 @@
                   </dd>
                 {% endif %}
               {% endfor %}
+              {% if not map_at.done %}{{ map_row }}{% endif %}
             </dl>
           {% endif %}
           {% if refined.sea_survey %}{% set sv = refined.sea_survey %}{% set m = sv.map %}{% set u = m.view[2] / 120 %}

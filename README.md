@@ -45,6 +45,9 @@ NAS 등 원격 서버로 배포하려면 `./deploy.sh` 참고 (`cp deploy.config
 집 밖에서는 main에 병합한 뒤 GitHub Actions의 "NAS 배포"를 수동 실행한다
 (`.github/workflows/deploy.yml`). `.env`는 보내지 않으므로 환경변수 변경은 `./deploy.sh`로 배포한다.
 
+필드 지도 그림(173장)은 게임 그림이라 저장소에 없다. 서버의 `docker-compose.yml` 옆 `field_maps/`에 직접 두면
+webapp이 읽는다. 어느 필드가 어느 파일인지는 `field_maps.json`에 있다. 파일이 없으면 지도 없이 예전 화면이 나온다.
+
 ## 로컬에서 직접 실행 (Docker 없이)
 
 ```bash
