@@ -29,6 +29,16 @@ class ExclusiveSkillTest(unittest.TestCase):
         self.assertEqual(blocked("노 젓기보조", "대형1", "범선"), "갤리만")  # 띄어쓰기는 무시
         self.assertEqual(blocked("노 젓기보조", "대형1", "갤리"), "")
 
+    def test_limits_from_source_table(self):
+        # 원본 '제외 선박': 집중장전 '소형선', 장갑열화탄 '소형선, 갤리선, 증기선', 증기기관 '소형, 중형, 갤리선'
+        self.assertEqual(blocked("집중장전", "소형2", "범선"), "중형·대형만")
+        self.assertEqual(blocked("집중장전", "대형1", "갤리"), "")
+        self.assertEqual(blocked("장갑열화탄", "소형1", "범선"), "중형·대형 범선만")
+        self.assertEqual(blocked("장갑열화탄", "대형2", "증기선"), "중형·대형 범선만")
+        self.assertEqual(blocked("증기기관", "대형2", "증기선"), "")
+        self.assertEqual(blocked("증기기관", "대형2", "범선"), "")
+        self.assertEqual(blocked("증기기관", "대형2", "갤리"), "대형 범선·증기선만")
+
     def test_no_limit_or_unknown_ship(self):
         self.assertEqual(blocked("조리실", "소형1", "갤리"), "")
         self.assertEqual(blocked("사령탑", None, None), "")
