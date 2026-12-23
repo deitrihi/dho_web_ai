@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | 7ae56ff
 
 - `field_maps.json` — 필드 173곳의 지도 파일 이름, 땅 범위, 깃발 위치와 이름 연결표
 - `field_map.py`, `templates/_field_map.html` — 필드 지도에 깃발과 이름표를 그리고 아래에 표식 정보 출처(대항온인포) 표시
