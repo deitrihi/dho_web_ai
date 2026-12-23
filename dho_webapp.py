@@ -37,7 +37,7 @@ from psycopg import sql as pgsql
 from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from authlib.integrations.flask_client import OAuth
-from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
+from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, send_from_directory, session
 from markupsafe import Markup, escape
 from playwright.sync_api import sync_playwright
 from werkzeug.exceptions import HTTPException
@@ -45,6 +45,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import build_structured_db
 import completion
+import field_map
 import refined_db
 import refined_edit
 import refined_index
@@ -349,6 +350,7 @@ def item_link(category: str, item_id: int, label) -> Markup:
 
 
 app.jinja_env.globals["item_anchor"] = item_link
+app.jinja_env.globals["field_map"] = field_map.field_map
 app.jinja_env.globals["public_mode"] = public_mode  # import한 매크로(_produce_macros.html)는 템플릿 컨텍스트를 못 본다
 
 
@@ -753,6 +755,7 @@ def allowed_required(view):
 # /public 밖에서 허용 계정이 아니어도 열리는 엔드포인트(plan-public-page.md).
 GATE_EXEMPT = {
     "static", "login", "auth_callback", "logout",
+    "field_map_image",  # 필드 지도 그림 — 공개 페이지의 퀘스트·목표 공략에도 나온다
     "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
     "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
     "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
@@ -3948,7 +3951,7 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
 
 def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
     """필드·던전 정류지에 입구 경로(path: 도시와 정류지 사이에 거치는 1차 필드 등, 바깥쪽부터)와
-    경로·정류지 문서의 '이미지' 속성 그림(maps: [{place, images}], 필드 지도)을 붙인다 — 공략 정류지에 보여준다."""
+    그림(maps: [{place, field_map, images}] — field_map: 필드 지도, images: 문서의 '이미지' 속성 그림)을 붙인다 — 공략 정류지에 보여준다."""
     targets = [s for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")]
     if not targets:
         return stops
@@ -3978,8 +3981,9 @@ def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
             out.append(s)
             continue
         places = paths[key] + [s["place"]]
-        maps = [{"place": p, "images": images[(p["category"], p["item_id"])]}
-                for p in places if images.get((p["category"], p["item_id"]))]
+        maps = [{"place": p, "field_map": fm, "images": images.get((p["category"], p["item_id"]), [])}
+                for p in places
+                if (fm := field_map.field_map(p["category"], p["item_id"])) or images.get((p["category"], p["item_id"]))]
         out.append({**s, "path": paths[key], "maps": maps})
     return out
 
@@ -5242,6 +5246,14 @@ def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[
 
     rows.sort(key=lambda r: r["position"])
     return rows
+
+
+@app.route("/field-maps/<name>")
+def field_map_image(name):
+    """필드 지도 그림(field_map.IMAGE_DIR) — field_maps.json에 있는 파일만."""
+    if name not in field_map.FILES:
+        abort(404)
+    return send_from_directory(field_map.IMAGE_DIR, name, max_age=7 * 86400)
 
 
 @app.route("/<category>/<int:item_id>")

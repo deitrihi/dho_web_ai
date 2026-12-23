@@ -9,3 +9,4 @@ claude_logs/
 .env
 .env.*
 *.log
+field_maps/
