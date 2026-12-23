@@ -108,6 +108,10 @@ ITEMS["quest"][1]["발견물"] = 1
 ITEMS["quest"][2]["필요 조건"] = [{"종류": "선행 발견/퀘스트", "내용": "가상 도자기", "대상": [ref("discovery", 1)]}]
 # 필드 지도 확인용 — 번호는 field_maps.json에 있는 실제 필드, 그림은 field_maps/에 따로 넣어야 나온다
 ITEMS["field"] = {11785: {"name": "가상 남쪽 해안"}, 1522440: {"name": "가상 광산"}}
+# 생산품 상세와 레시피 목록의 생산 버튼 확인용 — 가상 소비품 1을 만드는 레시피 둘
+ITEMS["recipe"] = {i: {"name": f"가상 조리법 {i}", "생산 분류": "조리",
+                       "재료": [{"아이템": ref("shipMaterial", 1), "수량": i}],
+                       "생산품": [{"결과": "성공", "아이템": ref("consumable", 1), "최소": 1, "최대": 1}]} for i in (1, 2)}
 # 공략 동선(refined.quest_route) {quest item_id: 정류지 목록}
 QUEST_ROUTES = {i: [
     {"place": ref("city", 2), "label": "가상 암스테르담", "xy": None,
@@ -153,6 +157,10 @@ def insert_items(db) -> None:
     for item_id, kind in MATERIAL_ACQUISITIONS.items():
         db.execute("INSERT INTO refined.item_acquisitions VALUES ('shipMaterial', %s, 0, %s, '[]', '{}', false, NULL)",
                    (item_id, kind))
+
+    for n, item_id in enumerate(ITEMS["recipe"]):
+        db.execute("INSERT INTO refined.item_acquisitions VALUES ('consumable', 1, %s, '레시피 생산', %s, %s, false, NULL)",
+                   (n, Jsonb([ref("recipe", item_id)]), Jsonb({"재료": f"가상 재료 {item_id}"})))
 
 
 if __name__ == "__main__":

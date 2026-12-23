@@ -5010,8 +5010,20 @@ def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> lis
                         "text-bg-success" if r["채집 구분"] else "text-bg-light border", r["채집 구분"] or "미정"))
                 cells.append(Markup(" ").join(marks))
             body.append(cells)
-        out.append(_table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body))
+        entry = _table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body)
+        if kind == "레시피 생산":
+            # 생산 페이지로 바로 가는 칸 — 상세 화면용 html에만 붙인다(비교 화면이 쓰는 헤더·행은 그대로)
+            entry["html"] = _table_html(entry["headers"] + ["생산"],
+                                        [cells + [_produce_button(r["출처"])] for cells, r in zip(body, rows)])
+        out.append(entry)
     return out
+
+
+def _produce_button(sources: list[dict] | None) -> Markup:
+    """획득처 출처의 레시피 → 그 레시피의 생산 페이지로 가는 버튼. 레시피 링크가 없으면 빈칸."""
+    recipe = next((s for s in sources or [] if s.get("category") == "recipe"), None)
+    return Markup('<a class="btn btn-sm btn-primary py-0" href="{}">생산</a>').format(
+        url_for("recipe_produce", item_id=recipe["item_id"])) if recipe else Markup("")
 
 
 def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict, overridden: set,

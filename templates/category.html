@@ -290,6 +290,7 @@
                 </th>
               {% endfor %}
               {% if ship_filter %}<th class="text-center text-nowrap">빌드</th>{% endif %}
+              {% if category == 'recipe' %}<th class="text-center text-nowrap">생산</th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -308,6 +309,11 @@
                 {% if ship_filter %}
                 <td class="text-center">
                   <a class="btn btn-sm btn-secondary py-0" href="{{ url_for('ship_build_new', ship=it['item_id']) }}">빌드</a>
+                </td>
+                {% endif %}
+                {% if category == 'recipe' %}
+                <td class="text-center">
+                  <a class="btn btn-sm btn-primary py-0 text-nowrap" href="{{ url_for('recipe_produce', item_id=it['item_id']) }}">생산</a>
                 </td>
                 {% endif %}
               </tr>
