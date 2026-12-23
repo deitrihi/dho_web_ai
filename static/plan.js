@@ -40,7 +40,10 @@
     order: arr(data.order),
     characters: arr(data.characters).filter(Number.isInteger),
   };
-  const done = new Set(arr(data.done));
+  const done = new Set(arr(data.done));  // 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 단계(syncDone)
+  // 캐릭터 id → 그 캐릭터가 끝낸 단계. 선택에서 뺀 캐릭터의 체크도 다시 고를 때를 위해 남긴다
+  const charDone = new Map(Object.entries(data.char_done && typeof data.char_done === "object" ? data.char_done : {})
+    .map(([id, keys]) => [Number(id), new Set(arr(keys))]));
   if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
   let steps = cfg.steps ? cfg.steps.steps : [];
   let truncated = cfg.steps ? cfg.steps.truncated : false;
@@ -102,6 +105,7 @@
       order: state.order,
       characters: state.characters,
       done: [...done].filter((k) => keys.has(k)),
+      char_done: Object.fromEntries([...charDone].map(([id, set]) => [id, [...set].filter((k) => keys.has(k))])),
     };
   }
   function setStatus(text, tone) {
@@ -279,6 +283,7 @@
       }
       body.append(det);
     }
+    body.append(el("div", "d-flex flex-wrap column-gap-3 small plan-step-characters"));
     row.append(box, body);
 
     if (editable) {
@@ -315,7 +320,31 @@
     else parent.insertBefore(node, ref);
   }
 
+  // 단계마다 고른 캐릭터의 체크박스 — 고른 캐릭터가 바뀔 때만 다시 만든다(누른 칸의 초점이 남게)
+  function renderStepCharacters(k, li) {
+    const wrap = li.querySelector(".plan-step-characters");
+    const ids = state.characters.join();
+    if ((wrap.dataset.ids || "") !== ids) {
+      wrap.dataset.ids = ids;
+      wrap.replaceChildren(...state.characters.map((id) => {
+        const item = el("div", "form-check mb-0");
+        const box = el("input", "form-check-input");
+        box.type = "checkbox";
+        box.id = "plan-check-" + (++uid);
+        box.value = id;
+        box.setAttribute("aria-label", `${nameOf(k)} ${charName(id)} 완료`);
+        box.addEventListener("change", () => toggle(k, box.checked, [id]));
+        const label = el("label", "form-check-label", charName(id));
+        label.htmlFor = box.id;
+        item.append(box, label);
+        return item;
+      }));
+    }
+    wrap.querySelectorAll("input").forEach((b) => { b.checked = charDone.get(Number(b.value)).has(k); });
+  }
+
   function render() {
+    syncDone();
     const hide = hideEl && hideEl.checked;
     for (const [k, li] of items) if (!state.order.includes(k)) { li.remove(); items.delete(k); }
     let prev = null;
@@ -329,7 +358,10 @@
       const ready = !isDone && depsOf(k).every((d) => done.has(d));
       li.id = "plan-step-" + (i + 1);
       li.querySelector(".plan-no").textContent = (i + 1) + ".";
-      li.querySelector("input[type=checkbox]").checked = isDone;
+      const box = li.querySelector("input[type=checkbox]");
+      box.checked = isDone;
+      box.indeterminate = !isDone && state.characters.some((id) => charDone.get(id).has(k));  // 일부 캐릭터만 끝냄
+      renderStepCharacters(k, li);
       li.classList.toggle("goal-done", isDone);
       li.classList.toggle("goal-ready", ready);
       li.hidden = isDone && hide;
@@ -377,6 +409,10 @@
 
   function renderSummary() {
     const all = state.order;
+    document.querySelectorAll("[data-plan-character-progress]").forEach((x) => {
+      const set = charDone.get(Number(x.dataset.planCharacterProgress));
+      x.textContent = `${set ? all.filter((k) => set.has(k)).length : 0} / ${all.length}`;
+    });
     const left = all.filter((k) => !done.has(k));
     $("[data-plan-left]").textContent = left.length;
     $("[data-plan-total]").textContent = all.length;
@@ -435,16 +471,21 @@
       (next(k) || []).forEach((n) => stack.push(n));
     }
   }
-  function toggle(k, on) {
-    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제
-    if (on) walk(k, depsOf, (x) => done.add(x));
-    else walk(k, (x) => dependents.get(x), (x) => done.delete(x));
+  function toggle(k, on, ids = state.characters) {
+    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제.
+    // 캐릭터를 골랐으면 ids 캐릭터의 체크를 바꾼다(단계 앞 체크박스는 고른 캐릭터 모두)
+    (ids.length ? ids.map((id) => charDone.get(id)) : [done]).forEach((set) => {
+      if (on) walk(k, depsOf, (x) => set.add(x));
+      else walk(k, (x) => dependents.get(x), (x) => set.delete(x));
+    });
     render();
     changed();
   }
   $("[data-plan-reset]").addEventListener("click", () => {
-    if (!done.size || !confirm("이 계획의 체크를 모두 해제할까요?")) return;
-    done.clear();
+    const sets = state.characters.length ? state.characters.map((id) => charDone.get(id)) : [done];
+    if (!sets.some((s) => s.size)
+        || !confirm(state.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요?" : "이 계획의 체크를 모두 해제할까요?")) return;
+    sets.forEach((s) => s.clear());
     render();
     changed();
   });
@@ -458,10 +499,28 @@
 
   // ── 함께 진행할 캐릭터 ──
   const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
+  function charName(id) {
+    // 서버가 달라 이름이 같은 캐릭터가 있을 때만 서버를 붙인다
+    const {name, server} = charBoxes.find((b) => Number(b.value) === id).dataset;
+    return charBoxes.filter((b) => b.dataset.name === name).length > 1 ? `${server} · ${name}` : name;
+  }
+  function syncDone() {
+    if (!state.characters.length) return;
+    done.clear();
+    state.order.filter((k) => state.characters.every((id) => charDone.get(id).has(k))).forEach((k) => done.add(k));
+  }
+  // 지운 캐릭터는 선택과 체크에서 뺀다
+  const charIds = new Set(charBoxes.map((b) => Number(b.value)));
+  state.characters = state.characters.filter((id) => charIds.has(id));
+  for (const id of [...charDone.keys()]) if (!charIds.has(id)) charDone.delete(id);
   if (charBoxes.length) {
     const pickedBoxes = [...document.querySelectorAll("[data-plan-character-picked] input")];  // 드롭다운과 같은 순서
     const showPicked = () => {
       state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
+      state.characters.forEach((id) => {
+        // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받고, 그 뒤에 고른 캐릭터는 빈 체크로 시작한다
+        if (!charDone.has(id)) charDone.set(id, new Set(charDone.size ? [] : done));
+      });
       pickedBoxes.forEach((p, i) => {
         p.checked = charBoxes[i].checked;
         p.parentElement.hidden = !p.checked;
@@ -470,15 +529,16 @@
     };
     charBoxes.forEach((b, i) => {
       b.checked = state.characters.includes(Number(b.value));
-      b.addEventListener("change", () => { showPicked(); changed(); });
+      b.addEventListener("change", () => { showPicked(); render(); changed(); });
       pickedBoxes[i].addEventListener("change", () => {
         b.checked = false;
         $("[data-plan-character-toggle]").focus();  // 누른 칸이 사라지므로 초점을 옮긴다
         showPicked();
+        render();
         changed();
       });
     });
-    showPicked();  // 지운 캐릭터는 여기서 빠진다
+    showPicked();
   }
 
   // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──

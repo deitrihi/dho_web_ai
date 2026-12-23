@@ -1100,7 +1100,7 @@ def ship_build_delete(build_id):
 # 퀘스트·발견물·아이템을 담으면 목표 공략 계산기로 선행부터 한 순서로 늘어놓고, 직접 쓴 할 일을 더해 체크하며 진행한다.
 # 체크는 계획마다 따로(목표 공략·캐릭터 기록과 나누지 않는다). 선박 빌드처럼 저장·공개·복사.
 PLAN_TARGETS_MAX = 30
-PLAN_DATA_MAX = 30_000  # 저장하는 입력 JSON 글자 수 한도
+PLAN_DATA_MAX = 100_000  # 저장하는 입력 JSON 글자 수 한도
 PLANS_PER_PAGE = 20
 PLAN_DEFAULT_TITLE = "할 일 계획"
 
@@ -1196,8 +1196,8 @@ def plan_editor(plan: dict | None):
     steps = None
     if plan is not None:
         data = plan["data"] or {}
-        if readonly:  # 남의 공개 계획에서는 고른 캐릭터를 내보내지 않는다
-            plan["data"] = data = {k: v for k, v in data.items() if k != "characters"}
+        if readonly:  # 남의 공개 계획에서는 고른 캐릭터와 캐릭터별 체크를 내보내지 않는다
+            plan["data"] = data = {k: v for k, v in data.items() if k not in ("characters", "char_done")}
         steps = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
     return render_template("plan.html", plan=plan, owner=owner, readonly=readonly, characters=characters,
                            initial_steps=steps, targets_max=PLAN_TARGETS_MAX)
@@ -1340,7 +1340,7 @@ def plan_copy(plan_id):
             abort(403)
         return redirect(url_for("login", next=url_for("plan_view", plan_id=plan_id)))
     src = _visible_plan(plan_id)
-    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters")}
+    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters", "char_done")}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(

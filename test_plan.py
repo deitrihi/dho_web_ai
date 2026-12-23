@@ -62,7 +62,7 @@ class PlanCharacterTest(unittest.TestCase):
     def save(self, c):
         r = c.post("/plan/save", base_url=BASE, json={"id": None, "title": "t", "is_public": True, "data": {
             "v": 1, "targets": [], "manual": [{"id": "x", "text": "할 일"}], "order": ["m:x"], "done": ["m:x"],
-            "characters": [self.char_a]}})
+            "characters": [self.char_a], "char_done": {str(self.char_a): ["m:x"]}}})
         self.assertEqual(r.status_code, 200)
         return r.get_json()["id"]
 
@@ -76,12 +76,15 @@ class PlanCharacterTest(unittest.TestCase):
 
     def test_owner_gets_saved_characters(self):
         c = self.client(self.a)
-        self.assertEqual(self.plan_data(self.html(c, f"/plan/{self.save(c)}"))["characters"], [self.char_a])
+        data = self.plan_data(self.html(c, f"/plan/{self.save(c)}"))
+        self.assertEqual(data["characters"], [self.char_a])
+        self.assertEqual(data["char_done"], {str(self.char_a): ["m:x"]})
 
     def test_hidden_from_other_viewers(self):
         plan_id = self.save(self.client(self.a))
         html = self.html(self.client(self.b), f"/plan/{plan_id}")
         self.assertNotIn("characters", self.plan_data(html))
+        self.assertNotIn("char_done", self.plan_data(html))
         self.assertNotIn("data-plan-characters", html)
 
     def test_public_site_shows_own_characters(self):
@@ -109,6 +112,7 @@ class PlanCharacterTest(unittest.TestCase):
         data = self.plan_data(self.html(c, r.headers["Location"]))
         self.assertNotIn("characters", data)
         self.assertNotIn("done", data)
+        self.assertNotIn("char_done", data)
 
 
 if __name__ == "__main__":
