@@ -45,7 +45,7 @@ def layout(field_id: int) -> dict | None:
         placed.append(box)
         flags.append({"x": f[0], "y": f[1], "box": box, "lines": lines,
                       "kind": "exit" if len(f) > 3 else "entrance" if f[2] == "입구" else "object"})
-    return {"file": m["file"], "view": (vx, vy, side, side), "size": size, "icon": icon, "flags": flags}
+    return {"name": m["name"], "file": m["file"], "view": (vx, vy, side, side), "size": size, "icon": icon, "flags": flags}
 
 
 def field_map(category: str, item_id: int) -> dict | None:

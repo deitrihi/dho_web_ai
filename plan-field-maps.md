@@ -15,4 +15,9 @@
 - `docker-compose.yml`: `./field_maps`를 webapp에 읽기 전용으로 붙인다.
 
 ## 범위 밖
-- 위키 문서 속 원본 이미지, 필드가 아닌 항목(도시, 던전 등)의 원본 이미지
+- 던전 층별 지도(131장)와 가나돌 지도(74장)는 대신할 그림이 없다.
+
+## 위키 문서 (사용자 요청, 2026-12-23)
+- 퀘스트, 보물지도, 발견물 문서의 '공략' 이미지는 모두 필드 지도와 같은 파일이라 `raw_attrs`의 필드 이미지 주소로 필드를 찾아 바꾼다.
+- 위키는 다른 도메인이라 `WEBAPP_PUBLIC_URL` + `/field-maps/<필드 번호>.svg`를 이미지로 넣는다. 지도 PNG를 SVG 안에 담는다.
+- 배포 후 `build_wikijs_pages.py --categories field,quest,treasureMap,discovery,dungeon`을 돌려야 문서가 바뀐다.

@@ -1,22 +1,5 @@
 {# 필드 지도 한 장 — fm(field_map.layout), fm_name(필드 이름). 깃발 위치와 이름은 대항온인포를 참조했다(field_maps.json) #}
-{% set s = fm.size %}{% set k = fm.icon %}
 <figure class="mb-0" style="width: 100%; max-width: {{ fm_width | default(480) }}px;">
-  <svg class="d-block w-100 rounded border" viewBox="{{ fm.view | join(' ') }}" role="img"
-       aria-label="{{ fm_name }} 지도 — {% for f in fm.flags %}{{ f.lines | join(' ') }}{% if not loop.last %}, {% endif %}{% endfor %}" style="background: #55636b;">
-    <image href="{{ url_for('field_map_image', name=fm.file) }}" width="384" height="384"/>
-    {% for f in fm.flags %}
-      <g transform="translate({{ f.x }} {{ f.y }}) scale({{ k / 20 }})">
-        <rect x="-10" y="-10" width="20" height="20" fill="#8fc79a" stroke="{{ '#c92a2a' if f.kind == 'exit' else '#fff' }}" stroke-width="2"/>
-        <path d="M-5 -6 L6 -3 L-1 3 Z" fill="#e03131"/><path d="M-5 -7 L0 8" stroke="#5c3a1e" stroke-width="1.6"/>
-      </g>
-    {% endfor %}
-    {% for f in fm.flags %}
-      {% if f.kind == 'exit' %}<rect x="{{ f.box[0] }}" y="{{ f.box[1] }}" width="{{ f.box[2] }}" height="{{ f.box[3] }}" fill="#7d2620"/>{% endif %}
-      {% for t in f.lines %}
-        <text x="{{ f.box[0] + f.box[2] / 2 }}" y="{{ f.box[1] + s * (0.72 + 1.25 * loop.index0) }}" font-size="{{ s }}" font-weight="600" text-anchor="middle" dominant-baseline="central"
-              {% if f.kind == 'exit' %}fill="#fff"{% else %}fill="{{ '#fff' if f.kind == 'entrance' else '#c3f0b8' }}" stroke="#1c2a1c" stroke-width="{{ s * 0.25 }}" paint-order="stroke"{% endif %}>{{ t }}</text>
-      {% endfor %}
-    {% endfor %}
-  </svg>
+  {% with fm_href = url_for('field_map_image', name=fm.file) %}{% include "_field_map_svg.html" %}{% endwith %}
   <figcaption class="small text-body-secondary mt-1">{% if fm_caption %}{{ fm_caption }}<br>{% endif %}{% if fm.flags %}표식 정보 참조: <a href="https://dhoinfo.com" target="_blank" rel="noopener">대항온인포</a>{% endif %}</figcaption>
 </figure>

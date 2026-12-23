@@ -134,10 +134,15 @@
                     {% if d.row.images %}
                       <div class="d-flex flex-wrap gap-3 mt-2">
                         {% for img in d.row.images %}
+                          {% set img_map = field_map('field', img.field_id) if img.field_id %}
+                          {% if img_map %}
+                            {% with fm = img_map, fm_name = img_map.name, fm_caption = img_map.name, fm_width = 360 %}{% include "_field_map.html" %}{% endwith %}
+                          {% else %}
                           <figure class="mb-0">
                             <img src="{{ img.src }}" alt="{{ img.alt }}" loading="lazy" class="img-fluid rounded" style="max-height: 240px;">
                             {% if img.caption %}<figcaption class="small text-body-secondary mt-1">{{ img.caption }}</figcaption>{% endif %}
                           </figure>
+                          {% endif %}
                         {% endfor %}
                       </div>
                     {% endif %}

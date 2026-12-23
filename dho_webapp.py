@@ -12,6 +12,7 @@ items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨�
 ------
     python dho_webapp.py                # http://localhost:5050 에서 실행 (DATABASE_URL 필요)
 """
+import base64
 import hashlib
 import html as html_lib
 import json
@@ -755,7 +756,7 @@ def allowed_required(view):
 # /public 밖에서 허용 계정이 아니어도 열리는 엔드포인트(plan-public-page.md).
 GATE_EXEMPT = {
     "static", "login", "auth_callback", "logout",
-    "field_map_image",  # 필드 지도 그림 — 공개 페이지의 퀘스트·목표 공략에도 나온다
+    "field_map_image", "field_map_svg",  # 필드 지도 그림 — 공개 페이지의 퀘스트·목표 공략과 위키 문서에도 나온다
     "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
     "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
     "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
@@ -5194,6 +5195,20 @@ def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]
     return list(sellers.values())
 
 
+def attach_image_fields(db: psycopg.Connection, rows: list[dict]) -> None:
+    """원본 이미지가 필드 지도와 같은 파일이면 이미지에 field_id를 붙인다. 퀘스트·보물지도·발견물의 '공략' 그림은
+    모두 필드 지도 그림이라, 화면과 위키가 사라진 원본 대신 field_map으로 그릴 수 있다."""
+    images = [img for r in rows for img in r.get("images") or []]
+    if not images:
+        return
+    fields = {img["src"]: r["item_id"] for r in db.execute(
+        "SELECT item_id, images_json FROM raw_attrs WHERE category = 'field' AND label = '이미지' AND images_json IS NOT NULL")
+        for img in json.loads(r["images_json"])}
+    for img in images:
+        if img["src"] in fields:
+            img["field_id"] = fields[img["src"]]
+
+
 def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
     """원본 속성·표를 원본 문서 순서(position)대로 한 목록으로 — 항목 상세와 비교(정제 배치)가 같이 쓴다."""
     # attrs/tables를 원본 문서 순서(position)대로 하나의 리스트로 합쳐서 렌더링한다.
@@ -5216,6 +5231,7 @@ def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[
                 "images": json.loads(row["images_json"]) if row["images_json"] else [],
             }
         )
+    attach_image_fields(db, rows)
 
     table_rows = db.execute(
         "SELECT label, headers_json, rows_json, position FROM raw_tables "
@@ -5254,6 +5270,21 @@ def field_map_image(name):
     if name not in field_map.FILES:
         abort(404)
     return send_from_directory(field_map.IMAGE_DIR, name, max_age=7 * 86400)
+
+
+@app.route("/field-maps/<int:field_id>.svg")
+def field_map_svg(field_id):
+    """깃발과 이름표까지 그린 필드 지도 한 장 — 위키 문서(build_wikijs_pages.py)가 이미지로 넣는다.
+    이미지로 불린 SVG는 다른 파일을 못 읽으므로 지도 PNG를 안에 담는다."""
+    fm = field_map.field_map("field", field_id)
+    if fm is None:
+        abort(404)
+    png = base64.b64encode((field_map.IMAGE_DIR / fm["file"]).read_bytes()).decode()
+    response = make_response(render_template("_field_map_svg.html", fm=fm, fm_name=fm["name"],
+                                             fm_href=f"data:image/png;base64,{png}"))
+    response.mimetype = "image/svg+xml"
+    response.cache_control.max_age = 86400
+    return response
 
 
 @app.route("/<category>/<int:item_id>")
