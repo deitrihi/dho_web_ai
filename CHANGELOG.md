@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | aa9141c
 
 - `draft_ship_schema.py`, `test_ship_exclusive_cost.py` — 선박스킬 정제에 `전용함 조선 랭크`, `전용함 건조증` 추가(재적재 필요)
 - `templates/ship_build.html`, `dho_webapp.py` — 전용함 스킬 섹션에 조선 랭크와 건조증 장수 표시, 건조증은 결산 비용에 합산
