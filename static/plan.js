@@ -38,6 +38,7 @@
     picks: data.picks && typeof data.picks === "object" ? data.picks : {},
     manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
     order: arr(data.order),
+    characters: arr(data.characters).filter(Number.isInteger),
   };
   const done = new Set(arr(data.done));
   if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
@@ -99,6 +100,7 @@
       picks: state.picks,
       manual: state.manual,
       order: state.order,
+      characters: state.characters,
       done: [...done].filter((k) => keys.has(k)),
     };
   }
@@ -452,6 +454,21 @@
       try { localStorage.setItem(HIDE_KEY, hideEl.checked ? "1" : "0"); } catch (e) {}
       render();
     });
+  }
+
+  // ── 함께 진행할 캐릭터 ──
+  // 목록이 없는 화면(공개 사이트)에서는 저장된 선택을 그대로 둔다
+  const charBoxes = [...document.querySelectorAll("[data-plan-characters] input[type=checkbox]")];
+  if (charBoxes.length) {
+    const readBoxes = () => {
+      state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
+      $("[data-plan-character-count]").textContent = `${state.characters.length} / ${charBoxes.length}`;
+    };
+    charBoxes.forEach((b) => {
+      b.checked = state.characters.includes(Number(b.value));
+      b.addEventListener("change", () => { readBoxes(); changed(); });
+    });
+    readBoxes();  // 지운 캐릭터는 여기서 빠진다
   }
 
   // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──

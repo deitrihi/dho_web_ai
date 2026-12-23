@@ -1,0 +1,102 @@
+# 할 일 계획의 함께 진행할 캐릭터(목록·저장·공개 계획에서 숨김·복사) 테스트 (DATABASE_URL의 Postgres 필요)
+import json
+import os
+import re
+import unittest
+
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
+os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
+
+import psycopg
+
+import dho_webapp
+
+BASE = "https://dho.test"
+
+
+def make_user(sub):
+    with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+        conn.execute("DELETE FROM users WHERE google_sub = %s", (sub,))
+        return conn.execute("INSERT INTO users (google_sub, email, name) VALUES (%s, %s, %s) RETURNING id",
+                            (sub, f"{sub}@example.com", sub)).fetchone()[0]
+
+
+def make_character(user_id, name):
+    with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+        aid = conn.execute("INSERT INTO game_accounts (user_id, name, email) VALUES (%s, 'acc', 'a@b.c') RETURNING id",
+                           (user_id,)).fetchone()[0]
+        return conn.execute("INSERT INTO game_characters (account_id, server, name, nation) "
+                            "VALUES (%s, '헬레네', %s, '포르투갈') RETURNING id", (aid, name)).fetchone()[0]
+
+
+class PlanCharacterTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.a, cls.b, cls.c = (make_user(f"test-sub-plan-{x}") for x in "abc")
+        cls.char_a, cls.char_b = make_character(cls.a, "계획캐릭A"), make_character(cls.b, "계획캐릭B")
+        cls.emails = {f"test-sub-plan-{x}@example.com" for x in "abc"}
+        dho_webapp.ALLOWED_EMAILS.update(cls.emails)
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM users WHERE google_sub LIKE 'test-sub-plan-%'")  # 캐릭터·계획은 CASCADE
+        dho_webapp.ALLOWED_EMAILS.difference_update(cls.emails)
+
+    def client(self, user_id):
+        c = dho_webapp.app.test_client()
+        with c.session_transaction(base_url=BASE) as s:
+            s["user_id"] = user_id
+        return c
+
+    def html(self, c, path):
+        r = c.get(path, base_url=BASE)
+        self.assertEqual(r.status_code, 200)
+        return r.get_data(as_text=True)
+
+    def plan_data(self, html):
+        return json.loads(re.search(r'id="plan-config">(.*?)</script>', html, re.S).group(1))["data"]
+
+    def save(self, c):
+        r = c.post("/plan/save", base_url=BASE, json={"id": None, "title": "t", "is_public": True, "data": {
+            "v": 1, "targets": [], "manual": [{"id": "x", "text": "할 일"}], "order": ["m:x"], "done": ["m:x"],
+            "characters": [self.char_a]}})
+        self.assertEqual(r.status_code, 200)
+        return r.get_json()["id"]
+
+    def test_lists_only_my_characters(self):
+        html = self.html(self.client(self.a), "/plan/new")
+        self.assertIn(f'id="plan-character-{self.char_a}"', html)
+        self.assertNotIn("계획캐릭B", html)
+
+    def test_no_characters_message(self):
+        self.assertIn("등록한 캐릭터가 없습니다", self.html(self.client(self.c), "/plan/new"))
+
+    def test_owner_gets_saved_characters(self):
+        c = self.client(self.a)
+        self.assertEqual(self.plan_data(self.html(c, f"/plan/{self.save(c)}"))["characters"], [self.char_a])
+
+    def test_hidden_from_other_viewers(self):
+        plan_id = self.save(self.client(self.a))
+        html = self.html(self.client(self.b), f"/plan/{plan_id}")
+        self.assertNotIn("characters", self.plan_data(html))
+        self.assertNotIn("data-plan-characters", html)
+
+    def test_public_site_keeps_selection_without_list(self):
+        c = self.client(self.a)
+        html = self.html(c, f"/public/plan/{self.save(c)}")
+        self.assertNotIn("data-plan-characters", html)
+        self.assertEqual(self.plan_data(html)["characters"], [self.char_a])  # plan.js가 다시 저장할 때 잃지 않게
+
+    def test_copy_drops_done_and_characters(self):
+        c = self.client(self.a)
+        r = c.post(f"/plan/{self.save(c)}/copy", base_url=BASE)
+        data = self.plan_data(self.html(c, r.headers["Location"]))
+        self.assertNotIn("characters", data)
+        self.assertNotIn("done", data)
+
+
+if __name__ == "__main__":
+    unittest.main()

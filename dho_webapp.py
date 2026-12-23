@@ -1190,11 +1190,16 @@ def plan_editor(plan: dict | None):
     """할 일 계획 화면. 저장한 계획이면 단계를 지금 데이터로 다시 계산해 넣고, 새 계획은 브라우저가 초안으로 계산한다."""
     user = current_user()
     owner = plan is not None and user is not None and plan["user_id"] == user["id"]
+    readonly = plan is not None and not owner
+    # 함께 진행할 캐릭터 — 캐릭터 등록이 전체 사이트에만 있어 공개 화면에는 목록을 두지 않는다(None)
+    characters = user_characters(get_db(), user["id"]) if user and not readonly and not public_mode() else None
     steps = None
     if plan is not None:
         data = plan["data"] or {}
+        if readonly:  # 남의 공개 계획에서는 고른 캐릭터를 내보내지 않는다
+            plan["data"] = data = {k: v for k, v in data.items() if k != "characters"}
         steps = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
-    return render_template("plan.html", plan=plan, owner=owner, readonly=plan is not None and not owner,
+    return render_template("plan.html", plan=plan, owner=owner, readonly=readonly, characters=characters,
                            initial_steps=steps, targets_max=PLAN_TARGETS_MAX)
 
 
@@ -1328,14 +1333,14 @@ def plan_save():
 
 @app.route("/plan/<int:plan_id>/copy", methods=["POST"])
 def plan_copy(plan_id):
-    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크는 넘기지 않는다."""
+    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크와 고른 캐릭터는 넘기지 않는다."""
     user = current_user()
     if user is None:
         if not LOGIN_ENABLED:
             abort(403)
         return redirect(url_for("login", next=url_for("plan_view", plan_id=plan_id)))
     src = _visible_plan(plan_id)
-    data = {k: v for k, v in (src["data"] or {}).items() if k != "done"}
+    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters")}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(
@@ -2116,18 +2121,24 @@ def completion_eligible(db: psycopg.Connection, category: str, item_id: int) -> 
     return bool(db.execute('SELECT 1 FROM refined.aide WHERE item_id = %s AND "구조"', (item_id,)).fetchone())
 
 
+def user_characters(db: psycopg.Connection, user_id: int) -> list[dict]:
+    """사용자가 등록한 캐릭터 — 계정, 서버(GAME_SERVERS 순서), 등록 순."""
+    chars = db.execute(
+        "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
+        "JOIN game_accounts a ON a.id = c.account_id WHERE a.user_id = %s ORDER BY a.id, c.id",
+        (user_id,),
+    ).fetchall()
+    order = {s: i for i, s in enumerate(GAME_SERVERS)}
+    chars.sort(key=lambda c: (c["account_id"], order.get(c["server"], len(order)), c["id"]))
+    return chars
+
+
 def character_completion(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
     """상세 화면 '완료' 팝업 — 로그인 사용자의 캐릭터별 완료 상태. 대상 카테고리가 아니거나 비로그인·공개 화면이면 None."""
     user = current_user()
     if category not in completion.CATEGORIES or user is None or public_mode() or not completion_eligible(db, category, item_id):
         return None
-    chars = db.execute(
-        "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
-        "JOIN game_accounts a ON a.id = c.account_id WHERE a.user_id = %s ORDER BY a.id, c.id",
-        (user["id"],),
-    ).fetchall()
-    order = {s: i for i, s in enumerate(GAME_SERVERS)}
-    chars.sort(key=lambda c: (c["account_id"], order.get(c["server"], len(order)), c["id"]))
+    chars = user_characters(db, user["id"])
     key = (category, item_id)
     srcs = completion.sources(lambda c, i: completion_parents(db, c, i), key)
     parts = [("legacy", r["item_id"]) for r in db.execute(

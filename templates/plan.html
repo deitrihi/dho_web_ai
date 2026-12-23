@@ -126,6 +126,25 @@
         <button type="submit" class="btn btn-sm btn-primary" name="view" value="map">지도 보기</button>
       </form>
     </div>
+    {% if characters is not none %}
+      {# 함께 진행할 캐릭터 — 고른 캐릭터 id를 계획과 같이 저장한다(plan.js) #}
+      <fieldset class="px-3 py-2 border-bottom" data-plan-characters>
+        <legend class="h6 mb-1">함께 진행할 캐릭터 <span class="small fw-normal text-body-secondary" data-plan-character-count></span></legend>
+        {% if characters %}
+          <div class="d-flex flex-wrap column-gap-4 row-gap-1">
+            {% for c in characters %}
+              <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="plan-character-{{ c['id'] }}" value="{{ c['id'] }}">
+                <label class="form-check-label" for="plan-character-{{ c['id'] }}">{{ c['server'] }} · {{ c['name'] }}
+                  <span class="small text-body-secondary">({{ c['account_name'] }})</span></label>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="small mb-0">등록한 캐릭터가 없습니다. <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.</p>
+        {% endif %}
+      </fieldset>
+    {% endif %}
     <p class="alert alert-warning small m-2 py-2" data-plan-blocked hidden></p>
     <ol class="list-group list-group-flush plan-steps" data-plan-steps></ol>
     <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템을 찾아 담거나 할 일을 직접 쓰세요.</p>

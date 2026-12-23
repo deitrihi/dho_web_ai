@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/plan.html`, `static/plan.js`, `dho_webapp.py` — 할 일 계획 진행 순서 위에 함께 진행할 캐릭터 체크박스 목록(계획에 저장, 남의 공개 계획·복사본에는 넘기지 않음)
+- `test_plan.py` — 캐릭터 목록·저장·숨김·복사 테스트
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | c9f3751
 
 - `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 전용함 스킬 제한을 원본 '제외 선박' 칸 기준으로 수정(집중장전, 장갑열화탄, 증기기관)
