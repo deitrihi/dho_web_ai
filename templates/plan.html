@@ -129,7 +129,7 @@
     {% if characters is not none %}
       {# 함께 진행할 캐릭터 — 고른 캐릭터 id를 계획과 같이 저장한다(plan.js) #}
       {% macro character_box(c, prefix) %}
-        <input class="form-check-input" type="checkbox" id="{{ prefix }}-{{ c['id'] }}" value="{{ c['id'] }}" data-name="{{ c['name'] }}" data-server="{{ c['server'] }}">
+        <input class="form-check-input" type="checkbox" id="{{ prefix }}-{{ c['id'] }}" value="{{ c['id'] }}">
         <label class="form-check-label" for="{{ prefix }}-{{ c['id'] }}">{{ c['server'] }} · {{ c['name'] }}
           <span class="small text-body-secondary">({{ c['account_name'] }})</span></label>
       {% endmacro %}

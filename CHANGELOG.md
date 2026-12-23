@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/plan.js`, `templates/plan.html` — 할 일 계획 단계 체크박스를 하나로 합침(고른 캐릭터 모두 끝내야 완료, 체크하면 모두 완료)
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | c8d7b07
 
 - `static/plan.js`, `templates/plan.html`, `dho_webapp.py`, `test_plan.py` — 할 일 계획 단계마다 고른 캐릭터별 체크와 진행 수(계획에 저장, 저장 한도 10만 자)
