@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/plan_done.js`, `static/plan.js`, `static/plan_route.js`, `dho_webapp.py`, `completion.py` — 할 일 계획의 체크를 고른 캐릭터의 완료 기록과 연결(이미 완료한 퀘스트·발견물은 자동 체크)
+- `templates/plan.html`, `templates/plan_route.html` — 완료 기록 안내 문구와 스크립트
+- `test_plan_done.py`, `test_plan.py`, `test_completion.py`, `dev/fake_data.py`, `CLAUDE.md` — 테스트와 가상 발견물, 테스트 목록
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | 02fc3bc
 
 - `refined_edit.py` — 표 입력 오류의 행 번호를 헤더를 뺀 데이터 행으로 표시

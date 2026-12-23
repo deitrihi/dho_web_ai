@@ -146,6 +146,55 @@ class PlanCharacterTest(unittest.TestCase):
         r = c.post("/plan/save", base_url=BASE, json={"id": None, "title": "t", "data": {"targets": []}})
         self.assertEqual(self.client(self.b).get(f"/plan/route?id={r.get_json()['id']}", base_url=BASE).status_code, 404)
 
+    # ---- 캐릭터 완료 기록 ----
+    STEPS = ["quest:1", "discovery:1", "quest:2", "quest:3", "m:x"]
+
+    def records(self, c, add=None, remove=None, char=None):
+        char = str(char or self.char_a)
+        r = c.post("/plan/records", base_url=BASE, json={
+            "steps": self.STEPS, "add": {char: add} if add else {}, "remove": {char: remove} if remove else {}})
+        return r.status_code, (r.get_json(silent=True) or {}).get("records", {}).get(char)
+
+    def rows(self):
+        with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+            return conn.execute("SELECT category, item_id FROM character_completions WHERE character_id = %s ORDER BY 1, 2",
+                                (self.char_a,)).fetchall()
+
+    def need_quests(self):
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("DELETE FROM character_completions WHERE character_id = %s", (self.char_a,))
+            if not conn.execute("SELECT 1 FROM refined.quest WHERE item_id = 1 AND name = '가상 왕의 땅'").fetchone():
+                self.skipTest("dev/fake_data.py의 가상 퀘스트 없음")
+
+    def test_records_add_links_discovery_and_remove(self):
+        self.need_quests()
+        c = self.client(self.a)
+        self.assertEqual(self.records(c, add=["quest:1", "discovery:1", "quest:2"]),
+                         (200, {"quest:1": [], "discovery:1": [["quest:1", "가상 왕의 땅"]], "quest:2": []}))
+        self.assertEqual(self.rows(), [("quest", 1), ("quest", 2)])  # 발견물은 퀘스트로 완료되므로 따로 남기지 않는다
+        self.assertEqual(self.records(c, remove=["quest:1", "discovery:1", "quest:2"]), (200, {}))
+        self.assertEqual(self.rows(), [])
+
+    def test_records_rejects_others_and_bad_input(self):
+        self.need_quests()
+        self.assertEqual(self.records(self.client(self.b), add=["quest:1"], char=self.char_a)[0], 404)
+        self.assertEqual(self.records(self.client(self.a), add=["m:x"])[0], 400)
+        self.assertEqual(self.records(self.client(self.a), add=["quest:999999999"])[0], 400)
+        self.assertEqual(dho_webapp.app.test_client().post("/public/plan/records", base_url=BASE, json={}).status_code, 401)
+        self.assertEqual(self.rows(), [])
+
+    def test_recorded_quest_is_done_in_new_plan(self):
+        self.need_quests()
+        c = self.client(self.a)
+        self.records(c, add=["quest:2"])
+        out = c.post("/plan/compute", base_url=BASE, json={"targets": [{"key": "quest:3"}]}).get_json()
+        self.assertEqual(out["records"][str(self.char_a)], {"quest:2": []})
+        # 한눈에 보기는 완료한 퀘스트와 그 선행을 뺀 남은 단계만 잇는다
+        html = self.route(c, data={"targets": [{"key": "quest:3"}], "characters": [self.char_a], "char_done": {}, "done": []})
+        self.assertIn('data-route-check="quest:3#1"', html)
+        self.assertNotIn('data-route-check="quest:2#1"', html)
+        self.assertNotIn('data-route-check="quest:1#1"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

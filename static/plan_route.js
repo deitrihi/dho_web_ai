@@ -18,27 +18,23 @@
     history.replaceState(null, "", cfg.page_url);
   }
 
-  const deps = new Map(cfg.steps.map((s) => [s.key, s.deps]));
-  const dependents = new Map();
-  cfg.steps.forEach((s) => s.deps.forEach((d) => dependents.set(d, [...(dependents.get(d) || []), s.key])));
-  // 고른 캐릭터가 있으면 캐릭터마다, 없으면 계획에 하나(plan.js doneSets와 같게)
-  const characters = arr(data.characters);
-  const charDone = data.char_done || {};
-  const sets = characters.length ? characters.map((id) => new Set(arr(charDone[id]))) : [new Set(arr(data.done))];
-  const isDone = (key) => sets.every((s) => s.has(key));
+  const order = cfg.steps.map((s) => s.key);
   const checked = new Set(arr(data.route_done));
+  const show = (text, tone) => { statusEl.textContent = text; statusEl.className = "small fw-normal ms-auto " + tone; };
+  const done = createPlanDone({
+    data,
+    post: async (add, remove, keys) => {
+      const body = JSON.stringify({steps: keys, add, remove});
+      const res = await fetch(cfg.records_url, {method: "POST", headers: {"Content-Type": "application/json"}, body, keepalive: true});
+      if (!res.ok) throw new Error(res.status);
+      return (await res.json()).records;
+    },
+    onChange: () => { render(); save(); },
+    onError: (text) => { failed = text; show(text, "text-danger"); },
+  });
+  let failed = null;  // 완료 기록을 저장하지 못했으면 뒤이은 계획 저장 성공 문구로 가리지 않는다
+  const isDone = done.isDone;
 
-  function walk(start, next, fn) {
-    const seen = new Set();
-    const stack = [start];
-    while (stack.length) {
-      const k = stack.pop();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      fn(k);
-      stack.push(...(next.get(k) || []));
-    }
-  }
   const lineDone = (li) => checked.has(li.dataset.routeCheck) || isDone(stepOf(li.dataset.routeCheck));
 
   function render() {
@@ -56,30 +52,33 @@
     if (on) {
       checked.add(check);
       // 행동을 모두 끝냈으면 단계 완료 — 할 일 계획처럼 선행도 완료로 본다
-      if (deps.has(key) && mine.every(lineDone)) walk(key, deps, (k) => sets.forEach((s) => s.add(k)));
+      if (order.includes(key) && mine.every(lineDone)) done.toggle(key, true);
     } else {
       // 완료한 단계에서 하나를 풀면 나머지 행동의 체크는 남기고, 이 단계에 기대는 뒤 단계도 해제한다
       if (isDone(key)) {
+        const why = done.toggle(key, false);
+        if (why) {
+          show(`‘${why.source}’ 완료 기록으로 함께 완료된 단계라 여기서 해제할 수 없습니다.`, "text-danger");
+          return false;
+        }
         mine.forEach((x) => checked.add(x.dataset.routeCheck));
-        walk(key, dependents, (k) => sets.forEach((s) => s.delete(k)));
       }
       checked.delete(check);
     }
     lines.forEach((x) => { if (isDone(stepOf(x.dataset.routeCheck))) checked.delete(x.dataset.routeCheck); });
+    return true;
   }
 
   let saving = Promise.resolve();
   let saveSeq = 0;
   function save() {
     data.route_done = [...checked];
-    data.done = cfg.steps.map((s) => s.key).filter(isDone);
-    if (characters.length) data.char_done = {...charDone, ...Object.fromEntries(characters.map((id, i) => [id, [...sets[i]]]))};
+    Object.assign(data, done.dump(order));
     form.elements.data.value = JSON.stringify(data);  // 재계산할 때 지금 체크를 보낸다
-    const show = (text, tone) => { statusEl.textContent = text; statusEl.className = "small fw-normal ms-auto " + tone; };
     if (cfg.id === null) {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
-        show("이 브라우저에 저장했습니다.", "text-success");
+        show(failed || "이 브라우저에 저장했습니다.", failed ? "text-danger" : "text-success");
       } catch (e) {
         show("저장하지 못했습니다.", "text-danger");
       }
@@ -95,7 +94,7 @@
           method: "POST", headers: {"Content-Type": "application/json"}, body, keepalive: body.length < 20000,
         });
         if (!res.ok) throw new Error(res.status);
-        if (seq === saveSeq) show("저장했습니다.", "text-success");
+        if (seq === saveSeq) show(failed || "저장했습니다.", failed ? "text-danger" : "text-success");
       } catch (e) {
         if (seq === saveSeq) show(`저장하지 못했습니다(${e.message}).`, "text-danger");
       }
@@ -103,10 +102,12 @@
   }
 
   lines.forEach((li) => li.querySelector("input").addEventListener("change", (e) => {
-    toggle(li, e.target.checked);
+    failed = null;
+    const ok = toggle(li, e.target.checked);
     render();
-    save();
+    if (ok) save();
   }));
   form.elements.data.value = JSON.stringify(data);
+  done.setSteps(cfg.steps, cfg.records);
   render();
 })();

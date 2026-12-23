@@ -65,6 +65,13 @@ class StatusTest(unittest.TestCase):
         self.assertFalse(completion.status(("legacyTheme", 6), set(), [], [])["done"])
 
 
+class WithDepsTest(unittest.TestCase):
+    def test_done_step_implies_its_prerequisites_only(self):
+        deps = {"quest:3": ["quest:2"], "quest:2": ["quest:1"], "quest:4": ["quest:3"]}
+        self.assertEqual(completion.with_deps(["quest:3"], deps), {"quest:3", "quest:2", "quest:1"})
+        self.assertEqual(completion.with_deps(["m:x"], deps), {"m:x"})
+
+
 class LabelTest(unittest.TestCase):
     def test_labels(self):
         self.assertEqual(completion.label("aide"), "구조")

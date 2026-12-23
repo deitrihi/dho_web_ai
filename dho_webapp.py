@@ -283,7 +283,7 @@ PUBLIC_MIRRORED = {
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
-    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search",
+    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search", "plan_record_save",
 }
 
 
@@ -1098,9 +1098,10 @@ def ship_build_delete(build_id):
 
 # ---- 할 일 계획(plan-todo-plan.md) ----
 # 퀘스트·발견물·아이템을 담으면 목표 공략 계산기로 선행부터 한 순서로 늘어놓고, 직접 쓴 할 일을 더해 체크하며 진행한다.
-# 체크는 계획마다 따로(목표 공략·캐릭터 기록과 나누지 않는다). 선박 빌드처럼 저장·공개·복사.
+# 체크는 계획마다 따로 두되, 캐릭터를 고르면 퀘스트·발견물 등은 캐릭터 완료 기록을 같이 쓴다(static/plan_done.js). 선박 빌드처럼 저장·공개·복사.
 PLAN_TARGETS_MAX = 30
 PLAN_DATA_MAX = 100_000  # 저장하는 입력 JSON 글자 수 한도
+PLAN_RECORD_STEPS_MAX = 2000
 PLANS_PER_PAGE = 20
 PLAN_DEFAULT_TITLE = "할 일 계획"
 
@@ -1132,9 +1133,12 @@ def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
     out = goal_guide.Planner(goal_fetcher(db), picks, goal_rewarders(db)).plan_many(targets)
     labels = goal_steps_decorate(db, out["steps"])
     public = public_mode()
+    user = current_user()
+    recordable, records = plan_records(db, user["id"] if user else None, [s["key"] for s in out["steps"]])
     steps = []
     for s in out["steps"]:
         steps.append({
+            "record": s["key"] in recordable,
             **{k: s[k] for k in ("key", "category", "item_id", "name", "kind", "url", "target", "prep", "deps",
                                  "dep_names", "conds", "note", "missing", "chosen")},
             "skills": [{k: sk[k] for k in ("skill", "name", "level", "url")} for sk in s["skills"]],
@@ -1149,7 +1153,89 @@ def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
             "guide_url": (url_for("quest_combo", items=s["item_id"]) if public else url_for("quest_route", item_id=s["item_id"]))
             if s["category"] == "quest" and not s["missing"] else None,
         })
-    return {"steps": steps, "truncated": out["truncated"]}
+    return {"steps": steps, "truncated": out["truncated"], "records": records}
+
+
+def plan_records(db: psycopg.Connection, user_id: int | None, keys: list[str]) -> tuple[set[str], dict[int, dict[str, list]]]:
+    """할 일 계획 단계의 캐릭터 완료 기록(character_completions, 퀘스트 → 발견물 같은 연결 완료 포함).
+    → (완료 기록을 남길 수 있는 단계 키, {캐릭터 id: {완료한 단계 키: 함께 완료로 만든 출처 [[키, 이름], …]}})"""
+    items = {k: p for k in keys if (p := goal_guide.parse_key(k)) and p[0] in completion.CATEGORIES}
+    chars = [c["id"] for c in user_characters(db, user_id)] if user_id and items else []
+    if not chars:
+        return set(), {}
+    exists = {(r["category"], r["item_id"]) for r in db.execute(
+        "SELECT category, item_id FROM items_core WHERE category = ANY(%s) AND item_id = ANY(%s)",
+        (list({c for c, _ in items.values()}), [i for _, i in items.values()]))}
+    items = {k: p for k, p in items.items() if p in exists and completion_eligible(db, *p)}
+    srcs = {k: completion.sources(lambda c, i: completion_parents(db, c, i), p) for k, p in items.items()}
+    parts = {k: [("legacy", r["item_id"]) for r in db.execute(
+        'SELECT item_id FROM refined.legacy WHERE "테마" = %s', (p[1],))] for k, p in items.items() if p[0] == "legacyTheme"}
+    wanted = {*items.values(), *(s for v in srcs.values() for s in v), *(s for v in parts.values() for s in v)}
+    done = {c: set() for c in chars}
+    for r in db.execute("SELECT character_id, category, item_id FROM character_completions "
+                        "WHERE character_id = ANY(%s) AND item_id = ANY(%s)", (chars, list({i for _, i in wanted}))):
+        done[r["character_id"]].add((r["category"], r["item_id"]))
+    used = {s for v in srcs.values() for s in v if any(s in d for d in done.values())}
+    names = {(r["category"], r["item_id"]): r["name"] for r in db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE item_id = ANY(%s)",
+        ([i for _, i in used],))} if used else {}
+    records: dict[int, dict[str, list]] = {c: {} for c in chars}
+    for c in chars:
+        for k, p in items.items():
+            st = completion.status(p, done[c], srcs[k], parts.get(k, []))
+            if st["done"]:
+                via = [[goal_guide.key_of(*s), names.get(s, goal_guide.key_of(*s))] for s in st["via"]]
+                records[c][k] = via + ([["parts", "이 테마의 레거시 전부"]] if st["parts_done"] else [])
+    return set(items), records
+
+
+def plan_done_keys(data: dict, steps: list[dict], records: dict[int, dict[str, list]]) -> set[str]:
+    """지금 완료한 단계 — 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 것(plan_done.js isDone과 같게)."""
+    chars = [c for c in data.get("characters") or [] if c in records]
+    if not chars:
+        return {k for k in data.get("done") or [] if isinstance(k, str)}
+    char_done = data.get("char_done") if isinstance(data.get("char_done"), dict) else {}
+    deps = {s["key"]: s["deps"] for s in steps}
+    return set.intersection(*(completion.with_deps(
+        [*records[c], *(k for k in char_done.get(str(c)) or [] if isinstance(k, str))], deps) for c in chars))
+
+
+@app.route("/plan/records", methods=["POST"])
+def plan_record_save():
+    """할 일 계획에서 바뀐 체크를 캐릭터 완료 기록에 반영한다 — {steps: [단계 키], add·remove: {캐릭터 id: [단계 키]}}.
+    본인 캐릭터가 아니면 404. 반영한 뒤 steps의 완료 기록을 돌려준다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    keys, add, remove = body.get("steps"), body.get("add"), body.get("remove")
+    if (not isinstance(keys, list) or len(keys) > PLAN_RECORD_STEPS_MAX or not isinstance(add, dict) or not isinstance(remove, dict)
+            or not all(isinstance(k, str) for k in keys)
+            or not all(c.isdigit() and isinstance(v, list) for c, v in [*add.items(), *remove.items()])):
+        abort(400)
+    db = get_db()
+    recordable, records = plan_records(db, user["id"], keys)
+    if not all(int(c) in records for c in [*add, *remove]):
+        abort(404)
+    if not all(isinstance(k, str) and k in recordable for v in [*add.values(), *remove.values()] for k in v):
+        abort(400)
+    wdb = get_write_db()
+    try:
+        for c, v in remove.items():
+            for k in v:
+                wdb.execute("DELETE FROM character_completions WHERE character_id = %s AND category = %s AND item_id = %s",
+                            (int(c), *goal_guide.parse_key(k)))
+        for c, v in add.items():
+            items = {goal_guide.parse_key(k) for k in v}
+            for p in items:
+                # 같이 체크한 퀘스트로 완료되는 발견물은 따로 남기지 않는다(퀘스트를 해제하면 같이 풀리게)
+                if not items & set(completion.sources(lambda cat, i: completion_parents(db, cat, i), p)):
+                    wdb.execute("INSERT INTO character_completions (character_id, category, item_id) VALUES (%s, %s, %s) "
+                                "ON CONFLICT DO NOTHING", (int(c), *p))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"records": plan_records(db, user["id"], keys)[1]}
 
 
 def _visible_plan(plan_id: int) -> dict:
@@ -1300,17 +1386,20 @@ def plan_route_page():
     ordered = plan_arrange(steps + manual, data.get("order"))
     for n, s in enumerate(ordered, 1):
         s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
-    done = {k for k in data.get("done") or [] if isinstance(k, str)}
+    own = get_db().execute("SELECT is_public FROM progress_plans WHERE id = %s AND user_id = %s",
+                           (int(plan_id), user["id"])).fetchone() if plan_id.isdigit() and user else None
+    editable = own or not plan_id
+    recordable, records = plan_records(db, user["id"] if user and editable else None, [s["key"] for s in ordered])
+    done = plan_done_keys(data, ordered, records)
     left = [s for s in ordered if s["key"] not in done]
     route = goal_route_build(db, left, {t["key"] for t in targets})
     # 체크 저장은 저장 전 초안(브라우저)과 본인 계획만
-    own = get_db().execute("SELECT is_public FROM progress_plans WHERE id = %s AND user_id = %s",
-                           (int(plan_id), user["id"])).fetchone() if plan_id.isdigit() and user else None
     check = None
-    if own or not plan_id:
+    if editable:
         plan_route_checks(route["stops"], left)
         check = {"id": int(plan_id) if own else None, "is_public": bool(own and own["is_public"]),
-                 "steps": [{"key": s["key"], "deps": s["deps"]} for s in ordered],
+                 "steps": [{"key": s["key"], "deps": s["deps"], "record": s["key"] in recordable} for s in ordered],
+                 "records": records, "records_url": url_for("plan_record_save"),
                  "save_url": url_for("plan_save"), "page_url": url_for("plan_route_page", id=plan_id) if own else None}
     response = make_response(render_template(
         "plan_route.html", **route, steps=left, check=check, done_count=len(ordered) - len(left), title=title,
@@ -7239,6 +7328,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
     ("/plan/route", "plan_route_page", plan_route_page, ["GET", "POST"], None),
     ("/plan/search", "plan_search", plan_search, None, None),
+    ("/plan/records", "plan_record_save", plan_record_save, ["POST"], None),
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),
     ("/plan/<int:plan_id>/delete", "plan_delete", plan_delete, ["POST"], None),

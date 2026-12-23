@@ -34,6 +34,17 @@ def sources(parents: Parents, key: Key) -> list[Key]:
     return out
 
 
+def with_deps(done, deps: dict[str, list[str]]) -> set[str]:
+    """완료한 할 일 계획 단계와 그 선행 전부 — static/plan_done.js와 같은 규칙(완료한 단계의 선행은 완료로 본다)."""
+    seen, stack = set(), list(done)
+    while stack:
+        k = stack.pop()
+        if k not in seen:
+            seen.add(k)
+            stack.extend(deps.get(k, []))
+    return seen
+
+
 def status(key: Key, done: set[Key], srcs: list[Key], parts: list[Key]) -> dict:
     """캐릭터 하나의 상태. done = 그 캐릭터가 직접 체크한 항목들."""
     explicit = key in done

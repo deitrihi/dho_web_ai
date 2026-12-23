@@ -148,6 +148,7 @@
           {% endif %}
         </div>
         {% if characters %}
+          <p class="small text-body-secondary mb-0">단계를 체크하면 고른 캐릭터의 퀘스트·발견물 완료 기록에도 남고, 이미 완료한 것은 체크되어 나옵니다.</p>
           {# 고른 캐릭터만 보인다 — ✕를 누르면 선택에서 빠진다 #}
           <ul class="list-unstyled d-flex flex-wrap column-gap-4 row-gap-1 mt-1 mb-0" data-plan-character-picked>
             {% for c in characters %}
@@ -189,7 +190,9 @@
     "data": plan['data'] if plan else None,
     "steps": initial_steps,
     "targets_max": targets_max,
-    "urls": {"compute": url_for('plan_compute'), "search": url_for('plan_search'), "save": url_for('plan_save')},
+    "urls": {"compute": url_for('plan_compute'), "search": url_for('plan_search'), "save": url_for('plan_save'),
+             "records": url_for('plan_record_save')},
   } | tojson }}</script>
+  <script src="{{ url_for('static', filename='plan_done.js') }}" defer></script>
   <script src="{{ url_for('static', filename='plan.js') }}" defer></script>
 {% endblock %}
