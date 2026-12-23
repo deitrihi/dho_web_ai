@@ -84,6 +84,8 @@ for s in ITEMS["ship"].values():
 for i in (3, 4, 5, 6):
     ITEMS["shipSkill"][i]["전용함 스킬"] = {"가능": True, "재료": [
         {"아이템": ref("consumable", 1), "수량": 10}, {"아이템": ref("shipMaterial", 7), "수량": 1}]}
+    if i != 6:  # 하나는 조선 랭크·건조증을 모르는 스킬로 둔다
+        ITEMS["shipSkill"][i] |= {"전용함 조선 랭크": 15, "전용함 건조증": 3}
 
 # 획득처가 레시피 생산·판매NPC·변성연금이면 일반 재료, 아니면 캐시 재료로 나뉜다 {shipMaterial item_id: 종류}
 MATERIAL_ACQUISITIONS = {1: "판매NPC", 2: "메모리얼 앨범 보상", 3: "판매NPC", 4: "레시피 생산"}

@@ -1444,8 +1444,11 @@ def ship_build_editor(build: dict | None):
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
     materials = ship_build_materials(get_db())
     # 전용함 스킬로 붙일 수 있는 스킬과 재료 [{아이템: ref, 수량}] — 선박 제한은 static/ship_exclusive_skill.js
+    # 조선 랭크·건조증은 정제를 다시 적재하기 전엔 칸이 없어 jsonb로 읽는다(없으면 null → 화면은 '–')
     exclusive_skills = get_db().execute(
-        "SELECT s.item_id, ic.name, ic.description, s.\"전용함 스킬\"->'재료' AS \"재료\" FROM refined.\"shipSkill\" s "
+        "SELECT s.item_id, ic.name, ic.description, s.\"전용함 스킬\"->'재료' AS \"재료\", "
+        "(to_jsonb(s)->>'전용함 조선 랭크')::int AS \"조선 랭크\", (to_jsonb(s)->>'전용함 건조증')::int AS \"건조증\" "
+        "FROM refined.\"shipSkill\" s "
         "JOIN items_core ic ON ic.category = 'shipSkill' AND ic.item_id = s.item_id "
         "WHERE s.\"전용함 스킬\"->>'가능' = 'true' ORDER BY ic.name").fetchall()
     # 선박 스킬 재료(돛·포문·선박 재료 1·2)와 전용함 스킬 재료 — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
