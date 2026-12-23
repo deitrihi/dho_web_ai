@@ -483,25 +483,22 @@
   state.characters = state.characters.filter((id) => charIds.has(id));
   for (const id of [...charDone.keys()]) if (!charIds.has(id)) charDone.delete(id);
   if (charBoxes.length) {
-    const pickedBoxes = [...document.querySelectorAll("[data-plan-character-picked] input")];  // 드롭다운과 같은 순서
+    const pickedItems = [...document.querySelectorAll("[data-plan-character-picked] > li")];  // 드롭다운과 같은 순서
     const showPicked = () => {
       state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
       state.characters.forEach((id) => {
         // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받고, 그 뒤에 고른 캐릭터는 빈 체크로 시작한다
         if (!charDone.has(id)) charDone.set(id, new Set(charDone.size ? [] : done));
       });
-      pickedBoxes.forEach((p, i) => {
-        p.checked = charBoxes[i].checked;
-        p.parentElement.hidden = !p.checked;
-      });
+      pickedItems.forEach((li, i) => { li.hidden = !charBoxes[i].checked; });
       $("[data-plan-character-count]").textContent = `${state.characters.length} / ${charBoxes.length}`;
     };
     charBoxes.forEach((b, i) => {
       b.checked = state.characters.includes(Number(b.value));
       b.addEventListener("change", () => { showPicked(); render(); changed(); });
-      pickedBoxes[i].addEventListener("change", () => {
+      pickedItems[i].querySelector("button").addEventListener("click", () => {
         b.checked = false;
-        $("[data-plan-character-toggle]").focus();  // 누른 칸이 사라지므로 초점을 옮긴다
+        $("[data-plan-character-toggle]").focus();  // 누른 버튼이 사라지므로 초점을 옮긴다
         showPicked();
         render();
         changed();

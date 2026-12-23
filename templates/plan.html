@@ -128,11 +128,7 @@
     </div>
     {% if characters is not none %}
       {# 함께 진행할 캐릭터 — 고른 캐릭터 id를 계획과 같이 저장한다(plan.js) #}
-      {% macro character_box(c, prefix) %}
-        <input class="form-check-input" type="checkbox" id="{{ prefix }}-{{ c['id'] }}" value="{{ c['id'] }}">
-        <label class="form-check-label" for="{{ prefix }}-{{ c['id'] }}">{{ c['server'] }} · {{ c['name'] }}
-          <span class="small text-body-secondary">({{ c['account_name'] }})</span></label>
-      {% endmacro %}
+      {% macro character_label(c) %}{{ c['server'] }} · {{ c['name'] }} <span class="small text-body-secondary">({{ c['account_name'] }})</span>{% endmacro %}
       <div class="px-3 py-2 border-bottom" role="group" aria-labelledby="plan-characters-title" data-plan-characters>
         <div class="d-flex flex-wrap align-items-center gap-2">
           <h3 class="h6 mb-0" id="plan-characters-title">함께 진행할 캐릭터 <span class="small fw-normal text-body-secondary" data-plan-character-count></span></h3>
@@ -141,17 +137,25 @@
               <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
                       data-bs-auto-close="outside" aria-expanded="false" data-plan-character-toggle>캐릭터 선택</button>
               <div class="dropdown-menu px-3 text-nowrap plan-character-menu" data-plan-character-menu>
-                {% for c in characters %}<div class="form-check my-1">{{ character_box(c, 'plan-character') }}</div>{% endfor %}
+                {% for c in characters %}
+                  <div class="form-check my-1">
+                    <input class="form-check-input" type="checkbox" id="plan-character-{{ c['id'] }}" value="{{ c['id'] }}">
+                    <label class="form-check-label" for="plan-character-{{ c['id'] }}">{{ character_label(c) }}</label>
+                  </div>
+                {% endfor %}
               </div>
             </div>
           {% endif %}
         </div>
         {% if characters %}
-          {# 고른 캐릭터만 보인다 — 여기서 체크를 풀면 선택에서 빠진다 #}
-          <div class="d-flex flex-wrap column-gap-4 row-gap-1 mt-1" data-plan-character-picked>
-            {% for c in characters %}<div class="form-check mb-0" hidden>{{ character_box(c, 'plan-picked') }}
-              <span class="small fw-semibold" data-plan-character-progress="{{ c['id'] }}"></span></div>{% endfor %}
-          </div>
+          {# 고른 캐릭터만 보인다 — ✕를 누르면 선택에서 빠진다 #}
+          <ul class="list-unstyled d-flex flex-wrap column-gap-4 row-gap-1 mt-1 mb-0" data-plan-character-picked>
+            {% for c in characters %}
+              <li hidden>{{ character_label(c) }}
+                <span class="small fw-semibold" data-plan-character-progress="{{ c['id'] }}"></span>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-1" aria-label="{{ c['name'] }} 빼기">✕</button></li>
+            {% endfor %}
+          </ul>
         {% else %}
           <p class="small mb-0">등록한 캐릭터가 없습니다.{% if not public_mode() %} <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.{% endif %}</p>
         {% endif %}
