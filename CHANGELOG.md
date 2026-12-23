@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | b51134c
 
 - `templates/plan.html`, `static/plan.js`, `static/style.css` — 할 일 계획 캐릭터 선택을 드롭다운으로 바꾸고 고른 캐릭터만 표시
 - `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
