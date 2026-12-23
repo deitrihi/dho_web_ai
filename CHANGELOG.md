@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/refined_form.html`, `refined_edit.py` — 새 항목 등록을 카테고리별 정제 칸으로 입력, 게임 ID 지정과 중복 확인
+- `static/table_input.js` — 등록 화면의 표를 칸별로 입력(행 추가·삭제, 엑셀 붙여넣기)
+- `test_item_new.py`, `dev/fake_data.py` — 등록 테스트와 가상 데이터
+- `plan-`, `checklist-`, `context-notes-new-item-form.md`, `claude_logs/새-항목-등록-화면.md` — 작업 기록
+
 ## 2026-12-23 | 7cac0da
 
 - `static/plan_route.js`, `templates/plan_route.html`, `templates/_quest_stops.html`, `dho_webapp.py` — 할 일 계획 한눈에 보기의 행동마다 체크박스와 저장(모두 체크하면 단계 완료), 저장한 계획은 GET으로도 열기

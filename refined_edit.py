@@ -28,6 +28,10 @@ class EditError(Exception):
     """입력 글자를 값으로 못 바꿈 — 화면에 칸별로 보여준다."""
 
 
+class NotFoundError(EditError):
+    """이름으로 쓴 항목이 없음 — 등록 화면은 등록 중인 항목 자신인지 한 번 더 본다."""
+
+
 def is_ref(v) -> bool:
     return isinstance(v, dict) and "item_id" in v and "category" in v
 
@@ -92,7 +96,7 @@ def value_kind(samples: list, type_hint: str = "") -> dict:
         return {"kind": "table", "cols": cols, "cells": cells}
     if all(isinstance(v, dict) and not is_ref(v) for v in vals):
         if all(isinstance(x, (int, str)) or x is None for v in vals for x in v.values()):
-            return {"kind": "dict"}
+            return {"kind": "dict", "keys": game_order(dict.fromkeys(k for v in vals for k in v))}
         return {"kind": "json"}
     return {"kind": "json"}
 
@@ -111,6 +115,8 @@ def field_kind(field: dict, samples: list) -> dict:
         return {"kind": "text"}
     if ct == "text[]":
         return {"kind": "lines"}
+    if not samples and (m := re.fullmatch(r"→([\w|*]+)(\[\])?", t)):  # 값이 아직 없는 참조 칸 — 정의된 대상 카테고리로
+        return {"kind": "refs" if m.group(2) else "ref", "cats": [] if m.group(1) == "*" else sorted(m.group(1).split("|"))}
     return value_kind(samples, t)
 
 

@@ -4769,14 +4769,16 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
     ).fetchone()
     names = refined_names(db, meta["fields"])
+    # 직접 등록한 항목(원본 속성·표 없음)은 모든 칸이 입력값이라 '수정됨'을 붙이지 않는다
     overridden = {r["field"] for r in db.execute(
         "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
-    } if _refined_table_exists(db, "overrides") else set()
+    } if rows and _refined_table_exists(db, "overrides") else set()
     # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
     updated = db.execute(
         "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
     ).fetchone()
-    stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
+    # (원본 속성·표가 없는 항목은 등록 화면에서 정제 칸으로 바로 넣은 것이라 옛 값일 수 없다)
+    stale = bool(rows and updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
     trade_sales = []
     if category == "city" and _refined_table_exists(db, "city_trade_sales"):
         # 분류는 교역품 자신의 정제 정보로 '교역품 >> 의약품 ( 카테고리 1 )', 원본 표처럼 분류끼리 모이게 정렬
@@ -6293,6 +6295,11 @@ def item_new(category):
     if not db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone():
         abort(404)
 
+    # 카테고리마다 정해진 정제 칸으로 입력받는다(plan-new-item-form.md). 자유 형식(원본 속성·표)은 ?raw=1
+    refined_meta = None if request.args.get("raw") == "1" else refined_category(db, category)
+    if refined_meta:
+        return refined_item_new(db, category, refined_meta)
+
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         if not name:
@@ -6361,7 +6368,7 @@ def refined_resolver(db: psycopg.Connection):
         if len(rows) == 1:
             return {"category": rows[0]["category"], "item_id": rows[0]["item_id"], "name": rows[0]["name"]}
         if not rows:
-            raise refined_edit.EditError(f"'{text}' 항목을 찾을 수 없음")
+            raise refined_edit.NotFoundError(f"'{text}' 항목을 찾을 수 없음")
         raise refined_edit.EditError(f"같은 이름이 여러 개 — 번호로 지정: "
                                      + ", ".join(f"{r['name']}#{r['item_id']}" for r in rows[:6]))
     return resolve
@@ -6390,7 +6397,10 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
              for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
     dups = refined_edit.name_counts((k[0], v) for k, v in names.items())  # 이름이 겹치면 '이름#번호'로
     overridden = {r["field"] for r in db.execute(
-        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))}
+        "SELECT field FROM refined.overrides o WHERE category = %s AND item_id = %s "
+        # 직접 등록한 항목은 되돌릴 원본이 없어 '수정됨'과 되돌리기를 보이지 않는다
+        "AND (EXISTS (SELECT 1 FROM raw_attrs r WHERE r.category = o.category AND r.item_id = o.item_id) "
+        "OR EXISTS (SELECT 1 FROM raw_tables r WHERE r.category = o.category AND r.item_id = o.item_id))", (category, item_id))}
     gathers = db.execute(
         'SELECT "순서", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
         "WHERE category = %s AND item_id = %s AND \"종류\" = '채집/조달' ORDER BY \"순서\"", (category, item_id),
@@ -6479,6 +6489,117 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         errors=errors,
         image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
         gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
+    )
+
+
+ENUM_OPTIONS = 100  # 등록 화면에서 분류 칸에 골라 쓰라고 보여줄 기존 값 수
+CELL_HINTS = {"int": "숫자", "bool": "예/아니오", "ref": "항목 이름", "refs": "이름 / 이름", "lines": "값 / 값",
+              "eras": "15세기 4·5기", "dict": "키 값, 키 값"}
+
+
+def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
+    """새 항목 등록 — 수정 화면(refined_item_edit)과 같은 정제 칸으로 입력받는다. 원본 속성·표가 없으므로 채운 칸을 모두
+    refined.overrides에 남겨 재적재 뒤에도 유지한다. 게임 ID를 비우면 자동 번호(next_item_id)."""
+    table = pgsql.Identifier("refined", category)
+    specs = refined_field_specs(db, category, meta["fields"])
+    form = {k: request.form.get(k, "").replace("\r\n", "\n").strip() for k in ("item_id", "name", "title", "description")}
+    fields, errors = [], {}
+    for n, f in enumerate(meta["fields"]):
+        spec = specs[f["name"]]
+        options = []
+        if f["type"] == "enum":
+            col = pgsql.Identifier(f["name"])
+            options = [r["v"] for r in db.execute(pgsql.SQL(
+                "SELECT {} AS v FROM {} WHERE {} IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT {}").format(
+                    col, table, col, pgsql.Literal(ENUM_OPTIONS)))]
+        cols = spec.get("cols", [])
+        fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
+                       "text": request.form.get(f"f{n}", "").replace("\r\n", "\n"), "overridden": False,
+                       "options": options, "long": f["type"] == "text", "key_names": spec.get("keys", []), "columns": [s or k for k, s in cols],
+                       "hints": [CELL_HINTS.get(spec["cells"][c]["kind"], "") for c in cols]})
+
+    if request.method == "POST":
+        name = form["name"]
+        if not name:
+            errors["name"] = "이름은 비울 수 없습니다"
+        user = current_user()
+        wdb = get_write_db()
+        try:
+            if not form["item_id"]:
+                item_id = next_item_id(wdb, category)
+            elif re.fullmatch(r"[0-9]{1,9}", form["item_id"]) and 0 < int(form["item_id"]) < NEW_ITEM_ID_BASE:
+                item_id = int(form["item_id"])
+                if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone():
+                    errors["item_id"] = "이미 등록된 ID입니다"
+            else:
+                item_id = None
+                errors["item_id"] = f"1부터 {NEW_ITEM_ID_BASE - 1:,}까지의 숫자로 입력해 주세요"
+
+            find = refined_resolver(db)
+
+            def resolve(text: str, cats: list[str], known: list[dict]) -> dict:
+                """등록 중인 항목 자신(연속 퀘스트 칸 등)도 이름으로 쓸 수 있게 한다."""
+                me = {"category": category, "item_id": item_id, "name": name}
+                mine = not cats or category in cats
+                if mine and text == f"{name}#{item_id}":
+                    return me
+                try:
+                    return find(text, cats, known)
+                except refined_edit.NotFoundError:
+                    if mine and text == name:
+                        return me
+                    raise
+
+            values = {}
+            for fld, f in zip(fields, meta["fields"]):
+                try:
+                    value = refined_edit.decode(fld["text"], specs[f["name"]], resolve)
+                except refined_edit.EditError as e:
+                    errors[fld["n"]] = str(e)
+                    continue
+                if value is not None and value is not False:
+                    values[f["name"]] = (value, f["column_type"])
+            if not errors:
+                try:
+                    with wdb.transaction():
+                        wdb.execute("INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
+                                    "VALUES (%s, %s, %s, %s, %s, NULL, now())",
+                                    (category, item_id, name, form["title"] or name, form["description"] or None))
+                        wdb.execute(pgsql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+                            table, pgsql.SQL(", ").join(map(refined_db.param_ident, ("item_id", "name", *values))),
+                            pgsql.SQL(", ").join(pgsql.Placeholder() * (len(values) + 2))),
+                            (item_id, name, *(refined_db.to_db(v, t) for v, t in values.values())))
+                        for fname, (value, _) in values.items():
+                            wdb.execute("INSERT INTO refined.overrides (category, item_id, field, value, updated_by) "
+                                        "VALUES (%s, %s, %s, %s, %s)",
+                                        (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                        if category == "quest" and "공략" in values and _refined_table_exists(db, "quest_route"):
+                            refresh_quest_route(wdb, item_id)
+                        wdb.row_factory = dict_row
+                        refined_index.refresh_item(wdb, category, item_id)
+                    wdb.commit()  # 자동 번호를 찾을 때 이미 트랜잭션이 열려 위 블록만으로는 확정되지 않는다
+                except psycopg.errors.UniqueViolation:  # 확인과 저장 사이에 같은 번호가 먼저 등록됨
+                    errors["item_id"] = "이미 등록된 ID입니다"
+        finally:
+            wdb.close()
+        if not errors:
+            run_pipeline_async(category)
+            return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    return render_template(
+        "refined_form.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        item=None,
+        form_item_id=form["item_id"],
+        form_name=form["name"],
+        form_title=form["title"],
+        form_description=form["description"],
+        fields=fields,
+        errors=errors,
+        image_url=None,  # 이미지는 항목별 위키 폴더에 올라가므로 등록한 뒤 수정 화면에서 붙여넣는다
+        gathers=[],
     )
 
 
