@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | c33241a
 
 - `build_wikijs_pages.py` — 위키 문서의 사라진 원본 이미지를 웹앱의 필드 지도 그림으로 바꾸고 표식 정보 출처 추가
 - `dho_webapp.py`, `templates/_field_map_svg.html`, `templates/_field_map.html` — 깃발까지 그린 지도 한 장 주소(`/field-maps/<필드 번호>.svg`), 원본 이미지가 어느 필드 지도인지 찾기
