@@ -97,6 +97,11 @@ for i, name in enumerate(("가상 왕의 땅", "가상 섬의 도자기", "가�
     ITEMS["quest"][i] = {
         "name": name, "계열": "모험", "의뢰 장소": [ref("city", 1)],
         "필요 조건": [{"종류": "선행 퀘스트", "내용": ITEMS["quest"][i - 1]["name"], "대상": [ref("quest", i - 1)]}] if i > 1 else []}
+# 새 항목 등록 화면의 표 칸은 기존 값에서 구성을 정하므로 표가 있는 퀘스트를 하나 둔다
+ITEMS["skill"] = {1: {"name": "가상 탐색"}, 2: {"name": "가상 인식"}}
+ITEMS["quest"][1] |= {"종류": "일반", "난이도": 3, "보상금": 56000, "공략": "1. 가상 암스테르담, 주점주인과 대화",
+                      "필요 스킬": [{"스킬": ref("skill", 1), "레벨": 2}],
+                      "보상 아이템": [{"아이템": ref("consumable", 1), "수량": 5}]}
 # 공략 동선(refined.quest_route) {quest item_id: 정류지 목록}
 QUEST_ROUTES = {i: [
     {"place": ref("city", 2), "label": "가상 암스테르담", "xy": None,
