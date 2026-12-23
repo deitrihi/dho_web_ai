@@ -202,6 +202,21 @@ def exclusive_ship(item: Item):
     return {"가능": True, "재료": [dict(r, 수량=r["수량"] or 1) for r in rows]}
 
 
+def exclusive_cost(column: str):
+    """'전용함 스킬' 표(조선 랭크, 전용함 건조증, 재료)의 숫자 칸 — '1' / '1 장' → 1. 표나 칸이 없으면 None."""
+    def fn(item: Item):
+        for headers, rows in item.tables.get("전용함 스킬", []):
+            if column not in headers or not rows:
+                continue
+            t = rows[0][headers.index(column)].get("text", "").strip()
+            m = re.fullmatch(r"(\d+)(?:\s*장)?", t)
+            if t and not m:
+                raise ParseError(f"전용함 스킬 {column} 형식 아님: {t!r}")
+            return int(m[1]) if m else None
+        return None
+    return fn
+
+
 def material_fit(item: Item):
     """'전체' / '선박 크기 : 대형, 추진 방식 : 범선' → {선박 크기, 추진 방식} (전체면 둘 다 None)."""
     t = item.text("가능")
@@ -358,6 +373,8 @@ SCHEMA: dict[str, tuple[list[Field], list[Relation]]] = {
             Field("필요 스킬", "→skill×레벨[]", "필요 스킬", "'관리기술 4, 병기기술 5' → [스킬, 레벨]",
                   lambda i: linked_amounts(i, "필요 스킬", "skill", "스킬", "레벨")),
             Field("전용함 스킬", "가능×재료[]", "전용함 스킬", "'불가능' 또는 재료 목록 → {가능, 재료[]}", exclusive_ship),
+            Field("전용함 조선 랭크", "int", "전용함 스킬 표 · 조선 랭크", "정수", exclusive_cost("조선 랭크")),
+            Field("전용함 건조증", "int", "전용함 스킬 표 · 전용함 건조증", "'1 장' → 1", exclusive_cost("전용함 건조증")),
         ],
         [Relation("습득 가능 선박", "선박", "선박", "ship", "선박 재료·선박 크기 칸 동반")],
     ),

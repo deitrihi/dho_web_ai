@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `draft_ship_schema.py`, `test_ship_exclusive_cost.py` — 선박스킬 정제에 `전용함 조선 랭크`, `전용함 건조증` 추가(재적재 필요)
+- `templates/ship_build.html`, `dho_webapp.py` — 전용함 스킬 섹션에 조선 랭크와 건조증 장수 표시, 건조증은 결산 비용에 합산
+- `dev/fake_data.py`, `CLAUDE.md` — 가상 값과 DB 없는 테스트 목록 추가
+- `plan-`, `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
+
 ## 2026-12-22 | c80c8e2
 
 - `templates/ship_build.html`, `dho_webapp.py` — 선박 빌드에 전용함 스킬 섹션 추가(하나 선택, 재료는 결산에 합산, 저장)

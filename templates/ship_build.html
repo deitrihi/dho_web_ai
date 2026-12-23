@@ -164,8 +164,8 @@
       <div class="d-flex flex-wrap gap-1" id="ship-ex-skill-list"></div>
       <div class="small text-body-secondary mt-2" id="ship-ex-skill-blocked"></div>
       <table class="table table-sm align-middle mt-3 mb-0 d-none" id="ship-ex-skill-table">
-        <thead class="table-light"><tr><th style="width: 12rem">스킬</th><th>필요 재료</th></tr></thead>
-        <tbody><tr><td id="ship-ex-skill-name"></td><td id="ship-ex-skill-mats"></td></tr></tbody>
+        <thead class="table-light"><tr><th style="width: 12rem">스킬</th><th style="width: 7rem">조선 랭크</th><th style="width: 9rem">전용함 건조증</th><th>필요 재료</th></tr></thead>
+        <tbody><tr><td id="ship-ex-skill-name"></td><td id="ship-ex-skill-rank"></td><td id="ship-ex-skill-permits"></td><td id="ship-ex-skill-mats"></td></tr></tbody>
       </table>
     </div>
   </div>
@@ -815,6 +815,7 @@
         // 비용: 회차별 특수조선 강화 허가증(크기별로 늘고 10장에서 멈춤)과 두캇(지금은 0) — static/ship_enh_cost.js
         const size = selected["선박 크기"], costDone = shipEnhCost.cost(size, costRounds.done);
         const costAll = shipEnhCost.cost(size, [...costRounds.done, ...costRounds.left]);
+        const exPermits = exSkill?.["건조증"] || 0;  // 고른 전용함 스킬의 건조증 장수(남음 쪽)
         // 전체 / 완료 / 남음. 두캇은 0이어도 0으로 보인다(keepZero)
         const unitCells = (all, done, fmt, keepZero) => {
           const show = (n) => (n || keepZero ? fmt(n) : "");
@@ -827,7 +828,7 @@
           tr.className = "table-light";
           if (i === 0) {
             const l = td("비용", "fw-semibold" + EDGE);
-            l.rowSpan = 2;
+            l.rowSpan = exPermits ? 3 : 2;
             tr.append(l);
           }
           const name = td(label);
@@ -835,6 +836,12 @@
           tr.append(name, ...unitCells(costAll[key], costDone[key], fmt, key === "ducats"));
           foot.push(tr);
         });
+        if (exPermits) {
+          const tr = document.createElement("tr");
+          tr.className = "table-light";
+          tr.append(td("전용함 건조증"), ...unitCells(exPermits, 0, (n) => `× ${n}`));
+          foot.push(tr);
+        }
         const off = startCount();
         if (off) {
           const tr = document.createElement("tr"), note = td(`${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료와 비용을 세지 않았어요.`,
@@ -918,7 +925,7 @@
         document.getElementById("ship-skill").classList.remove("d-none");
       }
       // ── 전용함 스킬 ──
-      // [{item_id, name, description, 재료: [{아이템: ref, 수량}]}]. 재료 객체는 스킬 추가와 같은 것을 써서 결산에서 합쳐진다
+      // [{item_id, name, description, 재료: [{아이템: ref, 수량}], 조선 랭크, 건조증}]. 재료 객체는 스킬 추가와 같은 것을 써서 결산에서 합쳐진다
       const exSkills = JSON.parse(document.getElementById("ship-exclusive-skills").textContent);
       let exSkill = null;  // 고른 전용함 스킬
       const exSkillMats = (s) => (s ? s["재료"] : []).map((r) => [skillMat(r["아이템"]), r["수량"]]);
@@ -949,6 +956,8 @@
         document.getElementById("ship-ex-skill-blocked").textContent = blocked.length ? `이 선박에 달 수 없는 스킬: ${blocked.join(", ")}` : "";
         document.getElementById("ship-ex-skill-name").textContent = exSkill ? exSkill.name : "";
         document.getElementById("ship-ex-skill-name").title = exSkill ? exSkill.description || "" : "";
+        document.getElementById("ship-ex-skill-rank").textContent = exSkill?.["조선 랭크"] ?? "–";
+        document.getElementById("ship-ex-skill-permits").textContent = exSkill?.["건조증"] != null ? `${exSkill["건조증"]}장` : "–";
         document.getElementById("ship-ex-skill-mats").textContent =
           exSkillMats(exSkill).map(([m, n]) => `${m.name} × ${n}`).join(", ");
         document.getElementById("ship-ex-skill-table").classList.toggle("d-none", !exSkill);
