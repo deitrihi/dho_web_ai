@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-22 | c80c8e2
+
+- `templates/ship_build.html`, `dho_webapp.py` — 선박 빌드에 전용함 스킬 섹션 추가(하나 선택, 재료는 결산에 합산, 저장)
+- `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 선박 크기·추진 방식별 전용함 스킬 제한과 테스트
+- `dev/fake_data.py` — 전용함 스킬 확인용 가상 스킬과 재료
+- `CLAUDE.md` — DB 없는 테스트 목록에 `test_ship_exclusive_skill` 추가
+- `plan-`, `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
+
+## 2026-12-22 | 42f8c51
+
+- `claude_logs/전용함-스킬-조건.md` — 전용함 스킬의 선박별 장착 조건 조사 기록
+
 ## 2026-12-22 | 5f8041b
 
 - `templates/base.html`, `static/public_theme.css` — 공개 화면 메뉴를 좁은 화면에서 다시 ☰ 버튼으로 접고, 펼치면 아이콘과 글자를 함께 표시

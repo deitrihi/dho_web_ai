@@ -154,6 +154,22 @@
     </div>
   </div>
 
+  {# 전용함 스킬: 선박마다 하나. 정제 선박스킬의 '전용함 스킬'이 가능인 것 중 이 선박에 달 수 있는 것만 버튼으로, 재료는 강화 재료 결산에 더한다 #}
+  <div class="card mt-3 d-none" id="ship-ex-skill">
+    <div class="card-header">
+      <h2 class="h5 mb-0">전용함 스킬</h2>
+      <div class="small text-body-secondary">선박마다 하나만 달 수 있어요.</div>
+    </div>
+    <div class="card-body">
+      <div class="d-flex flex-wrap gap-1" id="ship-ex-skill-list"></div>
+      <div class="small text-body-secondary mt-2" id="ship-ex-skill-blocked"></div>
+      <table class="table table-sm align-middle mt-3 mb-0 d-none" id="ship-ex-skill-table">
+        <thead class="table-light"><tr><th style="width: 12rem">스킬</th><th>필요 재료</th></tr></thead>
+        <tbody><tr><td id="ship-ex-skill-name"></td><td id="ship-ex-skill-mats"></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
   {# 강화: 1회 = 돛 1 / 포문 1 / 일반 2(일반·재질, 선체 불가). 처음엔 기본 강화 수만큼, (+)로 추가 #}
   <div class="card mt-3 d-none" id="ship-enh">
     <div class="card-header d-flex flex-wrap gap-2 align-items-start">
@@ -360,11 +376,13 @@
   <script id="ship-base-materials" type="application/json">{{ base_materials | tojson }}</script>
   <script id="ship-skill-materials" type="application/json">{{ skill_materials | tojson }}</script>
   <script id="ship-skill-desc" type="application/json">{{ skill_desc | tojson }}</script>
+  <script id="ship-exclusive-skills" type="application/json">{{ exclusive_skills | tojson }}</script>
   <script id="ship-data" type="application/json" data-save-url="{{ url_for('ship_build_save') }}"
           {% if not public %}data-item-url="{{ url_for('item_detail', category='ship', item_id=0) }}"{% endif %}>{{ ships | tojson }}</script>
   <script src="{{ url_for('static', filename='ship_enh_recommend.js') }}"></script>
   <script src="{{ url_for('static', filename='ship_sail.js') }}"></script>
   <script src="{{ url_for('static', filename='ship_enh_cost.js') }}"></script>
+  <script src="{{ url_for('static', filename='ship_exclusive_skill.js') }}"></script>
   <script>
     (() => {
       const dataEl = document.getElementById("ship-data");
@@ -428,6 +446,8 @@
         document.getElementById("ship-build-row").classList.remove("d-none");
         chosenSkills = [];
         renderSkills();
+        exSkill = null;
+        renderExSkill();
         resetEnh();
         resetLoad();
         document.getElementById("ship-selected").classList.remove("d-none");
@@ -686,7 +706,7 @@
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
       // 칸 이름은 묶음 첫 줄에만 한 번(rowspan). 실측 완료 회차의 재료는 이미 쓴 것이라 완료·남음으로 나눈다.
       // 중간부터 시작의 앞 회차 묶음은 재료를 몰라 세지 않고 표 아래 줄로 알린다. 아래 비용 줄은 빌더에서 하는 회차의 허가증·두캇
-      // 스킬 추가에서 고른 스킬의 재료도 더한다(남음 쪽). 스킬 재료에는 선체 재료나 선박 재료가 아닌 아이템(기타)도 있다
+      // 스킬 추가와 전용함 스킬에서 고른 스킬의 재료도 더한다(남음 쪽). 스킬 재료에는 선체 재료나 선박 재료가 아닌 아이템(기타)도 있다
       const SUMMARY_KINDS = ["돛", "포문", "일반", "재질", "선체", "기타"];
       function renderSummary() {
         const counts = new Map();
@@ -714,6 +734,12 @@
           c.all++;
           counts.set(m, c);
           total++;
+        }
+        for (const [m, n] of exSkillMats(exSkill)) {
+          const c = counts.get(m) || {all: 0, done: 0, order: counts.size};
+          c.all += n;
+          counts.set(m, c);
+          total += n;
         }
         const doneN = [...counts.values()].reduce((a, c) => a + c.done, 0), anyDone = doneN > 0;
         const kind = (m) => (SUMMARY_KINDS.includes(m["재료 종류"]) ? m["재료 종류"] : "기타");
@@ -821,7 +847,7 @@
         const from = off + first + 1, to = off + last + 1;
         document.getElementById("ship-enh-summary-info").textContent = [
           enhTotal ? (from === to ? `강화 ${from}` : `강화 ${from}~${to}`) : "",
-          chosenSkills.length ? `스킬 ${chosenSkills.length}개` : "", total ? `재료 ${total}개` : "",
+          chosenSkills.length ? `스킬 ${chosenSkills.length}개` : "", exSkill ? "전용함 스킬" : "", total ? `재료 ${total}개` : "",
         ].filter(Boolean).join(" · ");
         document.getElementById("ship-enh-summary").classList.remove("d-none");
       }
@@ -890,6 +916,43 @@
         }));
         document.getElementById("ship-skill-table").classList.toggle("d-none", !chosenSkills.length);
         document.getElementById("ship-skill").classList.remove("d-none");
+      }
+      // ── 전용함 스킬 ──
+      // [{item_id, name, description, 재료: [{아이템: ref, 수량}]}]. 재료 객체는 스킬 추가와 같은 것을 써서 결산에서 합쳐진다
+      const exSkills = JSON.parse(document.getElementById("ship-exclusive-skills").textContent);
+      let exSkill = null;  // 고른 전용함 스킬
+      const exSkillMats = (s) => (s ? s["재료"] : []).map((r) => [skillMat(r["아이템"]), r["수량"]]);
+      // 달 수 있는 스킬은 하나만 켜지는 버튼, 이 선박에 못 다는 스킬은 이유와 함께 한 줄로
+      function renderExSkill() {
+        const owned = new Set((selected["선박 스킬"] || []).filter((r) => !(r["필요 재료"] || []).length).map(skillKey));
+        const blocked = [], open = [];
+        for (const s of exSkills) {
+          const why = owned.has(String(s.item_id)) ? "기본 보유" : shipExclusiveSkill.blockedBy(s.name, selected["선박 크기"], selected["추진 방식"]);
+          if (why) blocked.push(`${s.name}(${why})`);
+          else open.push(s);
+        }
+        if (!open.includes(exSkill)) exSkill = null;
+        document.getElementById("ship-ex-skill-list").replaceChildren(...open.map((s) => {
+          const btn = document.createElement("button"), on = s === exSkill;
+          btn.type = "button";
+          btn.className = `btn btn-sm ${on ? "btn-primary" : "btn-outline-primary"}`;
+          btn.setAttribute("aria-pressed", on);
+          btn.textContent = s.name;
+          btn.title = s.description || "";
+          btn.addEventListener("click", () => {
+            exSkill = on ? null : s;
+            renderExSkill();
+            renderSummary();
+          });
+          return btn;
+        }));
+        document.getElementById("ship-ex-skill-blocked").textContent = blocked.length ? `이 선박에 달 수 없는 스킬: ${blocked.join(", ")}` : "";
+        document.getElementById("ship-ex-skill-name").textContent = exSkill ? exSkill.name : "";
+        document.getElementById("ship-ex-skill-name").title = exSkill ? exSkill.description || "" : "";
+        document.getElementById("ship-ex-skill-mats").textContent =
+          exSkillMats(exSkill).map(([m, n]) => `${m.name} × ${n}`).join(", ");
+        document.getElementById("ship-ex-skill-table").classList.toggle("d-none", !exSkill);
+        document.getElementById("ship-ex-skill").classList.remove("d-none");
       }
       // [칸 이름, 순서 목록 키] — 칸별 재료 순서는 설정(/settings/ship-build)에서 정한다(일반 칸은 일반·재질 재료)
       const ENH_SLOTS = [["돛", "돛"], ["포문", "포문"], ["일반 1", "일반"], ["일반 2", "일반"]];
@@ -1831,6 +1894,7 @@
           cabin: rooms["선실"], gun: rooms["포실"],  // 강화 전 숫자(입력칸은 강화 최종 + N을 더한 게임 숫자)
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
           skills: chosenSkills,  // 스킬 추가에서 고른 스킬(스킬 item_id 글자)
+          ex_skill: exSkill ? exSkill.item_id : null,  // 전용함 스킬(스킬 item_id)
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
           rec_goals: [...recGoal],
@@ -1857,6 +1921,8 @@
         bonusSels.forEach((sel, i) => { if (!sel.disabled) sel.value = (d.bonuses || [])[i] || ""; });
         chosenSkills = Array.isArray(d.skills) ? d.skills.map(String) : [];
         renderSkills();  // 지금 선박에 없는 스킬은 버린다
+        exSkill = exSkills.find((s) => s.item_id === d.ex_skill) || null;
+        renderExSkill();  // 지금 선박에 달 수 없는 전용함 스킬은 버린다
         enhList.replaceChildren();
         const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
         const st = d.enh_start;
