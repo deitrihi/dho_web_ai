@@ -284,7 +284,7 @@ def decode_table(text: str, spec: dict, resolve: Resolver, current) -> list[dict
         raise EditError(f"모르는 칸 이름: {', '.join(unknown)} (쓸 수 있는 칸: {', '.join(by_label)})")
     current_rows = current if isinstance(current, list) else []
     out = []
-    for n, ln in enumerate(lines[1:], 2):
+    for n, ln in enumerate(lines[1:], 1):
         cells = ln.split("\t")
         row: dict = {}
         for h, c in zip(header, cells):
@@ -292,7 +292,7 @@ def decode_table(text: str, spec: dict, resolve: Resolver, current) -> list[dict
             try:
                 v = decode(c, spec["cells"][(k, s)], resolve, [r.get(k) for r in current_rows], cell=True)
             except EditError as e:
-                raise EditError(f"{n}행 '{h}' 칸: {e}") from e
+                raise EditError(f"데이터 {n}행 '{h}' 칸: {e}") from e
             if s:
                 if v is not None:
                     row.setdefault(k, {})[s] = v

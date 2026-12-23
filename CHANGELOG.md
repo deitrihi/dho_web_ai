@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `refined_edit.py` — 표 입력 오류의 행 번호를 헤더를 뺀 데이터 행으로 표시
+
 ## 2026-12-23 | 02d13ef
 
 - `dho_webapp.py`, `templates/refined_form.html`, `refined_edit.py` — 새 항목 등록을 카테고리별 정제 칸으로 입력, 게임 ID 지정과 중복 확인
