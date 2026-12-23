@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | 8a521ac
 
 - `static/plan_done.js`, `static/plan.js`, `static/plan_route.js`, `dho_webapp.py`, `completion.py` — 할 일 계획의 체크를 고른 캐릭터의 완료 기록과 연결(이미 완료한 퀘스트·발견물은 자동 체크)
 - `templates/plan.html`, `templates/plan_route.html` — 완료 기록 안내 문구와 스크립트
