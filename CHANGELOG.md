@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | 02d13ef
 
 - `dho_webapp.py`, `templates/refined_form.html`, `refined_edit.py` — 새 항목 등록을 카테고리별 정제 칸으로 입력, 게임 ID 지정과 중복 확인
 - `static/table_input.js` — 등록 화면의 표를 칸별로 입력(행 추가·삭제, 엑셀 붙여넣기)
