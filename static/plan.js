@@ -38,15 +38,11 @@
     picks: data.picks && typeof data.picks === "object" ? data.picks : {},
     manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
     order: arr(data.order),
-    characters: arr(data.characters).filter(Number.isInteger),
     routeDone: arr(data.route_done),  // 한눈에 보기에서 체크한 행동(plan_route.js)
   };
-  const done = new Set(arr(data.done));  // 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 단계(syncDone)
-  // 캐릭터 id → 그 캐릭터가 끝낸 단계. 선택에서 뺀 캐릭터의 체크도 다시 고를 때를 위해 남긴다
-  const charDone = new Map(Object.entries(data.char_done && typeof data.char_done === "object" ? data.char_done : {})
-    .map(([id, keys]) => [Number(id), new Set(arr(keys))]));
   if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
   let steps = cfg.steps ? cfg.steps.steps : [];
+  let records = cfg.steps ? cfg.steps.records : {};
   let truncated = cfg.steps ? cfg.steps.truncated : false;
   let byKey = new Map();
   let dependents = new Map();
@@ -92,7 +88,6 @@
 
   // ── 저장 ──
   function planData() {
-    const keys = new Set(state.order);
     return {
       v: 1,
       targets: state.targets.map((t) => {
@@ -104,11 +99,9 @@
       picks: state.picks,
       manual: state.manual,
       order: state.order,
-      characters: state.characters,
-      done: [...done].filter((k) => keys.has(k)),
-      char_done: Object.fromEntries([...charDone].map(([id, set]) => [id, [...set].filter((k) => keys.has(k))])),
+      ...done.dump(state.order),
       // 완료한 단계의 행동은 따로 남기지 않는다. 단계를 해제하면 행동도 처음부터
-      route_done: state.routeDone.filter((c) => !done.has(c.replace(/#\d+$/, ""))),
+      route_done: state.routeDone.filter((c) => !done.isDone(c.replace(/#\d+$/, ""))),
     };
   }
   function setStatus(text, tone) {
@@ -124,6 +117,13 @@
   function saveBody(id) {
     return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData()};
   }
+  // 캐릭터 완료 기록에 반영하고 새 기록을 받는다. 기록이 바뀌면 완료한 단계도 바뀌므로 계획을 다시 저장한다
+  const done = createPlanDone({
+    data,
+    post: async (add, remove, keys) => (await post(cfg.urls.records, {steps: keys, add, remove}, {keepalive: true})).records,
+    onChange: () => { render(); changed(); },
+    onError: (text) => { blockedEl.textContent = text; blockedEl.hidden = false; },
+  });
   let saveTimer = null;
   function changed() {
     if (!editable) return;
@@ -157,7 +157,13 @@
   publicEl?.addEventListener("change", changed);
 
   // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
-  routeForm.addEventListener("submit", () => {
+  routeForm.addEventListener("submit", (e) => {
+    if (done.busy()) {  // 완료 기록을 저장한 뒤에 연다(한눈에 보기가 기록을 다시 읽는다)
+      e.preventDefault();
+      const button = e.submitter;
+      done.settled().then(() => routeForm.requestSubmit(button));
+      return;
+    }
     if (saveTimer) {  // 아직 저장하지 않은 변경은 화면을 떠나기 전에 보낸다
       clearTimeout(saveTimer);
       saveTimer = null;
@@ -173,6 +179,7 @@
     const seq = ++computeSeq;
     if (!state.targets.length) {
       steps = [];
+      records = {};
       truncated = false;
       afterCompute();
       return;
@@ -184,6 +191,7 @@
       });
       if (seq !== computeSeq) return;
       steps = out.steps;
+      records = out.records;
       truncated = out.truncated;
       setStatus("");
       afterCompute();
@@ -198,6 +206,7 @@
     items.clear();
     list.textContent = "";
     arrange();
+    done.setSteps(steps, records);
     renderTargets();
     render();
   }
@@ -330,7 +339,6 @@
   }
 
   function render() {
-    syncDone();
     const hide = hideEl && hideEl.checked;
     for (const [k, li] of items) if (!state.order.includes(k)) { li.remove(); items.delete(k); }
     let prev = null;
@@ -340,8 +348,8 @@
       const want = prev ? prev.nextSibling : list.firstChild;
       if (want !== li) placeNode(li, want);
       prev = li;
-      const isDone = done.has(k);
-      const ready = !isDone && depsOf(k).every((d) => done.has(d));
+      const isDone = done.isDone(k);
+      const ready = !isDone && depsOf(k).every((d) => done.isDone(d));
       li.id = "plan-step-" + (i + 1);
       li.querySelector(".plan-no").textContent = (i + 1) + ".";
       li.querySelector("input[type=checkbox]").checked = isDone;
@@ -393,10 +401,10 @@
   function renderSummary() {
     const all = state.order;
     document.querySelectorAll("[data-plan-character-progress]").forEach((x) => {
-      const set = charDone.get(Number(x.dataset.planCharacterProgress));
-      x.textContent = `${set ? all.filter((k) => set.has(k)).length : 0} / ${all.length}`;
+      const id = Number(x.dataset.planCharacterProgress);
+      x.textContent = `${all.filter((k) => done.has(id, k)).length} / ${all.length}`;
     });
-    const left = all.filter((k) => !done.has(k));
+    const left = all.filter((k) => !done.isDone(k));
     $("[data-plan-left]").textContent = left.length;
     $("[data-plan-total]").textContent = all.length;
     $("[data-plan-bar]").style.width = (all.length ? Math.round((all.length - left.length) * 100 / all.length) : 0) + "%";
@@ -407,7 +415,7 @@
     });
     $("[data-plan-counts]").textContent = [...counts].map(([k, v]) => `${k} ${v}`).join(" · ");
 
-    const ready = left.filter((k) => depsOf(k).every((d) => done.has(d)));
+    const ready = left.filter((k) => depsOf(k).every((d) => done.isDone(d)));
     fill($("[data-plan-ready]"), ready.slice(0, 10).map((k) => {
       const li = el("li");
       li.append(link("#plan-step-" + (all.indexOf(k) + 1), `${all.indexOf(k) + 1}. ${nameOf(k)}`));
@@ -442,33 +450,25 @@
     }), "없음");
   }
 
-  // ── 체크 ──
-  function walk(start, next, fn) {
-    const seen = new Set();
-    const stack = [start];
-    while (stack.length) {
-      const k = stack.pop();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      fn(k);
-      (next(k) || []).forEach((n) => stack.push(n));
-    }
-  }
+  // ── 체크(완료 상태는 plan_done.js) ──
   function toggle(k, on) {
-    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제.
-    // 캐릭터를 골랐으면 고른 캐릭터 모두의 체크를 바꾼다
-    doneSets().forEach((set) => {
-      if (on) walk(k, depsOf, (x) => set.add(x));
-      else walk(k, (x) => dependents.get(x), (x) => set.delete(x));
-    });
+    const why = done.toggle(k, on);
+    blockedEl.hidden = !why;
+    if (why) {
+      const text = `${josa(`‘${nameOf(why.step)}’`, "은", "는")} ‘${why.source}’ 완료 기록으로 함께 완료된 단계라 여기서 해제할 수 없습니다. ‘${why.source}’의 완료를 먼저 해제하세요.`;
+      blockedEl.textContent = text;
+      announce(text);
+      render();
+      return;
+    }
     render();
     changed();
   }
   $("[data-plan-reset]").addEventListener("click", () => {
-    const sets = doneSets();
-    if (!(state.routeDone.length || sets.some((s) => s.size))
-        || !confirm(state.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요?" : "이 계획의 체크를 모두 해제할까요?")) return;
-    sets.forEach((s) => s.clear());
+    if (!(state.routeDone.length || done.anyDone())
+        || !confirm(done.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요? 이 계획에 있는 퀘스트·발견물 등의 캐릭터 완료 기록도 지워집니다."
+          : "이 계획의 체크를 모두 해제할까요?")) return;
+    done.clear();
     state.routeDone = [];
     render();
     changed();
@@ -483,36 +483,31 @@
 
   // ── 함께 진행할 캐릭터 ──
   const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
-  const doneSets = () => (state.characters.length ? state.characters.map((id) => charDone.get(id)) : [done]);
-  function syncDone() {
-    if (!state.characters.length) return;
-    done.clear();
-    state.order.filter((k) => state.characters.every((id) => charDone.get(id).has(k))).forEach((k) => done.add(k));
-  }
-  // 지운 캐릭터는 선택과 체크에서 뺀다
-  const charIds = new Set(charBoxes.map((b) => Number(b.value)));
-  state.characters = state.characters.filter((id) => charIds.has(id));
-  for (const id of [...charDone.keys()]) if (!charIds.has(id)) charDone.delete(id);
+  done.dropCharacters(new Set(charBoxes.map((b) => Number(b.value))));  // 지운 캐릭터는 선택과 체크에서 뺀다
   if (charBoxes.length) {
     const pickedItems = [...document.querySelectorAll("[data-plan-character-picked] > li")];  // 드롭다운과 같은 순서
     const showPicked = () => {
-      state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
-      state.characters.forEach((id) => {
-        // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받고, 그 뒤에 고른 캐릭터는 빈 체크로 시작한다
-        if (!charDone.has(id)) charDone.set(id, new Set(charDone.size ? [] : done));
-      });
       pickedItems.forEach((li, i) => { li.hidden = !charBoxes[i].checked; });
-      $("[data-plan-character-count]").textContent = `${state.characters.length} / ${charBoxes.length}`;
+      $("[data-plan-character-count]").textContent = `${done.characters.length} / ${charBoxes.length}`;
+    };
+    const pick = (inherit) => {
+      done.setCharacters(charBoxes.filter((b) => b.checked).map((b) => Number(b.value)), inherit);
+      showPicked();
+      render();
+      changed();
     };
     charBoxes.forEach((b, i) => {
-      b.checked = state.characters.includes(Number(b.value));
-      b.addEventListener("change", () => { showPicked(); render(); changed(); });
+      b.checked = done.characters.includes(Number(b.value));
+      b.addEventListener("change", () => {
+        // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받을 수 있다. 완료 기록에 남으므로 먼저 묻는다
+        const keys = b.checked ? done.inheritable(Number(b.value)) : [];
+        const name = b.parentElement.querySelector("label").textContent.trim().replace(/\s+/g, " ");
+        pick(keys.length && confirm(`지금까지 체크한 단계를 ‘${name}’ 캐릭터가 완료한 것으로 기록할까요?\n취소하면 이 캐릭터의 완료 기록에 있는 단계만 체크됩니다.`) ? keys : []);
+      });
       pickedItems[i].querySelector("button").addEventListener("click", () => {
         b.checked = false;
         $("[data-plan-character-toggle]").focus();  // 누른 버튼이 사라지므로 초점을 옮긴다
-        showPicked();
-        render();
-        changed();
+        pick([]);
       });
     });
     showPicked();

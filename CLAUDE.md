@@ -35,10 +35,10 @@ DB 없이 되는 테스트(claude.ai 등):
 ```bash
 pip install -r requirements.txt
 python -m unittest test_compare test_completion test_goal_guide test_linked_amounts test_produce_cargo test_quest_chain \
-  test_list_filter test_refined_edit test_ship_enh_cost test_ship_enh_recommend test_ship_exclusive_cost test_ship_exclusive_skill test_ship_list_filter test_ship_material_order test_ship_sail test_structured_parse test_sync test_wiki_comments test_wiki_refine
+  test_list_filter test_plan_done test_refined_edit test_ship_enh_cost test_ship_enh_recommend test_ship_exclusive_cost test_ship_exclusive_skill test_ship_list_filter test_ship_material_order test_ship_sail test_structured_parse test_sync test_wiki_comments test_wiki_refine
 ```
 
-- `test_ship_enh_cost`, `test_ship_enh_recommend`, `test_ship_exclusive_skill`, `test_ship_sail`은 node로 `static/`의 JS를 부른다. node가 없으면 건너뛴다.
+- `test_plan_done`, `test_ship_enh_cost`, `test_ship_enh_recommend`, `test_ship_exclusive_skill`, `test_ship_sail`은 node로 `static/`의 JS를 부른다. node가 없으면 건너뛴다.
 
 - 나머지 `test_*.py`는 `dho_webapp`을 import하므로 PostgreSQL과 데이터가 필요하다. DB가 없으면 실패하지 않고 **멈춘 채 기다리므로** 실행하지 않는다.
 - DB가 있으면 `DATABASE_URL`만 넣고 `python -m unittest`로 전체를 돌린다. `.env`를 통째로 넣으면 테스트용 값이 덮여 실패한다.

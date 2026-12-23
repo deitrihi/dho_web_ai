@@ -108,6 +108,7 @@
 
   {% if check %}
     <script type="application/json" id="plan-route-config">{{ check | tojson }}</script>
+    <script src="{{ url_for('static', filename='plan_done.js') }}" defer></script>
     <script src="{{ url_for('static', filename='plan_route.js') }}" defer></script>
   {% endif %}
   <script>
