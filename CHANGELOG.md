@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | 4ca09f0
 
 - `templates/plan.html`, `static/plan.js`, `dho_webapp.py` — 할 일 계획 진행 순서 위에 함께 진행할 캐릭터 체크박스 목록(계획에 저장, 남의 공개 계획·복사본에는 넘기지 않음)
 - `test_plan.py` — 캐릭터 목록·저장·숨김·복사 테스트
