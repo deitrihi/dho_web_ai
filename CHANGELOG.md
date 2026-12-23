@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-23 | d1af1e6
+
+- `templates/search.html` — 검색 결과 카테고리 필터를 기본 해제로 변경, 하나도 고르지 않으면 전체·고르면 해당 카테고리만 표시
+- `claude_logs/검색-결과-태그-토글.md` — 작업 기록
+
 ## 2026-12-23 | 8a521ac
 
 - `static/plan_done.js`, `static/plan.js`, `static/plan_route.js`, `dho_webapp.py`, `completion.py` — 할 일 계획의 체크를 고른 캐릭터의 완료 기록과 연결(이미 완료한 퀘스트·발견물은 자동 체크)
