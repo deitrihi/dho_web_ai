@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-23 | e235c99
 
 - `templates/plan.html`, `static/plan.js` — 할 일 계획에서 고른 캐릭터의 체크박스를 빼기(✕) 버튼으로 변경
 - `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
