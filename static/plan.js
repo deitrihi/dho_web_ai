@@ -458,17 +458,28 @@
 
   // ── 함께 진행할 캐릭터 ──
   // 목록이 없는 화면(공개 사이트)에서는 저장된 선택을 그대로 둔다
-  const charBoxes = [...document.querySelectorAll("[data-plan-characters] input[type=checkbox]")];
+  const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
   if (charBoxes.length) {
-    const readBoxes = () => {
+    const pickedBoxes = [...document.querySelectorAll("[data-plan-character-picked] input")];  // 드롭다운과 같은 순서
+    const showPicked = () => {
       state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
+      pickedBoxes.forEach((p, i) => {
+        p.checked = charBoxes[i].checked;
+        p.parentElement.hidden = !p.checked;
+      });
       $("[data-plan-character-count]").textContent = `${state.characters.length} / ${charBoxes.length}`;
     };
-    charBoxes.forEach((b) => {
+    charBoxes.forEach((b, i) => {
       b.checked = state.characters.includes(Number(b.value));
-      b.addEventListener("change", () => { readBoxes(); changed(); });
+      b.addEventListener("change", () => { showPicked(); changed(); });
+      pickedBoxes[i].addEventListener("change", () => {
+        b.checked = false;
+        $("[data-plan-character-toggle]").focus();  // 누른 칸이 사라지므로 초점을 옮긴다
+        showPicked();
+        changed();
+      });
     });
-    readBoxes();  // 지운 캐릭터는 여기서 빠진다
+    showPicked();  // 지운 캐릭터는 여기서 빠진다
   }
 
   // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──

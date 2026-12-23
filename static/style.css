@@ -96,6 +96,7 @@ html.plan-dragging, html.plan-dragging * { cursor: grabbing !important; -webkit-
 @media (forced-colors: active) { .plan-steps[data-drop]::after { background-color: Highlight; } }
 .plan-amount-input { width: 6rem; }
 .plan-title { max-width: 32rem; }
+.plan-character-menu { width: max-content; max-height: 20rem; max-width: calc(100vw - 3rem); overflow-y: auto; }
 
 /* 선박 목록 필터 — 표의 제목 칸 */
 .ship-filter { overflow: hidden; border-radius: var(--bs-card-inner-border-radius); }
