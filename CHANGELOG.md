@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 2026-12-23 | e235c99
+
+- `templates/plan.html`, `static/plan.js` — 할 일 계획에서 고른 캐릭터의 체크박스를 빼기(✕) 버튼으로 변경
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | bb25fee
+
+- `static/plan.js`, `templates/plan.html` — 할 일 계획 단계 체크박스를 하나로 합침(고른 캐릭터 모두 끝내야 완료, 체크하면 모두 완료)
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | c8d7b07
+
+- `static/plan.js`, `templates/plan.html`, `dho_webapp.py`, `test_plan.py` — 할 일 계획 단계마다 고른 캐릭터별 체크와 진행 수(계획에 저장, 저장 한도 10만 자)
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | a7f215c
+
+- `dho_webapp.py`, `templates/plan.html`, `static/plan.js`, `test_plan.py` — 공개 사이트 할 일 계획에서도 로그인한 본인에게 캐릭터 선택 표시
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | b51134c
+
+- `templates/plan.html`, `static/plan.js`, `static/style.css` — 할 일 계획 캐릭터 선택을 드롭다운으로 바꾸고 고른 캐릭터만 표시
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | 4ca09f0
+
+- `templates/plan.html`, `static/plan.js`, `dho_webapp.py` — 할 일 계획 진행 순서 위에 함께 진행할 캐릭터 체크박스 목록(계획에 저장, 남의 공개 계획·복사본에는 넘기지 않음)
+- `test_plan.py` — 캐릭터 목록·저장·숨김·복사 테스트
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | c9f3751
 
 - `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 전용함 스킬 제한을 원본 '제외 선박' 칸 기준으로 수정(집중장전, 장갑열화탄, 증기기관)

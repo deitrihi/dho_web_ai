@@ -38,8 +38,12 @@
     picks: data.picks && typeof data.picks === "object" ? data.picks : {},
     manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
     order: arr(data.order),
+    characters: arr(data.characters).filter(Number.isInteger),
   };
-  const done = new Set(arr(data.done));
+  const done = new Set(arr(data.done));  // 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 단계(syncDone)
+  // 캐릭터 id → 그 캐릭터가 끝낸 단계. 선택에서 뺀 캐릭터의 체크도 다시 고를 때를 위해 남긴다
+  const charDone = new Map(Object.entries(data.char_done && typeof data.char_done === "object" ? data.char_done : {})
+    .map(([id, keys]) => [Number(id), new Set(arr(keys))]));
   if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
   let steps = cfg.steps ? cfg.steps.steps : [];
   let truncated = cfg.steps ? cfg.steps.truncated : false;
@@ -99,7 +103,9 @@
       picks: state.picks,
       manual: state.manual,
       order: state.order,
+      characters: state.characters,
       done: [...done].filter((k) => keys.has(k)),
+      char_done: Object.fromEntries([...charDone].map(([id, set]) => [id, [...set].filter((k) => keys.has(k))])),
     };
   }
   function setStatus(text, tone) {
@@ -314,6 +320,7 @@
   }
 
   function render() {
+    syncDone();
     const hide = hideEl && hideEl.checked;
     for (const [k, li] of items) if (!state.order.includes(k)) { li.remove(); items.delete(k); }
     let prev = null;
@@ -375,6 +382,10 @@
 
   function renderSummary() {
     const all = state.order;
+    document.querySelectorAll("[data-plan-character-progress]").forEach((x) => {
+      const set = charDone.get(Number(x.dataset.planCharacterProgress));
+      x.textContent = `${set ? all.filter((k) => set.has(k)).length : 0} / ${all.length}`;
+    });
     const left = all.filter((k) => !done.has(k));
     $("[data-plan-left]").textContent = left.length;
     $("[data-plan-total]").textContent = all.length;
@@ -434,15 +445,20 @@
     }
   }
   function toggle(k, on) {
-    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제
-    if (on) walk(k, depsOf, (x) => done.add(x));
-    else walk(k, (x) => dependents.get(x), (x) => done.delete(x));
+    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제.
+    // 캐릭터를 골랐으면 고른 캐릭터 모두의 체크를 바꾼다
+    doneSets().forEach((set) => {
+      if (on) walk(k, depsOf, (x) => set.add(x));
+      else walk(k, (x) => dependents.get(x), (x) => set.delete(x));
+    });
     render();
     changed();
   }
   $("[data-plan-reset]").addEventListener("click", () => {
-    if (!done.size || !confirm("이 계획의 체크를 모두 해제할까요?")) return;
-    done.clear();
+    const sets = doneSets();
+    if (!sets.some((s) => s.size)
+        || !confirm(state.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요?" : "이 계획의 체크를 모두 해제할까요?")) return;
+    sets.forEach((s) => s.clear());
     render();
     changed();
   });
@@ -452,6 +468,43 @@
       try { localStorage.setItem(HIDE_KEY, hideEl.checked ? "1" : "0"); } catch (e) {}
       render();
     });
+  }
+
+  // ── 함께 진행할 캐릭터 ──
+  const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
+  const doneSets = () => (state.characters.length ? state.characters.map((id) => charDone.get(id)) : [done]);
+  function syncDone() {
+    if (!state.characters.length) return;
+    done.clear();
+    state.order.filter((k) => state.characters.every((id) => charDone.get(id).has(k))).forEach((k) => done.add(k));
+  }
+  // 지운 캐릭터는 선택과 체크에서 뺀다
+  const charIds = new Set(charBoxes.map((b) => Number(b.value)));
+  state.characters = state.characters.filter((id) => charIds.has(id));
+  for (const id of [...charDone.keys()]) if (!charIds.has(id)) charDone.delete(id);
+  if (charBoxes.length) {
+    const pickedItems = [...document.querySelectorAll("[data-plan-character-picked] > li")];  // 드롭다운과 같은 순서
+    const showPicked = () => {
+      state.characters = charBoxes.filter((b) => b.checked).map((b) => Number(b.value));
+      state.characters.forEach((id) => {
+        // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받고, 그 뒤에 고른 캐릭터는 빈 체크로 시작한다
+        if (!charDone.has(id)) charDone.set(id, new Set(charDone.size ? [] : done));
+      });
+      pickedItems.forEach((li, i) => { li.hidden = !charBoxes[i].checked; });
+      $("[data-plan-character-count]").textContent = `${state.characters.length} / ${charBoxes.length}`;
+    };
+    charBoxes.forEach((b, i) => {
+      b.checked = state.characters.includes(Number(b.value));
+      b.addEventListener("change", () => { showPicked(); render(); changed(); });
+      pickedItems[i].querySelector("button").addEventListener("click", () => {
+        b.checked = false;
+        $("[data-plan-character-toggle]").focus();  // 누른 버튼이 사라지므로 초점을 옮긴다
+        showPicked();
+        render();
+        changed();
+      });
+    });
+    showPicked();
   }
 
   // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──
