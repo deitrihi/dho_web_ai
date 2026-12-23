@@ -1199,8 +1199,10 @@ def plan_editor(plan: dict | None):
         if readonly:  # 남의 공개 계획에서는 고른 캐릭터와 캐릭터별 체크를 내보내지 않는다
             plan["data"] = data = {k: v for k, v in data.items() if k not in ("characters", "char_done")}
         steps = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
-    return render_template("plan.html", plan=plan, owner=owner, readonly=readonly, characters=characters,
-                           initial_steps=steps, targets_max=PLAN_TARGETS_MAX)
+    response = make_response(render_template("plan.html", plan=plan, owner=owner, readonly=readonly, characters=characters,
+                                             initial_steps=steps, targets_max=PLAN_TARGETS_MAX))
+    response.headers["Cache-Control"] = "no-store"  # 한눈에 보기에서 체크하고 뒤로 왔을 때 예전 체크가 보이지 않게
+    return response
 
 
 @app.route("/plan/new")
@@ -1242,11 +1244,37 @@ def plan_arrange(steps: list[dict], order) -> list[dict]:
     return out
 
 
-@app.route("/plan/route", methods=["POST"])
+def plan_route_checks(stops: list[dict], steps: list[dict]) -> None:
+    """한눈에 보기의 행동마다 체크 키(check)를 붙인다 — 단계의 행동은 '단계 키#순번', 처음 재료 구입은 '준비:장소:문구'."""
+    key_of = {str(s["no"]): s["key"] for s in steps}
+    seen: dict[str, int] = {}
+    for stop in stops:
+        for st in stop["steps"]:
+            key = key_of.get(st.get("badge"))
+            if key:
+                seen[key] = seen.get(key, 0) + 1
+                st["check"] = f"{key}#{seen[key]}"
+            elif st.get("badge") == "준비":
+                st["check"] = f"준비:{stop['place']['name'] if stop['place'] else stop['label']}:{st['text']}"
+
+
+@app.route("/plan/route", methods=["GET", "POST"])
 def plan_route_page():
     """할 일 계획 한눈에 보기 — 진행 순서대로(완료한 단계는 빼고) 이은 재료 구입 동선·정류지·지도.
-    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다."""
-    raw = request.form.get("data") or ""
+    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다.
+    GET(?id=)은 저장한 계획을 다시 연다 — 체크한 뒤 새로고침해도 저장된 체크가 보이게(plan_route.js가 주소를 바꾼다)."""
+    user = current_user()
+    plan_id = request.values.get("id", "")
+    if request.method == "GET":
+        if not plan_id.isdigit():
+            return redirect(url_for("plan_list"))
+        plan = _visible_plan(int(plan_id))
+        raw = json.dumps({k: v for k, v in (plan["data"] or {}).items() if k not in ("characters", "char_done")
+                          or (user and plan["user_id"] == user["id"])}, ensure_ascii=False)
+        title = plan["title"]
+    else:
+        raw = request.form.get("data") or ""
+        title = (request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE
     try:
         data = json.loads(raw) if len(raw) <= PLAN_DATA_MAX else None
     except ValueError:
@@ -1274,12 +1302,22 @@ def plan_route_page():
         s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
     done = {k for k in data.get("done") or [] if isinstance(k, str)}
     left = [s for s in ordered if s["key"] not in done]
-    plan_id = request.form.get("id", "")
+    route = goal_route_build(db, left, {t["key"] for t in targets})
+    # 체크 저장은 저장 전 초안(브라우저)과 본인 계획만
+    own = get_db().execute("SELECT is_public FROM progress_plans WHERE id = %s AND user_id = %s",
+                           (int(plan_id), user["id"])).fetchone() if plan_id.isdigit() and user else None
+    check = None
+    if own or not plan_id:
+        plan_route_checks(route["stops"], left)
+        check = {"id": int(plan_id) if own else None, "is_public": bool(own and own["is_public"]),
+                 "steps": [{"key": s["key"], "deps": s["deps"]} for s in ordered],
+                 "save_url": url_for("plan_save"), "page_url": url_for("plan_route_page", id=plan_id) if own else None}
     response = make_response(render_template(
-        "plan_route.html", **goal_route_build(db, left, {t["key"] for t in targets}), steps=left,
-        done_count=len(ordered) - len(left), title=(request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE,
+        "plan_route.html", **route, steps=left, check=check, done_count=len(ordered) - len(left), title=title,
         back_url=url_for("plan_view", plan_id=int(plan_id)) if plan_id.isdigit() else url_for("plan_new"),
         form_data=raw, plan_id=plan_id, open_map=request.form.get("view") == "map", colors=QUEST_MARK_COLORS))
+    if request.method == "GET":
+        response.headers["Cache-Control"] = "no-store"
     save_produce_ends(response, produce_ends())  # 출발 도시를 바꿨으면 생산 계획과 같이 저장
     return response
 
@@ -1340,7 +1378,7 @@ def plan_copy(plan_id):
             abort(403)
         return redirect(url_for("login", next=url_for("plan_view", plan_id=plan_id)))
     src = _visible_plan(plan_id)
-    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters", "char_done")}
+    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters", "char_done", "route_done")}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(
@@ -7078,7 +7116,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/new", "plan_new", plan_new, None, None),
     ("/plan/<int:plan_id>", "plan_view", plan_view, None, None),
     ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
-    ("/plan/route", "plan_route_page", plan_route_page, ["POST"], None),
+    ("/plan/route", "plan_route_page", plan_route_page, ["GET", "POST"], None),
     ("/plan/search", "plan_search", plan_search, None, None),
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),

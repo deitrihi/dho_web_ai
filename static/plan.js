@@ -39,6 +39,7 @@
     manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
     order: arr(data.order),
     characters: arr(data.characters).filter(Number.isInteger),
+    routeDone: arr(data.route_done),  // 한눈에 보기에서 체크한 행동(plan_route.js)
   };
   const done = new Set(arr(data.done));  // 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 단계(syncDone)
   // 캐릭터 id → 그 캐릭터가 끝낸 단계. 선택에서 뺀 캐릭터의 체크도 다시 고를 때를 위해 남긴다
@@ -106,6 +107,8 @@
       characters: state.characters,
       done: [...done].filter((k) => keys.has(k)),
       char_done: Object.fromEntries([...charDone].map(([id, set]) => [id, [...set].filter((k) => keys.has(k))])),
+      // 완료한 단계의 행동은 따로 남기지 않는다. 단계를 해제하면 행동도 처음부터
+      route_done: state.routeDone.filter((c) => !done.has(c.replace(/#\d+$/, ""))),
     };
   }
   function setStatus(text, tone) {
@@ -113,8 +116,8 @@
     statusEl.textContent = text;
     statusEl.className = "small " + (tone || "text-body-secondary");
   }
-  async function post(url, body) {
-    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  async function post(url, body, opts) {
+    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), ...opts});
     if (!res.ok) throw new Error(res.status);
     return res.json();
   }
@@ -131,6 +134,7 @@
     clearTimeout(saveTimer);
     setStatus("저장 중…");
     saveTimer = setTimeout(async () => {
+      saveTimer = null;
       try {
         await post(cfg.urls.save, saveBody(cfg.id));
         setStatus("저장했습니다.", "text-success");
@@ -154,6 +158,11 @@
 
   // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
   routeForm.addEventListener("submit", () => {
+    if (saveTimer) {  // 아직 저장하지 않은 변경은 화면을 떠나기 전에 보낸다
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      post(cfg.urls.save, saveBody(cfg.id), {keepalive: true}).catch(() => {});
+    }
     routeForm.elements.data.value = JSON.stringify(planData());
     if (titleEl) routeForm.elements.title.value = titleEl.value;
   });
@@ -224,6 +233,7 @@
     const box = el("input", "form-check-input mt-1 flex-shrink-0");
     box.type = "checkbox";
     box.id = id;
+    box.setAttribute("autocomplete", "off");  // 뒤로 왔을 때 브라우저가 예전 체크 모양을 되살리지 않게
     box.setAttribute("aria-label", nameOf(k) + " 완료");
     box.addEventListener("change", () => toggle(k, box.checked));
     const body = el("div", "flex-grow-1 min-w-0");
@@ -456,9 +466,10 @@
   }
   $("[data-plan-reset]").addEventListener("click", () => {
     const sets = doneSets();
-    if (!sets.some((s) => s.size)
+    if (!(state.routeDone.length || sets.some((s) => s.size))
         || !confirm(state.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요?" : "이 계획의 체크를 모두 해제할까요?")) return;
     sets.forEach((s) => s.clear());
+    state.routeDone = [];
     render();
     changed();
   });
@@ -834,6 +845,9 @@
     announce(`할 일 ${josa(`‘${text}’`, "을", "를")} 맨 아래에 더했습니다.`);
     changed();
   });
+
+  // 한눈에 보기에서 체크하고 뒤로 돌아왔을 때 예전 체크로 덮어쓰지 않게 다시 읽는다
+  if (editable) window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
 
   // ── 시작 ──
   indexSteps();

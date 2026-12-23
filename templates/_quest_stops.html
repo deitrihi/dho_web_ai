@@ -15,7 +15,9 @@
       {% if not s.map_xy %}<span class="badge text-bg-warning ms-1">위치 미상</span>{% endif %}
       <ul class="list-unstyled small mb-0 mt-1 ms-3">
         {% for st in s.steps %}
-          <li>
+          <li{% if st.check %} data-route-check="{{ st.check }}"{% endif %}>
+            {# 할 일 계획 한눈에 보기 — 행동마다 체크(static/plan_route.js) #}
+            {% if st.check %}<label><input type="checkbox" class="form-check-input me-1" autocomplete="off">{% endif %}
             {% if st.quest is defined %}<span class="badge {{ QUEST_TAG_CLASSES[st.quest] }} me-1">{{ 'ABC'[st.quest] }}</span>{% endif %}
             {# 목표 공략 한눈에 보기 — 어느 공략 단계인지(번호, '준비' = 처음 재료 구입) #}
             {% if st.badge %}<span class="badge {{ 'text-bg-warning' if st.badge == '준비' else 'text-bg-primary' }} me-1"
@@ -24,6 +26,7 @@
             {% if st.auto %}<span class="badge text-bg-secondary me-1">자동</span>{% endif %}
             {% for t in st.tags %}<span class="badge text-bg-light border me-1">{{ t }}</span>{% endfor %}
             {{ st.text | with_images }}
+            {% if st.check %}</label>{% endif %}
             {% for r in st.refs or [] %}<span class="small">· {{ item_anchor(r.category, r.item_id, r.name) }}</span> {% endfor %}
             {% for n in st.notes %}<div class="text-body-secondary ms-3">{{ n | with_images }}</div>{% endfor %}
           </li>

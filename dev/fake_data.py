@@ -87,6 +87,22 @@ for i in (3, 4, 5, 6):
     if i != 6:  # 하나는 조선 랭크·건조증을 모르는 스킬로 둔다
         ITEMS["shipSkill"][i] |= {"전용함 조선 랭크": 15, "전용함 건조증": 3}
 
+# 이어지는 퀘스트 세 개와 도시 — 할 일 계획·한눈에 보기 확인용
+ITEMS["city"] = {
+    1: {"name": "가상 런던", "도시 종류": "본거지", "좌표": {"x": 16200, "y": 2700}},
+    2: {"name": "가상 암스테르담", "도시 종류": "본거지", "좌표": {"x": 200, "y": 2650}},
+}
+ITEMS["quest"] = {}
+for i, name in enumerate(("가상 왕의 땅", "가상 섬의 도자기", "가상 바다의 해후"), start=1):
+    ITEMS["quest"][i] = {
+        "name": name, "계열": "모험", "의뢰 장소": [ref("city", 1)],
+        "필요 조건": [{"종류": "선행 퀘스트", "내용": ITEMS["quest"][i - 1]["name"], "대상": [ref("quest", i - 1)]}] if i > 1 else []}
+# 공략 동선(refined.quest_route) {quest item_id: 정류지 목록}
+QUEST_ROUTES = {i: [
+    {"place": ref("city", 2), "label": "가상 암스테르담", "xy": None,
+     "steps": [{"no": 1, "text": f"주점주인과 대화 {i}", "notes": []}, {"no": 2, "text": f"학자와 대화 {i}", "notes": []}]},
+] for i in ITEMS["quest"]}
+
 # 획득처가 레시피 생산·판매NPC·변성연금이면 일반 재료, 아니면 캐시 재료로 나뉜다 {shipMaterial item_id: 종류}
 MATERIAL_ACQUISITIONS = {1: "판매NPC", 2: "메모리얼 앨범 보상", 3: "판매NPC", 4: "레시피 생산"}
 
@@ -119,6 +135,8 @@ def insert_items(db) -> None:
                     sql.SQL(", ").join(sql.Placeholder() * len(row))),
                 [Jsonb(v) if isinstance(v, (dict, list)) else v for v in row.values()])
         db.execute("UPDATE refined.categories SET item_count = %s WHERE category = %s", (len(items), category))
+    for item_id, stops in QUEST_ROUTES.items():
+        db.execute("INSERT INTO refined.quest_route (item_id, stops) VALUES (%s, %s)", (item_id, Jsonb(stops)))
     for item_id, kind in MATERIAL_ACQUISITIONS.items():
         db.execute("INSERT INTO refined.item_acquisitions VALUES ('shipMaterial', %s, 0, %s, '[]', '{}', false, NULL)",
                    (item_id, kind))

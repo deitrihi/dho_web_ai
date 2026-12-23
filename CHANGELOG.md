@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/plan_route.js`, `templates/plan_route.html`, `templates/_quest_stops.html`, `dho_webapp.py` — 할 일 계획 한눈에 보기의 행동마다 체크박스와 저장(모두 체크하면 단계 완료), 저장한 계획은 GET으로도 열기
+- `static/plan.js`, `templates/plan.html` — 한눈에 보기 체크 유지, 화면을 떠나기 전 저장, 뒤로 왔을 때 최신 체크 표시
+- `test_plan.py`, `dev/fake_data.py` — 한눈에 보기 테스트, 가상 도시와 이어지는 퀘스트
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | e235c99
 
 - `templates/plan.html`, `static/plan.js` — 할 일 계획에서 고른 캐릭터의 체크박스를 빼기(✕) 버튼으로 변경

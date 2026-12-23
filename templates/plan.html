@@ -139,7 +139,7 @@
               <div class="dropdown-menu px-3 text-nowrap plan-character-menu" data-plan-character-menu>
                 {% for c in characters %}
                   <div class="form-check my-1">
-                    <input class="form-check-input" type="checkbox" id="plan-character-{{ c['id'] }}" value="{{ c['id'] }}">
+                    <input class="form-check-input" type="checkbox" id="plan-character-{{ c['id'] }}" value="{{ c['id'] }}" autocomplete="off">
                     <label class="form-check-label" for="plan-character-{{ c['id'] }}">{{ character_label(c) }}</label>
                   </div>
                 {% endfor %}
