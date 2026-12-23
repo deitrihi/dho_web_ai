@@ -1191,8 +1191,8 @@ def plan_editor(plan: dict | None):
     user = current_user()
     owner = plan is not None and user is not None and plan["user_id"] == user["id"]
     readonly = plan is not None and not owner
-    # 함께 진행할 캐릭터 — 캐릭터 등록이 전체 사이트에만 있어 공개 화면에는 목록을 두지 않는다(None)
-    characters = user_characters(get_db(), user["id"]) if user and not readonly and not public_mode() else None
+    # 함께 진행할 캐릭터 — 로그인한 사용자 본인 것만. 비로그인이나 남의 계획이면 두지 않는다(None)
+    characters = user_characters(get_db(), user["id"]) if user and not readonly else None
     steps = None
     if plan is not None:
         data = plan["data"] or {}

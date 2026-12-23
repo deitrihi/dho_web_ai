@@ -457,7 +457,6 @@
   }
 
   // ── 함께 진행할 캐릭터 ──
-  // 목록이 없는 화면(공개 사이트)에서는 저장된 선택을 그대로 둔다
   const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
   if (charBoxes.length) {
     const pickedBoxes = [...document.querySelectorAll("[data-plan-character-picked] input")];  // 드롭다운과 같은 순서

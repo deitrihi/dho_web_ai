@@ -84,11 +84,24 @@ class PlanCharacterTest(unittest.TestCase):
         self.assertNotIn("characters", self.plan_data(html))
         self.assertNotIn("data-plan-characters", html)
 
-    def test_public_site_keeps_selection_without_list(self):
+    def test_public_site_shows_own_characters(self):
         c = self.client(self.a)
         html = self.html(c, f"/public/plan/{self.save(c)}")
-        self.assertNotIn("data-plan-characters", html)
-        self.assertEqual(self.plan_data(html)["characters"], [self.char_a])  # plan.js가 다시 저장할 때 잃지 않게
+        self.assertIn(f'id="plan-character-{self.char_a}"', html)
+        self.assertEqual(self.plan_data(html)["characters"], [self.char_a])
+
+    def test_public_site_hides_from_others_and_anonymous(self):
+        plan_id = self.save(self.client(self.a))
+        for c in (self.client(self.b), dho_webapp.app.test_client()):
+            html = self.html(c, f"/public/plan/{plan_id}")
+            self.assertNotIn("characters", self.plan_data(html))
+            self.assertNotIn("data-plan-characters", html)
+        self.assertNotIn("data-plan-characters", self.html(dho_webapp.app.test_client(), "/public/plan/new"))
+
+    def test_public_site_no_characters_has_no_settings_link(self):
+        html = self.html(self.client(self.c), "/public/plan/new")
+        self.assertIn("등록한 캐릭터가 없습니다", html)
+        self.assertNotIn("계정 관리</a>", html)
 
     def test_copy_drops_done_and_characters(self):
         c = self.client(self.a)

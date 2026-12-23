@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/plan.html`, `static/plan.js`, `test_plan.py` — 공개 사이트 할 일 계획에서도 로그인한 본인에게 캐릭터 선택 표시
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-23 | b51134c
 
 - `templates/plan.html`, `static/plan.js`, `static/style.css` — 할 일 계획 캐릭터 선택을 드롭다운으로 바꾸고 고른 캐릭터만 표시

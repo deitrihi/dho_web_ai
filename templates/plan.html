@@ -152,7 +152,7 @@
             {% for c in characters %}<div class="form-check mb-0" hidden>{{ character_box(c, 'plan-picked') }}</div>{% endfor %}
           </div>
         {% else %}
-          <p class="small mb-0">등록한 캐릭터가 없습니다. <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.</p>
+          <p class="small mb-0">등록한 캐릭터가 없습니다.{% if not public_mode() %} <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.{% endif %}</p>
         {% endif %}
       </div>
     {% endif %}
