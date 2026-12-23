@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-24 | a527ec1
+
+- `dho_webapp.py` — 생산품 상세의 '획득 방법 — 레시피 생산' 표에 레시피별 생산 페이지로 가는 '생산' 칸 추가
+- `templates/category.html` — 레시피 목록에 '생산' 칸 추가
+- `test_produce_button.py`, `dev/fake_data.py` — 테스트와 가상 레시피
+- `claude_logs/레시피책-생산-버튼.md` — 작업 기록
+
 ## 2026-12-23 | c33241a
 
 - `build_wikijs_pages.py` — 위키 문서의 사라진 원본 이미지를 웹앱의 필드 지도 그림으로 바꾸고 표식 정보 출처 추가
