@@ -92,9 +92,10 @@
   {% endif %}
 
   {% if stops %}
-    <h2 class="h6 mt-3 d-flex align-items-center gap-2">
+    <h2 class="h6 mt-3 d-flex flex-wrap align-items-center gap-2">
       동선
-      <span class="small fw-normal text-body-secondary">위에서부터 순서대로</span>
+      <span class="small fw-normal text-body-secondary">위에서부터 순서대로{% if check %} · 한 단계의 행동을 모두 체크하면 할 일 계획에서도 그 단계가 완료됩니다{% endif %}</span>
+      {% if check %}<span class="small fw-normal ms-auto" role="status" data-route-status></span>{% endif %}
     </h2>
     {% if route_map %}
       {% call route_map_modal(route_map) %}
@@ -105,6 +106,10 @@
     {% include "_quest_stops.html" %}
   {% endif %}
 
+  {% if check %}
+    <script type="application/json" id="plan-route-config">{{ check | tojson }}</script>
+    <script src="{{ url_for('static', filename='plan_route.js') }}" defer></script>
+  {% endif %}
   <script>
     // 출발 도시는 생산 계획처럼 주소(?start=)로 넘겨야 저장된다(produce_ends). 계획 입력은 그대로 다시 보낸다
     document.querySelector("[data-route-start]").addEventListener("submit", (e) => {

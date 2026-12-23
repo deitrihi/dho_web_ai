@@ -114,6 +114,38 @@ class PlanCharacterTest(unittest.TestCase):
         self.assertNotIn("done", data)
         self.assertNotIn("char_done", data)
 
+    # ---- 한눈에 보기의 행동 체크 ----
+    def route(self, c, plan_id="", data=None):
+        data = data or {"targets": [], "manual": [{"id": "x", "text": "할 일"}, {"id": "y", "text": "둘째"}], "order": ["m:x", "m:y"]}
+        r = c.post("/plan/route", base_url=BASE, data={"id": plan_id, "title": "t", "data": json.dumps(data)})
+        self.assertEqual(r.status_code, 200)
+        return r.get_data(as_text=True)
+
+    def test_route_checks_for_draft_and_own_plan(self):
+        c = self.client(self.a)
+        html = self.route(c)
+        self.assertIn('data-route-check="m:x#1"', html)
+        self.assertIn('data-route-check="m:y#1"', html)
+        self.assertIn("plan-route-config", self.route(c, self.save(c)))
+
+    def test_route_has_no_checks_for_others_plan(self):
+        html = self.route(self.client(self.b), self.save(self.client(self.a)))
+        self.assertNotIn("data-route-check=", html)
+        self.assertNotIn("plan-route-config", html)
+
+    def test_route_get_reads_saved_plan(self):
+        plan_id = self.save(self.client(self.a))
+        self.assertIn("char_done", self.html(self.client(self.a), f"/plan/route?id={plan_id}"))
+        html = self.html(self.client(self.b), f"/plan/route?id={plan_id}")
+        self.assertNotIn("char_done", html)  # 남의 공개 계획에는 캐릭터 정보를 내보내지 않는다
+        self.assertNotIn("characters", html)
+        self.assertEqual(self.client(self.a).get("/plan/route", base_url=BASE).status_code, 302)
+
+    def test_route_get_private_plan_404(self):
+        c = self.client(self.a)
+        r = c.post("/plan/save", base_url=BASE, json={"id": None, "title": "t", "data": {"targets": []}})
+        self.assertEqual(self.client(self.b).get(f"/plan/route?id={r.get_json()['id']}", base_url=BASE).status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
