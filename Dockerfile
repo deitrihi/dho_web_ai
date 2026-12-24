@@ -6,12 +6,8 @@ WORKDIR /app
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-# /import가 탭 UI 뒤에 숨은 데이터(scrape_hidden_tabs.py)를 즉석에서 수집할 때 쓰는
-# 헤드리스 브라우저. --with-deps로 apt 시스템 의존성까지 같이 설치한다(Chromium이라
-# 이미지가 수백MB 커짐 — /import에서 숨은 탭이 있는 항목을 등록할 때만 실제로 씀).
-RUN playwright install --with-deps chromium
 
-COPY dho_webapp.py pg_conn.py build_structured_db.py scrape_hidden_tabs.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py ship_material_order.py ship_list_filter.py job_list_filter.py list_filter.py compare.py completion.py goal_guide.py produce_cargo.py field_map.py field_maps.json sea_distances.json sea_paths.json ./
+COPY dho_webapp.py pg_conn.py build_structured_db.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py ship_material_order.py ship_list_filter.py job_list_filter.py list_filter.py compare.py completion.py goal_guide.py produce_cargo.py field_map.py field_maps.json sea_distances.json sea_paths.json ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
