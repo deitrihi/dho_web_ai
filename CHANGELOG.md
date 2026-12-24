@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | 78043ae
 
 - `extension/` — ssjoy 상세 화면을 우리 사이트 등록·수정 화면에 채우는 크롬·엣지 확장 프로그램
 - `dev/test_extension.js` — 확장 프로그램 동작 테스트
