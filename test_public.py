@@ -158,9 +158,9 @@ class PublicPageTest(unittest.TestCase):
         c = self.client()
         self.assertEqual(c.get("/auth/check", base_url=BASE).status_code, 401)  # chat이 묻는 경로
         self.assertNotEqual(c.options("/wiki/refine", base_url=BASE).status_code, 302)  # Wiki.js CORS 사전 요청
-        r = c.post("/import", data={"url": "not-a-link"}, base_url=BASE,
+        r = c.post("/ship/new?raw=1", data={}, base_url=BASE,
                    headers={"Authorization": "Bearer test-admin-token"})
-        self.assertEqual(r.status_code, 200)  # sync 서비스
+        self.assertEqual(r.status_code, 400)  # ADMIN_TOKEN 요청은 통과 → 이름이 비어 거절
 
     def test_viewer_saves_from_public_page(self):
         c = self.client(self.viewer)

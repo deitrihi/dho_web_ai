@@ -1,5 +1,7 @@
 # Plan — 원본 사이트 주기적 동기화 (신규/변경 항목 감지)
 
+> 2026-12-24 제거됨. 원본 사이트가 닫혔다(`plan-remove-origin-crawl.md`).
+
 ## 배경
 
 `scraper.py`로 2026-07-31에 전체 크롤링(33,496건)한 이후 원본 사이트(`dho-archive.vercel.app`)와

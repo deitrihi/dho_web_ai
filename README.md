@@ -1,9 +1,9 @@
 # 대항해시대 온라인 DB 아카이브 (로컬)
 
-원본 아카이브 사이트(dho-archive.vercel.app)를 크롤링한 데이터를 기반으로 직접 운영하는
+원본 아카이브 사이트(dho-archive.vercel.app, 2026-12 종료 확인)를 크롤링해 둔 데이터를 기반으로 직접 운영하는
 **조회/편집 웹사이트**, **자연어(AI) 검색 챗봇**, **자동 생성 위키(Wiki.js)**. 프로젝트
-자체는 크롤러(`scraper.py`)로 시작했지만, 지금 실제로 쓰는 결과물은 이 세 서비스다.
-크롤링/구조화 과정은 아래 [데이터 파이프라인](#데이터-파이프라인-원본-크롤링--구조화-db) 절 참고.
+자체는 크롤러로 시작했지만, 원본이 닫혀 크롤러와 주기 동기화는 제거했다(`plan-remove-origin-crawl.md`).
+새 항목은 웹사이트에서 직접 등록한다. 구조화 과정은 아래 [데이터 파이프라인](#데이터-파이프라인-원본-html-캐시--구조화-db--postgresql) 절 참고.
 
 ## 구성
 
@@ -16,7 +16,7 @@
 
 웹사이트/챗봇은 PostgreSQL 하나(`DATABASE_URL`)만 바라보고, Wiki.js는 같은 PostgreSQL
 인스턴스의 별도 DB(`wikidb`, `WIKI_DATABASE_URL`)를 쓴다. 원본 스크래핑/파싱
-파이프라인(아래 [데이터 파이프라인](#데이터-파이프라인-원본-크롤링--구조화-db))은
+파이프라인(아래 [데이터 파이프라인](#데이터-파이프라인-원본-html-캐시--구조화-db--postgresql))은
 `dho_structured.sqlite3`를 그대로 쓰고, `migrate_to_postgres.py`로 PostgreSQL에 옮긴다 —
 자세한 아키텍처 배경은 `plan.md`/`context-notes.md` 참고.
 
@@ -33,7 +33,7 @@ docker compose up -d --build wikijs   # Wiki.js만
 - 챗봇: http://localhost:3000
 - Wiki.js: http://localhost:3001
 
-최초 기동 시 PostgreSQL은 비어있으므로, 아래 [데이터 파이프라인](#데이터-파이프라인-원본-크롤링--구조화-db)의
+최초 기동 시 PostgreSQL은 비어있으므로, 아래 [데이터 파이프라인](#데이터-파이프라인-원본-html-캐시--구조화-db--postgresql)의
 "PostgreSQL로 이관" 단계를 한 번 실행해야 실제 데이터가 채워진다. `postgres/init.sql`은
 컨테이너 최초 기동(데이터 디렉토리가 비어있을 때) 1회만 자동 실행되므로, 기존
 `postgres_data` 볼륨을 재사용하는 배포에서 Wiki.js를 새로 추가한 경우 `wikidb`를 수동으로
@@ -62,25 +62,18 @@ npm install
 npm run dev                           # http://localhost:3000
 ```
 
-## 데이터 파이프라인 (원본 크롤링 → 구조화 DB → PostgreSQL)
+## 데이터 파이프라인 (원본 HTML 캐시 → 구조화 DB → PostgreSQL)
 
-최초 1회, 또는 원본 사이트 데이터가 갱신되어 다시 받아야 할 때만 돌리면 된다.
+DB를 처음부터 다시 만들 때만 돌리면 된다. 3단계는 원본 테이블을 지우고 새로 만드므로, 운영 DB에 돌리면 웹에서 등록한 항목과 원본 데이터 수정이 사라진다.
 
-1. **원본 HTML 캐싱** (`scraper.py`) — 전체 사이트를 크롤링해서 `dho_cache.sqlite3`에 저장
-   ```bash
-   pip install requests beautifulsoup4
-   python scraper.py discover
-   python scraper.py crawl-lists --all
-   python scraper.py crawl-details --all --delay 0.8   # 33,000여 건, 수 시간 소요
-   python scraper.py status
-   ```
-   탭 UI 뒤에 숨어서 순수 HTTP 크롤링으로 못 받은 데이터는 `scrape_hidden_tabs.py`
-   (Playwright)로 추가 보강한다.
+1. **원본 HTML 캐시** (`dho_cache.sqlite3`) — 2026-07에 받아 둔 전체 사이트의 원본 HTML. 원본 사이트가 닫혀
+   다시 받을 수 없으므로 지우지 않는다(용량이 커서 저장소에는 없다). 탭 뒤에 숨은 데이터는 이 캐시가 아니라
+   `dho_structured.sqlite3`에 바로 넣었으니, 2단계를 다시 돌리면 빠진다. 보통은 3단계부터 한다.
 
 2. **구조화** (`build_structured_db.py` → `build_category_localization.py`) — 캐싱된 원본
    HTML을 `dho_structured.sqlite3`의 `items_core`/`raw_attrs`/`raw_tables`/
    `category_localization` 테이블로 파싱/변환한다. 이 2개 스크립트만 SQLite를 대상으로
-   남아있다(재크롤링 시에만 도는 드문 작업이라).
+   남아있다(DB를 다시 만들 때만 도는 드문 작업이라).
    ```bash
    python build_structured_db.py stage
    python build_category_localization.py
@@ -148,7 +141,6 @@ npm run dev                           # http://localhost:3000
 ## 파일 구조
 
 ```
-scraper.py, scrape_hidden_tabs.py     크롤러 (원본 HTML → dho_cache.sqlite3)
 build_structured_db.py,               구조화 (원본 HTML → dho_structured.sqlite3, SQLite 유지)
 build_category_localization.py
 

@@ -35,7 +35,7 @@ DB 없이 되는 테스트(claude.ai 등):
 ```bash
 pip install -r requirements.txt
 python -m unittest test_compare test_completion test_field_map test_goal_guide test_linked_amounts test_produce_cargo test_quest_chain \
-  test_list_filter test_plan_done test_refined_edit test_ship_enh_cost test_ship_enh_recommend test_ship_exclusive_cost test_ship_exclusive_skill test_ship_list_filter test_ship_material_order test_ship_sail test_ssjoy_html test_structured_parse test_sync test_wiki_comments test_wiki_refine
+  test_list_filter test_plan_done test_refined_edit test_ship_enh_cost test_ship_enh_recommend test_ship_exclusive_cost test_ship_exclusive_skill test_ship_list_filter test_ship_material_order test_ship_sail test_ssjoy_html test_structured_parse test_wiki_comments test_wiki_refine
 ```
 
 - `test_plan_done`, `test_ship_enh_cost`, `test_ship_enh_recommend`, `test_ship_exclusive_skill`, `test_ship_sail`은 node로 `static/`의 JS를 부른다. node가 없으면 건너뛴다.
@@ -56,8 +56,8 @@ python -m unittest test_compare test_completion test_field_map test_goal_guide t
 
 ## 배포
 
-- main 병합 후 GitHub Actions의 **NAS 배포**를 수동 실행한다(`webapp`, `chat`, `sync` 중 선택). 사용자가 요청할 때만 실행한다.
+- main 병합 후 GitHub Actions의 **NAS 배포**를 수동 실행한다(`webapp`, `chat` 중 선택). 사용자가 요청할 때만 실행한다.
 - Actions 배포는 `.env`를 보내지 않는다. 환경변수가 추가되거나 바뀌면 `.env.example`을 고치고, 집 PC에서 `./deploy.sh`로 배포해야 한다고 사용자에게 알린다.
-- `Dockerfile`은 파이썬 파일을 하나씩 COPY한다. 웹사이트가 쓰는 새 모듈을 만들면 `Dockerfile`에도 추가한다(sync는 `Dockerfile.sync`).
+- `Dockerfile`은 파이썬 파일을 하나씩 COPY한다. 웹사이트가 쓰는 새 모듈을 만들면 `Dockerfile`에도 추가한다.
 - 정제 규칙 변경은 배포만으로 반영되지 않는다. 배포 후 운영 컨테이너에서 `build_refined_all.py`를 실행해야 한다고 알린다.
 - 운영 컨테이너에서 `dho_webapp`을 import하지 않는다. import 때 도는 ALTER가 잠금을 기다리며 사이트를 멈출 수 있다.

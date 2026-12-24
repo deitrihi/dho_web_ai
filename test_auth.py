@@ -47,35 +47,34 @@ class AuthTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.headers["Location"]), (302, "/public/"))
         html = self.client().get("/public/", base_url=BASE).get_data(as_text=True)
         self.assertIn("로그인", html)
-        self.assertNotIn("링크로 등록", html)
+        self.assertNotIn("전체 기능", html)
 
     def test_anonymous_get_edit_redirects_to_public(self):
-        r = self.client().get("/import", base_url=BASE)
+        r = self.client().get("/ship/new?raw=1", base_url=BASE)
         self.assertEqual((r.status_code, r.headers["Location"]), (302, "/public/"))
 
     def test_anonymous_post_edit_forbidden(self):
-        r = self.client().post("/import", data={"url": ""}, base_url=BASE)
+        r = self.client().post("/ship/new?raw=1", data={}, base_url=BASE)
         self.assertEqual(r.status_code, 403)
 
     def test_viewer_forbidden(self):
         c = self.client(self.viewer_id)
-        self.assertEqual(c.get("/import", base_url=BASE).headers["Location"], "/public/")
-        self.assertEqual(c.post("/import", data={"url": ""}, base_url=BASE).status_code, 403)
+        self.assertEqual(c.get("/ship/new?raw=1", base_url=BASE).headers["Location"], "/public/")
+        self.assertEqual(c.post("/ship/new?raw=1", data={}, base_url=BASE).status_code, 403)
         html = c.get("/public/", base_url=BASE).get_data(as_text=True)
         self.assertIn("로그아웃", html)
         self.assertNotIn("전체 기능", html)
 
     def test_editor_allowed_case_insensitive(self):
         c = self.client(self.editor_id)
-        self.assertEqual(c.get("/import", base_url=BASE).status_code, 200)
-        self.assertIn("링크로 등록", c.get("/", base_url=BASE).get_data(as_text=True))
+        self.assertEqual(c.get("/ship/new?raw=1", base_url=BASE).status_code, 200)
 
     def test_admin_token_passes(self):
         r = self.client().post(
-            "/import", data={"url": "not-a-link"}, base_url=BASE,
+            "/ship/new?raw=1", data={}, base_url=BASE,
             headers={"Authorization": "Bearer test-admin-token"},
         )
-        self.assertEqual(r.status_code, 200)  # 데코레이터 통과 → 잘못된 링크 안내 화면
+        self.assertEqual(r.status_code, 400)  # 데코레이터 통과 → 이름이 비어 거절
 
     def test_login_redirects_to_google_with_https_callback(self):
         # nginx가 붙이는 X-Forwarded-Proto/Host를 ProxyFix가 반영하는지
@@ -91,7 +90,7 @@ class AuthTest(unittest.TestCase):
     def test_logout_clears_session(self):
         c = self.client(self.editor_id)
         c.post("/logout", base_url=BASE)
-        self.assertEqual(c.get("/import", base_url=BASE).status_code, 302)
+        self.assertEqual(c.get("/ship/new?raw=1", base_url=BASE).status_code, 302)
 
     def test_auth_check_for_chat(self):
         self.assertEqual(self.client().get("/auth/check", base_url=BASE).status_code, 401)
