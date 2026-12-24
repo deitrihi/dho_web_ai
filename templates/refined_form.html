@@ -30,6 +30,7 @@
       <details class="border rounded p-3 mb-3"{% if errors.paste or (not item and not pasted) %} open{% endif %}>
         <summary>HTML 붙여넣어 {{ '고치기' if item else '채우기' }}</summary>
         <form method="post" class="mt-2">
+          {% if not item %}<input type="hidden" name="item_id" value="">{% endif %}
           <label for="f-paste" class="form-label small mb-1">ssjoy 상세 화면에서 <code>&lt;div class="dhoinfoRead"&gt;</code>의 HTML을 복사해 붙여넣으세요.</label>
           <textarea id="f-paste" name="paste_html" rows="4" class="form-control form-control-sm font-monospace{% if errors.paste %} is-invalid{% endif %}" placeholder='&lt;div class="dhoinfoRead"&gt;…'></textarea>
           {% if errors.paste %}<div class="invalid-feedback">{{ errors.paste }}</div>{% endif %}
@@ -43,6 +44,7 @@
           {% if item %}
             {% set changed = fields | selectattr('changed') | map(attribute='name') | list %}
             <div>바뀌는 칸: {{ changed | join(', ') or '없음' }}</div>
+            {% if changed_tables %}<div>저장하면 내용이 바뀌는 표: {{ changed_tables | join(', ') }}</div>{% endif %}
             {% if pasted.title != item['name'] %}<div>붙여넣은 이름은 '{{ pasted.title }}'입니다. 이름은 바꾸지 않았습니다.</div>{% endif %}
             {% if kept %}<div>직접 고친 칸이라 그대로 둔 칸(붙여넣은 값): {{ kept | join(', ') }}</div>{% endif %}
           {% endif %}
