@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `extension/` — ssjoy 상세 화면을 우리 사이트 등록·수정 화면에 채우는 크롬·엣지 확장 프로그램
+- `dev/test_extension.js` — 확장 프로그램 동작 테스트
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
+
 ## 2026-12-24 | af087fa
 
 - `templates/refined_form.html`, `test_paste_item.py` — 이미 있는 항목을 새 항목 화면에 붙여넣어 수정 화면으로 넘어갈 때 안내가 나오지 않던 것 수정

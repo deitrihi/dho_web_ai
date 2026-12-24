@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "DHO 아카이브로 보내기",
+  "version": "1.0.0",
+  "description": "보고 있는 ssjoy 상세 화면 하나를 DHO 아카이브의 등록·수정 화면에 채웁니다. 저장은 직접 합니다.",
+  "permissions": ["storage", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "사이트 주소 설정" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "content_scripts": [
+    { "matches": ["https://ssjoy.org/dho/*", "https://www.ssjoy.org/dho/*"], "js": ["content.js"] }
+  ]
+}
