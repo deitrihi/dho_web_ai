@@ -26,6 +26,9 @@
       {% if item['category'] == 'recipe' %}
         <a class="btn btn-sm btn-primary" href="{{ url_for('recipe_produce', item_id=item['item_id']) }}">생산</a>
         <button type="button" class="btn btn-sm btn-secondary" data-produce-toggle="{{ item['item_id'] }}" data-name="{{ item['name'] or item['title'] }}">생산 담기</button>
+      {% elif item['category'] == 'transmutation' and refined and not refined.missing %}
+        <a class="btn btn-sm btn-primary" href="{{ url_for('transmutation_produce', item_id=item['item_id']) }}">생산</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-produce-toggle="t{{ item['item_id'] }}" data-name="{{ item['name'] or item['title'] }}">생산 담기</button>
       {% endif %}
       {% if item['category'] == 'quest' and refined %}
         {# 누르면 페이지 이동 대신 공략 팝업(quest_route_popup.js). 스크립트가 없으면 공략 페이지로 간다 #}

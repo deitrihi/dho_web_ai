@@ -1,5 +1,5 @@
 // 생산 담기 목록(localStorage)을 관리하고 레시피 페이지 담기 버튼·네비 개수·생산 담기 페이지 검색/빼기를 처리
-// 목록은 "레시피 id:제작 횟수" 문자열 배열. 생산 담기 페이지에서는 URL(items=, count_<id>=)이 기준이고 목록이
+// 목록은 "레시피 id:제작 횟수" 문자열 배열(변성연금은 id 앞에 t를 붙인다). 생산 담기 페이지에서는 URL(items=, count_<id>=)이 기준이고 목록이
 // URL을 따라간다. 로그인 사용자는 static/user_state.js로 계정에도 저장한다.
 (function () {
   var KEY = 'dho-produce';
@@ -110,13 +110,13 @@
         if (!q) { box.hidden = true; return; }
         timer = setTimeout(function () {
           var mine = ++seq;
-          fetch(searchUrl + '?category=recipe&q=' + encodeURIComponent(q))
+          fetch(searchUrl + '?category=recipe,transmutation&q=' + encodeURIComponent(q))
             .then(function (r) { return r.json(); })
             .then(function (data) {
               if (mine !== seq) return;  // 늦게 도착한 이전 검색 결과는 버림
               box.replaceChildren();
               data.results.forEach(function (it) {
-                var id = it.key.split(':')[1];
+                var id = (it.key.indexOf('transmutation:') === 0 ? 't' : '') + it.key.split(':')[1];
                 var added = ids.indexOf(id) !== -1;
                 var b = document.createElement('button');
                 b.type = 'button';

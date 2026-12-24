@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-24 | dd44785
+
+- `dho_webapp.py`, `templates/produce.html`, `templates/_produce_macros.html` — 변성연금 생산 페이지(`/transmutation/<id>/produce`), 재료를 변성연금으로 펼치기, 소피아 합계
+- `templates/produce_cart.html`, `static/produce_cart.js` — 생산 담기에 변성연금 담기, 검색, 저장, 공유(`t<id>`)
+- `templates/item.html`, `templates/category.html` — 변성연금 상세·목록과 획득 방법 표에 생산 버튼
+- `templates/api_docs.html` — `t<변성연금 id>` 안내
+- `test_transmutation_produce.py`, `dev/fake_data.py` — 테스트와 가상 변성연금
+- `plan-`, `checklist-`, `context-notes-transmutation-produce.md`, `claude_logs/변성연금-생산.md` — 작업 기록
+
 ## 2026-12-24 | a527ec1
 
 - `dho_webapp.py` — 생산품 상세의 '획득 방법 — 레시피 생산' 표에 레시피별 생산 페이지로 가는 '생산' 칸 추가

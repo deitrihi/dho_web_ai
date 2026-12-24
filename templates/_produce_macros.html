@@ -49,7 +49,7 @@
       <td class="small">
         {% if n.children is not none %}
           {{ '{:,}'.format(n.crafts) }}회 제작 (1회 {{ n.yield }}개){% if n.recipe and n.recipe.skill %} · {{ n.recipe.skill }}{% endif %}
-          {% if n.recipe %} · {{ 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% endif %}
+          {% if n.recipe %} · {{ '변성연금' if n.recipe.category == 'transmutation' else 'NPC 생산' if n.recipe.npcs else '레시피 책 생산' }}{% if n.recipe.can_fail %}(실패 없이 계산){% endif %}{% endif %}
         {% elif n.need == 0 and not n.skip %}
           보유량으로 충분
         {% elif n.sellers and not n.skip %}
@@ -59,6 +59,10 @@
     </tr>
     {% if n.children %}{{ tree_rows(n.children, depth + 1) }}{% endif %}
   {% endfor %}
+{% endmacro %}
+{# 변성연금에 드는 소피아 합계 — 재료로 펼친 변성연금까지 더한 값 #}
+{% macro sophia_line(sophia) %}
+  {% if sophia %}<p class="small mt-3 mb-0">필요한 소피아 합계 <span class="fw-semibold">{{ '{:,}'.format(sophia) }}</span></p>{% endif %}
 {% endmacro %}
 {% macro tree_table(tree) %}
   <div class="table-responsive">
