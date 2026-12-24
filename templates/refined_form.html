@@ -27,7 +27,31 @@
         {% else %}아는 칸만 채우면 됩니다. 비운 칸은 상세 화면에 나오지 않고, 나중에 수정에서 채울 수 있습니다.{% endif %}
         다른 항목을 가리키는 칸은 이름으로 쓰고, 같은 이름이 여러 개면 <code>이름#번호</code>로 씁니다.
       </p>
+      <details class="border rounded p-3 mb-3"{% if errors.paste or (not item and not pasted) %} open{% endif %}>
+        <summary>HTML 붙여넣어 {{ '고치기' if item else '채우기' }}</summary>
+        <form method="post" class="mt-2">
+          <label for="f-paste" class="form-label small mb-1">ssjoy 상세 화면에서 <code>&lt;div class="dhoinfoRead"&gt;</code>의 HTML을 복사해 붙여넣으세요.</label>
+          <textarea id="f-paste" name="paste_html" rows="4" class="form-control form-control-sm font-monospace{% if errors.paste %} is-invalid{% endif %}" placeholder='&lt;div class="dhoinfoRead"&gt;…'></textarea>
+          {% if errors.paste %}<div class="invalid-feedback">{{ errors.paste }}</div>{% endif %}
+          <div class="form-text">아래 칸만 채우고 저장은 하지 않습니다. 아래에 직접 쓴 내용이 있으면 사라지니 먼저 붙여넣어 주세요.</div>
+          <button type="submit" name="fill" value="1" class="btn btn-sm btn-outline-primary mt-2">칸 채우기</button>
+        </form>
+      </details>
+      {% if pasted %}
+        <div class="alert alert-info py-2 small">
+          <div>{% if from_new %}이미 등록된 항목이라 수정 화면을 열었습니다. {% endif %}붙여넣은 내용으로 칸을 채웠습니다. 확인하고 고친 다음 저장을 눌러 주세요.</div>
+          {% if item %}
+            {% set changed = fields | selectattr('changed') | map(attribute='name') | list %}
+            <div>바뀌는 칸: {{ changed | join(', ') or '없음' }}</div>
+            {% if pasted.title != item['name'] %}<div>붙여넣은 이름은 '{{ pasted.title }}'입니다. 이름은 바꾸지 않았습니다.</div>{% endif %}
+            {% if kept %}<div>직접 고친 칸이라 그대로 둔 칸(붙여넣은 값): {{ kept | join(', ') }}</div>{% endif %}
+          {% endif %}
+          {% for name, reason in unread.items() %}<div class="text-danger">읽지 못한 칸: {{ name }} ({{ reason }})</div>{% endfor %}
+          {% if pasted.missing %}<div>우리 사이트에 아직 없는 연결 항목 {{ pasted.missing | length }}개: {{ pasted.missing[:20] | join(', ') }}{% if pasted.missing | length > 20 %} …{% endif %}</div>{% endif %}
+        </div>
+      {% endif %}
       <form method="post">
+        {% if pasted %}<input type="hidden" name="paste_html" value="{{ pasted.html }}">{% endif %}
         {% if not item %}
         <div class="mb-3">
           <label for="f-item-id" class="form-label">게임 ID</label>
@@ -57,6 +81,7 @@
             <label for="f{{ f.n }}" class="col-sm-3 col-form-label col-form-label-sm" title="원본: {{ f.source }} · {{ f.rule }}">
               {{ f.name }}
               {% if f.overridden %}<span class="badge text-bg-warning">수정됨</span>{% endif %}
+              {% if f.changed %}<span class="badge text-bg-info">바뀜</span>{% endif %}
             </label>
             <div class="col-sm-9">
               {% if f.kind == 'bool' %}
@@ -97,6 +122,7 @@
               <label for="f{{ f.n }}" class="form-label small mb-1" title="원본: {{ f.source }} · {{ f.rule }}">
                 <strong>{{ f.name }}</strong>
                 {% if f.overridden %}<span class="badge text-bg-warning">수정됨</span>{% endif %}
+                {% if f.changed %}<span class="badge text-bg-info">바뀜</span>{% endif %}
                 {% if f.columns %}<span class="text-body-secondary">— 칸: {{ f.columns | join(', ') }}</span>{% endif %}
               </label>
               <textarea id="f{{ f.n }}" name="f{{ f.n }}" rows="{{ [[f.text.count('\n') + 2, 4] | max, 16] | min }}"
