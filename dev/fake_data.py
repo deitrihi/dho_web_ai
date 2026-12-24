@@ -112,6 +112,15 @@ ITEMS["field"] = {11785: {"name": "가상 남쪽 해안"}, 1522440: {"name": "�
 ITEMS["recipe"] = {i: {"name": f"가상 조리법 {i}", "생산 분류": "조리",
                        "재료": [{"아이템": ref("shipMaterial", 1), "수량": i}],
                        "생산품": [{"결과": "성공", "아이템": ref("consumable", 1), "최소": 1, "최대": 1}]} for i in (1, 2)}
+# 변성연금 생산 확인용 — 1은 기본소재로 재료를 만들고(실패 있음), 2는 그 재료를 다시 쓰는 분류만 적힌 강화
+ITEMS["consumable"] |= {2: {"name": "가상 연금 금속"}, 3: {"name": "가상 이상한 황금"}}
+ITEMS["transmutation"] = {
+    1: {"name": "가상 이상한 황금 특수제련", "정책": "특수제련", "기본소재": ref("consumable", 3), "소피아": 100,
+        "필요 스킬": [{"스킬": ref("skill", 1), "레벨": 5}], "재료": [{"아이템": ref("shipMaterial", 1), "수량": 10}],
+        "생산품": [{"결과": "실패", "아이템": ref("consumable", 1), "최소": 0, "최대": 1},
+                 {"결과": "성공", "아이템": ref("consumable", 2), "최소": 3, "최대": 3}]},
+    2: {"name": "가상 장비품 강화", "정책": "공격력 강화", "기본소재 분류": "장비품",
+        "재료": [{"아이템": ref("consumable", 2), "수량": 4}]}}
 # 공략 동선(refined.quest_route) {quest item_id: 정류지 목록}
 QUEST_ROUTES = {i: [
     {"place": ref("city", 2), "label": "가상 암스테르담", "xy": None,
@@ -161,6 +170,8 @@ def insert_items(db) -> None:
     for n, item_id in enumerate(ITEMS["recipe"]):
         db.execute("INSERT INTO refined.item_acquisitions VALUES ('consumable', 1, %s, '레시피 생산', %s, %s, false, NULL)",
                    (n, Jsonb([ref("recipe", item_id)]), Jsonb({"재료": f"가상 재료 {item_id}"})))
+    db.execute("INSERT INTO refined.item_acquisitions VALUES ('consumable', 2, 0, '변성연금', %s, %s, false, NULL)",
+               (Jsonb([ref("transmutation", 1)]), Jsonb({"재료": "가상 재료 10"})))
 
 
 if __name__ == "__main__":

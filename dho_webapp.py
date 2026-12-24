@@ -279,7 +279,7 @@ DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 # 외부 공개 페이지(/public, plan-public-page.md)에서 같은 기능의 /public 주소로 바꿔 줄 엔드포인트.
 # item_detail·category_list는 레시피만 공개한다.
 PUBLIC_MIRRORED = {
-    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
+    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "transmutation_produce", "category_list", "item_detail", "quest_combo",
     "goal_guide_page", "goal_route_page",
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
@@ -1933,15 +1933,16 @@ def compare_search():
     q = request.args.get("q", "").strip()
     if not q:
         return {"results": []}
-    category = request.args.get("category") or None  # 생산 담기 페이지는 레시피만
+    # 생산 담기 페이지는 레시피와 변성연금만("recipe,transmutation")
+    categories = [c for c in request.args.get("category", "").split(",") if c] or None
     db = get_db()
     rows = db.execute(
         "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
         "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
-        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text IS NULL OR ic.category = %s) "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text[] IS NULL OR ic.category = ANY(%s)) "
         "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
         "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
-        (f"%{q}%", category, category, q, f"{q}%"),
+        (f"%{q}%", categories, categories, q, f"{q}%"),
     ).fetchall()
     # 퀘스트는 같은 이름이 도시마다 있어서(안전대책 등) 수주 위치(의뢰 장소)를 "[리스본]"처럼 붙인다
     places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
@@ -3181,7 +3182,8 @@ def _refined_produce_recipe(db: psycopg.Connection, recipe_id: int, item: dict) 
         "SELECT 1 FROM refined.item_acquisitions WHERE category = 'recipeBook' AND item_id = %s LIMIT 1", (book["item_id"],)
     ).fetchone()) if _refined_on(db, "item_acquisitions") else False
     guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
-    return {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book, "skill": skill,
+    return {"item_id": recipe_id, "category": "recipe", "ref_id": recipe_id,
+            "name": item["name"] or item["title"], "book": book, "skill": skill,
             "materials": refined_recipe_materials(rec["재료"], names), "yields": yields, "npcs": npcs,
             "book_owned": book_owned, "guild": guild}
 
@@ -3208,7 +3210,7 @@ def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tupl
             "LEFT JOIN items_core rg ON rg.category = 'region' AND rg.item_id = c.\"지역\" "
             "WHERE s.\"품목 카테고리\" = %s AND s.\"품목\" = %s AND s.\"거래 수단\" = '두캇' ORDER BY region, place_name",
             (category, item_id)).fetchall()
-        return recipes, sellers
+        return recipes + transmutation_sources(db, category, item_id), sellers
     return (
         db.execute("SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
                    "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
@@ -3217,11 +3219,70 @@ def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tupl
     )
 
 
-def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
+def parse_produce_id(text: str) -> int | str | None:
+    """생산 id 글자 → 레시피는 정수 id, 변성연금은 "t<id>"(레시피 id와 섞이지 않게). 형식이 다르면 None."""
+    m = re.fullmatch(r"(t?)([1-9][0-9]{0,8})", text.strip(), re.ASCII)
+    return (f"t{m[2]}" if m[1] else int(m[2])) if m else None
+
+
+def transmutation_sources(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
+    """이 아이템을 만드는 변성연금 — produce_sources의 레시피 행과 같은 모양. 실패했을 때만 나오는 것은 뺀다."""
+    if not _refined_on(db, "transmutation"):
+        return []
+    return db.execute(
+        "SELECT 't' || t.item_id AS recipe_item_id, COALESCE(ic.name, ic.title) AS recipe_name, "
+        "NULL AS recipe_book_name FROM refined.transmutation t "
+        "JOIN items_core ic ON ic.category = 'transmutation' AND ic.item_id = t.item_id "
+        "WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(t.\"생산품\") p WHERE p->>'결과' <> '실패' "
+        "AND p->'아이템'->>'category' = %s AND p->'아이템'->>'item_id' = %s) ORDER BY t.item_id",
+        (category, str(item_id))).fetchall()
+
+
+def load_transmutation(db: psycopg.Connection, item_id: int) -> dict | None:
+    """변성연금 하나를 생산 계산용 레시피 모양으로(plan-transmutation-produce.md). 기본소재는 1회에 1개 드는 재료로 넣고,
+    분류만 적힌 것(장비품 강화 등)은 base_kind로 안내만 한다. 생산 NPC·레시피 책은 없다. 정제 데이터가 없으면 None."""
+    if not _refined_on(db, "transmutation"):
+        return None
+    rec = db.execute(
+        "SELECT t.*, COALESCE(ic.name, ic.title) AS core_name FROM refined.transmutation t "
+        "JOIN items_core ic ON ic.category = 'transmutation' AND ic.item_id = t.item_id WHERE t.item_id = %s",
+        (item_id,)).fetchone()
+    if rec is None:
+        return None
+    base = rec["기본소재"]
+    materials = ([{"아이템": base, "수량": 1}] if base else []) + (rec["재료"] or [])
+    skills = rec["필요 스킬"] or []
+    names = _item_names(db, [(r["category"], r["item_id"]) for r in
+                             [m.get("아이템") for m in materials] + [s.get("스킬") for s in skills] if isinstance(r, dict)])
+    yields: dict = {}
+    for p in rec["생산품"] or []:
+        a = p.get("아이템")
+        if isinstance(a, dict) and p.get("최소") and p.get("결과") != "실패":
+            key = (a["category"], a["item_id"])
+            yields[key] = min(yields.get(key, p["최소"]), p["최소"])
+    return {"item_id": f"t{item_id}", "category": "transmutation", "ref_id": item_id, "name": rec["core_name"],
+            "book": None, "npcs": [], "book_owned": False, "guild": False,
+            "skill": ", ".join(f"{names.get((s['스킬']['category'], s['스킬']['item_id'])) or s['스킬'].get('name')} {s['레벨']}"
+                               if isinstance(s.get("스킬"), dict) else str(s.get("스킬")) for s in skills) or None,
+            "materials": refined_recipe_materials(materials, names), "yields": yields, "policy": rec["정책"],
+            "base_kind": rec["기본소재 분류"], "sophia": rec["소피아"],
+            "can_fail": any(p.get("결과") == "실패" for p in rec["생산품"] or [])}
+
+
+def sophia_total(productions: dict) -> int:
+    """생산 목록(collect_productions)의 변성연금에 드는 소피아 합계."""
+    return sum(p["crafts"] * (p["recipe"].get("sophia") or 0) for p in productions.values())
+
+
+def load_produce_recipe(db: psycopg.Connection, recipe_id: int | str, cache: dict) -> dict | None:
     """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량),
     생산 NPC. "NPC" 표는 레시피 책의 "생산 NPC" 표와 같아서, 있으면 그 NPC에게 가야만 생산할 수 있다
-    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다."""
+    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다.
+    recipe_id가 "t<id>"면 변성연금(load_transmutation)."""
     if recipe_id in cache:
+        return cache[recipe_id]
+    if isinstance(recipe_id, str):
+        cache[recipe_id] = load_transmutation(db, int(recipe_id[1:]))
         return cache[recipe_id]
     item = db.execute(
         "SELECT name, title FROM items_core WHERE category = 'recipe' AND item_id = %s", (recipe_id,)
@@ -3272,18 +3333,19 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
         (book["item_id"],),
     ).fetchone())
     guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
-    recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
+    recipe = {"item_id": recipe_id, "category": "recipe", "ref_id": recipe_id,
+              "name": item["name"] or item["title"], "book": book,
               "skill": skill, "materials": materials, "yields": yields, "npcs": npcs,
               "book_owned": book_owned, "guild": guild}
     cache[recipe_id] = recipe
     return recipe
 
 
-def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict, skip: set,
+def build_produce_tree(db: psycopg.Connection, recipe_id: int | str, crafts: int, choices: dict, skip: set,
                        have: dict, cache: dict, path: tuple = ()) -> list[dict]:
     """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy", 레시피 id, 또는
-    레시피 책으로 생산하는 "<레시피 id>b")이고,
-    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
+    레시피 책으로 생산하는 "<레시피 id>b", 변성연금 "t<id>")이고,
+    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다(변성연금은 골라야만 펼친다). 중간재 제작 횟수는
     ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다.
     skip에 든 재료(이미 있는 재료)는 펼치지도 구매하지도 않는다.
     have["given"]은 재료별 보유량이고, 트리를 도는 순서대로 have["left"]에서 꺼내 쓴다(같은 재료가 여러
@@ -3323,7 +3385,9 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                     # 제작 방법별 선택지. 생산 NPC와 얻을 수 있는 레시피 책이 둘 다 있으면 "<id>"(NPC)와
                     # "<id>b"(책, 어디서나) 두 개로 나눈다.
                     sub = load_produce_recipe(db, rid, cache)
-                    if sub and sub["npcs"] and sub["book_owned"]:
+                    if isinstance(rid, str):
+                        kinds = [(rid, "변성연금")]
+                    elif sub and sub["npcs"] and sub["book_owned"]:
                         kinds = [(str(rid), "레시피-NPC"), (f"{rid}b", "레시피-책")]
                     elif sub and sub["npcs"]:
                         kinds = [(str(rid), "생산-길드" if sub["guild"] else "생산-NPC")]
@@ -3336,14 +3400,15 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                                                 "book": r["recipe_book_name"],
                                                 "eras": [] if value.endswith("b") else eras})
             choice = choices.get(node["key"])
+            crafted = [r["value"] for r in node["recipes"] if not r["value"].startswith("t")]
             if choice in {r["value"] for r in node["recipes"]}:
                 node["choice"] = choice
-            elif choice != "buy" and not node["sellers"] and node["recipes"]:
-                node["choice"] = node["recipes"][0]["value"]
+            elif choice != "buy" and not node["sellers"] and crafted:
+                node["choice"] = crafted[0]
         if node["skip"] or node["need"] == 0:
             pass  # 조달 선택(choice)은 다시 체크/보유량 변경 때를 위해 남기고 펼치지만 않는다
         elif node["choice"] != "buy" and node["need"] is not None:
-            rid = int(node["choice"].removesuffix("b"))
+            rid = parse_produce_id(node["choice"].removesuffix("b"))
             sub = load_produce_recipe(db, rid, cache)
             if sub and node["choice"].endswith("b"):
                 sub = {**sub, "npcs": []}  # 레시피 책으로 생산 — 동선 제외, 필요한 레시피 책에 포함
@@ -5011,7 +5076,7 @@ def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> lis
                 cells.append(Markup(" ").join(marks))
             body.append(cells)
         entry = _table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body)
-        if kind == "레시피 생산":
+        if kind in ("레시피 생산", "변성연금"):
             # 생산 페이지로 바로 가는 칸 — 상세 화면용 html에만 붙인다(비교 화면이 쓰는 헤더·행은 그대로)
             entry["html"] = _table_html(entry["headers"] + ["생산"],
                                         [cells + [_produce_button(r["출처"])] for cells, r in zip(body, rows)])
@@ -5020,10 +5085,10 @@ def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> lis
 
 
 def _produce_button(sources: list[dict] | None) -> Markup:
-    """획득처 출처의 레시피 → 그 레시피의 생산 페이지로 가는 버튼. 레시피 링크가 없으면 빈칸."""
-    recipe = next((s for s in sources or [] if s.get("category") == "recipe"), None)
+    """획득처 출처의 레시피·변성연금 → 그 생산 페이지로 가는 버튼. 링크가 없으면 빈칸."""
+    recipe = next((s for s in sources or [] if s.get("category") in ("recipe", "transmutation")), None)
     return Markup('<a class="btn btn-sm btn-primary py-0" href="{}">생산</a>').format(
-        url_for("recipe_produce", item_id=recipe["item_id"])) if recipe else Markup("")
+        url_for(f"{recipe['category']}_produce", item_id=recipe["item_id"])) if recipe else Markup("")
 
 
 def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict, overridden: set,
@@ -5497,21 +5562,32 @@ def recipe_produce(item_id):
     """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.
     입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>/제외할 재료 skip/보유량 have_<category>_<id>/
     창고 슬롯 slot1~4)은 전부 쿼리 파라미터."""
+    return render_produce(item_id)
+
+
+@app.route("/transmutation/<int:item_id>/produce")
+def transmutation_produce(item_id):
+    """변성연금 생산 계획 — 계산과 입력은 레시피 생산과 같다(plan-transmutation-produce.md)."""
+    return render_produce(f"t{item_id}")
+
+
+def render_produce(item_id: int | str):
     db = get_db()
     ends = produce_ends()
     data = recipe_produce_data(item_id, ends)
     if data is None:
         abort(404)
+    category = data["recipe"]["category"]
     response = make_response(render_template(
         "produce.html", **data,
-        group_title=get_group_title(db, "recipe"),
-        category_label=get_category_label(db, "recipe"),
+        group_title=get_group_title(db, category),
+        category_label=get_category_label(db, category),
     ))
     save_produce_ends(response, ends)
     return response
 
 
-def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
+def recipe_produce_data(item_id: int | str, ends: dict) -> dict | None:
     """레시피 생산 계산 — 화면(recipe_produce)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends. 없는 레시피면 None."""
     db = get_db()
     cache: dict = {}
@@ -5535,7 +5611,8 @@ def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
     tree, have, purchases = build(count)
     storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
-    productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
+    made = collect_productions(tree, dict([top_production(recipe, count, tree)]))
+    productions = route_productions(made)
     stop_penalty = get_produce_stop_penalty(db)
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
@@ -5543,6 +5620,7 @@ def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
     return dict(
         recipe=recipe,
         count=count,
+        sophia=sophia_total(made),
         tree=tree,
         purchases=list(purchases.values()),
         route=route,
@@ -5963,7 +6041,7 @@ def produce_cart_data(ends: dict) -> dict:
     cache: dict = {}
     entries, seen = [], set()
     for part in request.args.get("items", "").split(","):
-        rid = int(part) if part.strip().isdigit() else None
+        rid = parse_produce_id(part)
         recipe = load_produce_recipe(db, rid, cache) if rid and rid not in seen else None
         if recipe:
             seen.add(rid)
@@ -5983,6 +6061,7 @@ def produce_cart_data(ends: dict) -> dict:
         if r["book"] and not r["npcs"]:
             books.setdefault(r["book"]["item_id"], r["book"])
         collect_recipe_books(e["tree"], books)
+    sophia = sophia_total(productions)
     productions = route_productions(productions)
     cities = get_place_coords(db)
     stop_penalty = get_produce_stop_penalty(db)
@@ -5996,6 +6075,7 @@ def produce_cart_data(ends: dict) -> dict:
                "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
     return dict(
         entries=entries,
+        sophia=sophia,
         cart=[f"{e['recipe']['item_id']}:{e['count']}" for e in entries],
         purchases=list(purchases.values()),
         route=route,
@@ -6893,7 +6973,8 @@ def item_edit(category, item_id):
 # ---------------------------------------------------------------------------
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
-SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
+SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산",
+              "transmutation_produce": "변성연금 생산", "compare_page": "비교",
               "quest_combo": "퀘스트 통합 공략", "goal_guide_page": "목표 공략"}
 # 지금은 저장하지 않지만 예전에 저장·공유한 항목이 남아 있을 수 있는 종류(목록·화면 이름표만)
 SAVE_KIND_LABELS = {**SAVE_KINDS, "goal_route_page": "목표 공략 한눈에 보기"}
@@ -6929,7 +7010,7 @@ def _normalized_query(endpoint: str) -> str:
     나중에 바뀌어도 같은 입력으로 다시 계산되게."""
     args = request.args.copy()
     args.pop("saved", None)
-    if endpoint in ("produce_cart", "recipe_produce"):
+    if endpoint in ("produce_cart", "recipe_produce", "transmutation_produce"):
         ends = produce_ends()
         for param in ("start", "end"):
             args.setlist(param, [ends[param] or ""])
@@ -6939,12 +7020,9 @@ def _normalized_query(endpoint: str) -> str:
 def _default_saved_title(endpoint: str, page_title: str) -> str:
     db = get_db()
     if endpoint == "produce_cart":
-        ids = [int(x) for x in request.args.get("items", "").split(",") if x.isdigit()]
-        rows = db.execute(
-            "SELECT item_id, COALESCE(name, title) AS name FROM items_core "
-            "WHERE category = 'recipe' AND item_id = ANY(%s)", (ids,)
-        ).fetchall()
-        by_id = {r["item_id"]: r["name"] for r in rows}
+        ids = [("transmutation", int(i[1:])) if isinstance(i, str) else ("recipe", i)
+               for i in map(parse_produce_id, request.args.get("items", "").split(",")) if i]
+        by_id = _item_names(db, ids)
         names = [by_id[i] for i in ids if i in by_id]
     elif endpoint == "quest_combo":
         ids = [int(x) for x in request.args.get("items", "").split(",") if x.strip().isdigit()][:QUEST_COMBO_MAX]
@@ -7358,6 +7436,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),
+    ("/transmutation/<int:item_id>/produce", "transmutation_produce", transmutation_produce, None, None),
     ("/me/state/<key>", "me_state", me_state, ["PUT"], None),
     ("/saved", "saved_list", saved_list, None, None),
     ("/saved", "saved_create", saved_create, ["POST"], None),
