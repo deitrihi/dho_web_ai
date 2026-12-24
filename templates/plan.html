@@ -26,7 +26,7 @@
           {% if current_user %}
             <button type="button" class="btn btn-sm btn-primary" data-plan-save>저장</button>
           {% elif login_enabled %}
-            <a class="btn btn-sm btn-primary" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인하고 저장</a>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('login', next=request.path) }}">로그인하고 저장</a>
           {% endif %}
         {% endif %}
       {% endif %}
@@ -53,8 +53,8 @@
       <div class="row g-3">
         <div class="col-lg-6">
           <form class="d-flex gap-2" role="search" data-plan-search>
-            <label class="visually-hidden" for="plan-q">퀘스트·발견물·아이템 이름</label>
-            <input type="search" class="form-control" id="plan-q" name="q" placeholder="퀘스트·발견물·아이템 이름" autocomplete="off">
+            <label class="visually-hidden" for="plan-q">퀘스트·발견물·아이템·도시 이름</label>
+            <input type="search" class="form-control" id="plan-q" name="q" placeholder="퀘스트·발견물·아이템·도시 이름" autocomplete="off">
             <button type="submit" class="btn btn-primary text-nowrap">찾기</button>
           </form>
           <ul class="list-group list-group-flush small mt-2" data-plan-results aria-live="polite"></ul>
@@ -75,6 +75,7 @@
         </table>
       </div>
       <p class="small text-body-secondary mb-0 mt-2">담은 순서대로 그 목표에 필요한 선행을 바로 앞에 놓습니다. 여러 목표에 겹치는 단계는 한 번만 나옵니다.
+        도시를 담으면 진행 순서의 그 도시 아래에 할 일을 체크박스로 적을 수 있습니다.
         수량은 넣은 수량에 계획 속 퀘스트의 준비 아이템 수량을 더한 값입니다.
         목표를 ▲▼로 옮기면 진행 순서도 목표별로 다시 묶입니다.</p>
     </div>
@@ -164,7 +165,7 @@
     {% endif %}
     <p class="alert alert-warning small m-2 py-2" data-plan-blocked hidden></p>
     <ol class="list-group list-group-flush plan-steps" data-plan-steps></ol>
-    <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템을 찾아 담거나 할 일을 직접 쓰세요.</p>
+    <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템·도시를 찾아 담거나 할 일을 직접 쓰세요.</p>
   </div>
   <div class="visually-hidden" aria-live="polite" data-plan-live></div>
 

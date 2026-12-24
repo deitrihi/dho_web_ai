@@ -195,6 +195,24 @@ class PlanCharacterTest(unittest.TestCase):
         self.assertNotIn('data-route-check="quest:2#1"', html)
         self.assertNotIn('data-route-check="quest:1#1"', html)
 
+    # ---- 도시에서 할 일 ----
+    def test_city_todos_in_route(self):
+        self.need_quests()  # 가상 도시도 같은 파일에 있다
+        c = self.client(self.a)
+        step = c.post("/plan/compute", base_url=BASE, json={"targets": [{"key": "city:2"}]}).get_json()["steps"][0]
+        self.assertEqual((step["kind"], step["note"], step["deps"]), ("도시", None, []))
+        data = {"targets": [{"key": "city:2"}], "order": ["city:2"], "done": ["t:a"],
+                "todos": {"city:2": [{"id": "a", "text": "교역품 매각"}, {"id": "b", "text": "선원 보충"}]}}
+        html = self.route(c, data=data)
+        self.assertIn('data-route-check="t:b"', html)
+        self.assertNotIn('data-route-check="t:a"', html)  # 끝낸 할 일은 뺀다
+        self.assertIn('"todos": ["t:a", "t:b"]', html)
+        self.assertIn('data-route-check="city:2#1"', self.route(c, data={"targets": [{"key": "city:2"}]}))
+
+    def test_new_plan_links_start_empty(self):
+        html = self.html(self.client(self.a), "/plan")
+        self.assertIn('href="/plan/new?new=1"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

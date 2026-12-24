@@ -93,6 +93,25 @@ class PlanDoneTest(unittest.TestCase):
                   'fail = true; p.toggle("quest:1", true); const a = done(); await p.settled(); return [a, done(), errors.length];')
         self.assertEqual(out, [["quest:1"], [], 1])
 
+    # ---- 도시에 적은 할 일 ----
+    CITY = """p.setSteps([{key: "city:1", deps: [], record: false, todos: ["t:a", "t:b"]}], structuredClone(server));
+              const K = ["city:1", "t:a", "t:b", "t:c"]; const on = () => K.filter(p.isDone);"""
+
+    def test_city_done_when_all_todos_done(self):
+        for data, records in (({}, {}), ({"characters": [7]}, {"7": {}})):
+            out = run(data, records, self.CITY + """
+                p.toggle("t:a", true); const a = on(); p.toggle("t:b", true); const b = on();
+                p.toggle("t:a", false); const c = on(); p.toggle("city:1", true); const d = on();
+                p.toggle("city:1", false); return [a, b, c, d, on(), sent];""")
+            self.assertEqual(out, [["t:a"], ["city:1", "t:a", "t:b"], ["t:b"], ["city:1", "t:a", "t:b"], [], []])
+
+    def test_city_todos_added_and_removed(self):
+        for data, records in (({}, {}), ({"characters": [7]}, {"7": {}})):
+            out = run(data, records, self.CITY + """
+                p.toggle("city:1", true); p.setTodos("city:1", ["t:a", "t:b", "t:c"]); const a = on();
+                p.setTodos("city:1", ["t:a", "t:b"]); const b = on(); p.setTodos("city:1", []); return [a, b, on()[0]];""")
+            self.assertEqual(out, [["t:a", "t:b"], ["city:1", "t:a", "t:b"], "city:1"])
+
 
 if __name__ == "__main__":
     unittest.main()

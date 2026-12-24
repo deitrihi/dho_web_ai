@@ -1,10 +1,12 @@
 # CHANGELOG
 
-## 2026-12-24 | 78043ae
+## 2026-12-24 | 2c57348
 
-- `extension/` — ssjoy 상세 화면을 우리 사이트 등록·수정 화면에 채우는 크롬·엣지 확장 프로그램
-- `dev/test_extension.js` — 확장 프로그램 동작 테스트
-- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
+- `static/plan.js`, `static/plan_done.js`, `static/plan_route.js`, `static/style.css`, `templates/plan.html` — 할 일 계획에 담은 도시에 할 일을 체크박스로 추가
+- `goal_guide.py`, `dho_webapp.py` — 도시 단계를 '도시'로 표시, 한눈에 보기에 도시와 남은 할 일 넣기
+- `static/plan.js`, `templates/plan_list.html`, `templates/saved_list.html`, `templates/plan.html` — '새 계획'을 빈 화면으로 시작, 작성 중인 계획 이어서 쓰기
+- `test_plan.py`, `test_plan_done.py`, `test_goal_guide.py` — 도시 할 일과 새 계획 테스트
+- `checklist-`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
 
 ## 2026-12-24 | a95281b
 
@@ -22,6 +24,12 @@
 - `test_auth.py`, `test_public.py` — 권한 테스트를 새 항목 화면 기준으로 변경
 - `README.md`, `CLAUDE.md`, `NEXT_STEPS.md`, `plan-data-sync.md` — 제거 내용 반영
 - `plan-`, `checklist-`, `context-notes-remove-origin-crawl.md`, `claude_logs/원본-크롤링-제거.md` — 작업 기록
+
+## 2026-12-24 | 78043ae
+
+- `extension/` — ssjoy 상세 화면을 우리 사이트 등록·수정 화면에 채우는 크롬·엣지 확장 프로그램
+- `dev/test_extension.js` — 확장 프로그램 동작 테스트
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
 
 ## 2026-12-24 | af087fa
 
