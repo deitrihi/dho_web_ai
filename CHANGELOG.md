@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | 132d236
 
 - `scraper.py`, `scrape_hidden_tabs.py`, `backfill_hidden_tabs.py`, `turbo_stream.py`, `sync_*.py`, `Dockerfile.sync`, `requirements-sync.txt`, `test_sync.py` — 닫힌 원본 사이트의 크롤러와 주기 동기화 삭제
 - `dho_webapp.py`, `templates/base.html`, `templates/item_import.html` — 링크로 등록(`/import`)과 동기화 전용 `/admin/run-full-pipeline`, `/admin/known-items` 삭제
