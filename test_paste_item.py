@@ -117,13 +117,20 @@ class PasteItem(unittest.TestCase):
 
     def test_existing_item_goes_to_edit(self):
         self.register()
+        page = self.client.get("/quest/new", headers=AUTH).get_data(as_text=True)
+        box = page[page.index("<details"):page.index("</details>")]
+        self.assertIn('name="item_id"', box)  # 수정 화면이 새 항목 화면에서 넘어온 것을 아는 표시
         r, _ = self.fill("/quest/new", paste(), item_id="")
         self.assertEqual((r.status_code, r.location), (307, f"/quest/{GAME_ID}/edit"))
+        _, page = self.fill(r.location, paste(), item_id="")
+        self.assertIn("이미 등록된 항목이라", page)
+        self.assertNotIn("내용이 바뀌는 표", page)  # 같은 내용
 
     def test_update_existing(self):
         self.register()
         r, page = self.fill(f"/quest/{GAME_ID}/edit", paste(money="70,000", extra='<tr><th>기한</th><td>30<span class="unit">일</span></td></tr>'))
         self.assertIn("바뀌는 칸: 기한(일), 보상금<", page)
+        self.assertIn("내용이 바뀌는 표: 보상<", page)
         self.assertEqual(self.row("보상금")[0], 56000)  # 저장 전
         r = self.client.post(f"/quest/{GAME_ID}/edit", headers=AUTH, data=self.form(page))
         self.assertEqual(r.status_code, 302)
