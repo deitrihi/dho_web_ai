@@ -6457,10 +6457,11 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
     filling = "fill" in request.form  # 붙여넣은 값으로 칸만 채우고 저장은 하지 않는다
     # base: 사용자가 따로 고치지 않으면 재적재 뒤 정제 데이터가 가질 값. 붙여넣은 HTML이 원본을 바꾸면 그 값, 아니면 지금 값
     base, unread = {f["name"]: rec[f["name"]] for f in meta["fields"]}, {}
-    raw = None
+    raw, changed_tables = None, []
     if pasted:
         old_raw = load_raw(db, category, item_id)
         raw = ssjoy_html.merge(old_raw, pasted)
+        changed_tables = ssjoy_html.changed_tables(old_raw, raw)
         old_values, old_unread = ssjoy_html.refine(category, item_id, item["name"], old_raw)
         new_values, new_unread = ssjoy_html.refine(category, item_id, item["name"], raw)
         unread = {k: v for k, v in new_unread.items() if k not in old_unread}
@@ -6585,6 +6586,7 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         pasted=pasted,
         unread=unread,
         kept=kept,
+        changed_tables=changed_tables,
         from_new=filling and "item_id" in request.form,  # 새 항목 화면에서 이미 있는 항목이라 넘어왔다
         fields=fields,
         errors=errors,

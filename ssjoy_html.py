@@ -197,6 +197,17 @@ def merge(old: dict, new: dict) -> dict:
     return out
 
 
+def changed_tables(old: dict, new: dict) -> list[str]:
+    """붙여넣어 내용이 달라지는 표 이름 — 획득 방법처럼 입력 칸이 없는 표도 저장 전에 알리는 데 쓴다. 띄어쓰기와 빈 칸은 보지 않는다."""
+    def contents(raw: dict) -> dict[str, list]:
+        out = defaultdict(list)
+        for t in raw["tables"]:
+            out[t["label"]] += [[x for c in row if (x := re.sub(r"[?\s]", "", c.get("text") or ""))] for row in t["rows"]]
+        return out
+    before, after = contents(old), contents(new)
+    return [label for label in after if after[label] != before.get(label)]
+
+
 def refine(category: str, item_id: int | None, name: str, raw: dict) -> tuple[dict, dict]:
     """원본 {attrs, tables}에 그 카테고리의 정제 규칙을 적용한다 → ({칸: 값}, {칸: 못 읽은 이유})."""
     item = Item(category, item_id or 0, name)
