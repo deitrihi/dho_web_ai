@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | a95281b
 
 - `dho_webapp.py` — 수정 화면에서 고친 항목도 최근 등록·수정순에 나오게 시각 기록, 원본 수정 안내는 `raw_updated_at`으로 판단
 - `test_paste_item.py` — 수정 시각 기록과 안내 테스트
