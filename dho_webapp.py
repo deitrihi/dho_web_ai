@@ -1102,6 +1102,15 @@ def plan_picks(raw) -> dict[str, str]:
     return {k: v for k, v in list(raw.items())[:200] if isinstance(k, str) and isinstance(v, str)}
 
 
+def plan_todos(raw) -> dict[str, list[dict]]:
+    """도시 단계에 적은 할 일 {도시 키: [{id, text}]} → {도시 키: [{key: 't:id', name}]}."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: [{"key": f"t:{t['id']}", "name": t["text"]} for t in v
+                if isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("text"), str)]
+            for k, v in raw.items() if isinstance(v, list)}
+
+
 def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
     """담은 목표 → 화면이 그릴 단계 목록(JSON). 수량은 준비 수량(prep)만 — 목표 수량은 브라우저가 더한다."""
     db = get_db()
@@ -1306,13 +1315,15 @@ def plan_arrange(steps: list[dict], order) -> list[dict]:
 
 
 def plan_route_checks(stops: list[dict], steps: list[dict]) -> None:
-    """한눈에 보기의 행동마다 체크 키(check)를 붙인다 — 단계의 행동은 '단계 키#순번', 처음 재료 구입은 '준비:장소:문구'."""
+    """한눈에 보기의 행동마다 체크 키(check)를 붙인다 — 단계의 행동은 '단계 키#순번', 도시에 적은 할 일은 그 키, 처음 재료 구입은 '준비:장소:문구'."""
     key_of = {str(s["no"]): s["key"] for s in steps}
     seen: dict[str, int] = {}
     for stop in stops:
         for st in stop["steps"]:
             key = key_of.get(st.get("badge"))
-            if key:
+            if st.get("todo"):
+                st["check"] = st["todo"]
+            elif key:
                 seen[key] = seen.get(key, 0) + 1
                 st["check"] = f"{key}#{seen[key]}"
             elif st.get("badge") == "준비":
@@ -1361,19 +1372,21 @@ def plan_route_page():
     ordered = plan_arrange(steps + manual, data.get("order"))
     for n, s in enumerate(ordered, 1):
         s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
+    todos = plan_todos(data.get("todos"))
     own = get_db().execute("SELECT is_public FROM progress_plans WHERE id = %s AND user_id = %s",
                            (int(plan_id), user["id"])).fetchone() if plan_id.isdigit() and user else None
     editable = own or not plan_id
     recordable, records = plan_records(db, user["id"] if user and editable else None, [s["key"] for s in ordered])
     done = plan_done_keys(data, ordered, records)
-    left = [s for s in ordered if s["key"] not in done]
+    left = [{**s, "todos": [t for t in todos.get(s["key"], []) if t["key"] not in done]} for s in ordered if s["key"] not in done]
     route = goal_route_build(db, left, {t["key"] for t in targets})
     # 체크 저장은 저장 전 초안(브라우저)과 본인 계획만
     check = None
     if editable:
         plan_route_checks(route["stops"], left)
         check = {"id": int(plan_id) if own else None, "is_public": bool(own and own["is_public"]),
-                 "steps": [{"key": s["key"], "deps": s["deps"], "record": s["key"] in recordable} for s in ordered],
+                 "steps": [{"key": s["key"], "deps": s["deps"], "record": s["key"] in recordable,
+                            "todos": [t["key"] for t in todos.get(s["key"], [])]} for s in ordered],
                  "records": records, "records_url": url_for("plan_record_save"),
                  "save_url": url_for("plan_save"), "page_url": url_for("plan_route_page", id=plan_id) if own else None}
     response = make_response(render_template(
@@ -5873,6 +5886,15 @@ def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[s
                 raw.append(_goal_stop(spot, spot["name"], [_goal_step(text + " · 생산 NPC", badge)]))
             else:
                 here(_goal_step(text + " · 레시피 책으로 어디서나", badge))
+        elif s["category"] == "city":  # 할 일 계획에 담은 도시 — 그곳에 들러 적어 둔 할 일을 한다
+            spot = place_of(s)
+            todo_steps = [{**_goal_step(t["name"], badge), "todo": t["key"]} for t in s.get("todos") or []] \
+                or [_goal_step(f"{s['name']} 방문", badge)]
+            if spot:
+                raw.append(_goal_stop(spot, spot["name"], todo_steps))
+            else:
+                for x in todo_steps:
+                    here({**x, "text": f"{s['name']} — {x['text']}"} if x.get("todo") else x)
         else:
             ref = [{"category": s["category"], "item_id": s["item_id"], "name": s["name"]}] if s["category"] else None
             here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s['key'] in goal_keys else ''}", badge, ref))

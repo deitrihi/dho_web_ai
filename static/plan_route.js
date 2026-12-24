@@ -18,7 +18,7 @@
     history.replaceState(null, "", cfg.page_url);
   }
 
-  const order = cfg.steps.map((s) => s.key);
+  const order = cfg.steps.flatMap((s) => [s.key, ...s.todos]);
   const checked = new Set(arr(data.route_done));
   const show = (text, tone) => { statusEl.textContent = text; statusEl.className = "small fw-normal ms-auto " + tone; };
   const done = createPlanDone({
