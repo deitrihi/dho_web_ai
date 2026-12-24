@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | af087fa
 
 - `templates/refined_form.html`, `test_paste_item.py` — 이미 있는 항목을 새 항목 화면에 붙여넣어 수정 화면으로 넘어갈 때 안내가 나오지 않던 것 수정
 - `ssjoy_html.py`, `dho_webapp.py` — 획득 방법처럼 입력 칸이 없는 표도 붙여넣어 바뀌면 저장 전에 알림
