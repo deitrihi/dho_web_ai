@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-24 | 2c57348
+
+- `static/plan.js`, `static/plan_done.js`, `static/plan_route.js`, `static/style.css`, `templates/plan.html` — 할 일 계획에 담은 도시에 할 일을 체크박스로 추가
+- `goal_guide.py`, `dho_webapp.py` — 도시 단계를 '도시'로 표시, 한눈에 보기에 도시와 남은 할 일 넣기
+- `static/plan.js`, `templates/plan_list.html`, `templates/saved_list.html`, `templates/plan.html` — '새 계획'을 빈 화면으로 시작, 작성 중인 계획 이어서 쓰기
+- `test_plan.py`, `test_plan_done.py`, `test_goal_guide.py` — 도시 할 일과 새 계획 테스트
+- `checklist-`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
 ## 2026-12-24 | a95281b
 
 - `dho_webapp.py` — 수정 화면에서 고친 항목도 최근 등록·수정순에 나오게 시각 기록, 원본 수정 안내는 `raw_updated_at`으로 판단

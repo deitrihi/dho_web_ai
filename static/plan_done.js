@@ -2,6 +2,7 @@
 //
 // - 퀘스트·발견물처럼 캐릭터 완료 기록이 있는 단계(record)는 기록이 기준이다. 나머지 단계는 계획의 char_done에 둔다.
 // - 완료한 단계의 선행은 완료로 본다. 이때 기록에는 직접 체크한 단계와 그때 안 끝난 선행만 남긴다.
+// - 도시 단계에 적은 할 일(todos)은 그 도시의 선행처럼 다룬다. 모두 체크하면 도시도 완료, 도시를 해제하면 모두 해제한다.
 // - 캐릭터를 고르지 않았으면 예전처럼 계획에 체크 하나(done)만 둔다.
 function createPlanDone(opts) {
   // opts: {data, post(add, remove, steps) → Promise<records>, onChange(), onError(message)}
@@ -11,7 +12,7 @@ function createPlanDone(opts) {
   const local = new Map(Object.entries(data.char_done || {}).map(([id, keys]) => [Number(id), new Set(arr(keys))]));
   let characters = arr(data.characters);
   characters.forEach((id) => { if (!local.has(id)) local.set(id, new Set()); });
-  let steps = new Map();       // 키 → {deps, record}
+  let steps = new Map();       // 키 → {deps, record, todos}
   let dependents = new Map();
   let records = {};            // 캐릭터 id → {단계 키: 함께 완료로 만든 출처 [[키, 이름], …]}
   let confirmed = {};          // 서버가 마지막으로 알려 준 records
@@ -33,7 +34,18 @@ function createPlanDone(opts) {
   }
   const depsOf = (k) => (steps.has(k) ? steps.get(k).deps : []);
   const isRecord = (k) => steps.has(k) && steps.get(k).record;
+  const todosOf = (k) => (steps.has(k) && steps.get(k).todos) || [];
+  // 할 일 k를 체크하면(keys) 그 도시의 할 일이 모두 끝나는지 — 끝나면 도시 키를 함께 돌려준다
+  function withOwner(k, keys, has) {
+    const owner = (dependents.get(k) || []).find((x) => todosOf(x).includes(k));
+    return owner && todosOf(owner).every((x) => has.has(x) || keys.has(x)) ? [...keys, owner] : [...keys];
+  }
   const recordOf = (id) => records[id] || (records[id] = {});
+
+  function link() {
+    dependents = new Map();
+    for (const [k, s] of steps) s.deps.forEach((d) => dependents.set(d, [...(dependents.get(d) || []), k]));
+  }
 
   function refresh() {
     effective = new Map([...local.keys()].map((id) => [id, walk([...local.get(id), ...Object.keys(recordOf(id))], depsOf)]));
@@ -78,13 +90,31 @@ function createPlanDone(opts) {
 
     // 단계를 다시 계산했을 때 — list: [{key, deps, record}], recs: 서버의 완료 기록
     setSteps(list, recs) {
-      steps = new Map(list.map((s) => [s.key, s]));
-      dependents = new Map();
-      list.forEach((s) => s.deps.forEach((d) => dependents.set(d, [...(dependents.get(d) || []), s.key])));
+      steps = new Map();
+      list.forEach((s) => {
+        const todos = s.todos || [];
+        steps.set(s.key, {deps: [...s.deps, ...todos], record: s.record, todos});
+        todos.forEach((x) => steps.set(x, {deps: [], record: false}));
+      });
+      link();
       confirmed = recs || {};
       records = structuredClone(confirmed);
       refresh();
       pushLocal();
+    },
+
+    // 도시의 할 일을 더하거나 뺐을 때 — 남은 할 일이 모두 끝났으면 도시도 완료, 아니면 미완료. 할 일이 없어지면 도시는 그대로
+    setTodos(k, todos) {
+      const s = steps.get(k);
+      s.todos.forEach((x) => steps.delete(x));
+      s.deps = [...s.deps.filter((d) => !s.todos.includes(d)), ...todos];
+      s.todos = todos;
+      todos.forEach((x) => steps.set(x, {deps: [], record: false}));
+      link();
+      if (todos.length) {
+        [base, ...local.values()].forEach((set) => (todos.every((x) => set.has(x)) ? set.add(k) : set.delete(k)));
+      }
+      refresh();
     },
 
     // 캐릭터를 처음 고르기 전에 한 체크 중 이 캐릭터의 기록에 없는 것(이어받을 수 있는 체크)
@@ -109,10 +139,11 @@ function createPlanDone(opts) {
       characters = characters.filter((id) => keep.has(id));
     },
 
-    // 체크하면 안 끝난 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제. 막히면 이유를 돌려준다
+    // 체크하면 안 끝난 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계(도시면 그 할 일도)도 해제. 막히면 이유를 돌려준다
     toggle(k, on) {
       if (!characters.length) {
-        walk([k], on ? depsOf : (x) => dependents.get(x)).forEach((x) => (on ? base.add(x) : base.delete(x)));
+        if (on) withOwner(k, walk([k], depsOf), base).forEach((x) => base.add(x));
+        else walk([k, ...todosOf(k)], (x) => dependents.get(x)).forEach((x) => base.delete(x));
         return null;
       }
       const add = {};
@@ -120,14 +151,14 @@ function createPlanDone(opts) {
       if (on) {
         characters.forEach((id) => {
           const has = effective.get(id);
-          const keys = [...walk([k], depsOf, (x) => !has.has(x))];
+          const keys = withOwner(k, walk([k], depsOf, (x) => !has.has(x)), has);
           keys.filter((x) => !isRecord(x)).forEach((x) => local.get(id).add(x));
           const recs = keys.filter(isRecord);
           recs.forEach((x) => { recordOf(id)[x] = []; });
           if (recs.length) add[id] = recs;
         });
       } else {
-        const gone = walk([k], (x) => dependents.get(x));
+        const gone = walk([k, ...todosOf(k)], (x) => dependents.get(x));
         // 다른 항목을 완료해서 함께 완료된 단계는 여기서 못 푼다(완료 팝업과 같은 규칙)
         for (const id of characters) {
           for (const x of gone) {

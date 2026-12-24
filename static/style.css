@@ -94,6 +94,8 @@ html.plan-dragging, html.plan-dragging * { cursor: grabbing !important; -webkit-
 }
 .plan-steps[data-drop="blocked"]::after { background: repeating-linear-gradient(90deg, var(--bs-danger) 0 10px, transparent 10px 16px); }
 @media (forced-colors: active) { .plan-steps[data-drop]::after { background-color: Highlight; } }
+.plan-todos { max-width: 32rem; }
+.plan-todo-done label { text-decoration: line-through; color: var(--bs-secondary-color); }
 .plan-amount-input { width: 6rem; }
 .plan-title { max-width: 32rem; }
 .plan-character-menu { width: max-content; max-height: 20rem; max-width: calc(100vw - 3rem); overflow-y: auto; }
