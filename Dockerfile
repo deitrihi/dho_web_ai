@@ -7,7 +7,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY dho_webapp.py pg_conn.py build_structured_db.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py ship_material_order.py ship_list_filter.py job_list_filter.py list_filter.py compare.py completion.py goal_guide.py produce_cargo.py field_map.py field_maps.json sea_distances.json sea_paths.json ./
+COPY dho_webapp.py pg_conn.py build_structured_db.py wiki_refine.py wiki_comments.py setup_wiki_comment_bot.py migrate_wiki_bot_comments.py fix_ship_skill_headers.py ship_material_order.py ship_list_filter.py ssjoy_html.py job_list_filter.py list_filter.py compare.py completion.py goal_guide.py produce_cargo.py field_map.py field_maps.json sea_distances.json sea_paths.json ./
 COPY templates/ ./templates/
 COPY static/ ./static/
 
