@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | dd44785
 
 - `dho_webapp.py`, `templates/produce.html`, `templates/_produce_macros.html` — 변성연금 생산 페이지(`/transmutation/<id>/produce`), 재료를 변성연금으로 펼치기, 소피아 합계
 - `templates/produce_cart.html`, `static/produce_cart.js` — 생산 담기에 변성연금 담기, 검색, 저장, 공유(`t<id>`)
