@@ -147,6 +147,31 @@ class PasteItem(unittest.TestCase):
         self.client.post(f"/quest/{GAME_ID}/edit", headers=AUTH, data=self.form(page))
         self.assertEqual(self.row("보상금")[0], 99000)
 
+    def updated_at(self):
+        return self.db.execute("SELECT updated_at FROM items_core WHERE category = 'quest' AND item_id = %s", (GAME_ID,)).fetchone()[0]
+
+    def test_edit_records_time(self):
+        """수정하면 최근 수정 시각이 남아 첫 화면에 나온다. 바뀐 것이 없으면 그대로. 정제 값은 최신이라 '원본이 더 최신' 안내는 없다."""
+        self.register()
+        url = f"/quest/{GAME_ID}/edit"
+        self.assertNotIn("이후에 수정됐습니다", self.client.get(f"/quest/{GAME_ID}", headers=AUTH).get_data(as_text=True))
+        form = self.form(self.client.get(url, headers=AUTH).get_data(as_text=True))
+        pasted = self.form(self.fill(url, paste(money="70,000"))[1])
+        for label, data, recorded in (("그대로 저장", form, False), ("칸", {**form, self.keys["보상금"]: "99000"}, True),
+                                      ("칸 되돌리기", {**form, "revert" + self.keys["보상금"][1:]: "1"}, True),
+                                      ("이름", {**form, self.keys["보상금"]: "99000", "name": "고친 이름"}, True),
+                                      ("붙여넣기", pasted, True)):
+            with self.subTest(label):
+                self.db.execute("UPDATE items_core SET updated_at = NULL WHERE category = 'quest' AND item_id = %s", (GAME_ID,))
+                self.assertEqual(self.client.post(url, headers=AUTH, data=data).status_code, 302)
+                self.assertEqual(self.updated_at() is not None, recorded)
+        self.assertIn(f'href="/quest/{GAME_ID}"', self.client.get("/", headers=AUTH).get_data(as_text=True))
+        self.assertNotIn("이후에 수정됐습니다", self.client.get(f"/quest/{GAME_ID}", headers=AUTH).get_data(as_text=True))
+        # 원본을 직접 고치면 정제를 다시 적재할 때까지 안내한다
+        self.client.post(url + "?raw=1", headers=AUTH, data={"name": "고친 이름", "attr_label": "분류", "attr_text": "[ 모험 ] 일반"})
+        self.assertIsNotNone(self.updated_at())
+        self.assertIn("이후에 수정됐습니다", self.client.get(f"/quest/{GAME_ID}", headers=AUTH).get_data(as_text=True))
+
     def test_unreadable_value_keeps_current(self):
         self.register()
         _, page = self.fill(f"/quest/{GAME_ID}/edit", paste(money="많은"))

@@ -6,6 +6,12 @@
 - `dev/test_extension.js` — 확장 프로그램 동작 테스트
 - `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
 
+## 2026-12-24 | a95281b
+
+- `dho_webapp.py` — 수정 화면에서 고친 항목도 최근 등록·수정순에 나오게 시각 기록, 원본 수정 안내는 `raw_updated_at`으로 판단
+- `test_paste_item.py` — 수정 시각 기록과 안내 테스트
+- `plan-`, `checklist-`, `context-notes-recent-items.md`, `claude_logs/최근-수정-항목-누락.md` — 작업 기록
+
 ## 2026-12-24 | 132d236
 
 - `scraper.py`, `scrape_hidden_tabs.py`, `backfill_hidden_tabs.py`, `turbo_stream.py`, `sync_*.py`, `Dockerfile.sync`, `requirements-sync.txt`, `test_sync.py` — 닫힌 원본 사이트의 크롤러와 주기 동기화 삭제

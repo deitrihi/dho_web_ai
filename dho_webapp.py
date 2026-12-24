@@ -101,6 +101,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     # 기동 시점에 idempotent하게 추가한다(재크롤링으로 items_core가 통째로 재생성돼도 다음
     # webapp 기동 때 다시 붙는다). 목록 기본 정렬(최근 등록/수정순)에 쓴다.
     _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
+    # 크롤링 원본을 직접 고친(?raw=1) 시각. 정제 데이터가 옛 값인지는 이 시각으로만 본다 — 정제 수정은 바로 반영된다.
+    _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS raw_updated_at TIMESTAMPTZ")
     # /settings에서 바꾸는 단일 값 설정(예: 생산 동선 정박 페널티). 위 정렬 테이블과 같은 이유로 앱 전용.
     _init_conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     # Google 로그인 사용자. google_sub(Google 계정 고유 ID)로 식별하고, 이메일은 로그인할
@@ -600,11 +602,11 @@ def _save_item(
     tables: list[dict],
 ) -> None:
     db.execute(
-        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
-        "VALUES (%s, %s, %s, %s, %s, NULL, NOW()) "
+        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at, raw_updated_at) "
+        "VALUES (%s, %s, %s, %s, %s, NULL, NOW(), NOW()) "
         "ON CONFLICT (category, item_id) DO UPDATE SET "
         "name=excluded.name, title=excluded.title, description=excluded.description, "
-        "updated_at=excluded.updated_at",
+        "updated_at=excluded.updated_at, raw_updated_at=excluded.raw_updated_at",
         (category, item_id, name, title, description),
     )
     _write_raw(db, category, item_id, attrs, tables)
@@ -4903,10 +4905,10 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
     } if rows and _refined_table_exists(db, "overrides") else set()
     # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
     updated = db.execute(
-        "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+        "SELECT raw_updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
     ).fetchone()
     # (원본 속성·표가 없는 항목은 등록 화면에서 정제 칸으로 바로 넣은 것이라 옛 값일 수 없다)
-    stale = bool(rows and updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
+    stale = bool(rows and updated and updated["raw_updated_at"] and updated["raw_updated_at"] > meta["built_at"])
     trade_sales = []
     if category == "city" and _refined_table_exists(db, "city_trade_sales"):
         # 분류는 교역품 자신의 정제 정보로 '교역품 >> 의약품 ( 카테고리 1 )', 원본 표처럼 분류끼리 모이게 정렬
@@ -6549,13 +6551,19 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                     for fname in reverts:
                         wdb.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s AND field = %s",
                                     (category, item_id, fname))
+                    gather_changed = False
                     for g_row in gathers:
                         choice = request.form.get(f"gather{g_row['순서']}", "") or None
                         if choice != g_row["채집 구분"]:
+                            gather_changed = True
                             wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
                                         'WHERE category = %s AND item_id = %s AND "순서" = %s',
                                         (choice, category, item_id, g_row["순서"]))
-                    if pasted or changes or (name, title, description) != (item["name"], item["title"], item["description"]):
+                    renamed = (name, title, description) != (item["name"], item["title"], item["description"])
+                    if pasted or changes or reverts or gather_changed or renamed:  # 최근 수정순 목록에 쓰는 시각
+                        wdb.execute("UPDATE items_core SET updated_at = now() WHERE category = %s AND item_id = %s",
+                                    (category, item_id))
+                    if pasted or changes or renamed:
                         wdb.row_factory = dict_row
                         refined_index.refresh_item(wdb, category, item_id)  # 검색 글자·이 항목이 건 역링크
             finally:
