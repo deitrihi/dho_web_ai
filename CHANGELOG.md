@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ssjoy_html.py`, `Dockerfile` — 붙여넣은 ssjoy HTML을 원본 형식으로 읽는 모듈
+- `dho_webapp.py`, `templates/refined_form.html` — 새 항목·수정 화면에서 HTML을 붙여넣어 칸 채우기, 원본과 함께 저장
+- `test_ssjoy_html.py`, `test_paste_item.py`, `CLAUDE.md` — 테스트와 테스트 목록
+- `plan-`, `checklist-`, `context-notes-paste-html.md`, `claude_logs/HTML-붙여넣기.md` — 작업 기록
+
 ## 2026-12-24 | dd44785
 
 - `dho_webapp.py`, `templates/produce.html`, `templates/_produce_macros.html` — 변성연금 생산 페이지(`/transmutation/<id>/produce`), 재료를 변성연금으로 펼치기, 소피아 합계

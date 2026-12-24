@@ -54,6 +54,7 @@ from quest_route import parse_route as parse_quest_route, place_index as quest_p
 import scrape_hidden_tabs
 import ship_material_order
 import ship_list_filter
+import ssjoy_html
 import job_list_filter
 import list_filter
 import wiki_comments
@@ -643,6 +644,12 @@ def _save_item(
         "updated_at=excluded.updated_at",
         (category, item_id, name, title, description),
     )
+    _write_raw(db, category, item_id, attrs, tables)
+    db.commit()
+
+
+def _write_raw(db: psycopg.Connection, category: str, item_id: int, attrs: list[dict], tables: list[dict]) -> None:
+    """항목의 원본 속성·표를 통째로 바꾼다. 커밋은 호출하는 쪽에서."""
     db.execute("DELETE FROM raw_attrs WHERE category = %s AND item_id = %s", (category, item_id))
     db.execute("DELETE FROM raw_tables WHERE category = %s AND item_id = %s", (category, item_id))
     for attr in attrs:
@@ -672,7 +679,6 @@ def _save_item(
                 table["position"],
             ),
         )
-    db.commit()
 
 
 def get_category_label(db: psycopg.Connection, slug: str) -> str:
@@ -6515,6 +6521,7 @@ def wiki_refine_route():
 @app.route("/<category>/new", methods=["GET", "POST"])
 @allowed_required
 def item_new(category):
+    request.max_form_memory_size = PASTE_MAX_BYTES
     db = get_db()
     if not db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone():
         abort(404)
@@ -6561,8 +6568,9 @@ def item_new(category):
 SAMPLE_VALUES = 2000  # jsonb 칸 종류(표 칸 구성 등)를 정할 때 보는 같은 카테고리 값 수
 
 
-def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict]) -> dict[str, dict]:
-    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다."""
+def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict], extra: dict | None = None) -> dict[str, dict]:
+    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다.
+    extra: 아직 저장하지 않은 값(붙여넣은 HTML에서 읽은 칸) — 기존 값에 없던 표 칸도 화면에 나오게 같이 본다."""
     specs = {}
     for f in fields:
         samples = []
@@ -6570,6 +6578,8 @@ def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict
             col = pgsql.Identifier(f["name"])
             samples = [r["v"] for r in db.execute(pgsql.SQL("SELECT {} AS v FROM {} WHERE {} IS NOT NULL LIMIT {}").format(
                 col, pgsql.Identifier("refined", category), col, pgsql.Literal(SAMPLE_VALUES)))]
+            if (extra or {}).get(f["name"]) is not None:
+                samples.append(extra[f["name"]])
         specs[f["name"]] = refined_edit.field_kind(f, samples)
     return specs
 
@@ -6610,15 +6620,89 @@ def refresh_quest_route(wdb: psycopg.Connection, item_id: int) -> None:
         cur.execute("INSERT INTO refined.quest_route (item_id, stops) VALUES (%s, %s)", (item_id, Jsonb(stops)))
 
 
+PASTE_MAX_BYTES = 5_000_000  # 붙여넣는 HTML 크기 한도(Flask 기본 500KB로는 큰 화면을 못 받는다)
+
+
+def all_item_names(db: psycopg.Connection) -> dict[tuple[str, int], str]:
+    return {(r["category"], r["item_id"]): r["name"]
+            for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+
+
+def load_raw(db: psycopg.Connection, category: str, item_id: int) -> dict:
+    """항목의 원본 속성·표 — ssjoy_html.parse 결과와 같은 모양."""
+    attrs = db.execute("SELECT label, text, links_json, images_json, position FROM raw_attrs "
+                       "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq", (category, item_id))
+    tables = db.execute("SELECT label, headers_json, rows_json, position FROM raw_tables "
+                        "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq", (category, item_id))
+    return {"attrs": [{"label": r["label"], "text": r["text"] or "", "links": json.loads(r["links_json"] or "[]"),
+                       "images": json.loads(r["images_json"] or "[]"), "position": r["position"]} for r in attrs],
+            "tables": [{"label": r["label"], "headers": json.loads(r["headers_json"]), "rows": json.loads(r["rows_json"]),
+                        "position": r["position"]} for r in tables]}
+
+
+def read_paste(db: psycopg.Connection, category: str, names: dict, errors: dict) -> dict | None:
+    """등록·수정 화면에 붙여넣은 HTML(paste_html)을 읽는다. 없으면 None, 못 쓰는 내용이면 errors["paste"]에 이유를 넣고 None."""
+    html = request.form.get("paste_html", "")
+    if not html.strip():
+        if "fill" in request.form:
+            errors["paste"] = "HTML을 붙여넣어 주세요."
+        return None
+    try:
+        pasted = ssjoy_html.parse(html, names)
+    except ssjoy_html.PasteError as e:
+        errors["paste"] = str(e)
+        return None
+    slug = pasted["category"]
+    if not slug:  # 로그인하지 않은 화면에는 카테고리가 이름으로만 있다('해상 NPC' = 해상NPC)
+        row = db.execute("SELECT slug FROM category_localization WHERE replace(label_ko, ' ', '') = %s",
+                         (pasted["kind"].replace(" ", ""),)).fetchone()
+        slug = row["slug"] if row else category
+    if slug != category:
+        errors["paste"] = (f"붙여넣은 내용은 '{pasted['kind']}' 항목입니다. 지금 화면은 "
+                           f"'{get_category_label(db, category)}'입니다.")
+        return None
+    if category == "city":  # 도시 분류('에스파니아 영지')에서 국가를 찾는 표
+        ssjoy_html.draft_world_schema.NATIONS.update({n: i for (c, i), n in names.items() if c == "nation"})
+    links = [l for x in pasted["attrs"] for l in x["links"]]
+    links += [l for t in pasted["tables"] for row in t["rows"] for cell in row for l in cell["links"]]
+    pasted["missing"] = sorted({f"{l['text']}#{l['item_id']}" for l in links if (l["category"], l["item_id"]) not in names})
+    return pasted
+
+
+def paste_difficulty(category: str, pasted: dict) -> int | None:
+    """퀘스트 난이도 — 정제 규칙은 다른 페이지의 참조에서 읽지만, 붙여넣은 화면에는 별 개수로 나온다."""
+    if category != "quest":
+        return None
+    return next((int(a["text"]) for a in pasted["attrs"] if a["label"] == "난이도" and a["text"].isdigit()), None)
+
+
 def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
     category, item_id = item["category"], item["item_id"]
     table = pgsql.Identifier("refined", category)
     rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(table), (item_id,)).fetchone()
     if rec is None:
         abort(409, "정제 데이터에 아직 없는 항목입니다(정제 적재 이후 추가됨). 원본 수정(?raw=1) 후 재적재를 기다려 주세요.")
-    specs = refined_field_specs(db, category, meta["fields"])
-    names = {(r["category"], r["item_id"]): r["name"]
-             for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+    names = all_item_names(db)
+    errors: dict = {}
+    pasted = read_paste(db, category, names, errors)
+    if pasted and pasted["item_id"] not in (None, item_id):
+        errors["paste"] = f"붙여넣은 내용은 다른 항목입니다: {pasted['title']}#{pasted['item_id']}"
+        pasted = None
+    filling = "fill" in request.form  # 붙여넣은 값으로 칸만 채우고 저장은 하지 않는다
+    # base: 사용자가 따로 고치지 않으면 재적재 뒤 정제 데이터가 가질 값. 붙여넣은 HTML이 원본을 바꾸면 그 값, 아니면 지금 값
+    base, unread = {f["name"]: rec[f["name"]] for f in meta["fields"]}, {}
+    raw = None
+    if pasted:
+        old_raw = load_raw(db, category, item_id)
+        raw = ssjoy_html.merge(old_raw, pasted)
+        old_values, old_unread = ssjoy_html.refine(category, item_id, item["name"], old_raw)
+        new_values, new_unread = ssjoy_html.refine(category, item_id, item["name"], raw)
+        unread = {k: v for k, v in new_unread.items() if k not in old_unread}
+        for f in meta["fields"]:
+            k = f["name"]
+            if k in new_values and refined_edit.canonical(new_values[k]) != refined_edit.canonical(old_values.get(k)):
+                base[k] = new_values[k]
+    specs = refined_field_specs(db, category, meta["fields"], base)
     dups = refined_edit.name_counts((k[0], v) for k, v in names.items())  # 이름이 겹치면 '이름#번호'로
     overridden = {r["field"] for r in db.execute(
         "SELECT field FROM refined.overrides o WHERE category = %s AND item_id = %s "
@@ -6630,32 +6714,44 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         "WHERE category = %s AND item_id = %s AND \"종류\" = '채집/조달' ORDER BY \"순서\"", (category, item_id),
     ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
 
-    fields, errors = [], {}
+    fields, kept = [], []
     for n, f in enumerate(meta["fields"]):
         spec = specs[f["name"]]
-        text = refined_edit.encode(rec[f["name"]], spec, names, dups=dups)
-        if request.method == "POST":
+        changed = refined_edit.canonical(base[f["name"]], spec) != refined_edit.canonical(rec[f["name"]], spec)
+        if changed and f["name"] in overridden:  # 직접 고친 칸은 붙여넣은 값으로 바꾸지 않는다
+            kept.append(f"{f['name']}({refined_edit.encode(base[f['name']], spec, names, dups=dups) or '빈 값'})")
+            base[f["name"]], changed = rec[f["name"]], False
+        base_text = refined_edit.encode(base[f["name"]], spec, names, dups=dups)
+        text = base_text
+        if pasted and f["name"] == "난이도" and not text:
+            text = str(paste_difficulty(category, pasted) or "")
+        if request.method == "POST" and not filling:
             # 브라우저는 여러 줄 입력칸 줄바꿈을 CRLF로 보낸다 — 그대로 비교하면 손대지 않은 칸도 바뀐 값으로 저장됨
             text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
         fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
-                       "text": text, "overridden": f["name"] in overridden,
+                       "text": text, "base_text": base_text, "overridden": f["name"] in overridden, "changed": changed,
                        "columns": [s or k for k, s in spec.get("cols", [])]})
 
-    if request.method == "POST":
+    if request.method == "POST" and not filling:
         resolve = refined_resolver(db)
-        changes, reverts = {}, []
+        changes, reverts, overrides = {}, [], []
         for fld, f in zip(fields, meta["fields"]):
             spec = specs[f["name"]]
             if request.form.get(f"revert{fld['n']}"):
                 reverts.append(f["name"])
                 continue
             try:
-                value = refined_edit.decode(fld["text"], spec, resolve, rec[f["name"]])
+                # 손대지 않은 칸은 글자를 다시 해석하지 않는다 — 우리 DB에 없는 항목을 가리키는 참조도 번호 그대로 남게
+                value = (base[f["name"]] if fld["text"] == fld["base_text"]
+                         else refined_edit.decode(fld["text"], spec, resolve, base[f["name"]]))
             except refined_edit.EditError as e:
                 errors[fld["n"]] = str(e)
                 continue
+            same_as_base = refined_edit.canonical(value, spec) == refined_edit.canonical(base[f["name"]], spec)
             if refined_edit.canonical(value, spec) != refined_edit.canonical(rec[f["name"]], spec):
                 changes[f["name"]] = (value, f["column_type"])
+            if not same_as_base or (f["name"] in unread and value not in (None, False)):
+                overrides.append((f["name"], value))
         name = request.form.get("name", "").strip()
         if not name:
             errors["name"] = "이름은 비울 수 없습니다"
@@ -6670,12 +6766,15 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                         wdb.execute("UPDATE items_core SET name = %s, title = %s, description = %s "
                                     "WHERE category = %s AND item_id = %s", (name, title, description, category, item_id))
                         wdb.execute(pgsql.SQL("UPDATE {} SET name = %s WHERE item_id = %s").format(table), (name, item_id))
-                    for fname, (value, ctype) in changes.items():
+                    if pasted:
+                        _write_raw(wdb, category, item_id, raw["attrs"], raw["tables"])
+                    for fname, value in overrides:
                         wdb.execute(
                             "INSERT INTO refined.overrides (category, item_id, field, value, updated_by) VALUES (%s, %s, %s, %s, %s) "
                             "ON CONFLICT (category, item_id, field) DO UPDATE SET value = EXCLUDED.value, "
                             "updated_by = EXCLUDED.updated_by, updated_at = now()",
                             (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                    for fname, (value, ctype) in changes.items():
                         wdb.execute(pgsql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(
                             table, refined_db.param_ident(fname)), (refined_db.to_db(value, ctype), item_id))
                     if category == "quest" and "공략" in changes and _refined_table_exists(db, "quest_route"):
@@ -6689,26 +6788,38 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                             wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
                                         'WHERE category = %s AND item_id = %s AND "순서" = %s',
                                         (choice, category, item_id, g_row["순서"]))
-                    if changes or (name, title, description) != (item["name"], item["title"], item["description"]):
+                    if pasted or changes or (name, title, description) != (item["name"], item["title"], item["description"]):
                         wdb.row_factory = dict_row
                         refined_index.refresh_item(wdb, category, item_id)  # 검색 글자·이 항목이 건 역링크
             finally:
                 wdb.close()
-            if reverts:
+            if pasted:
+                run_pipeline_async(category)  # 원본이 바뀌었으니 획득처·관계·위키까지 다시 만든다
+            elif reverts:
                 # 되돌린 칸은 원본에서 만든 값으로 돌아가야 하므로 정제 데이터를 다시 만든다(백그라운드, 약 30초)
                 run_pipeline_async(category, full=False)
             return redirect(url_for("item_detail", category=category, item_id=item_id))
 
+    form_description = item["description"] or ""
+    if filling:
+        # 이미지를 넣어 둔 설명은 붙여넣은 글자로 바꾸지 않는다
+        if pasted and pasted["description"] and "](" not in form_description:
+            form_description = pasted["description"]
+    elif request.method == "POST":
+        form_description = request.form.get("description", form_description)
     return render_template(
         "refined_form.html",
         category=category,
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         item=item,
-        form_name=request.form.get("name", item["name"]) if request.method == "POST" else item["name"],
-        form_title=request.form.get("title", item["title"]) if request.method == "POST" else item["title"],
-        form_description=(request.form.get("description", item["description"] or "") if request.method == "POST"
-                          else item["description"] or ""),
+        form_name=item["name"] if filling else request.form.get("name", item["name"]),
+        form_title=item["title"] if filling else request.form.get("title", item["title"]),
+        form_description=form_description,
+        pasted=pasted,
+        unread=unread,
+        kept=kept,
+        from_new=filling and "item_id" in request.form,  # 새 항목 화면에서 이미 있는 항목이라 넘어왔다
         fields=fields,
         errors=errors,
         image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
@@ -6723,11 +6834,26 @@ CELL_HINTS = {"int": "숫자", "bool": "예/아니오", "ref": "항목 이름", 
 
 def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
     """새 항목 등록 — 수정 화면(refined_item_edit)과 같은 정제 칸으로 입력받는다. 원본 속성·표가 없으므로 채운 칸을 모두
-    refined.overrides에 남겨 재적재 뒤에도 유지한다. 게임 ID를 비우면 자동 번호(next_item_id)."""
+    refined.overrides에 남겨 재적재 뒤에도 유지한다. 게임 ID를 비우면 자동 번호(next_item_id).
+    HTML을 붙여넣어 채웠으면 그 원본도 저장하고, 원본에서 나오는 값과 다른 칸만 refined.overrides에 남긴다."""
     table = pgsql.Identifier("refined", category)
-    specs = refined_field_specs(db, category, meta["fields"])
     form = {k: request.form.get(k, "").replace("\r\n", "\n").strip() for k in ("item_id", "name", "title", "description")}
     fields, errors = [], {}
+    names = all_item_names(db) if request.form.get("paste_html") else {}
+    pasted = read_paste(db, category, names, errors)
+    filling = "fill" in request.form  # 붙여넣은 값으로 칸만 채우고 저장은 하지 않는다
+    if pasted and filling:
+        form = {"item_id": str(pasted["item_id"] or form["item_id"]), "name": pasted["title"], "title": "",
+                "description": pasted["description"]}
+        if form["item_id"].isdigit() and (category, int(form["item_id"])) in names:
+            # 이미 있는 항목 — 붙여넣은 내용을 들고 수정 화면으로
+            return redirect(url_for("item_edit", category=category, item_id=int(form["item_id"])), code=307)
+    base, unread = {}, {}
+    if pasted:
+        ref_id = int(form["item_id"]) if re.fullmatch(r"[0-9]{1,9}", form["item_id"]) else None
+        base, unread = ssjoy_html.refine(category, ref_id, form["name"], pasted)
+    specs = refined_field_specs(db, category, meta["fields"], base)
+    dups = refined_edit.name_counts((k[0], v) for k, v in names.items())
     for n, f in enumerate(meta["fields"]):
         spec = specs[f["name"]]
         options = []
@@ -6737,12 +6863,18 @@ def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
                 "SELECT {} AS v FROM {} WHERE {} IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT {}").format(
                     col, table, col, pgsql.Literal(ENUM_OPTIONS)))]
         cols = spec.get("cols", [])
+        base_text = refined_edit.encode(base.get(f["name"]), spec, names, dups=dups)
+        text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
+        if filling:
+            text = base_text
+            if pasted and f["name"] == "난이도" and not text:
+                text = str(paste_difficulty(category, pasted) or "")
         fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
-                       "text": request.form.get(f"f{n}", "").replace("\r\n", "\n"), "overridden": False,
+                       "text": text, "base_text": base_text, "overridden": False,
                        "options": options, "long": f["type"] == "text", "key_names": spec.get("keys", []), "columns": [s or k for k, s in cols],
                        "hints": [CELL_HINTS.get(spec["cells"][c]["kind"], "") for c in cols]})
 
-    if request.method == "POST":
+    if request.method == "POST" and not filling:
         name = form["name"]
         if not name:
             errors["name"] = "이름은 비울 수 없습니다"
@@ -6774,15 +6906,22 @@ def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
                         return me
                     raise
 
-            values = {}
+            values, overrides = {}, []
             for fld, f in zip(fields, meta["fields"]):
+                spec, origin = specs[f["name"]], base.get(f["name"])
                 try:
-                    value = refined_edit.decode(fld["text"], specs[f["name"]], resolve)
+                    # 손대지 않은 칸은 글자를 다시 해석하지 않는다 — 우리 DB에 없는 항목을 가리키는 참조도 번호 그대로 남게
+                    value = (origin if pasted and fld["text"] == fld["base_text"]
+                             else refined_edit.decode(fld["text"], spec, resolve, origin))
                 except refined_edit.EditError as e:
                     errors[fld["n"]] = str(e)
                     continue
-                if value is not None and value is not False:
+                if value is False and not origin:
+                    continue
+                if value is not None:
                     values[f["name"]] = (value, f["column_type"])
+                if refined_edit.canonical(value, spec) != refined_edit.canonical(origin, spec):
+                    overrides.append((f["name"], value))
             if not errors:
                 try:
                     with wdb.transaction():
@@ -6793,7 +6932,9 @@ def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
                             table, pgsql.SQL(", ").join(map(refined_db.param_ident, ("item_id", "name", *values))),
                             pgsql.SQL(", ").join(pgsql.Placeholder() * (len(values) + 2))),
                             (item_id, name, *(refined_db.to_db(v, t) for v, t in values.values())))
-                        for fname, (value, _) in values.items():
+                        if pasted:
+                            _write_raw(wdb, category, item_id, pasted["attrs"], pasted["tables"])
+                        for fname, value in overrides:
                             wdb.execute("INSERT INTO refined.overrides (category, item_id, field, value, updated_by) "
                                         "VALUES (%s, %s, %s, %s, %s)",
                                         (category, item_id, fname, Jsonb(value), user["email"] if user else None))
@@ -6820,6 +6961,8 @@ def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
         form_name=form["name"],
         form_title=form["title"],
         form_description=form["description"],
+        pasted=pasted,
+        unread=unread,
         fields=fields,
         errors=errors,
         image_url=None,  # 이미지는 항목별 위키 폴더에 올라가므로 등록한 뒤 수정 화면에서 붙여넣는다
@@ -6905,6 +7048,7 @@ def sea_survey_glyphs():
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])
 @allowed_required
 def item_edit(category, item_id):
+    request.max_form_memory_size = PASTE_MAX_BYTES
     db = get_db()
     item = db.execute(
         "SELECT category, item_id, name, title, description FROM items_core "
