@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | 2c57348
 
 - `static/plan.js`, `static/plan_done.js`, `static/plan_route.js`, `static/style.css`, `templates/plan.html` — 할 일 계획에 담은 도시에 할 일을 체크박스로 추가
 - `goal_guide.py`, `dho_webapp.py` — 도시 단계를 '도시'로 표시, 한눈에 보기에 도시와 남은 할 일 넣기
