@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-24 | 63fabda
 
 - `ssjoy_html.py`, `Dockerfile` — 붙여넣은 ssjoy HTML을 원본 형식으로 읽는 모듈
 - `dho_webapp.py`, `templates/refined_form.html` — 새 항목·수정 화면에서 HTML을 붙여넣어 칸 채우기, 원본과 함께 저장
