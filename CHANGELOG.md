@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-24 | 132d236
+
+- `scraper.py`, `scrape_hidden_tabs.py`, `backfill_hidden_tabs.py`, `turbo_stream.py`, `sync_*.py`, `Dockerfile.sync`, `requirements-sync.txt`, `test_sync.py` — 닫힌 원본 사이트의 크롤러와 주기 동기화 삭제
+- `dho_webapp.py`, `templates/base.html`, `templates/item_import.html` — 링크로 등록(`/import`)과 동기화 전용 `/admin/run-full-pipeline`, `/admin/known-items` 삭제
+- `Dockerfile`, `requirements.txt` — 링크로 등록만 쓰던 Playwright와 Chromium 삭제
+- `docker-compose.yml`, `deploy.sh`, `.github/workflows/deploy.yml`, `.env.example` — sync 서비스와 `SYNC_*` 설정 삭제
+- `templates/refined_form.html` — 다시 크롤링된다는 안내 문구 수정
+- `test_auth.py`, `test_public.py` — 권한 테스트를 새 항목 화면 기준으로 변경
+- `README.md`, `CLAUDE.md`, `NEXT_STEPS.md`, `plan-data-sync.md` — 제거 내용 반영
+- `plan-`, `checklist-`, `context-notes-remove-origin-crawl.md`, `claude_logs/원본-크롤링-제거.md` — 작업 기록
+
 ## 2026-12-24 | af087fa
 
 - `templates/refined_form.html`, `test_paste_item.py` — 이미 있는 항목을 새 항목 화면에 붙여넣어 수정 화면으로 넘어갈 때 안내가 나오지 않던 것 수정

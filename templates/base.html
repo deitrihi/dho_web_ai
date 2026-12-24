@@ -97,10 +97,6 @@
            href="{{ url_for('produce_cart') }}" title="여러 레시피 같이 생산"><i class="bi bi-hammer"></i><span class="d-none d-lg-inline ms-1">생산</span> <span class="badge text-bg-primary" data-produce-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('quest_combo') %}active{% endif %}"
            href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략"><i class="bi bi-flag"></i><span class="d-none d-lg-inline ms-1">퀘스트</span> <span class="badge text-bg-primary" data-quest-count hidden></span></a>
-        {% if user_allowed %}
-        <a class="btn btn-sm btn-secondary {% if request.path == url_for('item_import') %}active{% endif %}"
-           href="{{ url_for('item_import') }}" aria-label="링크로 등록" title="링크로 등록"><i class="bi bi-link-45deg"></i></a>
-        {% endif %}
         {% if current_user %}
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith('/saved') %}active{% endif %}"
            href="{{ url_for('saved_list') }}" title="저장한 계산 결과"><i class="bi bi-bookmark"></i><span class="d-none d-lg-inline ms-1">저장 목록</span></a>
