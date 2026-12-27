@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-27 | acdcbb8
 
 - `test_produce_button.py`, `test_transmutation_produce.py` — ADMIN_TOKEN을 다른 테스트와 같은 값으로 맞춰 전체 실행 때 다른 테스트가 302로 깨지던 것 수정
 - `claude_logs/테스트-토큰-통일.md` — 작업 기록
