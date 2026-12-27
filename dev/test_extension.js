@@ -11,6 +11,9 @@ const shots = process.argv[2];
 const DETAIL = `<!DOCTYPE html><meta charset="utf-8"><h2>가상 화면</h2><div class="dhoinfoRead"><div class="readHeader">
 <h1><span class="infoType">장비품</span>시험용 모자</h1></div><div class="readBody"></div>
 <div class="readFooter"><a href="/dho/equipment">목록</a></div></div>`;
+const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><table><tbody>
+<tr><td class="infoName"><a href="/dho/equipment/321">시험용 모자</a><span class="mark gender">♀</span> </td><td class="skill"><a href="/dho/skill/1">검술</a> +3</td></tr>
+<tr><td class="infoName"><a href="/dho/equipment/322">시험용 장화</a> </td><td class="skill"><a href="/dho/skill/2">돌격</a> +3</td></tr></tbody></table></div>`;
 
 (async () => {
   let loggedIn = true;
@@ -45,7 +48,7 @@ const DETAIL = `<!DOCTYPE html><meta charset="utf-8"><h2>가상 화면</h2><div 
     channel: "chromium", args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`], deviceScaleFactor: 2,
     viewport: { width: 900, height: 500 } });
   try {
-    await ctx.route(/ssjoy\.org/, (r) => r.fulfill({ contentType: "text/html", body: DETAIL }));
+    await ctx.route(/ssjoy\.org/, (r) => r.fulfill({ contentType: "text/html", body: new URL(r.request().url()).pathname === "/dho/equipment" ? LIST : DETAIL }));
     const worker = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker");
     const id = new URL(worker.url()).host;
     // 설치하면 설정 화면이 스스로 열린다
@@ -79,15 +82,33 @@ const DETAIL = `<!DOCTYPE html><meta charset="utf-8"><h2>가상 화면</h2><div 
     assert.doesNotMatch(form.get("paste_html"), /보내기/);
     if (shots) await page.screenshot({ path: path.join(shots, "button.png") });
 
+    // 목록 — 줄마다 버튼 하나, 누른 항목만 열고 그 탭에서 채운다
+    const opened = [];
+    ctx.on("request", (r) => { if (r.url().includes("ssjoy.org/dho/")) opened.push(new URL(r.url()).pathname); });
+    await page.goto("https://www.ssjoy.org/dho/equipment");
+    assert.equal(await page.locator("text=보내기").count(), 2);
+    if (shots) await page.screenshot({ path: path.join(shots, "list.png") });
+    const [tab] = await Promise.all([ctx.waitForEvent("page"), page.locator("text=보내기").first().click()]);
+    await waitPosts(2);
+    assert.equal(posts[1][1].get("item_id"), "321");
+    assert.match(posts[1][1].get("paste_html"), /^<div class="dhoinfoRead">/);
+    await tab.waitForSelector("text=채웠음");
+    assert.deepEqual(opened, ["/dho/equipment", "/dho/equipment/321"]);
+    // 뒤로 가서 상세 화면이 다시 나와도 또 보내지 않는다
+    while (!tab.url().includes("ssjoy.org")) await tab.goBack();
+    await tab.waitForSelector("text=DHO 아카이브로 보내기");
+    await tab.waitForTimeout(500);
+    assert.equal(posts.length, 2);
+
     loggedIn = false;
     await send("https://www.ssjoy.org/dho/456"); // 주소에 카테고리가 없으면 '목록' 링크에서
-    await waitPosts(2);
-    assert.equal(posts[1][1].get("item_id"), "456");
+    await waitPosts(3);
+    assert.equal(posts[2][1].get("item_id"), "456");
 
     await send("https://www.ssjoy.org/dho/region/789"); // 붙여넣기 칸이 없는 화면
     const last = await ctx.waitForEvent("page", { timeout: 1000 }).catch(() => ctx.pages().at(-1));
     await last.waitForSelector("text=붙여넣는 칸이 없어");
-    assert.equal(posts.length, 2);
+    assert.equal(posts.length, 3);
     console.log("확장 프로그램 테스트 통과");
   } finally {
     await ctx.close();

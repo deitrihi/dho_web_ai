@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `extension/`, `dev/test_extension.js` — ssjoy 목록의 각 줄에서도 그 항목을 보낼 수 있는 버튼 추가
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
+
 ## 2026-12-27 | d89d629
 
 - `dho_webapp.py`, `list_filter.py` — 퀘스트 목록의 필요 스킬을 액션 스킬·패시브 스킬·언어 열로 나누고 난이도·기한(일)·보상 호칭·보상 테크닉·선행 발견/퀘스트 열을 뺌

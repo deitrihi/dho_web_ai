@@ -1,4 +1,4 @@
-// 받은 상세 HTML을 우리 사이트의 등록 화면 새 탭에 붙여넣고 '칸 채우기'까지 누르는 배경 스크립트(저장은 하지 않는다)
+// 받은 상세 HTML을 우리 사이트의 등록 화면에 붙여넣고 '칸 채우기'까지 누르는 배경 스크립트(저장은 하지 않는다)
 const jobKey = (tabId) => `job${tabId}`;
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
@@ -17,14 +17,14 @@ chrome.runtime.onMessage.addListener((job, sender, sendResponse) => {
   return true;
 });
 
-async function send({ category, itemId, html }, from) {
+async function send({ category, itemId, html, sameTab }, from) {
   const { site } = await chrome.storage.sync.get("site");
   if (!site || !(await chrome.permissions.contains({ origins: [`${site}/*`] }))) {
     await chrome.runtime.openOptionsPage();
     return { error: "먼저 사이트 주소를 저장해 주세요." };
   }
-  // 빈 탭을 만들어 할 일을 적어 둔 뒤 이동한다 — 화면이 먼저 열려 할 일을 놓치지 않게
-  const tab = await chrome.tabs.create({ url: "about:blank", index: from.index + 1, openerTabId: from.id });
+  // 할 일을 적어 둔 뒤 이동한다(새 탭은 빈 탭으로) — 화면이 먼저 열려 할 일을 놓치지 않게
+  const tab = sameTab ? from : await chrome.tabs.create({ url: "about:blank", index: from.index + 1, openerTabId: from.id });
   await chrome.storage.session.set({ [jobKey(tab.id)]: { site, path: `/${category}/new`, itemId, html } });
   await chrome.tabs.update(tab.id, { url: `${site}/${category}/new` });
   return {};
