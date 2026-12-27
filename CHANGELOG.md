@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py` — 장비품 목록에 스킬 보너스·장비효과 열을 넣고 필요 악명·필요 호칭·거래 불가 열을 뺌
+- `dho_webapp.py`, `list_filter.py`, `templates/category.html` — 스킬 보너스로 필터하면 고른 스킬 수치(여러 개면 합계)가 큰 순으로 정렬
+- `test_list_filter.py` — 스킬 수치 합계 정렬 식 테스트
+- `plan-list-filter.md`, `checklist-list-filter.md`, `context-notes-list-filter.md`, `claude_logs/목록-상단-필터.md` — 작업 기록
+
 ## 2026-12-21 | 3ea2ab0
 
 - `test_refined_source.py` — 폼 파서가 name 없는 select(시세 계산기)를 건너뛰게 해 KeyError로 깨지던 테스트 6개 수정

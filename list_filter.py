@@ -174,6 +174,13 @@ def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
     return pgsql.Composed(parts), params
 
 
+def amounts_order(name: str, ids: list[int]) -> pgsql.Composed:
+    """참조×수치 칸(스킬 보너스)의 정렬 식 — 필터로 고른 대상들의 수치 합계."""
+    return pgsql.SQL("(SELECT SUM((e->>'수치')::int) FROM jsonb_array_elements({}) e CROSS JOIN jsonb_each(e) kv "
+                     "WHERE jsonb_typeof(kv.value) = 'object' AND (kv.value->>'item_id')::int = ANY({}))"
+                     ).format(pgsql.Identifier("r", name), pgsql.Literal(ids))
+
+
 def query_pairs(f: dict, spec: list[dict]) -> list[tuple[str, str]]:
     """정렬·페이지 이동 링크에 그대로 실어 보낼 (인자, 값) 목록."""
     pairs = []

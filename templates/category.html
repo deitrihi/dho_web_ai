@@ -214,6 +214,8 @@
               <input type="search" name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width: 20rem"
                      placeholder="이름 일부" aria-label="{{ category_label }} 이름 검색">
               <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
+              {# 스킬 보너스를 골라 검색하면 정렬을 고른 스킬 수치순으로 바꾼다(refined_category_list) #}
+              {% if list_filter | selectattr('kind', 'equalto', 'amounts') | list %}<input type="hidden" name="applied" value="1">{% endif %}
               <div class="ms-auto d-flex align-items-center gap-2">
                 {# 여러 개 고를 수 있는 참조 칸(스킬 보너스, 의뢰 장소 등)은 기본 하나라도(OR), 체크하면 모두(AND) #}
                 {% if list_filter | selectattr('kind', 'in', ['refs', 'amounts']) | list %}

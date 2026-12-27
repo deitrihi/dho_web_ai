@@ -131,6 +131,15 @@ class WhereTest(unittest.TestCase):
         self.assertNotIn("and", lf.parse(MultiDict([("and", "0")]), SPEC))
 
 
+class AmountsOrderTest(unittest.TestCase):
+    def test_sum_of_chosen(self):
+        # 고른 스킬의 수치 합계로 정렬한다(고르지 않은 스킬의 수치는 더하지 않는다)
+        q = text(lf.amounts_order("스킬 보너스", [11, 12]))
+        self.assertIn("SUM((e->>'수치')::int)", q)
+        self.assertIn('jsonb_array_elements("r"."스킬 보너스")', q)
+        self.assertRegex(q, r"'item_id'\)::int = ANY\('\{11,12\}'")
+
+
 class QueryPairsTest(unittest.TestCase):
     def test_round_trip(self):
         pairs = [("분류", "무기"), ("소속 국가", "7"), ("공격력_min", "10"), ("거래 불가", "0"), ("시설", "교회"),

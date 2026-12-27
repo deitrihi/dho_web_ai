@@ -2548,10 +2548,12 @@ def refined_list_column(field: dict) -> bool:
 REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"},
                      "ship": {"용도", "선박 크기", "최대 조타 숙련도", "건조 일수", "건조 조선 랭크", "건조 조건", "강화 횟수", "기본 강화", "재강화",
                               "강화 상한", "주세로돛", "부세로돛", "주가로돛", "부가로돛"},
-                     "job": {"전직 비용", "추천장"}}
+                     "job": {"전직 비용", "추천장"},
+                     "equipment": {"필요 악명", "필요 호칭", "거래 불가"}}
 # 목록에만 있는 합계 열 — (열 이름, 바로 앞 칸, 더할 칸). 너도밤나무 기준이면 환산한 값끼리 더한다
 REFINED_LIST_SUM = {"ship": ("총 돛수치", "내구도", ("세로돛", "가로돛"))}
-REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}, "job": {"우대 스킬"}}
+REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}, "job": {"우대 스킬"},
+                     "equipment": {"스킬 보너스", "장비효과"}}
 # 묶음 값({키: 정수})을 키별 정렬 가능한 열로 나누는 칸 — 열 이름은 '모험 Lv'
 REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]},
                       "job": {"필요 레벨": ["모험", "교역", "전투", "합계"]}}
@@ -2725,10 +2727,15 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
             "WHERE ic.category = %s{name_filter}{cond}"
         ).format(table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter), cond=cond),
             [category, *filter_params, *cond_params]).fetchone()["total"]
-    sort = request.args.get("sort") or "updated_at"
+    # 스킬 보너스로 필터하면 고른 스킬의 수치 합계가 큰 순 — 필터 검색(applied) 직후의 기본이고, 다른 열을 누르면 그 열로 정렬
+    amount_sort = next((s["name"] for s in list_spec or [] if s["kind"] == "amounts" and s["name"] in list_values), None)
+    if amount_sort:
+        sortable.add(amount_sort)
+    sort, dir_param = request.args.get("sort") or "updated_at", request.args.get("dir")
     if sort not in {"name", "updated_at"} | sortable:
-        sort = "updated_at"
-    dir_param = request.args.get("dir")
+        sort, dir_param = "updated_at", None
+    if amount_sort and (sort == "updated_at" or request.args.get("applied")):
+        sort, dir_param = amount_sort, "desc"
     direction = ("desc" if dir_param == "desc" else "asc") if dir_param else ("desc" if sort == "updated_at" else "asc")
     page = max(1, request.args.get("page", 1, type=int))
 
@@ -2737,6 +2744,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
              or next((pgsql.SQL("({} ->> {})::int").format(pgsql.Identifier("r", f["name"]), pgsql.Literal(k))
                       for f, k in columns if k and label(f, k) == sort), None)
              or exprs.get(sort)
+             or (list_filter.amounts_order(sort, list_values[sort]) if sort == amount_sort else None)
              or pgsql.Identifier("r", sort.replace("%", "%%")))
     cols = pgsql.SQL("").join(
         pgsql.SQL(", {} AS {}").format(exprs[f["name"]], pgsql.Identifier(f["name"])) if f["name"] in exprs
