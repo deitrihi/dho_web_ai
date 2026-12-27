@@ -1,6 +1,6 @@
 {# 생산 담기 페이지 — 담은 레시피 여러 개의 레시피별 재료 트리와 합친 창고 확인·구매 목록·동선 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import recalc_button, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
+{% from "_produce_macros.html" import recalc_button, sophia_line, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
 {% block title %}생산 담기 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">생산 담기</li>
@@ -16,11 +16,11 @@
       </div>
       <div class="card-body">
         <div class="position-relative mb-3" style="max-width: 28rem;">
-          <input type="search" id="produce-cart-search" class="form-control form-control-sm" placeholder="레시피 이름으로 찾아서 담기" autocomplete="off">
+          <input type="search" id="produce-cart-search" class="form-control form-control-sm" placeholder="레시피·변성연금 이름으로 찾아서 담기" autocomplete="off">
           <div id="produce-cart-search-results" class="list-group position-absolute w-100 shadow-sm" style="z-index: 10;" hidden></div>
         </div>
         {% if not entries %}
-          <p class="text-body-secondary mb-0">담은 레시피가 없습니다. 레시피 페이지의 "생산 담기" 버튼이나 위 검색으로 담으세요.</p>
+          <p class="text-body-secondary mb-0">담은 레시피가 없습니다. 레시피·변성연금 페이지의 "생산 담기" 버튼이나 위 검색으로 담으세요.</p>
         {% else %}
           <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
             {{ end_city_selects(start, end, start_options) }}
@@ -46,17 +46,17 @@
             {% set r = e.recipe %}
             <div class="border rounded p-2 mt-3">
               <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <h2 class="h6 mb-0 flex-grow-1"><a href="{{ url_for('item_detail', category='recipe', item_id=r.item_id) }}">{{ r.name }}</a></h2>
+                <h2 class="h6 mb-0 flex-grow-1">{{ item_anchor(r.category, r.ref_id, r.name) }}</h2>
                 <label for="count-{{ r.item_id }}" class="small">제작 횟수</label>
                 <input type="number" id="count-{{ r.item_id }}" name="count_{{ r.item_id }}" class="form-control form-control-sm" style="width: 7rem;"
                        min="1" step="1" value="{{ e.count }}">
                 {{ recalc_button() }}
-                <a class="btn btn-sm btn-secondary" href="{{ url_for('recipe_produce', item_id=r.item_id, count=e.count) }}">따로 생산</a>
+                <a class="btn btn-sm btn-secondary" href="{{ url_for(r.category ~ '_produce', item_id=r.ref_id, count=e.count) }}">따로 생산</a>
                 <button type="button" class="btn btn-sm btn-danger" data-produce-remove="{{ r.item_id }}">빼기</button>
               </div>
               <p class="small text-body-secondary mb-2">
                 {% if r.skill %}{{ r.skill }} · {% endif %}
-                {% if r.npcs %}NPC 생산({{ r.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ r.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %}
+                {% if r.category == 'transmutation' %}변성연금 {{ r.policy }}(어디서나){% if r.sophia %} · 1회 소피아 {{ '{:,}'.format(r.sophia) }}{% endif %}{% if r.base_kind %} · 기본소재({{ r.base_kind }})는 계산에 넣지 않음{% endif %}{% if r.can_fail %} · 실패할 수 있지만 모두 성공하는 것으로 계산{% endif %}{% elif r.npcs %}NPC 생산({{ r.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ r.npcs | length }}곳 — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %}
               </p>
               {{ tree_table(e.tree) }}
             </div>
@@ -65,6 +65,7 @@
           <input type="hidden" name="fill" value="1" disabled>
           {% for k, v in hidden_have.items() %}<input type="hidden" name="have_{{ k }}" value="{{ v }}">{% endfor %}
 
+          {{ sophia_line(sophia) }}
           {% if storage %}
             <h2 class="h6 mt-4">창고 적재 확인 <span class="small fw-normal text-body-secondary">(구매할 교역품 기준, 하위 재료 포함)</span></h2>
             <p class="small mb-0 {{ 'text-danger' if (route.cargo and route.cargo.over) else 'text-body-secondary' }}">

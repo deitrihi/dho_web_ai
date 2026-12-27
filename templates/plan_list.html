@@ -5,7 +5,8 @@
   <li class="breadcrumb-item active" aria-current="page">할 일 계획</li>
 {% endblock %}
 {% block content %}
-  {% macro new_plan() %}<a class="btn btn-primary" href="{{ url_for('plan_new') }}">새 계획</a>{% endmacro %}
+  {% macro new_plan() %}<a class="btn btn-primary" href="{{ url_for('plan_new', new=1) }}">새 계획</a>
+    <a class="btn btn-outline-primary" href="{{ url_for('plan_new') }}" data-plan-draft hidden>작성 중인 계획 이어서 쓰기</a>{% endmacro %}
   {% macro pager() %}
     {% if total_pages > 1 %}
       <div class="d-flex gap-3 align-items-center small">
@@ -59,4 +60,12 @@
     {% endif %}
   </div>
   <div class="d-flex flex-wrap gap-2 align-items-center mt-3">{{ new_plan() }}<span class="ms-auto">{{ pager() }}</span></div>
+  {# 저장하지 않은 초안(static/plan.js)이 이 브라우저에 있을 때만 이어 쓰기 버튼을 보인다 #}
+  <script>
+    try {
+      const d = JSON.parse(localStorage.getItem("dho-plan-draft") || "null");
+      const on = d && (d.title || (d.targets || []).length || (d.manual || []).length);
+      document.querySelectorAll("[data-plan-draft]").forEach((a) => { a.hidden = !on; });
+    } catch (e) {}
+  </script>
 {% endblock %}

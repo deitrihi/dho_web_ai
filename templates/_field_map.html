@@ -1,0 +1,5 @@
+{# 필드 지도 한 장 — fm(field_map.layout), fm_name(필드 이름). 깃발 위치와 이름은 대항온인포를 참조했다(field_maps.json) #}
+<figure class="mb-0" style="width: 100%; max-width: {{ fm_width | default(480) }}px;">
+  {% with fm_href = url_for('field_map_image', name=fm.file) %}{% include "_field_map_svg.html" %}{% endwith %}
+  <figcaption class="small text-body-secondary mt-1">{% if fm_caption %}{{ fm_caption }}<br>{% endif %}{% if fm.flags %}표식 정보 참조: <a href="https://dhoinfo.com" target="_blank" rel="noopener">대항온인포</a>{% endif %}</figcaption>
+</figure>

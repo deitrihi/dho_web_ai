@@ -7,6 +7,203 @@
 - `test_list_filter.py` — 스킬 수치 합계 정렬 식 테스트
 - `plan-list-filter.md`, `checklist-list-filter.md`, `context-notes-list-filter.md`, `claude_logs/목록-상단-필터.md` — 작업 기록
 
+## 2026-12-24 | 2c57348
+
+- `static/plan.js`, `static/plan_done.js`, `static/plan_route.js`, `static/style.css`, `templates/plan.html` — 할 일 계획에 담은 도시에 할 일을 체크박스로 추가
+- `goal_guide.py`, `dho_webapp.py` — 도시 단계를 '도시'로 표시, 한눈에 보기에 도시와 남은 할 일 넣기
+- `static/plan.js`, `templates/plan_list.html`, `templates/saved_list.html`, `templates/plan.html` — '새 계획'을 빈 화면으로 시작, 작성 중인 계획 이어서 쓰기
+- `test_plan.py`, `test_plan_done.py`, `test_goal_guide.py` — 도시 할 일과 새 계획 테스트
+- `checklist-`, `context-notes-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-24 | a95281b
+
+- `dho_webapp.py` — 수정 화면에서 고친 항목도 최근 등록·수정순에 나오게 시각 기록, 원본 수정 안내는 `raw_updated_at`으로 판단
+- `test_paste_item.py` — 수정 시각 기록과 안내 테스트
+- `plan-`, `checklist-`, `context-notes-recent-items.md`, `claude_logs/최근-수정-항목-누락.md` — 작업 기록
+
+## 2026-12-24 | 132d236
+
+- `scraper.py`, `scrape_hidden_tabs.py`, `backfill_hidden_tabs.py`, `turbo_stream.py`, `sync_*.py`, `Dockerfile.sync`, `requirements-sync.txt`, `test_sync.py` — 닫힌 원본 사이트의 크롤러와 주기 동기화 삭제
+- `dho_webapp.py`, `templates/base.html`, `templates/item_import.html` — 링크로 등록(`/import`)과 동기화 전용 `/admin/run-full-pipeline`, `/admin/known-items` 삭제
+- `Dockerfile`, `requirements.txt` — 링크로 등록만 쓰던 Playwright와 Chromium 삭제
+- `docker-compose.yml`, `deploy.sh`, `.github/workflows/deploy.yml`, `.env.example` — sync 서비스와 `SYNC_*` 설정 삭제
+- `templates/refined_form.html` — 다시 크롤링된다는 안내 문구 수정
+- `test_auth.py`, `test_public.py` — 권한 테스트를 새 항목 화면 기준으로 변경
+- `README.md`, `CLAUDE.md`, `NEXT_STEPS.md`, `plan-data-sync.md` — 제거 내용 반영
+- `plan-`, `checklist-`, `context-notes-remove-origin-crawl.md`, `claude_logs/원본-크롤링-제거.md` — 작업 기록
+
+## 2026-12-24 | af087fa
+
+- `templates/refined_form.html`, `test_paste_item.py` — 이미 있는 항목을 새 항목 화면에 붙여넣어 수정 화면으로 넘어갈 때 안내가 나오지 않던 것 수정
+- `ssjoy_html.py`, `dho_webapp.py` — 획득 방법처럼 입력 칸이 없는 표도 붙여넣어 바뀌면 저장 전에 알림
+
+## 2026-12-24 | 63fabda
+
+- `ssjoy_html.py`, `Dockerfile` — 붙여넣은 ssjoy HTML을 원본 형식으로 읽는 모듈
+- `dho_webapp.py`, `templates/refined_form.html` — 새 항목·수정 화면에서 HTML을 붙여넣어 칸 채우기, 원본과 함께 저장
+- `test_ssjoy_html.py`, `test_paste_item.py`, `CLAUDE.md` — 테스트와 테스트 목록
+- `plan-`, `checklist-`, `context-notes-paste-html.md`, `claude_logs/HTML-붙여넣기.md` — 작업 기록
+
+## 2026-12-24 | dd44785
+
+- `dho_webapp.py`, `templates/produce.html`, `templates/_produce_macros.html` — 변성연금 생산 페이지(`/transmutation/<id>/produce`), 재료를 변성연금으로 펼치기, 소피아 합계
+- `templates/produce_cart.html`, `static/produce_cart.js` — 생산 담기에 변성연금 담기, 검색, 저장, 공유(`t<id>`)
+- `templates/item.html`, `templates/category.html` — 변성연금 상세·목록과 획득 방법 표에 생산 버튼
+- `templates/api_docs.html` — `t<변성연금 id>` 안내
+- `test_transmutation_produce.py`, `dev/fake_data.py` — 테스트와 가상 변성연금
+- `plan-`, `checklist-`, `context-notes-transmutation-produce.md`, `claude_logs/변성연금-생산.md` — 작업 기록
+
+## 2026-12-24 | a527ec1
+
+- `dho_webapp.py` — 생산품 상세의 '획득 방법 — 레시피 생산' 표에 레시피별 생산 페이지로 가는 '생산' 칸 추가
+- `templates/category.html` — 레시피 목록에 '생산' 칸 추가
+- `test_produce_button.py`, `dev/fake_data.py` — 테스트와 가상 레시피
+- `claude_logs/레시피책-생산-버튼.md` — 작업 기록
+
+## 2026-12-23 | c33241a
+
+- `build_wikijs_pages.py` — 위키 문서의 사라진 원본 이미지를 웹앱의 필드 지도 그림으로 바꾸고 표식 정보 출처 추가
+- `dho_webapp.py`, `templates/_field_map_svg.html`, `templates/_field_map.html` — 깃발까지 그린 지도 한 장 주소(`/field-maps/<필드 번호>.svg`), 원본 이미지가 어느 필드 지도인지 찾기
+- `templates/item.html` — 퀘스트, 보물지도, 발견물 상세의 깨진 이미지도 필드 지도로 표시
+- `test_field_map_page.py` — 테스트
+- `plan-`, `checklist-`, `context-notes-field-maps.md`, `claude_logs/필드-지도.md` — 작업 기록
+
+## 2026-12-23 | 7ae56ff
+
+- `field_maps.json` — 필드 173곳의 지도 파일 이름, 땅 범위, 깃발 위치와 이름 연결표
+- `field_map.py`, `templates/_field_map.html` — 필드 지도에 깃발과 이름표를 그리고 아래에 표식 정보 출처(대항온인포) 표시
+- `dho_webapp.py`, `templates/item.html`, `templates/_quest_stops.html` — 필드 상세와 공략 정류지의 깨진 원본 이미지를 필드 지도로 교체, 지도 그림 경로 추가
+- `Dockerfile`, `docker-compose.yml`, `deploy.sh`, `.gitignore`, `.dockerignore` — 지도 그림 폴더(`field_maps/`)를 저장소와 이미지에서 빼고 볼륨으로 연결
+- `test_field_map.py`, `dev/fake_data.py`, `CLAUDE.md`, `README.md` — 테스트, 가상 필드, 안내
+- `plan-`, `checklist-`, `context-notes-field-maps.md`, `claude_logs/필드-지도.md` — 작업 기록
+
+## 2026-12-23 | d1af1e6
+
+- `templates/search.html` — 검색 결과 카테고리 필터를 기본 해제로 변경, 하나도 고르지 않으면 전체·고르면 해당 카테고리만 표시
+- `claude_logs/검색-결과-태그-토글.md` — 작업 기록
+
+## 2026-12-23 | 8a521ac
+
+- `static/plan_done.js`, `static/plan.js`, `static/plan_route.js`, `dho_webapp.py`, `completion.py` — 할 일 계획의 체크를 고른 캐릭터의 완료 기록과 연결(이미 완료한 퀘스트·발견물은 자동 체크)
+- `templates/plan.html`, `templates/plan_route.html` — 완료 기록 안내 문구와 스크립트
+- `test_plan_done.py`, `test_plan.py`, `test_completion.py`, `dev/fake_data.py`, `CLAUDE.md` — 테스트와 가상 발견물, 테스트 목록
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | 02fc3bc
+
+- `refined_edit.py` — 표 입력 오류의 행 번호를 헤더를 뺀 데이터 행으로 표시
+
+## 2026-12-23 | 02d13ef
+
+- `dho_webapp.py`, `templates/refined_form.html`, `refined_edit.py` — 새 항목 등록을 카테고리별 정제 칸으로 입력, 게임 ID 지정과 중복 확인
+- `static/table_input.js` — 등록 화면의 표를 칸별로 입력(행 추가·삭제, 엑셀 붙여넣기)
+- `test_item_new.py`, `dev/fake_data.py` — 등록 테스트와 가상 데이터
+- `plan-`, `checklist-`, `context-notes-new-item-form.md`, `claude_logs/새-항목-등록-화면.md` — 작업 기록
+
+## 2026-12-23 | 7cac0da
+
+- `static/plan_route.js`, `templates/plan_route.html`, `templates/_quest_stops.html`, `dho_webapp.py` — 할 일 계획 한눈에 보기의 행동마다 체크박스와 저장(모두 체크하면 단계 완료), 저장한 계획은 GET으로도 열기
+- `static/plan.js`, `templates/plan.html` — 한눈에 보기 체크 유지, 화면을 떠나기 전 저장, 뒤로 왔을 때 최신 체크 표시
+- `test_plan.py`, `dev/fake_data.py` — 한눈에 보기 테스트, 가상 도시와 이어지는 퀘스트
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | e235c99
+
+- `templates/plan.html`, `static/plan.js` — 할 일 계획에서 고른 캐릭터의 체크박스를 빼기(✕) 버튼으로 변경
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | bb25fee
+
+- `static/plan.js`, `templates/plan.html` — 할 일 계획 단계 체크박스를 하나로 합침(고른 캐릭터 모두 끝내야 완료, 체크하면 모두 완료)
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | c8d7b07
+
+- `static/plan.js`, `templates/plan.html`, `dho_webapp.py`, `test_plan.py` — 할 일 계획 단계마다 고른 캐릭터별 체크와 진행 수(계획에 저장, 저장 한도 10만 자)
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | a7f215c
+
+- `dho_webapp.py`, `templates/plan.html`, `static/plan.js`, `test_plan.py` — 공개 사이트 할 일 계획에서도 로그인한 본인에게 캐릭터 선택 표시
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | b51134c
+
+- `templates/plan.html`, `static/plan.js`, `static/style.css` — 할 일 계획 캐릭터 선택을 드롭다운으로 바꾸고 고른 캐릭터만 표시
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | 4ca09f0
+
+- `templates/plan.html`, `static/plan.js`, `dho_webapp.py` — 할 일 계획 진행 순서 위에 함께 진행할 캐릭터 체크박스 목록(계획에 저장, 남의 공개 계획·복사본에는 넘기지 않음)
+- `test_plan.py` — 캐릭터 목록·저장·숨김·복사 테스트
+- `context-notes-`, `checklist-todo-plan.md`, `claude_logs/할-일-계획.md` — 작업 기록
+
+## 2026-12-23 | c9f3751
+
+- `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 전용함 스킬 제한을 원본 '제외 선박' 칸 기준으로 수정(집중장전, 장갑열화탄, 증기기관)
+- `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
+
+## 2026-12-23 | aa9141c
+
+- `draft_ship_schema.py`, `test_ship_exclusive_cost.py` — 선박스킬 정제에 `전용함 조선 랭크`, `전용함 건조증` 추가(재적재 필요)
+- `templates/ship_build.html`, `dho_webapp.py` — 전용함 스킬 섹션에 조선 랭크와 건조증 장수 표시, 건조증은 결산 비용에 합산
+- `dev/fake_data.py`, `CLAUDE.md` — 가상 값과 DB 없는 테스트 목록 추가
+- `plan-`, `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
+
+## 2026-12-22 | c80c8e2
+
+- `templates/ship_build.html`, `dho_webapp.py` — 선박 빌드에 전용함 스킬 섹션 추가(하나 선택, 재료는 결산에 합산, 저장)
+- `static/ship_exclusive_skill.js`, `test_ship_exclusive_skill.py` — 선박 크기·추진 방식별 전용함 스킬 제한과 테스트
+- `dev/fake_data.py` — 전용함 스킬 확인용 가상 스킬과 재료
+- `CLAUDE.md` — DB 없는 테스트 목록에 `test_ship_exclusive_skill` 추가
+- `plan-`, `checklist-`, `context-notes-ship-exclusive-skill.md`, `claude_logs/전용함-스킬-조건.md` — 작업 기록
+
+## 2026-12-22 | 42f8c51
+
+- `claude_logs/전용함-스킬-조건.md` — 전용함 스킬의 선박별 장착 조건 조사 기록
+
+## 2026-12-22 | 5f8041b
+
+- `templates/base.html`, `static/public_theme.css` — 공개 화면 메뉴를 좁은 화면에서 다시 ☰ 버튼으로 접고, 펼치면 아이콘과 글자를 함께 표시
+- `context-notes-public-mobile.md`, `claude_logs/상단-메뉴-정리.md` — 결정과 작업 기록
+
+## 2026-12-22 | 737a4d0
+
+- `templates/base.html` — 공개 화면 메뉴에 아이콘 추가, 992px 미만에서는 접는 메뉴 버튼 대신 아이콘만 표시
+- `static/public_theme.css` — 메뉴의 선박 아이콘 모양 추가, 쓰지 않게 된 메뉴 버튼 규칙 삭제
+- `context-notes-public-mobile.md`, `claude_logs/상단-메뉴-정리.md` — 결정과 작업 기록
+
+## 2026-12-22 | 4362514
+
+- `static/public_theme.css`, `templates/ship_build.html` — 휴대폰에서 표가 있는 공개 화면이 옆으로 넘치던 문제 수정, 그레이드 선택칸을 한 줄에 하나씩
+- `static/public_theme.css` — 공개 화면의 버튼·배지·빨간 글자·흐린 링크를 읽히는 색으로 변경, 선박 빌드 증감 색 변수 추가
+- `templates/ship_build.html` — 증감 숫자 색을 변수로 변경(전체 기능 사이트는 그대로)
+
+## 2026-12-22 | 7f0ad03
+
+- `claude_logs/public-design-review.md` — 공개 페이지 디자인 검토 결과 기록(코드 변경 없음)
+
+## 2026-12-22 | ce26ccf
+
+- `dho_webapp.py` — 공개 비교 화면에서 선박 재질 선택이 사라지던 문제 수정(비교 값을 읽을 때는 공개 화면에서도 항목 링크를 모두 만든다)
+- `test_public.py` — 공개 비교의 재질 변경이 기존 화면과 같은지 테스트 추가
+- `context-notes-compare-material.md`, `claude_logs/비교-선박-재질-맞추기.md` — 원인과 결정 기록
+
+## 2026-12-22 | 4e8e48d
+
+- `checklist-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 병합 기록
+
+## 2026-12-22 | 3c54e85
+
+- `dev/setup_cloud.sh`, `dev/fake_data.py`, `dev/shot.js` — 클라우드 컨테이너에 가상 데이터 DB와 웹앱·챗봇 개발 환경을 갖추는 스크립트, 화면 캡처 스크립트 추가
+- `CLAUDE.md` — 테스트 절에 클라우드 개발 환경 안내 추가
+- `plan-cloud-dev.md`, `checklist-cloud-dev.md`, `context-notes-cloud-dev.md`, `claude_logs/cloud-dev.md` — 클라우드 개발 환경 작업 기록
+
+## 2026-12-22 | 1a4f64e
+
+- `static/public_theme.css` — 공개 화면의 검색 결과 레이어(비교·퀘스트·생산)가 투명하게 나와 아래 내용과 겹치던 것을 불투명 배경으로 수정
+- `claude_logs/public-theme.md` — 검색 결과 배경 작업 기록
+
 ## 2026-12-21 | 3ea2ab0
 
 - `test_refined_source.py` — 폼 파서가 name 없는 select(시세 계산기)를 건너뛰게 해 KeyError로 깨지던 테스트 6개 수정

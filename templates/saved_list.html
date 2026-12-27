@@ -50,7 +50,7 @@
           {% if kind == ship_kind %}
             저장한 선박 빌드가 없습니다. <a href="{{ url_for('ship_build_new') }}">새 빌드</a>를 만들어 저장하세요.
           {% elif kind == plan_kind %}
-            저장한 할 일 계획이 없습니다. <a href="{{ url_for('plan_new') }}">새 계획</a>을 만들어 저장하세요.
+            저장한 할 일 계획이 없습니다. <a href="{{ url_for('plan_new', new=1) }}">새 계획</a>을 만들어 저장하세요.
           {% else %}
             저장한 결과가 없습니다. 생산·비교·퀘스트 통합 공략·목표 공략 페이지 위쪽의 "새로 저장"으로 계산 결과를 저장하세요.
           {% endif %}

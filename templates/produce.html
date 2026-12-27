@@ -1,11 +1,12 @@
 {# 레시피 생산 계획 페이지 — 하위 재료 전개 트리, 구매 목록, 도시 방문 순서 #}
 {% extends "base.html" %}
-{% from "_produce_macros.html" import recalc_button, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
+{% from "_produce_macros.html" import recalc_button, sophia_line, tree_table, purchases_table, productions_table, route_section, books_list, end_city_selects %}
 {% block title %}{{ recipe.name }} 생산 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
-  <li class="breadcrumb-item"><a href="{{ url_for('category_list', category='recipe') }}">{{ category_label }}</a></li>
-  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category='recipe', item_id=recipe.item_id) }}">{{ recipe.name }}</a></li>
+  {% set linked = recipe.category == 'recipe' or not public %}{# 공개 페이지에는 변성연금 상세·목록이 없다 #}
+  <li class="breadcrumb-item">{% if linked %}<a href="{{ url_for('category_list', category=recipe.category) }}">{{ category_label }}</a>{% else %}{{ category_label }}{% endif %}</li>
+  <li class="breadcrumb-item">{{ item_anchor(recipe.category, recipe.ref_id, recipe.name) }}</li>
   <li class="breadcrumb-item active" aria-current="page">생산</li>
 {% endblock %}
 {% block content %}
@@ -13,7 +14,9 @@
     <div class="card mb-3">
       <div class="card-header d-flex align-items-center gap-2">
         <h1 class="h5 mb-0 flex-grow-1">{{ recipe.name }} 생산</h1>
-        <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category='recipe', item_id=recipe.item_id) }}">레시피</a>
+        {% if recipe.category == 'recipe' or not public %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('item_detail', category=recipe.category, item_id=recipe.ref_id) }}">{{ category_label }}</a>
+        {% endif %}
       </div>
       <div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -36,12 +39,13 @@
         {% endif %}
         <p class="small text-body-secondary mb-2">
           {% if recipe.skill %}{{ recipe.skill }} · {% endif %}
-          {% if recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳{% set eras = recipe.npcs | map(attribute='era') | reject('none') | unique | list %}{% if eras %}, 시대 {{ eras | join(' / ') }}{% endif %} — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
+          {% if recipe.category == 'transmutation' %}변성연금 {{ recipe.policy }}(어디서나){% if recipe.sophia %} · 1회 소피아 {{ '{:,}'.format(recipe.sophia) }}{% endif %}{% if recipe.base_kind %} · 기본소재({{ recipe.base_kind }})는 계산에 넣지 않음{% endif %}{% if recipe.can_fail %} · 실패할 수 있지만 모두 성공하는 것으로 계산{% endif %}{% elif recipe.npcs %}NPC 생산({{ recipe.npcs | map(attribute='npc') | reject('none') | unique | join(', ') }} {{ recipe.npcs | length }}곳{% set eras = recipe.npcs | map(attribute='era') | reject('none') | unique | list %}{% if eras %}, 시대 {{ eras | join(' / ') }}{% endif %} — 동선에 포함){% else %}레시피 책 생산(어디서나){% endif %} ·
           재료 중 생산할 수 있는 것은 "조달"에서 제작 레시피를 고르면 하위 재료까지 펼쳐집니다. 보유량을 적으면 부족분만 구매/제작하고, 체크를 해제하면 그 재료는 계산에서 빠집니다.
         </p>
 
         <h2 class="h6 mt-3 d-flex align-items-center gap-2">재료 {{ recalc_button() }}</h2>
         {{ tree_table(tree) }}
+        {{ sophia_line(sophia) }}
         {# 재료(보유량·체크·조달)나 슬롯을 바꾸면 재계산 때 fill=1로 제출해서 서버가 제작 횟수를 창고 최대값으로 채운다(슬롯 없으면 무시).
            제작 횟수를 직접 고쳤으면 그 값을 쓴다 #}
         <input type="hidden" id="produce-fill" name="fill" value="1" disabled>

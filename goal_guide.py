@@ -147,6 +147,8 @@ class Planner:
             n["note"] = rec.get("발견 방법 원문")
             n["options"] = [key_of(r["category"], r["item_id"]) for r in _refs(rec.get("발견 방법 출처"))
                             if r["category"] in ("quest", "treasureMap")]
+        elif cat == "city":  # 할 일 계획에 담은 도시 — 얻는 것이 아니라 가는 곳이라 획득처를 따라가지 않는다
+            n["kind"] = "도시"
         else:
             n["kind"] = _KIND_LABEL.get(cat, "아이템")
             opts = self._acq_options(key, rec.get("획득처") or [])

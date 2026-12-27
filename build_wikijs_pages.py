@@ -42,6 +42,7 @@ from psycopg.rows import dict_row
 # 정제 데이터 배치(refined_compare_parts)를 웹앱과 같이 쓰려고 import한다. import 때 웹앱이 자체 커넥션으로
 # CREATE TABLE IF NOT EXISTS를 돌리므로, 이 스크립트가 커넥션(트랜잭션)을 열기 전에 해야 서로 기다리지 않는다.
 import dho_webapp
+import field_map
 
 # Windows 콘솔 기본 코드페이지(cp949)는 em dash(—) 등 일부 문자를 인코딩 못 해서 print()가
 # UnicodeEncodeError로 죽는 문제가 있었음 — stdout/stderr를 UTF-8로 강제 전환해서 방지.
@@ -53,6 +54,8 @@ WIKIJS_URL = os.environ.get("WIKIJS_URL", "http://localhost:3001")
 WIKI_ADMIN_EMAIL = os.environ["WIKI_ADMIN_EMAIL"]
 WIKI_ADMIN_PASS = os.environ["WIKI_ADMIN_PASS"]
 GRAPHQL_ENDPOINT = f"{WIKIJS_URL}/graphql"
+# 위키를 보는 브라우저가 필드 지도 그림을 받아 올 웹앱 주소. 없으면 원본 이미지 주소를 그대로 쓴다.
+WEBAPP_PUBLIC_URL = os.environ.get("WEBAPP_PUBLIC_URL", "").rstrip("/")
 
 JWT_REFRESH_SECONDS = 20 * 60  # 토큰 만료(30분, server/setup.js 기본값)보다 여유 있게 재로그인
 # 33,496건 전체 백필 실측 결과, Wiki.js에 쌓인 페이지 수가 늘어날수록(검색 인덱싱/페이지트리
@@ -254,6 +257,7 @@ def raw_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list
             (category, item_id),
         )
     ]
+    dho_webapp.attach_image_fields(db, attrs)
     tables = [
         {"label": r["label"], "headers": json.loads(r["headers_json"]), "rows": json.loads(r["rows_json"])}
         for r in db.execute(
@@ -263,6 +267,20 @@ def raw_parts(db: psycopg.Connection, category: str, item_id: int) -> tuple[list
         )
     ]
     return attrs, tables
+
+
+def image_lines(images: list[dict]) -> list[str]:
+    """속성 아래에 넣을 이미지 줄 — 필드 지도로 그릴 수 있으면 웹앱의 지도 그림과 표식 정보 출처, 아니면 원본 이미지."""
+    lines, credit = [], False
+    for img in images:
+        fm = field_map.field_map("field", img["field_id"]) if WEBAPP_PUBLIC_URL and img.get("field_id") else None
+        if fm:
+            lines.append(f"  ![{fm['name']} 지도]({WEBAPP_PUBLIC_URL}/field-maps/{img['field_id']}.svg)")
+            credit = credit or bool(fm["flags"])
+        else:
+            caption = f" \"{img['caption']}\"" if img.get("caption") else ""
+            lines.append(f"  ![{img.get('alt', '')}]({img['src']}{caption})")
+    return lines + (["  표식 정보 참조: [대항온인포](https://dhoinfo.com)"] if credit else [])
 
 
 def build_markdown(db: psycopg.Connection, category: str, item_id: int, name: str, description: str | None) -> str:
@@ -278,9 +296,7 @@ def build_markdown(db: psycopg.Connection, category: str, item_id: int, name: st
         for row in attrs:
             text = render_text_with_links(row["text"], row.get("links") or [])
             attr_lines.append(f"- **{row['label']}**: {text}")
-            for img in row.get("images") or []:
-                caption = f" \"{img['caption']}\"" if img.get("caption") else ""
-                attr_lines.append(f"  ![{img.get('alt', '')}]({img['src']}{caption})")
+            attr_lines += image_lines(row.get("images") or [])
         parts.append("\n".join(attr_lines))
 
     label_counts: dict[str, int] = {}

@@ -7,7 +7,7 @@ on:
       service:
         description: 배포할 서비스
         type: choice
-        options: [webapp, chat, sync]
+        options: [webapp, chat]
         required: true
 
 permissions:

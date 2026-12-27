@@ -21,7 +21,7 @@
       <div class="card-body">
         <div class="d-flex flex-wrap gap-2">
           {% for g in results.groups %}
-            <input type="checkbox" class="btn-check" id="search-toggle-{{ loop.index }}" checked
+            <input type="checkbox" class="btn-check" id="search-toggle-{{ loop.index }}"
                    data-search-toggle data-target="search-group-{{ loop.index }}">
             <label class="btn btn-sm btn-outline-primary" for="search-toggle-{{ loop.index }}">{{ g.category_label }} <span class="opacity-75">{{ g.count }}</span></label>
           {% endfor %}
@@ -48,8 +48,10 @@
       (function () {
         var toggles = document.querySelectorAll('[data-search-toggle]');
         function apply() {
+          // 하나도 고르지 않으면 전체를 보여 준다.
+          var showAll = !Array.from(toggles).some(function (t) { return t.checked; });
           toggles.forEach(function (t) {
-            document.getElementById(t.dataset.target).hidden = !t.checked;
+            document.getElementById(t.dataset.target).hidden = !showAll && !t.checked;
           });
         }
         toggles.forEach(function (t) { t.addEventListener('change', apply); });

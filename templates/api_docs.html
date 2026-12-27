@@ -85,7 +85,7 @@
     <tbody>
       <tr><td><code>count</code></td><td>제작 횟수, 기본 1</td></tr>
       <tr><td><code>start</code> / <code>end</code></td><td>출발·도착 도시 이름(선택, 없으면 자동). 선택지는 응답의 <code>start_options</code></td></tr>
-      <tr><td><code>src_&lt;재료 키&gt;</code></td><td>재료 조달 방법: <code>buy</code>, 레시피 id(그 레시피로 제작), <code>&lt;레시피 id&gt;b</code>(레시피 책으로 제작). 재료 키는 트리 노드의 <code>key</code>(예: <code>tradeGoods_123</code>)</td></tr>
+      <tr><td><code>src_&lt;재료 키&gt;</code></td><td>재료 조달 방법: <code>buy</code>, 레시피 id(그 레시피로 제작), <code>&lt;레시피 id&gt;b</code>(레시피 책으로 제작), <code>t&lt;변성연금 id&gt;</code>(변성연금). 재료 키는 트리 노드의 <code>key</code>(예: <code>tradeGoods_123</code>)</td></tr>
       <tr><td><code>skip</code></td><td>이미 가진 재료(트리 노드의 <code>skip_key</code>), 여러 번 줄 수 있음</td></tr>
       <tr><td><code>have_&lt;재료 키&gt;</code></td><td>재료 보유량</td></tr>
       <tr><td><code>slot1</code>~<code>slot4</code></td><td>창고 슬롯 용량. <code>fill=1</code>이면 들어가는 최대 제작 횟수로 계산</td></tr>
@@ -99,7 +99,7 @@
   <table class="table table-sm">
     <thead><tr><th>파라미터</th><th>설명</th></tr></thead>
     <tbody>
-      <tr><td><code>items</code></td><td>레시피 id 쉼표로(순서대로 보유량을 차감)</td></tr>
+      <tr><td><code>items</code></td><td>레시피 id 쉼표로(순서대로 보유량을 차감). 변성연금은 <code>t&lt;변성연금 id&gt;</code></td></tr>
       <tr><td><code>count_&lt;레시피 id&gt;</code></td><td>레시피별 제작 횟수, 기본 1</td></tr>
       <tr><td>그 외</td><td>레시피 생산과 같음(조달·제외·보유량은 레시피끼리 공유)</td></tr>
     </tbody>

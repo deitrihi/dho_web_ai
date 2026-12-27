@@ -26,7 +26,7 @@
           {% if current_user %}
             <button type="button" class="btn btn-sm btn-primary" data-plan-save>저장</button>
           {% elif login_enabled %}
-            <a class="btn btn-sm btn-primary" href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인하고 저장</a>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('login', next=request.path) }}">로그인하고 저장</a>
           {% endif %}
         {% endif %}
       {% endif %}
@@ -53,8 +53,8 @@
       <div class="row g-3">
         <div class="col-lg-6">
           <form class="d-flex gap-2" role="search" data-plan-search>
-            <label class="visually-hidden" for="plan-q">퀘스트·발견물·아이템 이름</label>
-            <input type="search" class="form-control" id="plan-q" name="q" placeholder="퀘스트·발견물·아이템 이름" autocomplete="off">
+            <label class="visually-hidden" for="plan-q">퀘스트·발견물·아이템·도시 이름</label>
+            <input type="search" class="form-control" id="plan-q" name="q" placeholder="퀘스트·발견물·아이템·도시 이름" autocomplete="off">
             <button type="submit" class="btn btn-primary text-nowrap">찾기</button>
           </form>
           <ul class="list-group list-group-flush small mt-2" data-plan-results aria-live="polite"></ul>
@@ -75,6 +75,7 @@
         </table>
       </div>
       <p class="small text-body-secondary mb-0 mt-2">담은 순서대로 그 목표에 필요한 선행을 바로 앞에 놓습니다. 여러 목표에 겹치는 단계는 한 번만 나옵니다.
+        도시를 담으면 진행 순서의 그 도시 아래에 할 일을 체크박스로 적을 수 있습니다.
         수량은 넣은 수량에 계획 속 퀘스트의 준비 아이템 수량을 더한 값입니다.
         목표를 ▲▼로 옮기면 진행 순서도 목표별로 다시 묶입니다.</p>
     </div>
@@ -126,9 +127,45 @@
         <button type="submit" class="btn btn-sm btn-primary" name="view" value="map">지도 보기</button>
       </form>
     </div>
+    {% if characters is not none %}
+      {# 함께 진행할 캐릭터 — 고른 캐릭터 id를 계획과 같이 저장한다(plan.js) #}
+      {% macro character_label(c) %}{{ c['server'] }} · {{ c['name'] }} <span class="small text-body-secondary">({{ c['account_name'] }})</span>{% endmacro %}
+      <div class="px-3 py-2 border-bottom" role="group" aria-labelledby="plan-characters-title" data-plan-characters>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h3 class="h6 mb-0" id="plan-characters-title">함께 진행할 캐릭터 <span class="small fw-normal text-body-secondary" data-plan-character-count></span></h3>
+          {% if characters %}
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown"
+                      data-bs-auto-close="outside" aria-expanded="false" data-plan-character-toggle>캐릭터 선택</button>
+              <div class="dropdown-menu px-3 text-nowrap plan-character-menu" data-plan-character-menu>
+                {% for c in characters %}
+                  <div class="form-check my-1">
+                    <input class="form-check-input" type="checkbox" id="plan-character-{{ c['id'] }}" value="{{ c['id'] }}" autocomplete="off">
+                    <label class="form-check-label" for="plan-character-{{ c['id'] }}">{{ character_label(c) }}</label>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+        {% if characters %}
+          <p class="small text-body-secondary mb-0">단계를 체크하면 고른 캐릭터의 퀘스트·발견물 완료 기록에도 남고, 이미 완료한 것은 체크되어 나옵니다.</p>
+          {# 고른 캐릭터만 보인다 — ✕를 누르면 선택에서 빠진다 #}
+          <ul class="list-unstyled d-flex flex-wrap column-gap-4 row-gap-1 mt-1 mb-0" data-plan-character-picked>
+            {% for c in characters %}
+              <li hidden>{{ character_label(c) }}
+                <span class="small fw-semibold" data-plan-character-progress="{{ c['id'] }}"></span>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 ms-1" aria-label="{{ c['name'] }} 빼기">✕</button></li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="small mb-0">등록한 캐릭터가 없습니다.{% if not public_mode() %} <a href="{{ url_for('settings_account') }}">설정 &gt; 계정 관리</a>에서 캐릭터를 추가하세요.{% endif %}</p>
+        {% endif %}
+      </div>
+    {% endif %}
     <p class="alert alert-warning small m-2 py-2" data-plan-blocked hidden></p>
     <ol class="list-group list-group-flush plan-steps" data-plan-steps></ol>
-    <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템을 찾아 담거나 할 일을 직접 쓰세요.</p>
+    <p class="card-body text-body-secondary small mb-0" data-plan-empty>아직 담은 것이 없습니다. 위에서 퀘스트·발견물·아이템·도시를 찾아 담거나 할 일을 직접 쓰세요.</p>
   </div>
   <div class="visually-hidden" aria-live="polite" data-plan-live></div>
 
@@ -154,7 +191,9 @@
     "data": plan['data'] if plan else None,
     "steps": initial_steps,
     "targets_max": targets_max,
-    "urls": {"compute": url_for('plan_compute'), "search": url_for('plan_search'), "save": url_for('plan_save')},
+    "urls": {"compute": url_for('plan_compute'), "search": url_for('plan_search'), "save": url_for('plan_save'),
+             "records": url_for('plan_record_save')},
   } | tojson }}</script>
+  <script src="{{ url_for('static', filename='plan_done.js') }}" defer></script>
   <script src="{{ url_for('static', filename='plan.js') }}" defer></script>
 {% endblock %}

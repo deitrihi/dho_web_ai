@@ -158,9 +158,9 @@ class PublicPageTest(unittest.TestCase):
         c = self.client()
         self.assertEqual(c.get("/auth/check", base_url=BASE).status_code, 401)  # chat이 묻는 경로
         self.assertNotEqual(c.options("/wiki/refine", base_url=BASE).status_code, 302)  # Wiki.js CORS 사전 요청
-        r = c.post("/import", data={"url": "not-a-link"}, base_url=BASE,
+        r = c.post("/ship/new?raw=1", data={}, base_url=BASE,
                    headers={"Authorization": "Bearer test-admin-token"})
-        self.assertEqual(r.status_code, 200)  # sync 서비스
+        self.assertEqual(r.status_code, 400)  # ADMIN_TOKEN 요청은 통과 → 이름이 비어 거절
 
     def test_viewer_saves_from_public_page(self):
         c = self.client(self.viewer)
@@ -224,6 +224,26 @@ class PublicPageTest(unittest.TestCase):
         r = c.put("/public/me/state/dho-compare", json={"value": ["ship:1"], "ts": 5}, base_url=BASE)
         self.assertEqual(r.status_code, 204)
         self.assertIn('data-url="/public/me/state/__KEY__"', c.get("/public/", base_url=BASE).get_data(as_text=True))
+
+
+class PublicCompareMaterialTest(unittest.TestCase):
+    """공개 비교는 상세 링크를 글자로만 보이지만, 선박 재질 변경은 기존 화면과 똑같이 된다."""
+
+    def test_public_compare_material(self):
+        ship, original = q('SELECT item_id, "기본 재질" FROM refined.ship WHERE "기본 재질" IS NOT NULL ORDER BY item_id LIMIT 1')[0]
+        other = q('SELECT item_id FROM refined."shipBaseMaterial" WHERE item_id <> %s ORDER BY item_id LIMIT 1', (original,))[0][0]
+        query = f"items=ship:{ship}&materials={ship}:{other}"
+        with dho_webapp.app.test_request_context(f"/compare?{query}", base_url=BASE):
+            full = dho_webapp.compare_data()
+        with dho_webapp.app.test_request_context(f"/public/compare?{query}", base_url=BASE):
+            public = dho_webapp.compare_data()
+            self.assertTrue(dho_webapp.public_mode())  # 비교 값을 읽은 뒤에는 다시 공개 화면
+        self.assertEqual(public["items"][0]["material"], {"original": original, "selected": other})
+        self.assertEqual(public["items"], full["items"])
+        html = dho_webapp.app.test_client().get(f"/public/compare?{query}", base_url=BASE).get_data(as_text=True)
+        self.assertIn(f'data-compare-material="{ship}"', html)
+        leaks = {h for h in LINK_RE.findall(html) if not h.startswith(("/public", "/static", "/login", "/logout"))}
+        self.assertEqual(leaks, set())
 
 
 class ShareTest(unittest.TestCase):

@@ -5,13 +5,14 @@ PostgreSQL(구조화 데이터가 이관된 서빙 DB)에 담긴 데이터를 �
 
 범위: 카테고리 목록 -> 카테고리별 항목 목록 -> 항목 상세(속성 + 표) 3단 구조.
 items_core/raw_attrs/raw_tables는 원본 페이지를 1:1로 그대로 옮겨온 것이라
-(scrape_hidden_tabs.py로 보강된 숨은 탭 데이터까지 포함) 이 세 테이블만으로
+(탭 뒤에 숨은 데이터까지 포함) 이 세 테이블만으로
 원본과 동일한 정보를 보여줄 수 있다. 디자인은 원본 CSS를 따라하지 않고 간결하게 새로 작성.
 
 사용법
 ------
     python dho_webapp.py                # http://localhost:5050 에서 실행 (DATABASE_URL 필요)
 """
+import base64
 import hashlib
 import html as html_lib
 import json
@@ -22,7 +23,6 @@ import secrets
 import subprocess
 import sys
 import threading
-import time
 from array import array
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -32,26 +32,24 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import psycopg
-import requests
 from psycopg import sql as pgsql
 from psycopg.types.json import Jsonb
 from psycopg.rows import dict_row
 from authlib.integrations.flask_client import OAuth
-from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, session
+from flask import Blueprint, Flask, g, has_request_context, render_template, request, abort, url_for, redirect, make_response, send_from_directory, session
 from markupsafe import Markup, escape
-from playwright.sync_api import sync_playwright
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-import build_structured_db
 import completion
+import field_map
 import refined_db
 import refined_edit
 import refined_index
 from quest_route import parse_route as parse_quest_route, place_index as quest_place_index
-import scrape_hidden_tabs
 import ship_material_order
 import ship_list_filter
+import ssjoy_html
 import job_list_filter
 import list_filter
 import wiki_comments
@@ -64,9 +62,6 @@ from compare import (
 from produce_cargo import collect_craft_steps, is_goods, simulate_cargo, split_by_caps
 
 _NUMERIC_RE = re.compile(r"^-?[\d,]+$")
-ORIGIN_BASE_URL = "https://dho-archive.vercel.app"
-ORIGIN_DETAIL_URL_RE = re.compile(r"/db/([a-zA-Z]+)/(\d+)")
-ORIGIN_USER_AGENT = "Mozilla/5.0 (compatible; dho-local-archiver/0.1; personal research use)"
 
 
 def _q(identifier: str) -> str:
@@ -76,9 +71,8 @@ def _q(identifier: str) -> str:
 DATABASE_URL = os.environ["DATABASE_URL"]
 PER_PAGE = 100
 
-# /admin/run-full-pipeline 인증용 고정 토큰 (sync_apply.py가 배치 반영 후 임베딩/Wiki.js를
-# 일괄 트리거할 때 씀). 미설정 시 해당 엔드포인트는 항상 403 — 관리 기능이라 기본값을
-# 안 두고 배포 환경에서 명시적으로 넣어야만 켜지게 함.
+# sell_price_app 같은 자동화 도구의 인증용 고정 토큰. 미설정 시 토큰 요청은 항상 거부된다 —
+# 기본값을 안 두고 배포 환경에서 명시적으로 넣어야만 켜지게 함.
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN")
 
 # search_group_order: 검색 결과 카테고리를 묶는 대분류(모험/아이템/선박/...) 표시 순서를
@@ -107,6 +101,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     # 기동 시점에 idempotent하게 추가한다(재크롤링으로 items_core가 통째로 재생성돼도 다음
     # webapp 기동 때 다시 붙는다). 목록 기본 정렬(최근 등록/수정순)에 쓴다.
     _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ")
+    # 크롤링 원본을 직접 고친(?raw=1) 시각. 정제 데이터가 옛 값인지는 이 시각으로만 본다 — 정제 수정은 바로 반영된다.
+    _init_conn.execute("ALTER TABLE items_core ADD COLUMN IF NOT EXISTS raw_updated_at TIMESTAMPTZ")
     # /settings에서 바꾸는 단일 값 설정(예: 생산 동선 정박 페널티). 위 정렬 테이블과 같은 이유로 앱 전용.
     _init_conn.execute("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     # Google 로그인 사용자. google_sub(Google 계정 고유 ID)로 식별하고, 이메일은 로그인할
@@ -277,19 +273,19 @@ DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
 # 외부 공개 페이지(/public, plan-public-page.md)에서 같은 기능의 /public 주소로 바꿔 줄 엔드포인트.
 # item_detail·category_list는 레시피만 공개한다.
 PUBLIC_MIRRORED = {
-    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "category_list", "item_detail", "quest_combo",
+    "index", "compare_page", "compare_search", "produce_cart", "recipe_produce", "transmutation_produce", "category_list", "item_detail", "quest_combo",
     "goal_guide_page", "goal_route_page",
     "me_state", "saved_list", "saved_create", "saved_view", "saved_add_version", "saved_recompute",
     "saved_rename", "saved_delete", "saved_route_done",
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
-    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search",
+    "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search", "plan_record_save",
 }
 
 
 def public_mode() -> bool:
     """지금 요청이 외부 공개 페이지(Blueprint public)인지."""
-    return has_request_context() and request.blueprint == "public"
+    return has_request_context() and request.blueprint == "public" and not g.get("full_links")
 
 
 class DhoFlask(Flask):
@@ -349,6 +345,7 @@ def item_link(category: str, item_id: int, label) -> Markup:
 
 
 app.jinja_env.globals["item_anchor"] = item_link
+app.jinja_env.globals["field_map"] = field_map.field_map
 app.jinja_env.globals["public_mode"] = public_mode  # import한 매크로(_produce_macros.html)는 템플릿 컨텍스트를 못 본다
 
 
@@ -459,18 +456,12 @@ PIPELINE_LOCK_KEY = 0x44484F31
 # 저장 요청마다 스레드를 새로 만들어 즉시 advisory lock을 기다리게 했더니(이전 구현),
 # 저장이 짧은 시간에 몰릴 때(예: 백필 배치) 대기 중인 스레드마다 Postgres 커넥션을
 # 하나씩 붙든 채 쌓여서 max_connections를 넘겨 사이트 전체가 500 에러를 내는 사고가
-# 실제로 났다(2026-08-20, /import 배치 백필 중 확인). 이제는 카테고리만 큐에 넣고
+# 실제로 났다(2026-08-20, 배치 백필 중 확인). 이제는 카테고리만 큐에 넣고
 # (커넥션 소비 없음) 프로세스당 전용 워커 스레드 하나만 실제로 커넥션을 열어 순서대로
 # 처리한다 — 동시에 대기하는 커넥션이 최대 gunicorn 워커 수(현재 2)로 묶인다.
 _pipeline_queue: "queue.Queue[tuple[str, bool]]" = queue.Queue()
 _pipeline_worker_lock = threading.Lock()
 _pipeline_worker_started = False
-
-# run_finalize_pipeline_async()가 큐에 넣는 카테고리 자리의 sentinel — 카테고리 스코프
-# 8단계는 건너뛰고 임베딩/Wiki.js 3단계만 한 번 실행한다(sync_apply.py가 light_pipeline
-# 배치 끝에 /admin/run-full-pipeline로 트리거하는 용도, backfill_hidden_tabs.py가
-# 안내만 출력하고 사람이 수동 실행하던 걸 대체함).
-FINALIZE_SENTINEL = "__finalize__"
 
 
 def _pipeline_worker() -> None:
@@ -480,40 +471,29 @@ def _pipeline_worker() -> None:
         try:
             lock_conn = psycopg.connect(DATABASE_URL, autocommit=True)
             lock_conn.execute("SELECT pg_advisory_lock(%s)", (PIPELINE_LOCK_KEY,)).fetchone()
-            if category == FINALIZE_SENTINEL:
-                # 임베딩/build_wikijs_pages(--all)/build_wiki_chunks는 전부 자체적으로
-                # 증분(해시/텍스트 비교로 변경분만 처리)이라 --all로 돌려도 안전하다.
-                steps: list[tuple[str, list[str] | None, int]] = [
+            steps: list[tuple[str, list[str] | None, int]] = [
+                ("build_backlinks.py", None, 120),
+                ("build_acquisition.py", None, 120),
+                ("materialize_generic.py", None, 120),
+                ("materialize_cannon.py", None, 120),
+                ("materialize_recipe.py", None, 120),
+                ("materialize_consumable.py", None, 120),
+                ("materialize_tarotcard.py", None, 120),
+                ("build_search_index.py", None, 120),
+            ]
+            # 정제 데이터(웹앱 화면의 원본) = 크롤링 원본에서 만든 값 + 사용자 수정 덮어쓰기 — 원본이 바뀌면 다시 만든다
+            # (plan-refined-source.md). 정제 스크립트가 없는 배포본(NAS 이미지)에서는 건너뛴다.
+            if (PROJECT_ROOT / "build_refined_all.py").exists():
+                steps.append(("build_refined_all.py", None, 600))
+            if full:
+                # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
+                # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 필요 없는
+                # 저장에서는 full=False로 건너뛴다.
+                steps += [
                     ("build_embeddings.py", None, 600),
-                    ("build_wikijs_pages.py", ["--all"], 1800),
-                    ("build_wiki_chunks.py", None, 1800),
+                    ("build_wikijs_pages.py", ["--categories", category], 600),
+                    ("build_wiki_chunks.py", None, 600),
                 ]
-            else:
-                steps = [
-                    ("build_backlinks.py", None, 120),
-                    ("build_acquisition.py", None, 120),
-                    ("materialize_generic.py", None, 120),
-                    ("materialize_cannon.py", None, 120),
-                    ("materialize_recipe.py", None, 120),
-                    ("materialize_consumable.py", None, 120),
-                    ("materialize_tarotcard.py", None, 120),
-                    ("build_search_index.py", None, 120),
-                ]
-                # 정제 데이터(웹앱 화면의 원본) = 크롤링 원본에서 만든 값 + 사용자 수정 덮어쓰기 — 원본이 바뀌면 다시 만든다
-                # (plan-refined-source.md). 정제 스크립트가 없는 배포본(NAS 이미지)에서는 건너뛴다.
-                if (PROJECT_ROOT / "build_refined_all.py").exists():
-                    steps.append(("build_refined_all.py", None, 600))
-                if full:
-                    # 임베딩/Wiki.js는 카테고리 전체 스캔(build_wikijs_pages)이나 위키 페이지
-                    # 전체 해시 비교(build_wiki_chunks)가 들어가서 훨씬 느리다 — 배치로 여러
-                    # 항목을 연달아 저장할 때(예: /import 백필) 매번 돌리면 큐가 며칠치로
-                    # 밀릴 수 있어, 그런 경우엔 light_pipeline로 이 3개를 건너뛰고 배치가
-                    # 끝난 뒤 한 번만 수동으로 돌리는 걸 권장한다.
-                    steps += [
-                        ("build_embeddings.py", None, 600),
-                        ("build_wikijs_pages.py", ["--categories", category], 600),
-                        ("build_wiki_chunks.py", None, 600),
-                    ]
             for script, args, timeout in steps:
                 err = _run_pipeline_step(script, args, timeout)
                 if err:
@@ -564,17 +544,6 @@ def run_pipeline_async(category: str, full: bool = True) -> None:
             threading.Thread(target=_pipeline_worker, daemon=True).start()
             _pipeline_worker_started = True
     _pipeline_queue.put((category, full))
-
-
-def run_finalize_pipeline_async() -> None:
-    """카테고리 스코프 8단계 없이 임베딩/Wiki.js 3단계만 큐에 넣는다. `full` 값은
-    FINALIZE_SENTINEL 분기에서 안 쓰이므로 의미 없음(True로 고정)."""
-    global _pipeline_worker_started
-    with _pipeline_worker_lock:
-        if not _pipeline_worker_started:
-            threading.Thread(target=_pipeline_worker, daemon=True).start()
-            _pipeline_worker_started = True
-    _pipeline_queue.put((FINALIZE_SENTINEL, True))
 
 
 NEW_ITEM_ID_BASE = 900_000_000  # 나중에 원본 사이트를 재크롤링해도 item_id가 안 겹치도록
@@ -633,13 +602,19 @@ def _save_item(
     tables: list[dict],
 ) -> None:
     db.execute(
-        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
-        "VALUES (%s, %s, %s, %s, %s, NULL, NOW()) "
+        "INSERT INTO items_core (category, item_id, name, title, description, url, updated_at, raw_updated_at) "
+        "VALUES (%s, %s, %s, %s, %s, NULL, NOW(), NOW()) "
         "ON CONFLICT (category, item_id) DO UPDATE SET "
         "name=excluded.name, title=excluded.title, description=excluded.description, "
-        "updated_at=excluded.updated_at",
+        "updated_at=excluded.updated_at, raw_updated_at=excluded.raw_updated_at",
         (category, item_id, name, title, description),
     )
+    _write_raw(db, category, item_id, attrs, tables)
+    db.commit()
+
+
+def _write_raw(db: psycopg.Connection, category: str, item_id: int, attrs: list[dict], tables: list[dict]) -> None:
+    """항목의 원본 속성·표를 통째로 바꾼다. 커밋은 호출하는 쪽에서."""
     db.execute("DELETE FROM raw_attrs WHERE category = %s AND item_id = %s", (category, item_id))
     db.execute("DELETE FROM raw_tables WHERE category = %s AND item_id = %s", (category, item_id))
     for attr in attrs:
@@ -669,7 +644,6 @@ def _save_item(
                 table["position"],
             ),
         )
-    db.commit()
 
 
 def get_category_label(db: psycopg.Connection, slug: str) -> str:
@@ -738,7 +712,7 @@ def _has_admin_token() -> bool:
 
 
 def allowed_required(view):
-    """허용 이메일 사용자만 통과. sync 서비스처럼 ADMIN_TOKEN을 보낸 요청도 통과.
+    """허용 이메일 사용자만 통과. ADMIN_TOKEN을 보낸 요청도 통과.
     비로그인 GET은 로그인으로 보내고, 그 외(POST, 비허용 계정)는 403."""
     @wraps(view)
     def wrapper(*args, **kwargs):
@@ -753,6 +727,7 @@ def allowed_required(view):
 # /public 밖에서 허용 계정이 아니어도 열리는 엔드포인트(plan-public-page.md).
 GATE_EXEMPT = {
     "static", "login", "auth_callback", "logout",
+    "field_map_image", "field_map_svg",  # 필드 지도 그림 — 공개 페이지의 퀘스트·목표 공략과 위키 문서에도 나온다
     "auth_check",  # chat/proxy.ts가 허용 여부를 묻는다
     "wiki_refine_route",  # Wiki.js 도메인에서 Wiki.js JWT로 호출 — 라우트 안에서 자체 인증
     "link_resolver",  # Wiki.js 문서 안 `/link/이름` 링크 → 위키 문서 리다이렉트
@@ -1098,9 +1073,10 @@ def ship_build_delete(build_id):
 
 # ---- 할 일 계획(plan-todo-plan.md) ----
 # 퀘스트·발견물·아이템을 담으면 목표 공략 계산기로 선행부터 한 순서로 늘어놓고, 직접 쓴 할 일을 더해 체크하며 진행한다.
-# 체크는 계획마다 따로(목표 공략·캐릭터 기록과 나누지 않는다). 선박 빌드처럼 저장·공개·복사.
+# 체크는 계획마다 따로 두되, 캐릭터를 고르면 퀘스트·발견물 등은 캐릭터 완료 기록을 같이 쓴다(static/plan_done.js). 선박 빌드처럼 저장·공개·복사.
 PLAN_TARGETS_MAX = 30
-PLAN_DATA_MAX = 30_000  # 저장하는 입력 JSON 글자 수 한도
+PLAN_DATA_MAX = 100_000  # 저장하는 입력 JSON 글자 수 한도
+PLAN_RECORD_STEPS_MAX = 2000
 PLANS_PER_PAGE = 20
 PLAN_DEFAULT_TITLE = "할 일 계획"
 
@@ -1126,15 +1102,27 @@ def plan_picks(raw) -> dict[str, str]:
     return {k: v for k, v in list(raw.items())[:200] if isinstance(k, str) and isinstance(v, str)}
 
 
+def plan_todos(raw) -> dict[str, list[dict]]:
+    """도시 단계에 적은 할 일 {도시 키: [{id, text}]} → {도시 키: [{key: 't:id', name}]}."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: [{"key": f"t:{t['id']}", "name": t["text"]} for t in v
+                if isinstance(t, dict) and isinstance(t.get("id"), str) and isinstance(t.get("text"), str)]
+            for k, v in raw.items() if isinstance(v, list)}
+
+
 def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
     """담은 목표 → 화면이 그릴 단계 목록(JSON). 수량은 준비 수량(prep)만 — 목표 수량은 브라우저가 더한다."""
     db = get_db()
     out = goal_guide.Planner(goal_fetcher(db), picks, goal_rewarders(db)).plan_many(targets)
     labels = goal_steps_decorate(db, out["steps"])
     public = public_mode()
+    user = current_user()
+    recordable, records = plan_records(db, user["id"] if user else None, [s["key"] for s in out["steps"]])
     steps = []
     for s in out["steps"]:
         steps.append({
+            "record": s["key"] in recordable,
             **{k: s[k] for k in ("key", "category", "item_id", "name", "kind", "url", "target", "prep", "deps",
                                  "dep_names", "conds", "note", "missing", "chosen")},
             "skills": [{k: sk[k] for k in ("skill", "name", "level", "url")} for sk in s["skills"]],
@@ -1149,7 +1137,89 @@ def plan_compute_data(targets: list[dict], picks: dict[str, str]) -> dict:
             "guide_url": (url_for("quest_combo", items=s["item_id"]) if public else url_for("quest_route", item_id=s["item_id"]))
             if s["category"] == "quest" and not s["missing"] else None,
         })
-    return {"steps": steps, "truncated": out["truncated"]}
+    return {"steps": steps, "truncated": out["truncated"], "records": records}
+
+
+def plan_records(db: psycopg.Connection, user_id: int | None, keys: list[str]) -> tuple[set[str], dict[int, dict[str, list]]]:
+    """할 일 계획 단계의 캐릭터 완료 기록(character_completions, 퀘스트 → 발견물 같은 연결 완료 포함).
+    → (완료 기록을 남길 수 있는 단계 키, {캐릭터 id: {완료한 단계 키: 함께 완료로 만든 출처 [[키, 이름], …]}})"""
+    items = {k: p for k in keys if (p := goal_guide.parse_key(k)) and p[0] in completion.CATEGORIES}
+    chars = [c["id"] for c in user_characters(db, user_id)] if user_id and items else []
+    if not chars:
+        return set(), {}
+    exists = {(r["category"], r["item_id"]) for r in db.execute(
+        "SELECT category, item_id FROM items_core WHERE category = ANY(%s) AND item_id = ANY(%s)",
+        (list({c for c, _ in items.values()}), [i for _, i in items.values()]))}
+    items = {k: p for k, p in items.items() if p in exists and completion_eligible(db, *p)}
+    srcs = {k: completion.sources(lambda c, i: completion_parents(db, c, i), p) for k, p in items.items()}
+    parts = {k: [("legacy", r["item_id"]) for r in db.execute(
+        'SELECT item_id FROM refined.legacy WHERE "테마" = %s', (p[1],))] for k, p in items.items() if p[0] == "legacyTheme"}
+    wanted = {*items.values(), *(s for v in srcs.values() for s in v), *(s for v in parts.values() for s in v)}
+    done = {c: set() for c in chars}
+    for r in db.execute("SELECT character_id, category, item_id FROM character_completions "
+                        "WHERE character_id = ANY(%s) AND item_id = ANY(%s)", (chars, list({i for _, i in wanted}))):
+        done[r["character_id"]].add((r["category"], r["item_id"]))
+    used = {s for v in srcs.values() for s in v if any(s in d for d in done.values())}
+    names = {(r["category"], r["item_id"]): r["name"] for r in db.execute(
+        "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE item_id = ANY(%s)",
+        ([i for _, i in used],))} if used else {}
+    records: dict[int, dict[str, list]] = {c: {} for c in chars}
+    for c in chars:
+        for k, p in items.items():
+            st = completion.status(p, done[c], srcs[k], parts.get(k, []))
+            if st["done"]:
+                via = [[goal_guide.key_of(*s), names.get(s, goal_guide.key_of(*s))] for s in st["via"]]
+                records[c][k] = via + ([["parts", "이 테마의 레거시 전부"]] if st["parts_done"] else [])
+    return set(items), records
+
+
+def plan_done_keys(data: dict, steps: list[dict], records: dict[int, dict[str, list]]) -> set[str]:
+    """지금 완료한 단계 — 캐릭터를 골랐으면 고른 캐릭터가 모두 끝낸 것(plan_done.js isDone과 같게)."""
+    chars = [c for c in data.get("characters") or [] if c in records]
+    if not chars:
+        return {k for k in data.get("done") or [] if isinstance(k, str)}
+    char_done = data.get("char_done") if isinstance(data.get("char_done"), dict) else {}
+    deps = {s["key"]: s["deps"] for s in steps}
+    return set.intersection(*(completion.with_deps(
+        [*records[c], *(k for k in char_done.get(str(c)) or [] if isinstance(k, str))], deps) for c in chars))
+
+
+@app.route("/plan/records", methods=["POST"])
+def plan_record_save():
+    """할 일 계획에서 바뀐 체크를 캐릭터 완료 기록에 반영한다 — {steps: [단계 키], add·remove: {캐릭터 id: [단계 키]}}.
+    본인 캐릭터가 아니면 404. 반영한 뒤 steps의 완료 기록을 돌려준다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    keys, add, remove = body.get("steps"), body.get("add"), body.get("remove")
+    if (not isinstance(keys, list) or len(keys) > PLAN_RECORD_STEPS_MAX or not isinstance(add, dict) or not isinstance(remove, dict)
+            or not all(isinstance(k, str) for k in keys)
+            or not all(c.isdigit() and isinstance(v, list) for c, v in [*add.items(), *remove.items()])):
+        abort(400)
+    db = get_db()
+    recordable, records = plan_records(db, user["id"], keys)
+    if not all(int(c) in records for c in [*add, *remove]):
+        abort(404)
+    if not all(isinstance(k, str) and k in recordable for v in [*add.values(), *remove.values()] for k in v):
+        abort(400)
+    wdb = get_write_db()
+    try:
+        for c, v in remove.items():
+            for k in v:
+                wdb.execute("DELETE FROM character_completions WHERE character_id = %s AND category = %s AND item_id = %s",
+                            (int(c), *goal_guide.parse_key(k)))
+        for c, v in add.items():
+            items = {goal_guide.parse_key(k) for k in v}
+            for p in items:
+                # 같이 체크한 퀘스트로 완료되는 발견물은 따로 남기지 않는다(퀘스트를 해제하면 같이 풀리게)
+                if not items & set(completion.sources(lambda cat, i: completion_parents(db, cat, i), p)):
+                    wdb.execute("INSERT INTO character_completions (character_id, category, item_id) VALUES (%s, %s, %s) "
+                                "ON CONFLICT DO NOTHING", (int(c), *p))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"records": plan_records(db, user["id"], keys)[1]}
 
 
 def _visible_plan(plan_id: int) -> dict:
@@ -1190,12 +1260,19 @@ def plan_editor(plan: dict | None):
     """할 일 계획 화면. 저장한 계획이면 단계를 지금 데이터로 다시 계산해 넣고, 새 계획은 브라우저가 초안으로 계산한다."""
     user = current_user()
     owner = plan is not None and user is not None and plan["user_id"] == user["id"]
+    readonly = plan is not None and not owner
+    # 함께 진행할 캐릭터 — 로그인한 사용자 본인 것만. 비로그인이나 남의 계획이면 두지 않는다(None)
+    characters = user_characters(get_db(), user["id"]) if user and not readonly else None
     steps = None
     if plan is not None:
         data = plan["data"] or {}
+        if readonly:  # 남의 공개 계획에서는 고른 캐릭터와 캐릭터별 체크를 내보내지 않는다
+            plan["data"] = data = {k: v for k, v in data.items() if k not in ("characters", "char_done")}
         steps = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
-    return render_template("plan.html", plan=plan, owner=owner, readonly=plan is not None and not owner,
-                           initial_steps=steps, targets_max=PLAN_TARGETS_MAX)
+    response = make_response(render_template("plan.html", plan=plan, owner=owner, readonly=readonly, characters=characters,
+                                             initial_steps=steps, targets_max=PLAN_TARGETS_MAX))
+    response.headers["Cache-Control"] = "no-store"  # 한눈에 보기에서 체크하고 뒤로 왔을 때 예전 체크가 보이지 않게
+    return response
 
 
 @app.route("/plan/new")
@@ -1237,11 +1314,39 @@ def plan_arrange(steps: list[dict], order) -> list[dict]:
     return out
 
 
-@app.route("/plan/route", methods=["POST"])
+def plan_route_checks(stops: list[dict], steps: list[dict]) -> None:
+    """한눈에 보기의 행동마다 체크 키(check)를 붙인다 — 단계의 행동은 '단계 키#순번', 도시에 적은 할 일은 그 키, 처음 재료 구입은 '준비:장소:문구'."""
+    key_of = {str(s["no"]): s["key"] for s in steps}
+    seen: dict[str, int] = {}
+    for stop in stops:
+        for st in stop["steps"]:
+            key = key_of.get(st.get("badge"))
+            if st.get("todo"):
+                st["check"] = st["todo"]
+            elif key:
+                seen[key] = seen.get(key, 0) + 1
+                st["check"] = f"{key}#{seen[key]}"
+            elif st.get("badge") == "준비":
+                st["check"] = f"준비:{stop['place']['name'] if stop['place'] else stop['label']}:{st['text']}"
+
+
+@app.route("/plan/route", methods=["GET", "POST"])
 def plan_route_page():
     """할 일 계획 한눈에 보기 — 진행 순서대로(완료한 단계는 빼고) 이은 재료 구입 동선·정류지·지도.
-    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다."""
-    raw = request.form.get("data") or ""
+    저장 전 초안도 볼 수 있게 화면의 계획 입력(plan.js planData)을 POST로 받는다. view=map이면 지도를 바로 연다.
+    GET(?id=)은 저장한 계획을 다시 연다 — 체크한 뒤 새로고침해도 저장된 체크가 보이게(plan_route.js가 주소를 바꾼다)."""
+    user = current_user()
+    plan_id = request.values.get("id", "")
+    if request.method == "GET":
+        if not plan_id.isdigit():
+            return redirect(url_for("plan_list"))
+        plan = _visible_plan(int(plan_id))
+        raw = json.dumps({k: v for k, v in (plan["data"] or {}).items() if k not in ("characters", "char_done")
+                          or (user and plan["user_id"] == user["id"])}, ensure_ascii=False)
+        title = plan["title"]
+    else:
+        raw = request.form.get("data") or ""
+        title = (request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE
     try:
         data = json.loads(raw) if len(raw) <= PLAN_DATA_MAX else None
     except ValueError:
@@ -1267,14 +1372,29 @@ def plan_route_page():
     ordered = plan_arrange(steps + manual, data.get("order"))
     for n, s in enumerate(ordered, 1):
         s["no"] = n  # 배지 번호 = 할 일 계획 화면의 단계 번호
-    done = {k for k in data.get("done") or [] if isinstance(k, str)}
-    left = [s for s in ordered if s["key"] not in done]
-    plan_id = request.form.get("id", "")
+    todos = plan_todos(data.get("todos"))
+    own = get_db().execute("SELECT is_public FROM progress_plans WHERE id = %s AND user_id = %s",
+                           (int(plan_id), user["id"])).fetchone() if plan_id.isdigit() and user else None
+    editable = own or not plan_id
+    recordable, records = plan_records(db, user["id"] if user and editable else None, [s["key"] for s in ordered])
+    done = plan_done_keys(data, ordered, records)
+    left = [{**s, "todos": [t for t in todos.get(s["key"], []) if t["key"] not in done]} for s in ordered if s["key"] not in done]
+    route = goal_route_build(db, left, {t["key"] for t in targets})
+    # 체크 저장은 저장 전 초안(브라우저)과 본인 계획만
+    check = None
+    if editable:
+        plan_route_checks(route["stops"], left)
+        check = {"id": int(plan_id) if own else None, "is_public": bool(own and own["is_public"]),
+                 "steps": [{"key": s["key"], "deps": s["deps"], "record": s["key"] in recordable,
+                            "todos": [t["key"] for t in todos.get(s["key"], [])]} for s in ordered],
+                 "records": records, "records_url": url_for("plan_record_save"),
+                 "save_url": url_for("plan_save"), "page_url": url_for("plan_route_page", id=plan_id) if own else None}
     response = make_response(render_template(
-        "plan_route.html", **goal_route_build(db, left, {t["key"] for t in targets}), steps=left,
-        done_count=len(ordered) - len(left), title=(request.form.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE,
+        "plan_route.html", **route, steps=left, check=check, done_count=len(ordered) - len(left), title=title,
         back_url=url_for("plan_view", plan_id=int(plan_id)) if plan_id.isdigit() else url_for("plan_new"),
         form_data=raw, plan_id=plan_id, open_map=request.form.get("view") == "map", colors=QUEST_MARK_COLORS))
+    if request.method == "GET":
+        response.headers["Cache-Control"] = "no-store"
     save_produce_ends(response, produce_ends())  # 출발 도시를 바꿨으면 생산 계획과 같이 저장
     return response
 
@@ -1328,14 +1448,14 @@ def plan_save():
 
 @app.route("/plan/<int:plan_id>/copy", methods=["POST"])
 def plan_copy(plan_id):
-    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크는 넘기지 않는다."""
+    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크와 고른 캐릭터는 넘기지 않는다."""
     user = current_user()
     if user is None:
         if not LOGIN_ENABLED:
             abort(403)
         return redirect(url_for("login", next=url_for("plan_view", plan_id=plan_id)))
     src = _visible_plan(plan_id)
-    data = {k: v for k, v in (src["data"] or {}).items() if k != "done"}
+    data = {k: v for k, v in (src["data"] or {}).items() if k not in ("done", "characters", "char_done", "route_done")}
     wdb = get_write_db()
     try:
         new_id = wdb.execute(
@@ -1443,9 +1563,19 @@ def ship_build_editor(build: dict | None):
     for b in bonuses:
         bonus_groups.setdefault(b["분류"] or "기타", []).append(b)
     materials = ship_build_materials(get_db())
-    # 선박 스킬 재료(돛·포문·선박 재료 1·2) — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
+    # 전용함 스킬로 붙일 수 있는 스킬과 재료 [{아이템: ref, 수량}] — 선박 제한은 static/ship_exclusive_skill.js
+    # 조선 랭크·건조증은 정제를 다시 적재하기 전엔 칸이 없어 jsonb로 읽는다(없으면 null → 화면은 '–')
+    exclusive_skills = get_db().execute(
+        "SELECT s.item_id, ic.name, ic.description, s.\"전용함 스킬\"->'재료' AS \"재료\", "
+        "(to_jsonb(s)->>'전용함 조선 랭크')::int AS \"조선 랭크\", (to_jsonb(s)->>'전용함 건조증')::int AS \"건조증\" "
+        "FROM refined.\"shipSkill\" s "
+        "JOIN items_core ic ON ic.category = 'shipSkill' AND ic.item_id = s.item_id "
+        "WHERE s.\"전용함 스킬\"->>'가능' = 'true' ORDER BY ic.name").fetchall()
+    # 선박 스킬 재료(돛·포문·선박 재료 1·2)와 전용함 스킬 재료 — 강화 재료에 없는 종류(선체 등)도 있어 스킬 표에 나온 재료를 따로 읽는다
     skill_mat_ids = sorted({m["item_id"] for s in ships for r in (s["선박 스킬"] or []) for m in r.get("필요 재료") or []
-                            if m.get("category") == "shipMaterial"})
+                            if m.get("category") == "shipMaterial"}
+                           | {m["아이템"]["item_id"] for r in exclusive_skills for m in r["재료"]
+                              if m["아이템"]["category"] == "shipMaterial"})
     skill_materials = get_db().execute(
         'SELECT m.item_id, m.name, m."재료 종류", '
         "NOT EXISTS (SELECT 1 FROM refined.item_acquisitions a WHERE a.category = 'shipMaterial' "
@@ -1463,6 +1593,7 @@ def ship_build_editor(build: dict | None):
     owner = build is not None and user is not None and build["user_id"] == user["id"]
     return render_template("ship_build.html", ships=ships, sizes=sizes, drives=drives, grades=grades, bonuses=bonuses,
                            bonus_groups=bonus_groups, materials=materials, base_materials=base_materials, skill_materials=skill_materials, skill_desc=skill_desc,
+                           exclusive_skills=exclusive_skills,
                            material_order=ship_material_order.slot_orders(materials, get_ship_material_order(get_db())),
                            favorites=get_ship_material_favorites(),
                            dislikes=get_ship_material_favorites(SHIP_DISLIKES_KEY), build=build, readonly=build is not None and not owner)
@@ -1657,8 +1788,14 @@ def refined_compare_parts(db: psycopg.Connection, category: str, item_id: int) -
     ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
     rows = load_item_rows(db, category, item_id)
     # 판매 표는 비교에서 원본 표 그대로(sales=False) — 도시 교역품 수십 줄을 나란히 놓는 용도가 아님
-    display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
-                              {"acquisitions": acquisitions, "sales": False})
+    # 아래에서 HTML의 링크를 다시 읽으므로 공개 화면에서도 링크를 다 만든다(선박 재질 id도 여기서 나온다).
+    # 공개 화면의 링크 제한은 템플릿이 그릴 때(with_links → item_link) 적용된다
+    g.full_links = True
+    try:
+        display = refined_display(rows, meta["fields"], rec, refined_names(db, meta["fields"]), overridden,
+                                  {"acquisitions": acquisitions, "sales": False})
+    finally:
+        g.pop("full_links", None)
     attrs, tables = [], []
     for n, d in enumerate(display):
         if d["type"] == "raw":
@@ -1780,15 +1917,16 @@ def compare_search():
     q = request.args.get("q", "").strip()
     if not q:
         return {"results": []}
-    category = request.args.get("category") or None  # 생산 담기 페이지는 레시피만
+    # 생산 담기 페이지는 레시피와 변성연금만("recipe,transmutation")
+    categories = [c for c in request.args.get("category", "").split(",") if c] or None
     db = get_db()
     rows = db.execute(
         "SELECT ic.category, ic.item_id, COALESCE(ic.name, ic.title) AS name, cl.label_ko "
         "FROM items_core ic LEFT JOIN category_localization cl ON cl.slug = ic.category "
-        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text IS NULL OR ic.category = %s) "
+        "WHERE COALESCE(ic.name, ic.title) ILIKE %s AND (%s::text[] IS NULL OR ic.category = ANY(%s)) "
         "ORDER BY COALESCE(ic.name, ic.title) = %s DESC, COALESCE(ic.name, ic.title) ILIKE %s DESC, "
         "length(COALESCE(ic.name, ic.title)), ic.category, ic.item_id LIMIT 20",
-        (f"%{q}%", category, category, q, f"{q}%"),
+        (f"%{q}%", categories, categories, q, f"{q}%"),
     ).fetchall()
     # 퀘스트는 같은 이름이 도시마다 있어서(안전대책 등) 수주 위치(의뢰 장소)를 "[리스본]"처럼 붙인다
     places = quest_place_labels(db, [r["item_id"] for r in rows if r["category"] == "quest"])
@@ -2099,18 +2237,24 @@ def completion_eligible(db: psycopg.Connection, category: str, item_id: int) -> 
     return bool(db.execute('SELECT 1 FROM refined.aide WHERE item_id = %s AND "구조"', (item_id,)).fetchone())
 
 
+def user_characters(db: psycopg.Connection, user_id: int) -> list[dict]:
+    """사용자가 등록한 캐릭터 — 계정, 서버(GAME_SERVERS 순서), 등록 순."""
+    chars = db.execute(
+        "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
+        "JOIN game_accounts a ON a.id = c.account_id WHERE a.user_id = %s ORDER BY a.id, c.id",
+        (user_id,),
+    ).fetchall()
+    order = {s: i for i, s in enumerate(GAME_SERVERS)}
+    chars.sort(key=lambda c: (c["account_id"], order.get(c["server"], len(order)), c["id"]))
+    return chars
+
+
 def character_completion(db: psycopg.Connection, category: str, item_id: int) -> dict | None:
     """상세 화면 '완료' 팝업 — 로그인 사용자의 캐릭터별 완료 상태. 대상 카테고리가 아니거나 비로그인·공개 화면이면 None."""
     user = current_user()
     if category not in completion.CATEGORIES or user is None or public_mode() or not completion_eligible(db, category, item_id):
         return None
-    chars = db.execute(
-        "SELECT c.id, c.server, c.name, a.id AS account_id, a.name AS account_name FROM game_characters c "
-        "JOIN game_accounts a ON a.id = c.account_id WHERE a.user_id = %s ORDER BY a.id, c.id",
-        (user["id"],),
-    ).fetchall()
-    order = {s: i for i, s in enumerate(GAME_SERVERS)}
-    chars.sort(key=lambda c: (c["account_id"], order.get(c["server"], len(order)), c["id"]))
+    chars = user_characters(db, user["id"])
     key = (category, item_id)
     srcs = completion.sources(lambda c, i: completion_parents(db, c, i), key)
     parts = [("legacy", r["item_id"]) for r in db.execute(
@@ -3030,7 +3174,8 @@ def _refined_produce_recipe(db: psycopg.Connection, recipe_id: int, item: dict) 
         "SELECT 1 FROM refined.item_acquisitions WHERE category = 'recipeBook' AND item_id = %s LIMIT 1", (book["item_id"],)
     ).fetchone()) if _refined_on(db, "item_acquisitions") else False
     guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
-    return {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book, "skill": skill,
+    return {"item_id": recipe_id, "category": "recipe", "ref_id": recipe_id,
+            "name": item["name"] or item["title"], "book": book, "skill": skill,
             "materials": refined_recipe_materials(rec["재료"], names), "yields": yields, "npcs": npcs,
             "book_owned": book_owned, "guild": guild}
 
@@ -3057,7 +3202,7 @@ def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tupl
             "LEFT JOIN items_core rg ON rg.category = 'region' AND rg.item_id = c.\"지역\" "
             "WHERE s.\"품목 카테고리\" = %s AND s.\"품목\" = %s AND s.\"거래 수단\" = '두캇' ORDER BY region, place_name",
             (category, item_id)).fetchall()
-        return recipes, sellers
+        return recipes + transmutation_sources(db, category, item_id), sellers
     return (
         db.execute("SELECT recipe_item_id, recipe_name, recipe_book_name FROM item_acquisition_recipe "
                    "WHERE category = %s AND item_id = %s", (category, item_id)).fetchall(),
@@ -3066,11 +3211,70 @@ def produce_sources(db: psycopg.Connection, category: str, item_id: int) -> tupl
     )
 
 
-def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> dict | None:
+def parse_produce_id(text: str) -> int | str | None:
+    """생산 id 글자 → 레시피는 정수 id, 변성연금은 "t<id>"(레시피 id와 섞이지 않게). 형식이 다르면 None."""
+    m = re.fullmatch(r"(t?)([1-9][0-9]{0,8})", text.strip(), re.ASCII)
+    return (f"t{m[2]}" if m[1] else int(m[2])) if m else None
+
+
+def transmutation_sources(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
+    """이 아이템을 만드는 변성연금 — produce_sources의 레시피 행과 같은 모양. 실패했을 때만 나오는 것은 뺀다."""
+    if not _refined_on(db, "transmutation"):
+        return []
+    return db.execute(
+        "SELECT 't' || t.item_id AS recipe_item_id, COALESCE(ic.name, ic.title) AS recipe_name, "
+        "NULL AS recipe_book_name FROM refined.transmutation t "
+        "JOIN items_core ic ON ic.category = 'transmutation' AND ic.item_id = t.item_id "
+        "WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(t.\"생산품\") p WHERE p->>'결과' <> '실패' "
+        "AND p->'아이템'->>'category' = %s AND p->'아이템'->>'item_id' = %s) ORDER BY t.item_id",
+        (category, str(item_id))).fetchall()
+
+
+def load_transmutation(db: psycopg.Connection, item_id: int) -> dict | None:
+    """변성연금 하나를 생산 계산용 레시피 모양으로(plan-transmutation-produce.md). 기본소재는 1회에 1개 드는 재료로 넣고,
+    분류만 적힌 것(장비품 강화 등)은 base_kind로 안내만 한다. 생산 NPC·레시피 책은 없다. 정제 데이터가 없으면 None."""
+    if not _refined_on(db, "transmutation"):
+        return None
+    rec = db.execute(
+        "SELECT t.*, COALESCE(ic.name, ic.title) AS core_name FROM refined.transmutation t "
+        "JOIN items_core ic ON ic.category = 'transmutation' AND ic.item_id = t.item_id WHERE t.item_id = %s",
+        (item_id,)).fetchone()
+    if rec is None:
+        return None
+    base = rec["기본소재"]
+    materials = ([{"아이템": base, "수량": 1}] if base else []) + (rec["재료"] or [])
+    skills = rec["필요 스킬"] or []
+    names = _item_names(db, [(r["category"], r["item_id"]) for r in
+                             [m.get("아이템") for m in materials] + [s.get("스킬") for s in skills] if isinstance(r, dict)])
+    yields: dict = {}
+    for p in rec["생산품"] or []:
+        a = p.get("아이템")
+        if isinstance(a, dict) and p.get("최소") and p.get("결과") != "실패":
+            key = (a["category"], a["item_id"])
+            yields[key] = min(yields.get(key, p["최소"]), p["최소"])
+    return {"item_id": f"t{item_id}", "category": "transmutation", "ref_id": item_id, "name": rec["core_name"],
+            "book": None, "npcs": [], "book_owned": False, "guild": False,
+            "skill": ", ".join(f"{names.get((s['스킬']['category'], s['스킬']['item_id'])) or s['스킬'].get('name')} {s['레벨']}"
+                               if isinstance(s.get("스킬"), dict) else str(s.get("스킬")) for s in skills) or None,
+            "materials": refined_recipe_materials(materials, names), "yields": yields, "policy": rec["정책"],
+            "base_kind": rec["기본소재 분류"], "sophia": rec["소피아"],
+            "can_fail": any(p.get("결과") == "실패" for p in rec["생산품"] or [])}
+
+
+def sophia_total(productions: dict) -> int:
+    """생산 목록(collect_productions)의 변성연금에 드는 소피아 합계."""
+    return sum(p["crafts"] * (p["recipe"].get("sophia") or 0) for p in productions.values())
+
+
+def load_produce_recipe(db: psycopg.Connection, recipe_id: int | str, cache: dict) -> dict | None:
     """생산 페이지용 레시피 요약 — 이름, 레시피 책, 스킬, "필요" 재료, 생산품(링크별 최소 생산량),
     생산 NPC. "NPC" 표는 레시피 책의 "생산 NPC" 표와 같아서, 있으면 그 NPC에게 가야만 생산할 수 있다
-    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다."""
+    (없으면 레시피 책으로 어디서나 생산). 헤더가 (지역, 장소, NPC)/(+시대)/(장소, NPC)로 달라 이름으로 찾는다.
+    recipe_id가 "t<id>"면 변성연금(load_transmutation)."""
     if recipe_id in cache:
+        return cache[recipe_id]
+    if isinstance(recipe_id, str):
+        cache[recipe_id] = load_transmutation(db, int(recipe_id[1:]))
         return cache[recipe_id]
     item = db.execute(
         "SELECT name, title FROM items_core WHERE category = 'recipe' AND item_id = %s", (recipe_id,)
@@ -3121,18 +3325,19 @@ def load_produce_recipe(db: psycopg.Connection, recipe_id: int, cache: dict) -> 
         (book["item_id"],),
     ).fetchone())
     guild = bool(npcs) and all(n["npc"] and "길드" in n["npc"] for n in npcs)
-    recipe = {"item_id": recipe_id, "name": item["name"] or item["title"], "book": book,
+    recipe = {"item_id": recipe_id, "category": "recipe", "ref_id": recipe_id,
+              "name": item["name"] or item["title"], "book": book,
               "skill": skill, "materials": materials, "yields": yields, "npcs": npcs,
               "book_owned": book_owned, "guild": guild}
     cache[recipe_id] = recipe
     return recipe
 
 
-def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choices: dict, skip: set,
+def build_produce_tree(db: psycopg.Connection, recipe_id: int | str, crafts: int, choices: dict, skip: set,
                        have: dict, cache: dict, path: tuple = ()) -> list[dict]:
     """레시피 재료를 하위 재료까지 펼친다. 재료마다 조달 방법은 choices[key]("buy", 레시피 id, 또는
-    레시피 책으로 생산하는 "<레시피 id>b")이고,
-    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다. 중간재 제작 횟수는
+    레시피 책으로 생산하는 "<레시피 id>b", 변성연금 "t<id>")이고,
+    없으면 구입처가 있으면 구매, 없고 레시피가 있으면 첫 레시피로 제작한다(변성연금은 골라야만 펼친다). 중간재 제작 횟수는
     ⌈필요량 ÷ 최소 생산량⌉. 이미 펼친 경로의 레시피(순환)는 선택지에서 뺀다.
     skip에 든 재료(이미 있는 재료)는 펼치지도 구매하지도 않는다.
     have["given"]은 재료별 보유량이고, 트리를 도는 순서대로 have["left"]에서 꺼내 쓴다(같은 재료가 여러
@@ -3172,7 +3377,9 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                     # 제작 방법별 선택지. 생산 NPC와 얻을 수 있는 레시피 책이 둘 다 있으면 "<id>"(NPC)와
                     # "<id>b"(책, 어디서나) 두 개로 나눈다.
                     sub = load_produce_recipe(db, rid, cache)
-                    if sub and sub["npcs"] and sub["book_owned"]:
+                    if isinstance(rid, str):
+                        kinds = [(rid, "변성연금")]
+                    elif sub and sub["npcs"] and sub["book_owned"]:
                         kinds = [(str(rid), "레시피-NPC"), (f"{rid}b", "레시피-책")]
                     elif sub and sub["npcs"]:
                         kinds = [(str(rid), "생산-길드" if sub["guild"] else "생산-NPC")]
@@ -3185,14 +3392,15 @@ def build_produce_tree(db: psycopg.Connection, recipe_id: int, crafts: int, choi
                                                 "book": r["recipe_book_name"],
                                                 "eras": [] if value.endswith("b") else eras})
             choice = choices.get(node["key"])
+            crafted = [r["value"] for r in node["recipes"] if not r["value"].startswith("t")]
             if choice in {r["value"] for r in node["recipes"]}:
                 node["choice"] = choice
-            elif choice != "buy" and not node["sellers"] and node["recipes"]:
-                node["choice"] = node["recipes"][0]["value"]
+            elif choice != "buy" and not node["sellers"] and crafted:
+                node["choice"] = crafted[0]
         if node["skip"] or node["need"] == 0:
             pass  # 조달 선택(choice)은 다시 체크/보유량 변경 때를 위해 남기고 펼치지만 않는다
         elif node["choice"] != "buy" and node["need"] is not None:
-            rid = int(node["choice"].removesuffix("b"))
+            rid = parse_produce_id(node["choice"].removesuffix("b"))
             sub = load_produce_recipe(db, rid, cache)
             if sub and node["choice"].endswith("b"):
                 sub = {**sub, "npcs": []}  # 레시피 책으로 생산 — 동선 제외, 필요한 레시피 책에 포함
@@ -3801,7 +4009,7 @@ def quest_guide_extras(db: psycopg.Connection, quest: dict, description: str | N
 
 def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
     """필드·던전 정류지에 입구 경로(path: 도시와 정류지 사이에 거치는 1차 필드 등, 바깥쪽부터)와
-    경로·정류지 문서의 '이미지' 속성 그림(maps: [{place, images}], 필드 지도)을 붙인다 — 공략 정류지에 보여준다."""
+    그림(maps: [{place, field_map, images}] — field_map: 필드 지도, images: 문서의 '이미지' 속성 그림)을 붙인다 — 공략 정류지에 보여준다."""
     targets = [s for s in stops if s["place"] and s["place"]["category"] in ("field", "dungeon")]
     if not targets:
         return stops
@@ -3831,8 +4039,9 @@ def attach_place_maps(db: psycopg.Connection, stops: list[dict]) -> list[dict]:
             out.append(s)
             continue
         places = paths[key] + [s["place"]]
-        maps = [{"place": p, "images": images[(p["category"], p["item_id"])]}
-                for p in places if images.get((p["category"], p["item_id"]))]
+        maps = [{"place": p, "field_map": fm, "images": images.get((p["category"], p["item_id"]), [])}
+                for p in places
+                if (fm := field_map.field_map(p["category"], p["item_id"])) or images.get((p["category"], p["item_id"]))]
         out.append({**s, "path": paths[key], "maps": maps})
     return out
 
@@ -4711,14 +4920,16 @@ def refined_detail(db: psycopg.Connection, category: str, item_id: int, rows: li
         pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(pgsql.Identifier("refined", category)), (item_id,)
     ).fetchone()
     names = refined_names(db, meta["fields"])
+    # 직접 등록한 항목(원본 속성·표 없음)은 모든 칸이 입력값이라 '수정됨'을 붙이지 않는다
     overridden = {r["field"] for r in db.execute(
         "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))
-    } if _refined_table_exists(db, "overrides") else set()
+    } if rows and _refined_table_exists(db, "overrides") else set()
     # 웹앱에서 원본을 수정한 뒤 정제 적재를 다시 안 했으면 정제 값이 옛 값이다
     updated = db.execute(
-        "SELECT updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
+        "SELECT raw_updated_at FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
     ).fetchone()
-    stale = bool(updated and updated["updated_at"] and updated["updated_at"] > meta["built_at"])
+    # (원본 속성·표가 없는 항목은 등록 화면에서 정제 칸으로 바로 넣은 것이라 옛 값일 수 없다)
+    stale = bool(rows and updated and updated["raw_updated_at"] and updated["raw_updated_at"] > meta["built_at"])
     trade_sales = []
     if category == "city" and _refined_table_exists(db, "city_trade_sales"):
         # 분류는 교역품 자신의 정제 정보로 '교역품 >> 의약품 ( 카테고리 1 )', 원본 표처럼 분류끼리 모이게 정렬
@@ -4856,8 +5067,20 @@ def _acquisition_tables(acquisitions: list[dict], raw_tables: list[dict]) -> lis
                         "text-bg-success" if r["채집 구분"] else "text-bg-light border", r["채집 구분"] or "미정"))
                 cells.append(Markup(" ").join(marks))
             body.append(cells)
-        out.append(_table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body))
+        entry = _table_entry(f"획득 방법 — {kind}", headers + (["비고"] if note else []), body)
+        if kind in ("레시피 생산", "변성연금"):
+            # 생산 페이지로 바로 가는 칸 — 상세 화면용 html에만 붙인다(비교 화면이 쓰는 헤더·행은 그대로)
+            entry["html"] = _table_html(entry["headers"] + ["생산"],
+                                        [cells + [_produce_button(r["출처"])] for cells, r in zip(body, rows)])
+        out.append(entry)
     return out
+
+
+def _produce_button(sources: list[dict] | None) -> Markup:
+    """획득처 출처의 레시피·변성연금 → 그 생산 페이지로 가는 버튼. 링크가 없으면 빈칸."""
+    recipe = next((s for s in sources or [] if s.get("category") in ("recipe", "transmutation")), None)
+    return Markup('<a class="btn btn-sm btn-primary py-0" href="{}">생산</a>').format(
+        url_for(f"{recipe['category']}_produce", item_id=recipe["item_id"])) if recipe else Markup("")
 
 
 def refined_display(rows: list[dict], fields: list[dict], rec: dict, names: dict, overridden: set,
@@ -5041,6 +5264,20 @@ def npc_sales_by_seller(db: psycopg.Connection, where: str, param) -> list[dict]
     return list(sellers.values())
 
 
+def attach_image_fields(db: psycopg.Connection, rows: list[dict]) -> None:
+    """원본 이미지가 필드 지도와 같은 파일이면 이미지에 field_id를 붙인다. 퀘스트·보물지도·발견물의 '공략' 그림은
+    모두 필드 지도 그림이라, 화면과 위키가 사라진 원본 대신 field_map으로 그릴 수 있다."""
+    images = [img for r in rows for img in r.get("images") or []]
+    if not images:
+        return
+    fields = {img["src"]: r["item_id"] for r in db.execute(
+        "SELECT item_id, images_json FROM raw_attrs WHERE category = 'field' AND label = '이미지' AND images_json IS NOT NULL")
+        for img in json.loads(r["images_json"])}
+    for img in images:
+        if img["src"] in fields:
+            img["field_id"] = fields[img["src"]]
+
+
 def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[dict]:
     """원본 속성·표를 원본 문서 순서(position)대로 한 목록으로 — 항목 상세와 비교(정제 배치)가 같이 쓴다."""
     # attrs/tables를 원본 문서 순서(position)대로 하나의 리스트로 합쳐서 렌더링한다.
@@ -5063,6 +5300,7 @@ def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[
                 "images": json.loads(row["images_json"]) if row["images_json"] else [],
             }
         )
+    attach_image_fields(db, rows)
 
     table_rows = db.execute(
         "SELECT label, headers_json, rows_json, position FROM raw_tables "
@@ -5093,6 +5331,29 @@ def load_item_rows(db: psycopg.Connection, category: str, item_id: int) -> list[
 
     rows.sort(key=lambda r: r["position"])
     return rows
+
+
+@app.route("/field-maps/<name>")
+def field_map_image(name):
+    """필드 지도 그림(field_map.IMAGE_DIR) — field_maps.json에 있는 파일만."""
+    if name not in field_map.FILES:
+        abort(404)
+    return send_from_directory(field_map.IMAGE_DIR, name, max_age=7 * 86400)
+
+
+@app.route("/field-maps/<int:field_id>.svg")
+def field_map_svg(field_id):
+    """깃발과 이름표까지 그린 필드 지도 한 장 — 위키 문서(build_wikijs_pages.py)가 이미지로 넣는다.
+    이미지로 불린 SVG는 다른 파일을 못 읽으므로 지도 PNG를 안에 담는다."""
+    fm = field_map.field_map("field", field_id)
+    if fm is None:
+        abort(404)
+    png = base64.b64encode((field_map.IMAGE_DIR / fm["file"]).read_bytes()).decode()
+    response = make_response(render_template("_field_map_svg.html", fm=fm, fm_name=fm["name"],
+                                             fm_href=f"data:image/png;base64,{png}"))
+    response.mimetype = "image/svg+xml"
+    response.cache_control.max_age = 86400
+    return response
 
 
 @app.route("/<category>/<int:item_id>")
@@ -5293,21 +5554,32 @@ def recipe_produce(item_id):
     """레시피 생산 계획 — 하위 재료 재귀 전개 + 구매 목록 + 도시 방문 순서.
     입력(제작 횟수/출발 도시/재료별 조달 방법 src_<category>_<id>/제외할 재료 skip/보유량 have_<category>_<id>/
     창고 슬롯 slot1~4)은 전부 쿼리 파라미터."""
+    return render_produce(item_id)
+
+
+@app.route("/transmutation/<int:item_id>/produce")
+def transmutation_produce(item_id):
+    """변성연금 생산 계획 — 계산과 입력은 레시피 생산과 같다(plan-transmutation-produce.md)."""
+    return render_produce(f"t{item_id}")
+
+
+def render_produce(item_id: int | str):
     db = get_db()
     ends = produce_ends()
     data = recipe_produce_data(item_id, ends)
     if data is None:
         abort(404)
+    category = data["recipe"]["category"]
     response = make_response(render_template(
         "produce.html", **data,
-        group_title=get_group_title(db, "recipe"),
-        category_label=get_category_label(db, "recipe"),
+        group_title=get_group_title(db, category),
+        category_label=get_category_label(db, category),
     ))
     save_produce_ends(response, ends)
     return response
 
 
-def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
+def recipe_produce_data(item_id: int | str, ends: dict) -> dict | None:
     """레시피 생산 계산 — 화면(recipe_produce)과 API가 같이 쓴다. 입력은 request.args, 출발/도착은 ends. 없는 레시피면 None."""
     db = get_db()
     cache: dict = {}
@@ -5331,7 +5603,8 @@ def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
     tree, have, purchases = build(count)
     storage = plan_storage_slots(purchases, count, slot_caps, max_crafts)
     cities = get_place_coords(db)
-    productions = route_productions(collect_productions(tree, dict([top_production(recipe, count, tree)])))
+    made = collect_productions(tree, dict([top_production(recipe, count, tree)]))
+    productions = route_productions(made)
     stop_penalty = get_produce_stop_penalty(db)
     route = plan_route(purchases, cities, ends["start"], productions, ends["end"], stop_penalty, parse_route_pins())
     top_book = recipe["book"] if recipe["book"] and not recipe["npcs"] else None
@@ -5339,6 +5612,7 @@ def recipe_produce_data(item_id: int, ends: dict) -> dict | None:
     return dict(
         recipe=recipe,
         count=count,
+        sophia=sophia_total(made),
         tree=tree,
         purchases=list(purchases.values()),
         route=route,
@@ -5620,6 +5894,15 @@ def goal_route_build(db: psycopg.Connection, steps: list[dict], goal_keys: set[s
                 raw.append(_goal_stop(spot, spot["name"], [_goal_step(text + " · 생산 NPC", badge)]))
             else:
                 here(_goal_step(text + " · 레시피 책으로 어디서나", badge))
+        elif s["category"] == "city":  # 할 일 계획에 담은 도시 — 그곳에 들러 적어 둔 할 일을 한다
+            spot = place_of(s)
+            todo_steps = [{**_goal_step(t["name"], badge), "todo": t["key"]} for t in s.get("todos") or []] \
+                or [_goal_step(f"{s['name']} 방문", badge)]
+            if spot:
+                raw.append(_goal_stop(spot, spot["name"], todo_steps))
+            else:
+                for x in todo_steps:
+                    here({**x, "text": f"{s['name']} — {x['text']}"} if x.get("todo") else x)
         else:
             ref = [{"category": s["category"], "item_id": s["item_id"], "name": s["name"]}] if s["category"] else None
             here(_goal_step(f"{s['kind']} {s['name']}{' — 목표' if s['key'] in goal_keys else ''}", badge, ref))
@@ -5759,7 +6042,7 @@ def produce_cart_data(ends: dict) -> dict:
     cache: dict = {}
     entries, seen = [], set()
     for part in request.args.get("items", "").split(","):
-        rid = int(part) if part.strip().isdigit() else None
+        rid = parse_produce_id(part)
         recipe = load_produce_recipe(db, rid, cache) if rid and rid not in seen else None
         if recipe:
             seen.add(rid)
@@ -5779,6 +6062,7 @@ def produce_cart_data(ends: dict) -> dict:
         if r["book"] and not r["npcs"]:
             books.setdefault(r["book"]["item_id"], r["book"])
         collect_recipe_books(e["tree"], books)
+    sophia = sophia_total(productions)
     productions = route_productions(productions)
     cities = get_place_coords(db)
     stop_penalty = get_produce_stop_penalty(db)
@@ -5792,6 +6076,7 @@ def produce_cart_data(ends: dict) -> dict:
                "unknown": any(is_storage_material(p) and p["total"] is None for p in purchases.values())} if caps else None
     return dict(
         entries=entries,
+        sophia=sophia,
         cart=[f"{e['recipe']['item_id']}:{e['count']}" for e in entries],
         purchases=list(purchases.values()),
         route=route,
@@ -5864,203 +6149,6 @@ def save_produce_ends(response, ends: dict) -> None:
             response.set_cookie(f"produce_{param}", quote(ends[param]), max_age=365 * 24 * 3600, samesite="Lax")
         else:
             response.delete_cookie(f"produce_{param}")
-
-
-def _merge_hidden_tabs(url: str, detail: dict) -> dict:
-    """탭 전환으로만 노출되는 표/속성(예: equippedEffect의 검/곤봉/지팡이... 8탭)을
-    Playwright로 마저 수집해서 합친다.
-
-    scrape_hidden_tabs.crawl_one()을 그대로 재사용하려 했으나, 그 함수의 중복 제거
-    기준(라벨+헤더)이 이 카테고리엔 안 맞는다는 걸 실측으로 확인했다 — equippedEffect의
-    "장비품" 표는 탭 8개가 전부 같은 라벨/같은 헤더(컬럼 구성이 동일)이고 행 내용만
-    다른데, crawl_one은 라벨+헤더만 보고 두 번째 탭부터 전부 "이미 본 표"로 오판해서
-    버린다(실측: 8탭을 다 클릭했지만 실제로 남은 새 표는 1개뿐이었음). 그래서 탭
-    클릭 루프는 재사용하되, 중복 판정에 rows까지 포함시키고 표 라벨에 탭 이름을
-    붙여서(예: "장비품 (검)") 구분되게 새로 작성했다."""
-    baseline_table_sigs = {
-        (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
-        for t in detail["tables"]
-    }
-    baseline_attr_sigs = {(a["label"], a["text"]) for a in detail["attrs"]}
-
-    new_tables: list[dict] = []
-    new_attrs: list[dict] = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
-        page.set_default_timeout(10000)
-        page.set_default_navigation_timeout(15000)
-        page.on("dialog", lambda d: d.dismiss())
-        try:
-            page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            page.wait_for_timeout(500)
-
-            visited: set[str] = set()
-            start = time.monotonic()
-            for _ in range(scrape_hidden_tabs.MAX_TABS_PER_ITEM):
-                if time.monotonic() - start > scrape_hidden_tabs.PER_ITEM_DEADLINE_SEC:
-                    break
-                candidate = None
-                for b in page.query_selector_all("button"):
-                    cls = b.get_attribute("class") or ""
-                    if cls.strip() == scrape_hidden_tabs.INACTIVE_MARKER or all(
-                        tok in cls for tok in scrape_hidden_tabs.INACTIVE_MARKER.split()
-                    ):
-                        label = b.inner_text().strip()
-                        if label and label not in visited:
-                            candidate = label
-                            break
-                if candidate is None:
-                    break
-                visited.add(candidate)
-                try:
-                    page.get_by_role("button", name=candidate, exact=True).first.click(timeout=3000)
-                except Exception:
-                    continue
-                page.wait_for_timeout(350)
-
-                tab_detail = build_structured_db.extract_detail(page.content())
-                if tab_detail is None:
-                    continue
-                for t in tab_detail["tables"]:
-                    sig = (t["label"], tuple(t["headers"]), json.dumps(t["rows"], ensure_ascii=False))
-                    if sig in baseline_table_sigs:
-                        continue
-                    baseline_table_sigs.add(sig)
-                    t = {**t, "label": f"{t['label']} ({candidate})"}
-                    new_tables.append(t)
-                for a in tab_detail["attrs"]:
-                    sig = (a["label"], a["text"])
-                    if sig in baseline_attr_sigs:
-                        continue
-                    baseline_attr_sigs.add(sig)
-                    new_attrs.append(a)
-        finally:
-            browser.close()
-
-    positions = [t["position"] for t in detail["tables"]] + [a["position"] for a in detail["attrs"]]
-    next_pos = (max(positions) + 1) if positions else 0
-    for item in new_tables + new_attrs:
-        item["position"] = next_pos
-        next_pos += 1
-
-    return {
-        "title": detail["title"],
-        "description": detail["description"],
-        "attrs": detail["attrs"] + new_attrs,
-        "tables": detail["tables"] + new_tables,
-    }
-
-
-@app.route("/import", methods=["GET", "POST"])
-@allowed_required
-def item_import():
-    """원본 사이트 상세 페이지 링크를 입력받아 그 자리에서 fetch/파싱해 등록한다.
-    기본은 추가 전용(이미 등록된 항목은 덮어쓰지 않고 안내만) — "덮어쓰기" 체크박스를
-    켜면 이미 등록된 항목도 원본에서 다시 받아 갱신한다(예: 숨은 탭 데이터 보완처럼
-    원본 파싱 로직이 나아진 뒤 기존 항목을 다시 받아야 할 때)."""
-    db = get_db()
-    if request.method == "POST":
-        url = request.form.get("url", "").strip()
-        overwrite = request.form.get("overwrite") == "1"
-        # 대량 백필(예: 숨은 탭 데이터 보완)처럼 /import를 짧은 시간에 반복 호출할 때 쓴다
-        # — 임베딩/Wiki.js 문서/청크(느림, 카테고리·위키 전체 스캔 포함)는 건너뛰고 파생
-        # 테이블만 갱신해서 백그라운드 큐가 며칠치로 밀리는 걸 피한다. 배치가 끝난 뒤
-        # build_embeddings.py/build_wikijs_pages.py --all/build_wiki_chunks.py를 한 번만
-        # 수동으로 돌리면 된다.
-        light_pipeline = request.form.get("light_pipeline") == "1"
-        m = ORIGIN_DETAIL_URL_RE.search(url)
-        if not m:
-            return render_template("item_import.html", url=url, error="올바른 상세 페이지 링크가 아닙니다.")
-        category, item_id = m.group(1), int(m.group(2))
-
-        if not db.execute(
-            "SELECT 1 FROM category_localization WHERE slug = %s", (category,)
-        ).fetchone():
-            return render_template("item_import.html", url=url, error=f"알 수 없는 카테고리입니다: {category}")
-
-        existing = db.execute(
-            "SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)
-        ).fetchone()
-        if existing and not overwrite:
-            return render_template(
-                "item_import.html",
-                url=url,
-                error=None,
-                already_exists=True,
-                category=category,
-                item_id=item_id,
-            )
-
-        fetch_url = f"{ORIGIN_BASE_URL}/db/{category}/{item_id}"
-        try:
-            resp = requests.get(fetch_url, headers={"User-Agent": ORIGIN_USER_AGENT}, timeout=15)
-            resp.raise_for_status()
-            resp.encoding = "utf-8"
-        except requests.RequestException as e:
-            return render_template("item_import.html", url=url, error=f"원본 페이지를 가져오지 못했습니다: {e}")
-
-        detail = build_structured_db.extract_detail(resp.text)
-        if detail is None or not detail["title"]:
-            return render_template("item_import.html", url=url, error="원본 페이지를 해석할 수 없습니다.")
-
-        if scrape_hidden_tabs.INACTIVE_MARKER in resp.text:
-            try:
-                detail = _merge_hidden_tabs(fetch_url, detail)
-            except Exception as e:
-                return render_template(
-                    "item_import.html", url=url,
-                    error=f"탭 뒤에 숨은 데이터를 가져오는 중 오류가 발생했습니다: {e}",
-                )
-
-        wdb = get_write_db()
-        try:
-            _save_item(
-                wdb, category, item_id, detail["title"], detail["title"], detail["description"],
-                detail["attrs"], detail["tables"],
-            )
-        finally:
-            wdb.close()
-        run_pipeline_async(category, full=not light_pipeline)
-        return redirect(url_for("item_detail", category=category, item_id=item_id))
-
-    return render_template("item_import.html", url="", error=None)
-
-
-@app.route("/admin/run-full-pipeline", methods=["POST"])
-def admin_run_full_pipeline():
-    """sync_apply.py가 light_pipeline 배치 반영을 끝낸 뒤 호출한다 — 배치 동안 건너뛴
-    임베딩/Wiki.js 문서·청크를 한 번에 마무리(전부 자체 증분이라 --all로 돌려도 안전).
-    `Authorization: Bearer <ADMIN_TOKEN>` 필요 — 미설정/불일치면 403."""
-    if not ADMIN_TOKEN:
-        abort(403)
-    auth = request.headers.get("Authorization", "")
-    if auth != f"Bearer {ADMIN_TOKEN}":
-        abort(403)
-    run_finalize_pipeline_async()
-    return {"status": "queued"}, 202
-
-
-@app.route("/admin/known-items", methods=["GET"])
-def admin_known_items():
-    """sync_check.py가 diff 기준선을 잡을 때 쓴다 — 이미 items_core에 있는 (category,
-    item_id)를 전부 돌려줘서, sync 컨테이너가 로컬 상태 파일이 비어있는 첫 실행(또는
-    볼륨 유실 후 재기동)에도 "원본에는 있는데 우리 DB엔 없는" 진짜 신규 항목만 diff로
-    잡게 한다 — 이게 없으면 첫 실행이 기존에 이미 있던 항목까지 전부 diff로 오인해서
-    불필요하게 재수집하거나, 반대로 원본과의 기존 격차를 diff 0건으로 놓치게 된다(실제로
-    2026-09-10 첫 배포 때 33,593건 중 53건이 격차로 있었는데 이 엔드포인트 없이는 못
-    잡았음). `Authorization: Bearer <ADMIN_TOKEN>` 필요."""
-    if not ADMIN_TOKEN:
-        abort(403)
-    auth = request.headers.get("Authorization", "")
-    if auth != f"Bearer {ADMIN_TOKEN}":
-        abort(403)
-    db = get_db()
-    rows = db.execute("SELECT category, item_id FROM items_core").fetchall()
-    result: dict[str, list[int]] = {}
-    for row in rows:
-        result.setdefault(row["category"], []).append(row["item_id"])
-    return result, 200
 
 
 def _require_admin_token() -> None:
@@ -6231,9 +6319,15 @@ def wiki_refine_route():
 @app.route("/<category>/new", methods=["GET", "POST"])
 @allowed_required
 def item_new(category):
+    request.max_form_memory_size = PASTE_MAX_BYTES
     db = get_db()
     if not db.execute("SELECT 1 FROM items_core WHERE category = %s LIMIT 1", (category,)).fetchone():
         abort(404)
+
+    # 카테고리마다 정해진 정제 칸으로 입력받는다(plan-new-item-form.md). 자유 형식(원본 속성·표)은 ?raw=1
+    refined_meta = None if request.args.get("raw") == "1" else refined_category(db, category)
+    if refined_meta:
+        return refined_item_new(db, category, refined_meta)
 
     if request.method == "POST":
         name = request.form.get("name", "").strip()
@@ -6272,8 +6366,9 @@ def item_new(category):
 SAMPLE_VALUES = 2000  # jsonb 칸 종류(표 칸 구성 등)를 정할 때 보는 같은 카테고리 값 수
 
 
-def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict]) -> dict[str, dict]:
-    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다."""
+def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict], extra: dict | None = None) -> dict[str, dict]:
+    """칸 이름 → 수정 화면 종류(refined_edit.field_kind). jsonb 칸은 같은 카테고리 실제 값으로 정한다.
+    extra: 아직 저장하지 않은 값(붙여넣은 HTML에서 읽은 칸) — 기존 값에 없던 표 칸도 화면에 나오게 같이 본다."""
     specs = {}
     for f in fields:
         samples = []
@@ -6281,6 +6376,8 @@ def refined_field_specs(db: psycopg.Connection, category: str, fields: list[dict
             col = pgsql.Identifier(f["name"])
             samples = [r["v"] for r in db.execute(pgsql.SQL("SELECT {} AS v FROM {} WHERE {} IS NOT NULL LIMIT {}").format(
                 col, pgsql.Identifier("refined", category), col, pgsql.Literal(SAMPLE_VALUES)))]
+            if (extra or {}).get(f["name"]) is not None:
+                samples.append(extra[f["name"]])
         specs[f["name"]] = refined_edit.field_kind(f, samples)
     return specs
 
@@ -6303,7 +6400,7 @@ def refined_resolver(db: psycopg.Connection):
         if len(rows) == 1:
             return {"category": rows[0]["category"], "item_id": rows[0]["item_id"], "name": rows[0]["name"]}
         if not rows:
-            raise refined_edit.EditError(f"'{text}' 항목을 찾을 수 없음")
+            raise refined_edit.NotFoundError(f"'{text}' 항목을 찾을 수 없음")
         raise refined_edit.EditError(f"같은 이름이 여러 개 — 번호로 지정: "
                                      + ", ".join(f"{r['name']}#{r['item_id']}" for r in rows[:6]))
     return resolve
@@ -6321,49 +6418,139 @@ def refresh_quest_route(wdb: psycopg.Connection, item_id: int) -> None:
         cur.execute("INSERT INTO refined.quest_route (item_id, stops) VALUES (%s, %s)", (item_id, Jsonb(stops)))
 
 
+PASTE_MAX_BYTES = 5_000_000  # 붙여넣는 HTML 크기 한도(Flask 기본 500KB로는 큰 화면을 못 받는다)
+
+
+def all_item_names(db: psycopg.Connection) -> dict[tuple[str, int], str]:
+    return {(r["category"], r["item_id"]): r["name"]
+            for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+
+
+def load_raw(db: psycopg.Connection, category: str, item_id: int) -> dict:
+    """항목의 원본 속성·표 — ssjoy_html.parse 결과와 같은 모양."""
+    attrs = db.execute("SELECT label, text, links_json, images_json, position FROM raw_attrs "
+                       "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq", (category, item_id))
+    tables = db.execute("SELECT label, headers_json, rows_json, position FROM raw_tables "
+                        "WHERE category = %s AND item_id = %s ORDER BY position, insert_seq", (category, item_id))
+    return {"attrs": [{"label": r["label"], "text": r["text"] or "", "links": json.loads(r["links_json"] or "[]"),
+                       "images": json.loads(r["images_json"] or "[]"), "position": r["position"]} for r in attrs],
+            "tables": [{"label": r["label"], "headers": json.loads(r["headers_json"]), "rows": json.loads(r["rows_json"]),
+                        "position": r["position"]} for r in tables]}
+
+
+def read_paste(db: psycopg.Connection, category: str, names: dict, errors: dict) -> dict | None:
+    """등록·수정 화면에 붙여넣은 HTML(paste_html)을 읽는다. 없으면 None, 못 쓰는 내용이면 errors["paste"]에 이유를 넣고 None."""
+    html = request.form.get("paste_html", "")
+    if not html.strip():
+        if "fill" in request.form:
+            errors["paste"] = "HTML을 붙여넣어 주세요."
+        return None
+    try:
+        pasted = ssjoy_html.parse(html, names)
+    except ssjoy_html.PasteError as e:
+        errors["paste"] = str(e)
+        return None
+    slug = pasted["category"]
+    if not slug:  # 로그인하지 않은 화면에는 카테고리가 이름으로만 있다('해상 NPC' = 해상NPC)
+        row = db.execute("SELECT slug FROM category_localization WHERE replace(label_ko, ' ', '') = %s",
+                         (pasted["kind"].replace(" ", ""),)).fetchone()
+        slug = row["slug"] if row else category
+    if slug != category:
+        errors["paste"] = (f"붙여넣은 내용은 '{pasted['kind']}' 항목입니다. 지금 화면은 "
+                           f"'{get_category_label(db, category)}'입니다.")
+        return None
+    if category == "city":  # 도시 분류('에스파니아 영지')에서 국가를 찾는 표
+        ssjoy_html.draft_world_schema.NATIONS.update({n: i for (c, i), n in names.items() if c == "nation"})
+    links = [l for x in pasted["attrs"] for l in x["links"]]
+    links += [l for t in pasted["tables"] for row in t["rows"] for cell in row for l in cell["links"]]
+    pasted["missing"] = sorted({f"{l['text']}#{l['item_id']}" for l in links if (l["category"], l["item_id"]) not in names})
+    return pasted
+
+
+def paste_difficulty(category: str, pasted: dict) -> int | None:
+    """퀘스트 난이도 — 정제 규칙은 다른 페이지의 참조에서 읽지만, 붙여넣은 화면에는 별 개수로 나온다."""
+    if category != "quest":
+        return None
+    return next((int(a["text"]) for a in pasted["attrs"] if a["label"] == "난이도" and a["text"].isdigit()), None)
+
+
 def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
     category, item_id = item["category"], item["item_id"]
     table = pgsql.Identifier("refined", category)
     rec = db.execute(pgsql.SQL("SELECT * FROM {} WHERE item_id = %s").format(table), (item_id,)).fetchone()
     if rec is None:
         abort(409, "정제 데이터에 아직 없는 항목입니다(정제 적재 이후 추가됨). 원본 수정(?raw=1) 후 재적재를 기다려 주세요.")
-    specs = refined_field_specs(db, category, meta["fields"])
-    names = {(r["category"], r["item_id"]): r["name"]
-             for r in db.execute("SELECT category, item_id, COALESCE(name, title) AS name FROM items_core")}
+    names = all_item_names(db)
+    errors: dict = {}
+    pasted = read_paste(db, category, names, errors)
+    if pasted and pasted["item_id"] not in (None, item_id):
+        errors["paste"] = f"붙여넣은 내용은 다른 항목입니다: {pasted['title']}#{pasted['item_id']}"
+        pasted = None
+    filling = "fill" in request.form  # 붙여넣은 값으로 칸만 채우고 저장은 하지 않는다
+    # base: 사용자가 따로 고치지 않으면 재적재 뒤 정제 데이터가 가질 값. 붙여넣은 HTML이 원본을 바꾸면 그 값, 아니면 지금 값
+    base, unread = {f["name"]: rec[f["name"]] for f in meta["fields"]}, {}
+    raw, changed_tables = None, []
+    if pasted:
+        old_raw = load_raw(db, category, item_id)
+        raw = ssjoy_html.merge(old_raw, pasted)
+        changed_tables = ssjoy_html.changed_tables(old_raw, raw)
+        old_values, old_unread = ssjoy_html.refine(category, item_id, item["name"], old_raw)
+        new_values, new_unread = ssjoy_html.refine(category, item_id, item["name"], raw)
+        unread = {k: v for k, v in new_unread.items() if k not in old_unread}
+        for f in meta["fields"]:
+            k = f["name"]
+            if k in new_values and refined_edit.canonical(new_values[k]) != refined_edit.canonical(old_values.get(k)):
+                base[k] = new_values[k]
+    specs = refined_field_specs(db, category, meta["fields"], base)
     dups = refined_edit.name_counts((k[0], v) for k, v in names.items())  # 이름이 겹치면 '이름#번호'로
     overridden = {r["field"] for r in db.execute(
-        "SELECT field FROM refined.overrides WHERE category = %s AND item_id = %s", (category, item_id))}
+        "SELECT field FROM refined.overrides o WHERE category = %s AND item_id = %s "
+        # 직접 등록한 항목은 되돌릴 원본이 없어 '수정됨'과 되돌리기를 보이지 않는다
+        "AND (EXISTS (SELECT 1 FROM raw_attrs r WHERE r.category = o.category AND r.item_id = o.item_id) "
+        "OR EXISTS (SELECT 1 FROM raw_tables r WHERE r.category = o.category AND r.item_id = o.item_id))", (category, item_id))}
     gathers = db.execute(
         'SELECT "순서", "출처", "상세", "채집 구분" FROM refined.item_acquisitions '
         "WHERE category = %s AND item_id = %s AND \"종류\" = '채집/조달' ORDER BY \"순서\"", (category, item_id),
     ).fetchall() if _refined_table_exists(db, "item_acquisitions") else []
 
-    fields, errors = [], {}
+    fields, kept = [], []
     for n, f in enumerate(meta["fields"]):
         spec = specs[f["name"]]
-        text = refined_edit.encode(rec[f["name"]], spec, names, dups=dups)
-        if request.method == "POST":
+        changed = refined_edit.canonical(base[f["name"]], spec) != refined_edit.canonical(rec[f["name"]], spec)
+        if changed and f["name"] in overridden:  # 직접 고친 칸은 붙여넣은 값으로 바꾸지 않는다
+            kept.append(f"{f['name']}({refined_edit.encode(base[f['name']], spec, names, dups=dups) or '빈 값'})")
+            base[f["name"]], changed = rec[f["name"]], False
+        base_text = refined_edit.encode(base[f["name"]], spec, names, dups=dups)
+        text = base_text
+        if pasted and f["name"] == "난이도" and not text:
+            text = str(paste_difficulty(category, pasted) or "")
+        if request.method == "POST" and not filling:
             # 브라우저는 여러 줄 입력칸 줄바꿈을 CRLF로 보낸다 — 그대로 비교하면 손대지 않은 칸도 바뀐 값으로 저장됨
             text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
         fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
-                       "text": text, "overridden": f["name"] in overridden,
+                       "text": text, "base_text": base_text, "overridden": f["name"] in overridden, "changed": changed,
                        "columns": [s or k for k, s in spec.get("cols", [])]})
 
-    if request.method == "POST":
+    if request.method == "POST" and not filling:
         resolve = refined_resolver(db)
-        changes, reverts = {}, []
+        changes, reverts, overrides = {}, [], []
         for fld, f in zip(fields, meta["fields"]):
             spec = specs[f["name"]]
             if request.form.get(f"revert{fld['n']}"):
                 reverts.append(f["name"])
                 continue
             try:
-                value = refined_edit.decode(fld["text"], spec, resolve, rec[f["name"]])
+                # 손대지 않은 칸은 글자를 다시 해석하지 않는다 — 우리 DB에 없는 항목을 가리키는 참조도 번호 그대로 남게
+                value = (base[f["name"]] if fld["text"] == fld["base_text"]
+                         else refined_edit.decode(fld["text"], spec, resolve, base[f["name"]]))
             except refined_edit.EditError as e:
                 errors[fld["n"]] = str(e)
                 continue
+            same_as_base = refined_edit.canonical(value, spec) == refined_edit.canonical(base[f["name"]], spec)
             if refined_edit.canonical(value, spec) != refined_edit.canonical(rec[f["name"]], spec):
                 changes[f["name"]] = (value, f["column_type"])
+            if not same_as_base or (f["name"] in unread and value not in (None, False)):
+                overrides.append((f["name"], value))
         name = request.form.get("name", "").strip()
         if not name:
             errors["name"] = "이름은 비울 수 없습니다"
@@ -6378,12 +6565,15 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                         wdb.execute("UPDATE items_core SET name = %s, title = %s, description = %s "
                                     "WHERE category = %s AND item_id = %s", (name, title, description, category, item_id))
                         wdb.execute(pgsql.SQL("UPDATE {} SET name = %s WHERE item_id = %s").format(table), (name, item_id))
-                    for fname, (value, ctype) in changes.items():
+                    if pasted:
+                        _write_raw(wdb, category, item_id, raw["attrs"], raw["tables"])
+                    for fname, value in overrides:
                         wdb.execute(
                             "INSERT INTO refined.overrides (category, item_id, field, value, updated_by) VALUES (%s, %s, %s, %s, %s) "
                             "ON CONFLICT (category, item_id, field) DO UPDATE SET value = EXCLUDED.value, "
                             "updated_by = EXCLUDED.updated_by, updated_at = now()",
                             (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                    for fname, (value, ctype) in changes.items():
                         wdb.execute(pgsql.SQL("UPDATE {} SET {} = %s WHERE item_id = %s").format(
                             table, refined_db.param_ident(fname)), (refined_db.to_db(value, ctype), item_id))
                     if category == "quest" and "공략" in changes and _refined_table_exists(db, "quest_route"):
@@ -6391,20 +6581,180 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
                     for fname in reverts:
                         wdb.execute("DELETE FROM refined.overrides WHERE category = %s AND item_id = %s AND field = %s",
                                     (category, item_id, fname))
+                    gather_changed = False
                     for g_row in gathers:
                         choice = request.form.get(f"gather{g_row['순서']}", "") or None
                         if choice != g_row["채집 구분"]:
+                            gather_changed = True
                             wdb.execute('UPDATE refined.item_acquisitions SET "채집 구분" = %s '
                                         'WHERE category = %s AND item_id = %s AND "순서" = %s',
                                         (choice, category, item_id, g_row["순서"]))
-                    if changes or (name, title, description) != (item["name"], item["title"], item["description"]):
+                    renamed = (name, title, description) != (item["name"], item["title"], item["description"])
+                    if pasted or changes or reverts or gather_changed or renamed:  # 최근 수정순 목록에 쓰는 시각
+                        wdb.execute("UPDATE items_core SET updated_at = now() WHERE category = %s AND item_id = %s",
+                                    (category, item_id))
+                    if pasted or changes or renamed:
                         wdb.row_factory = dict_row
                         refined_index.refresh_item(wdb, category, item_id)  # 검색 글자·이 항목이 건 역링크
             finally:
                 wdb.close()
-            if reverts:
+            if pasted:
+                run_pipeline_async(category)  # 원본이 바뀌었으니 획득처·관계·위키까지 다시 만든다
+            elif reverts:
                 # 되돌린 칸은 원본에서 만든 값으로 돌아가야 하므로 정제 데이터를 다시 만든다(백그라운드, 약 30초)
                 run_pipeline_async(category, full=False)
+            return redirect(url_for("item_detail", category=category, item_id=item_id))
+
+    form_description = item["description"] or ""
+    if filling:
+        # 이미지를 넣어 둔 설명은 붙여넣은 글자로 바꾸지 않는다
+        if pasted and pasted["description"] and "](" not in form_description:
+            form_description = pasted["description"]
+    elif request.method == "POST":
+        form_description = request.form.get("description", form_description)
+    return render_template(
+        "refined_form.html",
+        category=category,
+        category_label=get_category_label(db, category),
+        group_title=get_group_title(db, category),
+        item=item,
+        form_name=item["name"] if filling else request.form.get("name", item["name"]),
+        form_title=item["title"] if filling else request.form.get("title", item["title"]),
+        form_description=form_description,
+        pasted=pasted,
+        unread=unread,
+        kept=kept,
+        changed_tables=changed_tables,
+        from_new=filling and "item_id" in request.form,  # 새 항목 화면에서 이미 있는 항목이라 넘어왔다
+        fields=fields,
+        errors=errors,
+        image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
+        gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
+    )
+
+
+ENUM_OPTIONS = 100  # 등록 화면에서 분류 칸에 골라 쓰라고 보여줄 기존 값 수
+CELL_HINTS = {"int": "숫자", "bool": "예/아니오", "ref": "항목 이름", "refs": "이름 / 이름", "lines": "값 / 값",
+              "eras": "15세기 4·5기", "dict": "키 값, 키 값"}
+
+
+def refined_item_new(db: psycopg.Connection, category: str, meta: dict):
+    """새 항목 등록 — 수정 화면(refined_item_edit)과 같은 정제 칸으로 입력받는다. 원본 속성·표가 없으므로 채운 칸을 모두
+    refined.overrides에 남겨 재적재 뒤에도 유지한다. 게임 ID를 비우면 자동 번호(next_item_id).
+    HTML을 붙여넣어 채웠으면 그 원본도 저장하고, 원본에서 나오는 값과 다른 칸만 refined.overrides에 남긴다."""
+    table = pgsql.Identifier("refined", category)
+    form = {k: request.form.get(k, "").replace("\r\n", "\n").strip() for k in ("item_id", "name", "title", "description")}
+    fields, errors = [], {}
+    names = all_item_names(db) if request.form.get("paste_html") else {}
+    pasted = read_paste(db, category, names, errors)
+    filling = "fill" in request.form  # 붙여넣은 값으로 칸만 채우고 저장은 하지 않는다
+    if pasted and filling:
+        form = {"item_id": str(pasted["item_id"] or form["item_id"]), "name": pasted["title"], "title": "",
+                "description": pasted["description"]}
+        if form["item_id"].isdigit() and (category, int(form["item_id"])) in names:
+            # 이미 있는 항목 — 붙여넣은 내용을 들고 수정 화면으로
+            return redirect(url_for("item_edit", category=category, item_id=int(form["item_id"])), code=307)
+    base, unread = {}, {}
+    if pasted:
+        ref_id = int(form["item_id"]) if re.fullmatch(r"[0-9]{1,9}", form["item_id"]) else None
+        base, unread = ssjoy_html.refine(category, ref_id, form["name"], pasted)
+    specs = refined_field_specs(db, category, meta["fields"], base)
+    dups = refined_edit.name_counts((k[0], v) for k, v in names.items())
+    for n, f in enumerate(meta["fields"]):
+        spec = specs[f["name"]]
+        options = []
+        if f["type"] == "enum":
+            col = pgsql.Identifier(f["name"])
+            options = [r["v"] for r in db.execute(pgsql.SQL(
+                "SELECT {} AS v FROM {} WHERE {} IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT {}").format(
+                    col, table, col, pgsql.Literal(ENUM_OPTIONS)))]
+        cols = spec.get("cols", [])
+        base_text = refined_edit.encode(base.get(f["name"]), spec, names, dups=dups)
+        text = request.form.get(f"f{n}", "").replace("\r\n", "\n")
+        if filling:
+            text = base_text
+            if pasted and f["name"] == "난이도" and not text:
+                text = str(paste_difficulty(category, pasted) or "")
+        fields.append({"n": n, "name": f["name"], "rule": f["rule"], "source": f["source"], "kind": spec["kind"],
+                       "text": text, "base_text": base_text, "overridden": False,
+                       "options": options, "long": f["type"] == "text", "key_names": spec.get("keys", []), "columns": [s or k for k, s in cols],
+                       "hints": [CELL_HINTS.get(spec["cells"][c]["kind"], "") for c in cols]})
+
+    if request.method == "POST" and not filling:
+        name = form["name"]
+        if not name:
+            errors["name"] = "이름은 비울 수 없습니다"
+        user = current_user()
+        wdb = get_write_db()
+        try:
+            if not form["item_id"]:
+                item_id = next_item_id(wdb, category)
+            elif re.fullmatch(r"[0-9]{1,9}", form["item_id"]) and 0 < int(form["item_id"]) < NEW_ITEM_ID_BASE:
+                item_id = int(form["item_id"])
+                if db.execute("SELECT 1 FROM items_core WHERE category = %s AND item_id = %s", (category, item_id)).fetchone():
+                    errors["item_id"] = "이미 등록된 ID입니다"
+            else:
+                item_id = None
+                errors["item_id"] = f"1부터 {NEW_ITEM_ID_BASE - 1:,}까지의 숫자로 입력해 주세요"
+
+            find = refined_resolver(db)
+
+            def resolve(text: str, cats: list[str], known: list[dict]) -> dict:
+                """등록 중인 항목 자신(연속 퀘스트 칸 등)도 이름으로 쓸 수 있게 한다."""
+                me = {"category": category, "item_id": item_id, "name": name}
+                mine = not cats or category in cats
+                if mine and text == f"{name}#{item_id}":
+                    return me
+                try:
+                    return find(text, cats, known)
+                except refined_edit.NotFoundError:
+                    if mine and text == name:
+                        return me
+                    raise
+
+            values, overrides = {}, []
+            for fld, f in zip(fields, meta["fields"]):
+                spec, origin = specs[f["name"]], base.get(f["name"])
+                try:
+                    # 손대지 않은 칸은 글자를 다시 해석하지 않는다 — 우리 DB에 없는 항목을 가리키는 참조도 번호 그대로 남게
+                    value = (origin if pasted and fld["text"] == fld["base_text"]
+                             else refined_edit.decode(fld["text"], spec, resolve, origin))
+                except refined_edit.EditError as e:
+                    errors[fld["n"]] = str(e)
+                    continue
+                if value is False and not origin:
+                    continue
+                if value is not None:
+                    values[f["name"]] = (value, f["column_type"])
+                if refined_edit.canonical(value, spec) != refined_edit.canonical(origin, spec):
+                    overrides.append((f["name"], value))
+            if not errors:
+                try:
+                    with wdb.transaction():
+                        wdb.execute("INSERT INTO items_core (category, item_id, name, title, description, url, updated_at) "
+                                    "VALUES (%s, %s, %s, %s, %s, NULL, now())",
+                                    (category, item_id, name, form["title"] or name, form["description"] or None))
+                        wdb.execute(pgsql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+                            table, pgsql.SQL(", ").join(map(refined_db.param_ident, ("item_id", "name", *values))),
+                            pgsql.SQL(", ").join(pgsql.Placeholder() * (len(values) + 2))),
+                            (item_id, name, *(refined_db.to_db(v, t) for v, t in values.values())))
+                        if pasted:
+                            _write_raw(wdb, category, item_id, pasted["attrs"], pasted["tables"])
+                        for fname, value in overrides:
+                            wdb.execute("INSERT INTO refined.overrides (category, item_id, field, value, updated_by) "
+                                        "VALUES (%s, %s, %s, %s, %s)",
+                                        (category, item_id, fname, Jsonb(value), user["email"] if user else None))
+                        if category == "quest" and "공략" in values and _refined_table_exists(db, "quest_route"):
+                            refresh_quest_route(wdb, item_id)
+                        wdb.row_factory = dict_row
+                        refined_index.refresh_item(wdb, category, item_id)
+                    wdb.commit()  # 자동 번호를 찾을 때 이미 트랜잭션이 열려 위 블록만으로는 확정되지 않는다
+                except psycopg.errors.UniqueViolation:  # 확인과 저장 사이에 같은 번호가 먼저 등록됨
+                    errors["item_id"] = "이미 등록된 ID입니다"
+        finally:
+            wdb.close()
+        if not errors:
+            run_pipeline_async(category)
             return redirect(url_for("item_detail", category=category, item_id=item_id))
 
     return render_template(
@@ -6412,15 +6762,17 @@ def refined_item_edit(db: psycopg.Connection, item: dict, meta: dict):
         category=category,
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
-        item=item,
-        form_name=request.form.get("name", item["name"]) if request.method == "POST" else item["name"],
-        form_title=request.form.get("title", item["title"]) if request.method == "POST" else item["title"],
-        form_description=(request.form.get("description", item["description"] or "") if request.method == "POST"
-                          else item["description"] or ""),
+        item=None,
+        form_item_id=form["item_id"],
+        form_name=form["name"],
+        form_title=form["title"],
+        form_description=form["description"],
+        pasted=pasted,
+        unread=unread,
         fields=fields,
         errors=errors,
-        image_url=url_for("item_comment_image", category=category, item_id=item_id),  # 붙여넣은 이미지 업로드
-        gathers=[{**g_row, "출처": refined_json(g_row["출처"]), "상세": refined_json(g_row["상세"])} for g_row in gathers],
+        image_url=None,  # 이미지는 항목별 위키 폴더에 올라가므로 등록한 뒤 수정 화면에서 붙여넣는다
+        gathers=[],
     )
 
 
@@ -6502,6 +6854,7 @@ def sea_survey_glyphs():
 @app.route("/<category>/<int:item_id>/edit", methods=["GET", "POST"])
 @allowed_required
 def item_edit(category, item_id):
+    request.max_form_memory_size = PASTE_MAX_BYTES
     db = get_db()
     item = db.execute(
         "SELECT category, item_id, name, title, description FROM items_core "
@@ -6570,7 +6923,8 @@ def item_edit(category, item_id):
 # ---------------------------------------------------------------------------
 
 # 저장할 수 있는 페이지(엔드포인트) → 종류 이름
-SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산", "compare_page": "비교",
+SAVE_KINDS = {"produce_cart": "생산 담기", "recipe_produce": "레시피 생산",
+              "transmutation_produce": "변성연금 생산", "compare_page": "비교",
               "quest_combo": "퀘스트 통합 공략", "goal_guide_page": "목표 공략"}
 # 지금은 저장하지 않지만 예전에 저장·공유한 항목이 남아 있을 수 있는 종류(목록·화면 이름표만)
 SAVE_KIND_LABELS = {**SAVE_KINDS, "goal_route_page": "목표 공략 한눈에 보기"}
@@ -6606,7 +6960,7 @@ def _normalized_query(endpoint: str) -> str:
     나중에 바뀌어도 같은 입력으로 다시 계산되게."""
     args = request.args.copy()
     args.pop("saved", None)
-    if endpoint in ("produce_cart", "recipe_produce"):
+    if endpoint in ("produce_cart", "recipe_produce", "transmutation_produce"):
         ends = produce_ends()
         for param in ("start", "end"):
             args.setlist(param, [ends[param] or ""])
@@ -6616,12 +6970,9 @@ def _normalized_query(endpoint: str) -> str:
 def _default_saved_title(endpoint: str, page_title: str) -> str:
     db = get_db()
     if endpoint == "produce_cart":
-        ids = [int(x) for x in request.args.get("items", "").split(",") if x.isdigit()]
-        rows = db.execute(
-            "SELECT item_id, COALESCE(name, title) AS name FROM items_core "
-            "WHERE category = 'recipe' AND item_id = ANY(%s)", (ids,)
-        ).fetchall()
-        by_id = {r["item_id"]: r["name"] for r in rows}
+        ids = [("transmutation", int(i[1:])) if isinstance(i, str) else ("recipe", i)
+               for i in map(parse_produce_id, request.args.get("items", "").split(",")) if i]
+        by_id = _item_names(db, ids)
         names = [by_id[i] for i in ids if i in by_id]
     elif endpoint == "quest_combo":
         ids = [int(x) for x in request.args.get("items", "").split(",") if x.strip().isdigit()][:QUEST_COMBO_MAX]
@@ -7035,6 +7386,7 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/recipe", "category_list", category_list, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>", "item_detail", item_detail, None, {"category": "recipe"}),
     ("/recipe/<int:item_id>/produce", "recipe_produce", recipe_produce, None, None),
+    ("/transmutation/<int:item_id>/produce", "transmutation_produce", transmutation_produce, None, None),
     ("/me/state/<key>", "me_state", me_state, ["PUT"], None),
     ("/saved", "saved_list", saved_list, None, None),
     ("/saved", "saved_create", saved_create, ["POST"], None),
@@ -7058,8 +7410,9 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/new", "plan_new", plan_new, None, None),
     ("/plan/<int:plan_id>", "plan_view", plan_view, None, None),
     ("/plan/compute", "plan_compute", plan_compute, ["POST"], None),
-    ("/plan/route", "plan_route_page", plan_route_page, ["POST"], None),
+    ("/plan/route", "plan_route_page", plan_route_page, ["GET", "POST"], None),
     ("/plan/search", "plan_search", plan_search, None, None),
+    ("/plan/records", "plan_record_save", plan_record_save, ["POST"], None),
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),
     ("/plan/<int:plan_id>/delete", "plan_delete", plan_delete, ["POST"], None),

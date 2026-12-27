@@ -7,7 +7,7 @@
   const cfg = JSON.parse(cfgEl.textContent);
   const DRAFT_KEY = "dho-plan-draft";
   const HIDE_KEY = "dho-plan-hide-done";
-  const NO_AMOUNT = new Set(["quest", "discovery", "treasureMap", "job", "pet"]);  // 수량을 넣지 않는 종류
+  const NO_AMOUNT = new Set(["quest", "discovery", "treasureMap", "job", "pet", "city"]);  // 수량을 넣지 않는 종류
   const editable = !cfg.readonly;
   const isNew = cfg.id === null;
   const $ = (sel) => document.querySelector(sel);
@@ -31,17 +31,22 @@
   function loadDraft() {
     try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) { return null; }
   }
-  const data = cfg.data || (isNew ? loadDraft() : null) || {};
+  // '새 계획'(?new=1)은 빈 화면으로 시작한다. 작성하던 초안은 무언가 바꿀 때 새 내용으로 덮는다(그전에는 목록에서 이어 쓸 수 있다)
+  const params = new URLSearchParams(location.search);
+  const data = cfg.data || (isNew && !params.has("new") ? loadDraft() : null) || {};
   const arr = (v) => (Array.isArray(v) ? v : []);
   const state = {
     targets: arr(data.targets).filter((t) => t && typeof t.key === "string"),
     picks: data.picks && typeof data.picks === "object" ? data.picks : {},
     manual: arr(data.manual).filter((m) => m && m.id && typeof m.text === "string"),
     order: arr(data.order),
+    // 도시 단계에 적은 할 일 {도시 키: [{id, text}]}
+    todos: Object.fromEntries(Object.entries(data.todos || {}).map(([k, v]) => [k, arr(v).filter((t) => t && t.id && typeof t.text === "string")])),
+    routeDone: arr(data.route_done),  // 한눈에 보기에서 체크한 행동(plan_route.js)
   };
-  const done = new Set(arr(data.done));
   if (isNew && titleEl && !titleEl.value && data.title) titleEl.value = data.title;
   let steps = cfg.steps ? cfg.steps.steps : [];
+  let records = cfg.steps ? cfg.steps.records : {};
   let truncated = cfg.steps ? cfg.steps.truncated : false;
   let byKey = new Map();
   let dependents = new Map();
@@ -55,6 +60,9 @@
     }));
   }
   const manualKey = (m) => "m:" + m.id;
+  const todoKey = (t) => "t:" + t.id;
+  const todosOf = (k) => state.todos[k] || [];
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const manualBy = () => new Map(state.manual.map((m) => [manualKey(m), m]));
   const depsOf = (k) => (byKey.has(k) ? byKey.get(k).deps : []);
   const targetBy = () => new Map(state.targets.map((t) => [t.key, t]));
@@ -87,7 +95,6 @@
 
   // ── 저장 ──
   function planData() {
-    const keys = new Set(state.order);
     return {
       v: 1,
       targets: state.targets.map((t) => {
@@ -99,7 +106,10 @@
       picks: state.picks,
       manual: state.manual,
       order: state.order,
-      done: [...done].filter((k) => keys.has(k)),
+      todos: Object.fromEntries(state.targets.filter((t) => todosOf(t.key).length).map((t) => [t.key, todosOf(t.key)])),
+      ...done.dump(state.order.flatMap((k) => [k, ...todosOf(k).map(todoKey)])),
+      // 완료한 단계의 행동은 따로 남기지 않는다. 단계를 해제하면 행동도 처음부터
+      route_done: state.routeDone.filter((c) => !done.isDone(c.replace(/#\d+$/, ""))),
     };
   }
   function setStatus(text, tone) {
@@ -107,24 +117,37 @@
     statusEl.textContent = text;
     statusEl.className = "small " + (tone || "text-body-secondary");
   }
-  async function post(url, body) {
-    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  async function post(url, body, opts) {
+    const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), ...opts});
     if (!res.ok) throw new Error(res.status);
     return res.json();
   }
   function saveBody(id) {
     return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData()};
   }
+  // 캐릭터 완료 기록에 반영하고 새 기록을 받는다. 기록이 바뀌면 완료한 단계도 바뀌므로 계획을 다시 저장한다
+  const done = createPlanDone({
+    data,
+    post: async (add, remove, keys) => (await post(cfg.urls.records, {steps: keys, add, remove}, {keepalive: true})).records,
+    onChange: () => { render(); changed(); },
+    onError: (text) => { blockedEl.textContent = text; blockedEl.hidden = false; },
+  });
+  function dropParam(name) {
+    params.delete(name);
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : ""));
+  }
   let saveTimer = null;
   function changed() {
     if (!editable) return;
     if (isNew) {
+      if (params.has("new")) dropParam("new");  // 이제부터 새로고침하면 지금 쓰는 초안이 나온다
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({...planData(), title: titleEl ? titleEl.value : ""})); } catch (e) {}
       return;
     }
     clearTimeout(saveTimer);
     setStatus("저장 중…");
     saveTimer = setTimeout(async () => {
+      saveTimer = null;
       try {
         await post(cfg.urls.save, saveBody(cfg.id));
         setStatus("저장했습니다.", "text-success");
@@ -147,7 +170,18 @@
   publicEl?.addEventListener("change", changed);
 
   // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
-  routeForm.addEventListener("submit", () => {
+  routeForm.addEventListener("submit", (e) => {
+    if (done.busy()) {  // 완료 기록을 저장한 뒤에 연다(한눈에 보기가 기록을 다시 읽는다)
+      e.preventDefault();
+      const button = e.submitter;
+      done.settled().then(() => routeForm.requestSubmit(button));
+      return;
+    }
+    if (saveTimer) {  // 아직 저장하지 않은 변경은 화면을 떠나기 전에 보낸다
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      post(cfg.urls.save, saveBody(cfg.id), {keepalive: true}).catch(() => {});
+    }
     routeForm.elements.data.value = JSON.stringify(planData());
     if (titleEl) routeForm.elements.title.value = titleEl.value;
   });
@@ -158,6 +192,7 @@
     const seq = ++computeSeq;
     if (!state.targets.length) {
       steps = [];
+      records = {};
       truncated = false;
       afterCompute();
       return;
@@ -169,6 +204,7 @@
       });
       if (seq !== computeSeq) return;
       steps = out.steps;
+      records = out.records;
       truncated = out.truncated;
       setStatus("");
       afterCompute();
@@ -183,6 +219,7 @@
     items.clear();
     list.textContent = "";
     arrange();
+    done.setSteps(steps.map((s) => ({...s, todos: todosOf(s.key).map(todoKey)})), records);
     renderTargets();
     render();
   }
@@ -218,6 +255,7 @@
     const box = el("input", "form-check-input mt-1 flex-shrink-0");
     box.type = "checkbox";
     box.id = id;
+    box.setAttribute("autocomplete", "off");  // 뒤로 왔을 때 브라우저가 예전 체크 모양을 되살리지 않게
     box.setAttribute("aria-label", nameOf(k) + " 완료");
     box.addEventListener("change", () => toggle(k, box.checked));
     const body = el("div", "flex-grow-1 min-w-0");
@@ -276,6 +314,7 @@
         }
       }
       body.append(det);
+      if (s.category === "city") body.append(buildTodos(k));
     }
     row.append(box, body);
 
@@ -307,6 +346,71 @@
     return li;
   }
 
+  // 도시에서 할 일 — 체크박스 목록과 더하는 칸
+  function buildTodos(k) {
+    const wrap = el("div", "plan-todos mt-1");
+    const ul = el("ul", "list-unstyled mb-0");
+    ul.setAttribute("aria-label", nameOf(k) + "에서 할 일");
+    wrap.append(ul);
+    let input = null;
+    const addRow = (t) => {
+      const key = todoKey(t);
+      const li = el("li", "d-flex gap-2 align-items-start py-1");
+      li.dataset.todo = key;
+      const cb = el("input", "form-check-input flex-shrink-0");
+      cb.type = "checkbox";
+      cb.id = "plan-todo-" + (++uid);
+      cb.setAttribute("autocomplete", "off");
+      cb.addEventListener("change", () => toggle(key, cb.checked));
+      const lab = el("label", "flex-grow-1 min-w-0 text-break", t.text);
+      lab.htmlFor = cb.id;
+      li.append(cb, lab);
+      if (editable) {
+        const rm = el("button", "btn btn-sm btn-outline-danger py-0 flex-shrink-0", "✕");
+        rm.type = "button";
+        rm.setAttribute("aria-label", t.text + " 빼기");
+        rm.addEventListener("click", () => {
+          li.remove();
+          setTodos(todosOf(k).filter((x) => x !== t));
+          input.focus();
+        });
+        li.append(rm);
+      }
+      ul.append(li);
+    };
+    const setTodos = (todos) => {
+      state.todos[k] = todos;
+      done.setTodos(k, todos.map(todoKey));
+      render();
+      changed();
+    };
+    todosOf(k).forEach(addRow);
+    if (editable) {
+      const form = el("form", "d-flex gap-2 mt-1");
+      input = el("input", "form-control form-control-sm");
+      input.type = "text";
+      input.maxLength = 200;
+      input.placeholder = "이 도시에서 할 일 (예: 교역품 매각)";
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", nameOf(k) + "에서 할 일");
+      const add = el("button", "btn btn-sm btn-secondary text-nowrap", "추가");
+      add.type = "submit";
+      form.append(input, add);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        const t = {id: newId(), text};
+        addRow(t);
+        input.value = "";
+        setTodos([...todosOf(k), t]);
+        announce(`${nameOf(k)}에 할 일 ${josa(`‘${text}’`, "을", "를")} 더했습니다.`);
+      });
+      wrap.append(form);
+    }
+    return wrap;
+  }
+
   function placeNode(node, ref, parent = list) {
     // moveBefore는 이미 문서에 붙은 노드만 옮길 수 있어, 새로 만든 노드는 insertBefore로 넣는다
     if ("moveBefore" in Element.prototype && node.isConnected) parent.moveBefore(node, ref);
@@ -323,8 +427,8 @@
       const want = prev ? prev.nextSibling : list.firstChild;
       if (want !== li) placeNode(li, want);
       prev = li;
-      const isDone = done.has(k);
-      const ready = !isDone && depsOf(k).every((d) => done.has(d));
+      const isDone = done.isDone(k);
+      const ready = !isDone && depsOf(k).every((d) => done.isDone(d));
       li.id = "plan-step-" + (i + 1);
       li.querySelector(".plan-no").textContent = (i + 1) + ".";
       li.querySelector("input[type=checkbox]").checked = isDone;
@@ -332,6 +436,11 @@
       li.classList.toggle("goal-ready", ready);
       li.hidden = isDone && hide;
       li.querySelector(".plan-next").hidden = !ready;
+      li.querySelectorAll("[data-todo]").forEach((x) => {
+        const on = done.isDone(x.dataset.todo);
+        x.querySelector("input").checked = on;
+        x.classList.toggle("plan-todo-done", on);
+      });
       const amount = amountOf(k);
       li.querySelector(".plan-amount").textContent = amount ? "× " + amount.toLocaleString() : "";
       const s = byKey.get(k);
@@ -375,7 +484,11 @@
 
   function renderSummary() {
     const all = state.order;
-    const left = all.filter((k) => !done.has(k));
+    document.querySelectorAll("[data-plan-character-progress]").forEach((x) => {
+      const id = Number(x.dataset.planCharacterProgress);
+      x.textContent = `${all.filter((k) => done.has(id, k)).length} / ${all.length}`;
+    });
+    const left = all.filter((k) => !done.isDone(k));
     $("[data-plan-left]").textContent = left.length;
     $("[data-plan-total]").textContent = all.length;
     $("[data-plan-bar]").style.width = (all.length ? Math.round((all.length - left.length) * 100 / all.length) : 0) + "%";
@@ -386,7 +499,7 @@
     });
     $("[data-plan-counts]").textContent = [...counts].map(([k, v]) => `${k} ${v}`).join(" · ");
 
-    const ready = left.filter((k) => depsOf(k).every((d) => done.has(d)));
+    const ready = left.filter((k) => depsOf(k).every((d) => done.isDone(d)));
     fill($("[data-plan-ready]"), ready.slice(0, 10).map((k) => {
       const li = el("li");
       li.append(link("#plan-step-" + (all.indexOf(k) + 1), `${all.indexOf(k) + 1}. ${nameOf(k)}`));
@@ -421,28 +534,26 @@
     }), "없음");
   }
 
-  // ── 체크 ──
-  function walk(start, next, fn) {
-    const seen = new Set();
-    const stack = [start];
-    while (stack.length) {
-      const k = stack.pop();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      fn(k);
-      (next(k) || []).forEach((n) => stack.push(n));
-    }
-  }
+  // ── 체크(완료 상태는 plan_done.js) ──
   function toggle(k, on) {
-    // 목표 공략과 같은 규칙: 체크하면 선행도 완료, 해제하면 그 단계에 기대는 뒤 단계도 해제
-    if (on) walk(k, depsOf, (x) => done.add(x));
-    else walk(k, (x) => dependents.get(x), (x) => done.delete(x));
+    const why = done.toggle(k, on);
+    blockedEl.hidden = !why;
+    if (why) {
+      const text = `${josa(`‘${nameOf(why.step)}’`, "은", "는")} ‘${why.source}’ 완료 기록으로 함께 완료된 단계라 여기서 해제할 수 없습니다. ‘${why.source}’의 완료를 먼저 해제하세요.`;
+      blockedEl.textContent = text;
+      announce(text);
+      render();
+      return;
+    }
     render();
     changed();
   }
   $("[data-plan-reset]").addEventListener("click", () => {
-    if (!done.size || !confirm("이 계획의 체크를 모두 해제할까요?")) return;
+    if (!(state.routeDone.length || done.anyDone())
+        || !confirm(done.characters.length ? "고른 캐릭터의 체크를 모두 해제할까요? 이 계획에 있는 퀘스트·발견물 등의 캐릭터 완료 기록도 지워집니다."
+          : "이 계획의 체크를 모두 해제할까요?")) return;
     done.clear();
+    state.routeDone = [];
     render();
     changed();
   });
@@ -452,6 +563,38 @@
       try { localStorage.setItem(HIDE_KEY, hideEl.checked ? "1" : "0"); } catch (e) {}
       render();
     });
+  }
+
+  // ── 함께 진행할 캐릭터 ──
+  const charBoxes = [...document.querySelectorAll("[data-plan-character-menu] input")];
+  done.dropCharacters(new Set(charBoxes.map((b) => Number(b.value))));  // 지운 캐릭터는 선택과 체크에서 뺀다
+  if (charBoxes.length) {
+    const pickedItems = [...document.querySelectorAll("[data-plan-character-picked] > li")];  // 드롭다운과 같은 순서
+    const showPicked = () => {
+      pickedItems.forEach((li, i) => { li.hidden = !charBoxes[i].checked; });
+      $("[data-plan-character-count]").textContent = `${done.characters.length} / ${charBoxes.length}`;
+    };
+    const pick = (inherit) => {
+      done.setCharacters(charBoxes.filter((b) => b.checked).map((b) => Number(b.value)), inherit);
+      showPicked();
+      render();
+      changed();
+    };
+    charBoxes.forEach((b, i) => {
+      b.checked = done.characters.includes(Number(b.value));
+      b.addEventListener("change", () => {
+        // 이 계획에서 처음 고른 캐릭터는 그때까지의 체크를 이어받을 수 있다. 완료 기록에 남으므로 먼저 묻는다
+        const keys = b.checked ? done.inheritable(Number(b.value)) : [];
+        const name = b.parentElement.querySelector("label").textContent.trim().replace(/\s+/g, " ");
+        pick(keys.length && confirm(`지금까지 체크한 단계를 ‘${name}’ 캐릭터가 완료한 것으로 기록할까요?\n취소하면 이 캐릭터의 완료 기록에 있는 단계만 체크됩니다.`) ? keys : []);
+      });
+      pickedItems[i].querySelector("button").addEventListener("click", () => {
+        b.checked = false;
+        $("[data-plan-character-toggle]").focus();  // 누른 버튼이 사라지므로 초점을 옮긴다
+        pick([]);
+      });
+    });
+    showPicked();
   }
 
   // ── 순서 옮기기(선행보다 위로, 뒤 단계보다 아래로는 막는다) ──
@@ -630,6 +773,8 @@
         amt.append(el("span", "text-body-secondary", "–"));
       }
       const pre = el("td");
+      const isCity = t.key.startsWith("city:");  // 도시는 선행이 없다
+      if (isCity) pre.append(el("span", "text-body-secondary", "–"));
       const sw = el("div", "form-check form-switch mb-0");
       const cb = el("input", "form-check-input");
       cb.type = "checkbox";
@@ -640,7 +785,7 @@
       const lab = el("label", "form-check-label", "선행 함께 담기");
       lab.htmlFor = cb.id;
       sw.append(cb, lab);
-      pre.append(sw);
+      if (!isCity) pre.append(sw);
       const rmTd = el("td", "text-end text-nowrap");
       const up = el("button", "btn btn-sm btn-outline-secondary py-0 plan-up", "▲");
       up.type = "button";
@@ -772,7 +917,7 @@
     const input = manualForm.querySelector("input");
     const text = input.value.trim();
     if (!text) return;
-    const m = {id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text};
+    const m = {id: newId(), text};
     state.manual.push(m);
     state.order.push(manualKey(m));
     input.value = "";
@@ -782,16 +927,17 @@
     changed();
   });
 
+  // 한눈에 보기에서 체크하고 뒤로 돌아왔을 때 예전 체크로 덮어쓰지 않게 다시 읽는다
+  if (editable) window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+
   // ── 시작 ──
   indexSteps();
   // 목표 공략의 '계획에 담기'(?add=category:id)로 들어오면 초안에 그 목표를 더한다
-  const params = new URLSearchParams(location.search);
   const add = params.get("add");
   if (isNew && add && /^[A-Za-z]+:\d+$/.test(add) && !state.targets.some((t) => t.key === add)
       && state.targets.length < cfg.targets_max) {
     state.targets.push({key: add, name: add, with_prereq: true});
-    params.delete("add");
-    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : ""));
+    dropParam("add");
     compute();
   } else if (!cfg.steps && state.targets.length) {
     compute();

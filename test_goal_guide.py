@@ -189,6 +189,10 @@ class GoalGuideTest(unittest.TestCase):
         # 목표 공략(build)은 그대로 — 준비 수량은 가장 큰 값
         self.assertEqual({s["key"]: s["amount"] for s in planner.plan("quest:1")["steps"]}["consumable:9"], 3)
 
+    def test_city_is_a_place(self):
+        step = goal_guide.Planner(lambda c, i: {"name": "리스본"}).plan_many([{"key": "city:1"}])["steps"][0]
+        self.assertEqual((step["kind"], step["name"], step["note"], step["deps"]), ("도시", "리스본", None, []))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,28 +1,67 @@
-{# 정제 데이터 수정 화면 — 기존 항목 수정 화면(item_form.html)과 같은 모양: 속성은 입력칸, 표는 탭 구분 붙여넣기 #}
+{# 정제 데이터 수정 화면(item이 없으면 새 항목 등록) — 기존 항목 수정 화면(item_form.html)과 같은 모양: 속성은 입력칸, 표는 탭 구분 붙여넣기 #}
 {% extends "base.html" %}
-{% block title %}수정 - {{ item['name'] or item['title'] }} - DHO 아카이브 미러{% endblock %}
+{% block title %}{% if item %}수정 - {{ item['name'] or item['title'] }}{% else %}새 {{ category_label }} 등록{% endif %} - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   {% if group_title %}<li class="breadcrumb-item">{{ group_title }}</li>{% endif %}
   <li class="breadcrumb-item"><a href="{{ url_for('category_list', category=category) }}">{{ category_label }}</a></li>
-  <li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item['item_id']) }}">{{ item['name'] or item['title'] }}</a></li>
-  <li class="breadcrumb-item active" aria-current="page">수정</li>
+  {% if item %}<li class="breadcrumb-item"><a href="{{ url_for('item_detail', category=category, item_id=item['item_id']) }}">{{ item['name'] or item['title'] }}</a></li>{% endif %}
+  <li class="breadcrumb-item active" aria-current="page">{{ '수정' if item else '새 항목' }}</li>
 {% endblock %}
 {% block content %}
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2">
-      <h1 class="h5 mb-0 flex-grow-1">항목 수정</h1>
+      <h1 class="h5 mb-0 flex-grow-1">{{ '항목 수정' if item else '새 항목 등록' }}</h1>
       <span class="badge text-bg-secondary">{{ category_label }}</span>
+      {% if item %}
       <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_edit', category=category, item_id=item['item_id'], raw=1) }}">크롤링 원본 수정</a>
+      {% else %}
+      <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('item_new', category=category, raw=1) }}">자유 형식으로 입력</a>
+      {% endif %}
     </div>
     <div class="card-body">
       {% if errors %}
         <div class="alert alert-danger py-2 small">입력을 확인해 주세요 — 저장하지 않았습니다.</div>
       {% endif %}
       <p class="form-text mt-0">
-        고친 칸은 따로 저장돼서 원본 사이트가 다시 크롤링돼도 그대로 유지됩니다. 고치지 않은 칸은 원본을 따라갑니다.
+        {% if item %}고친 칸은 따로 저장되고, 고치지 않은 칸은 크롤링 원본 값을 따라갑니다.
+        {% else %}아는 칸만 채우면 됩니다. 비운 칸은 상세 화면에 나오지 않고, 나중에 수정에서 채울 수 있습니다.{% endif %}
         다른 항목을 가리키는 칸은 이름으로 쓰고, 같은 이름이 여러 개면 <code>이름#번호</code>로 씁니다.
       </p>
+      <details class="border rounded p-3 mb-3"{% if errors.paste or (not item and not pasted) %} open{% endif %}>
+        <summary>HTML 붙여넣어 {{ '고치기' if item else '채우기' }}</summary>
+        <form method="post" class="mt-2">
+          {% if not item %}<input type="hidden" name="item_id" value="">{% endif %}
+          <label for="f-paste" class="form-label small mb-1">ssjoy 상세 화면에서 <code>&lt;div class="dhoinfoRead"&gt;</code>의 HTML을 복사해 붙여넣으세요.</label>
+          <textarea id="f-paste" name="paste_html" rows="4" class="form-control form-control-sm font-monospace{% if errors.paste %} is-invalid{% endif %}" placeholder='&lt;div class="dhoinfoRead"&gt;…'></textarea>
+          {% if errors.paste %}<div class="invalid-feedback">{{ errors.paste }}</div>{% endif %}
+          <div class="form-text">아래 칸만 채우고 저장은 하지 않습니다. 아래에 직접 쓴 내용이 있으면 사라지니 먼저 붙여넣어 주세요.</div>
+          <button type="submit" name="fill" value="1" class="btn btn-sm btn-outline-primary mt-2">칸 채우기</button>
+        </form>
+      </details>
+      {% if pasted %}
+        <div class="alert alert-info py-2 small">
+          <div>{% if from_new %}이미 등록된 항목이라 수정 화면을 열었습니다. {% endif %}붙여넣은 내용으로 칸을 채웠습니다. 확인하고 고친 다음 저장을 눌러 주세요.</div>
+          {% if item %}
+            {% set changed = fields | selectattr('changed') | map(attribute='name') | list %}
+            <div>바뀌는 칸: {{ changed | join(', ') or '없음' }}</div>
+            {% if changed_tables %}<div>저장하면 내용이 바뀌는 표: {{ changed_tables | join(', ') }}</div>{% endif %}
+            {% if pasted.title != item['name'] %}<div>붙여넣은 이름은 '{{ pasted.title }}'입니다. 이름은 바꾸지 않았습니다.</div>{% endif %}
+            {% if kept %}<div>직접 고친 칸이라 그대로 둔 칸(붙여넣은 값): {{ kept | join(', ') }}</div>{% endif %}
+          {% endif %}
+          {% for name, reason in unread.items() %}<div class="text-danger">읽지 못한 칸: {{ name }} ({{ reason }})</div>{% endfor %}
+          {% if pasted.missing %}<div>우리 사이트에 아직 없는 연결 항목 {{ pasted.missing | length }}개: {{ pasted.missing[:20] | join(', ') }}{% if pasted.missing | length > 20 %} …{% endif %}</div>{% endif %}
+        </div>
+      {% endif %}
       <form method="post">
+        {% if pasted %}<input type="hidden" name="paste_html" value="{{ pasted.html }}">{% endif %}
+        {% if not item %}
+        <div class="mb-3">
+          <label for="f-item-id" class="form-label">게임 ID</label>
+          <input id="f-item-id" name="item_id" type="text" inputmode="numeric" class="form-control{% if errors.item_id %} is-invalid{% endif %}" value="{{ form_item_id }}" placeholder="비우면 자동 번호">
+          {% if errors.item_id %}<div class="invalid-feedback">{{ errors.item_id }}</div>{% endif %}
+          <div class="form-text">실제 게임 ID를 알면 넣어 주세요. 등록한 뒤에는 바꿀 수 없습니다.</div>
+        </div>
+        {% endif %}
         <div class="mb-3">
           <label for="f-name" class="form-label">이름 *</label>
           <input id="f-name" name="name" type="text" class="form-control{% if errors.name %} is-invalid{% endif %}" value="{{ form_name or '' }}" required>
@@ -34,8 +73,8 @@
         </div>
         <div class="mb-4">
           <label for="f-description" class="form-label">설명</label>
-          <textarea id="f-description" name="description" rows="3" class="form-control" data-image-url="{{ image_url }}">{{ form_description }}</textarea>
-          <div class="form-text">설명과 텍스트 칸에는 이미지를 붙여넣을 수 있습니다(Ctrl+V).</div>
+          <textarea id="f-description" name="description" rows="3" class="form-control"{% if image_url %} data-image-url="{{ image_url }}"{% endif %}>{{ form_description }}</textarea>
+          <div class="form-text">{% if item %}설명과 텍스트 칸에는 이미지를 붙여넣을 수 있습니다(Ctrl+V).{% else %}이미지는 등록한 뒤 수정 화면에서 붙여넣을 수 있습니다.{% endif %}</div>
         </div>
 
         <h2 class="h6">속성</h2>
@@ -44,6 +83,7 @@
             <label for="f{{ f.n }}" class="col-sm-3 col-form-label col-form-label-sm" title="원본: {{ f.source }} · {{ f.rule }}">
               {{ f.name }}
               {% if f.overridden %}<span class="badge text-bg-warning">수정됨</span>{% endif %}
+              {% if f.changed %}<span class="badge text-bg-info">바뀜</span>{% endif %}
             </label>
             <div class="col-sm-9">
               {% if f.kind == 'bool' %}
@@ -51,13 +91,15 @@
                   <option value="아니오"{% if f.text != '예' %} selected{% endif %}>아니오</option>
                   <option value="예"{% if f.text == '예' %} selected{% endif %}>예</option>
                 </select>
-              {% elif f.kind in ('int', 'ref', 'eras') or (f.kind == 'text' and '\n' not in f.text and f.text | length < 60) %}
-                <input id="f{{ f.n }}" name="f{{ f.n }}" type="text" class="form-control form-control-sm{% if errors[f.n] %} is-invalid{% endif %}" value="{{ f.text }}"{% if f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
-                       placeholder="{{ {'int': '숫자', 'ref': '항목 이름', 'eras': '예: 15세기 4·5기, 16세기 1기'}.get(f.kind, '') }}">
+              {% elif f.kind in ('int', 'ref', 'eras') or (f.kind == 'text' and not f.long and '\n' not in f.text and f.text | length < 60) %}
+                <input id="f{{ f.n }}" name="f{{ f.n }}" type="text" class="form-control form-control-sm{% if errors[f.n] %} is-invalid{% endif %}" value="{{ f.text }}"{% if image_url and f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
+                       {% if f.options %}list="options{{ f.n }}" {% endif %}placeholder="{{ {'int': '숫자', 'ref': '항목 이름', 'eras': '예: 15세기 4·5기, 16세기 1기'}.get(f.kind, '') }}">
+                {% if f.options %}<datalist id="options{{ f.n }}">{% for o in f.options %}<option value="{{ o }}">{% endfor %}</datalist>{% endif %}
               {% else %}
                 <textarea id="f{{ f.n }}" name="f{{ f.n }}" rows="{{ [[f.text.count('\n') + 1, 2] | max, 8] | min }}"
-                          class="form-control form-control-sm{% if f.kind == 'json' %} font-monospace{% endif %}{% if errors[f.n] %} is-invalid{% endif %}"{% if f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
+                          class="form-control form-control-sm{% if f.kind == 'json' %} font-monospace{% endif %}{% if errors[f.n] %} is-invalid{% endif %}"{% if image_url and f.kind == 'text' %} data-image-url="{{ image_url }}"{% endif %}
                           placeholder="{{ {'lines': '한 줄에 하나', 'refs': '한 줄에 항목 이름 하나', 'dict': '한 줄에 키: 값', 'json': 'JSON'}.get(f.kind, '') }}">{{ f.text }}</textarea>
+                {% if f.key_names %}<div class="form-text">쓸 수 있는 키: {{ f.key_names | join(', ') }}</div>{% endif %}
               {% endif %}
               {% if errors[f.n] %}<div class="invalid-feedback d-block">{{ errors[f.n] }}</div>{% endif %}
               {% if f.overridden %}
@@ -73,7 +115,7 @@
         {% set table_fields = fields | selectattr('kind', 'equalto', 'table') | list %}
         {% if table_fields %}
           <h2 class="h6 mt-4">표</h2>
-          <p class="form-text">
+          <p class="form-text"{% if not item %} data-table-help{% endif %}>
             첫 줄은 헤더, 그 아래는 데이터 행입니다. 셀은 탭(Tab)으로 구분합니다 —
             엑셀/스프레드시트에서 표를 복사해 그대로 붙여넣으면 됩니다. 칸 안의 줄바꿈은 <code>↵</code>로 씁니다.
           </p>
@@ -82,10 +124,12 @@
               <label for="f{{ f.n }}" class="form-label small mb-1" title="원본: {{ f.source }} · {{ f.rule }}">
                 <strong>{{ f.name }}</strong>
                 {% if f.overridden %}<span class="badge text-bg-warning">수정됨</span>{% endif %}
+                {% if f.changed %}<span class="badge text-bg-info">바뀜</span>{% endif %}
                 {% if f.columns %}<span class="text-body-secondary">— 칸: {{ f.columns | join(', ') }}</span>{% endif %}
               </label>
               <textarea id="f{{ f.n }}" name="f{{ f.n }}" rows="{{ [[f.text.count('\n') + 2, 4] | max, 16] | min }}"
-                        class="form-control form-control-sm font-monospace{% if errors[f.n] %} is-invalid{% endif %}">{{ f.text }}</textarea>
+                        class="form-control form-control-sm font-monospace{% if errors[f.n] %} is-invalid{% endif %}"
+                        {%- if not item %} data-columns="{{ f.columns | tojson | forceescape }}" data-hints="{{ f.hints | tojson | forceescape }}"{% endif %}>{{ f.text }}</textarea>
               {% if errors[f.n] %}<div class="invalid-feedback d-block">{{ errors[f.n] }}</div>{% endif %}
               {% if f.overridden %}
                 <div class="form-check form-check-inline small mt-1">
@@ -123,10 +167,11 @@
 
         <div class="d-flex gap-2 mt-3">
           <button type="submit" class="btn btn-primary">저장</button>
-          <a class="btn btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item['item_id']) }}">취소</a>
+          <a class="btn btn-secondary" href="{{ url_for('item_detail', category=category, item_id=item['item_id']) if item else url_for('category_list', category=category) }}">취소</a>
         </div>
       </form>
       <script src="{{ url_for('static', filename='comment_paste_image.js') }}"></script>
+      {% if not item %}<script src="{{ url_for('static', filename='table_input.js') }}"></script>{% endif %}
     </div>
   </div>
 {% endblock %}
