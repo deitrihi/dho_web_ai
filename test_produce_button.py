@@ -2,13 +2,13 @@
 import os
 import unittest
 
-os.environ["ADMIN_TOKEN"] = "test-token"
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
 
 import psycopg
 
 import dho_webapp
 
-AUTH = {"Authorization": "Bearer test-token"}
+AUTH = {"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"}
 
 
 class ProduceButtonTest(unittest.TestCase):

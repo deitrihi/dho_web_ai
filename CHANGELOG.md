@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `test_produce_button.py`, `test_transmutation_produce.py` — ADMIN_TOKEN을 다른 테스트와 같은 값으로 맞춰 전체 실행 때 다른 테스트가 302로 깨지던 것 수정
+- `claude_logs/테스트-토큰-통일.md` — 작업 기록
+
 ## 2026-12-27 | b0814d7
 
 - `dho_webapp.py` — 장비품 목록에 스킬 보너스·장비효과 열을 넣고 필요 악명·필요 호칭·거래 불가 열을 뺌
