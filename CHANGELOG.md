@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-27 | 8d63bb5
 
 - `extension/`, `dev/test_extension.js` — ssjoy 목록의 각 줄에서도 그 항목을 보낼 수 있는 버튼 추가
 - `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
