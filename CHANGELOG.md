@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-27 | c839513
 
 - `extension/`, `dev/test_extension.js` — 보낸 항목을 자동으로 저장하고, 확인이 필요한 경우에는 멈춤
 - `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
