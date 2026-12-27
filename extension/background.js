@@ -1,4 +1,4 @@
-// 받은 상세 HTML을 우리 사이트의 등록 화면에 붙여넣고 '칸 채우기'까지 누르는 배경 스크립트(저장은 하지 않는다)
+// 받은 상세 HTML을 우리 사이트의 등록 화면에 붙여넣어 칸을 채우고 저장까지 누르는 배경 스크립트
 const jobKey = (tabId) => `job${tabId}`;
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
@@ -38,9 +38,25 @@ chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   const url = new URL(tab.url);
   if (url.origin !== job.site) return;
 
-  if (url.pathname === job.path) {
+  const run = async (func, ...args) =>
+    (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0]?.result;
+
+  if (job.step === "save") {
+    // '칸 채우기'의 결과 화면 — 이미 있는 항목이면 수정 화면이다
     await chrome.storage.session.remove(key);
-    await chrome.scripting.executeScript({ target: { tabId }, func: fill, args: [job.html, job.itemId] });
+    const result = await run(save, job.itemId);
+    if (result === "saved") await chrome.storage.session.set({ [key]: { site: job.site, step: "done" } });
+    else if (result === "wait") await chrome.storage.session.set({ [key]: job });
+  } else if (job.step === "done") {
+    // 저장에 성공하면 상세 화면으로 넘어간다. 아니면 등록·수정 화면에 남아 오류가 나온다
+    await chrome.storage.session.remove(key);
+    if (/^\/[a-zA-Z]+\/\d+$/.test(url.pathname)) await run(note, "저장했습니다.", "#d1e7dd", "#0a3622");
+  } else if (url.pathname === job.path) {
+    await chrome.storage.session.set({ [key]: { site: job.site, itemId: job.itemId, step: "save" } });
+    if (!(await run(fill, job.html, job.itemId))) {
+      await chrome.storage.session.remove(key);
+      await run(note, "이 화면에는 HTML을 붙여넣는 칸이 없어 채우지 못했습니다.", "#fff3cd", "#664d03");
+    }
   } else if (url.pathname.startsWith("/public") && !job.askedLogin) {
     // 로그인하지 않으면 공개 화면으로 넘어간다 — 로그인하고 등록 화면으로 돌아오게 한 번만 보낸다
     await chrome.storage.session.set({ [key]: { ...job, askedLogin: true } });
@@ -50,18 +66,45 @@ chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => chrome.storage.session.remove(jobKey(tabId)));
 
-// 우리 사이트 화면 안에서 실행된다
+// 아래 함수는 우리 사이트 화면 안에서 실행된다
+function note(text, background, color) {
+  const p = document.createElement("p");
+  p.textContent = text;
+  p.setAttribute("role", "status");
+  p.style.cssText = `margin:0;padding:12px;background:${background};color:${color}`;
+  document.body.prepend(p);
+}
+
 function fill(html, itemId) {
   const box = document.querySelector("#f-paste");
-  if (!box) {
-    const note = document.createElement("p");
-    note.textContent = "이 화면에는 HTML을 붙여넣는 칸이 없어 채우지 못했습니다.";
-    note.style.cssText = "margin:0;padding:12px;background:#fff3cd;color:#664d03";
-    document.body.prepend(note);
-    return;
-  }
+  if (!box) return false;
   box.value = html;
   const id = box.form.elements.item_id;
   if (id) id.value = itemId;
-  box.form.querySelector("button[name=fill]").click();
+  setTimeout(() => box.form.querySelector("button[name=fill]").click()); // 결과를 돌려준 뒤에 화면을 넘긴다
+  return true;
+}
+
+// 채운 내용에 확인할 것이 없으면 저장을 누른다. 확인할 것이 있으면 이유를 적고 사용자에게 맡긴다
+function save(itemId) {
+  const form = document.querySelector("form input[type=hidden][name=paste_html]")?.form;
+  if (!form) {
+    const box = document.querySelector("#f-paste");
+    return box && !box.classList.contains("is-invalid") ? "wait" : "stopped"; // wait: 아직 채우기 전 화면
+  }
+  const info = document.querySelector(".alert-info");
+  let reason = "";
+  if (!itemId) reason = "게임 ID를 찾지 못해";
+  else if (info?.querySelector(".text-danger")) reason = "읽지 못한 칸이 있어";
+  else if (info?.textContent.includes("붙여넣은 이름은")) reason = "우리 사이트의 이름과 달라";
+  if (reason) {
+    const p = document.createElement("p");
+    p.textContent = `${reason} 자동으로 저장하지 않았습니다. 확인하고 저장을 눌러 주세요.`;
+    p.setAttribute("role", "status");
+    p.style.cssText = "margin:0;padding:12px;background:#fff3cd;color:#664d03";
+    document.body.prepend(p);
+    return "stopped";
+  }
+  setTimeout(() => form.querySelector("button[type=submit]:not([name])").click());
+  return "saved";
 }

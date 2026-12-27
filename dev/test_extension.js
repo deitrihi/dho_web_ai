@@ -1,4 +1,4 @@
-// 확장 프로그램 동작 테스트 — 가상 ssjoy 화면과 가상 사이트로 보내기, 로그인 뒤 채우기, 주소 미설정을 확인한다
+// 확장 프로그램 동작 테스트 — 가상 ssjoy 화면과 가상 사이트로 보내기, 로그인 뒤 채우기, 자동 저장과 멈춤, 주소 미설정을 확인한다
 // 사용법: node dev/test_extension.js [화면을 저장할 폴더]
 const assert = require("assert");
 const fs = require("fs");
@@ -17,7 +17,9 @@ const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><tab
 
 (async () => {
   let loggedIn = true;
-  const posts = [];
+  let notice = ""; // 채운 화면에 나오는 안내
+  const posts = []; // '칸 채우기'
+  const saves = []; // '저장'
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
     const html = (body) => { res.setHeader("content-type", "text/html; charset=utf-8"); res.end(`<!DOCTYPE html><body>${body}`); };
@@ -25,7 +27,15 @@ const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><tab
     if (req.method === "POST") {
       let body = "";
       req.on("data", (d) => { body += d; });
-      req.on("end", () => { posts.push([url.pathname, new URLSearchParams(body)]); html("채웠음"); });
+      req.on("end", () => { 
+        const form = new URLSearchParams(body);
+        if (!form.has("fill")) { saves.push(form); return go(`/equipment/${form.get("item_id")}`); }
+        posts.push([url.pathname, form]);
+        html(`<form method="post"><textarea id="f-paste" name="paste_html"></textarea><button type="submit" name="fill" value="1">칸 채우기</button></form>
+              <div class="alert-info">채웠음 ${notice}</div>
+              <form method="post"><input type="hidden" name="paste_html" value="x"><input name="item_id" value="${form.get("item_id")}">
+              <button type="submit">저장</button></form>`);
+      });
     } else if (url.pathname === "/login") { loggedIn = true; go(url.searchParams.get("next")); }
     else if (url.pathname.startsWith("/public")) html("공개 화면");
     else if (!loggedIn) go("/public");
@@ -58,7 +68,8 @@ const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><tab
       await page.goto(address);
       await page.click("text=DHO 아카이브로 보내기");
     };
-    const waitPosts = async (n) => { for (let i = 0; i < 100 && posts.length < n; i++) await page.waitForTimeout(100); assert.equal(posts.length, n); };
+    const waitFor = async (done) => { for (let i = 0; i < 100 && !done(); i++) await page.waitForTimeout(100); assert.ok(done()); };
+    const waitPosts = async (n) => { await waitFor(() => posts.length >= n); assert.equal(posts.length, n); };
 
     await send("https://www.ssjoy.org/dho/equipment/123");
     await page.waitForSelector("text=먼저 사이트 주소를 저장해 주세요");
@@ -81,6 +92,20 @@ const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><tab
     assert.match(form.get("paste_html"), /^<div class="dhoinfoRead">/);
     assert.doesNotMatch(form.get("paste_html"), /보내기/);
     if (shots) await page.screenshot({ path: path.join(shots, "button.png") });
+    await waitFor(() => ctx.pages().some((p) => p.url() === `${site}/equipment/123`));
+    await ctx.pages().find((p) => p.url() === `${site}/equipment/123`).waitForSelector("text=저장했습니다");
+    assert.deepEqual(saves.map((f) => f.get("item_id")), ["123"]);
+
+    // 확인할 것이 있으면 저장하지 않는다
+    for (const [text, reason] of [['<div class="text-danger">읽지 못한 칸: 분류</div>', "읽지 못한 칸이 있어"], ["붙여넣은 이름은 '다른 모자'입니다.", "이름과 달라"]]) {
+      notice = text;
+      const [stopped] = await Promise.all([ctx.waitForEvent("page"), send("https://www.ssjoy.org/dho/equipment/124")]);
+      await stopped.waitForSelector(`text=${reason}`);
+      await stopped.waitForTimeout(300);
+      assert.equal(saves.length, 1);
+    }
+    notice = "";
+    posts.splice(1);
 
     // 목록 — 줄마다 버튼 하나, 누른 항목만 열고 그 탭에서 채운다
     const opened = [];
@@ -92,10 +117,11 @@ const LIST = `<!DOCTYPE html><meta charset="utf-8"><div class="dhoinfoList"><tab
     await waitPosts(2);
     assert.equal(posts[1][1].get("item_id"), "321");
     assert.match(posts[1][1].get("paste_html"), /^<div class="dhoinfoRead">/);
-    await tab.waitForSelector("text=채웠음");
+    await tab.waitForSelector("text=저장했습니다");
+    assert.equal(saves.at(-1).get("item_id"), "321");
     assert.deepEqual(opened, ["/dho/equipment", "/dho/equipment/321"]);
     // 뒤로 가서 상세 화면이 다시 나와도 또 보내지 않는다
-    while (!tab.url().includes("ssjoy.org")) await tab.goBack();
+    await tab.evaluate(() => history.go(1 - history.length)); // 한 칸씩 가면 '칸 채우기' 결과 화면이 다시 전송된다
     await tab.waitForSelector("text=DHO 아카이브로 보내기");
     await tab.waitForTimeout(500);
     assert.equal(posts.length, 2);
