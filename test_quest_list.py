@@ -1,4 +1,4 @@
-# 퀘스트 목록 열(보상 칸 제외, 필요 스킬·선행 발견/퀘스트 표시) 테스트 (DATABASE_URL의 Postgres 필요)
+# 퀘스트 목록 열(필요 스킬을 액션·패시브·언어로 나눔)과 스킬 필터, 선행 원문 배치 테스트 (DATABASE_URL의 Postgres 필요)
 import os
 import re
 import unittest
@@ -17,15 +17,6 @@ BASE = "https://dho.test"
 
 
 class QuestListTest(unittest.TestCase):
-    def test_prereq_refs_keeps_discovery_quest_once(self):
-        city = {"name": "런던", "item_id": 1, "category": "city"}
-        disc = {"name": "스톤헨지", "item_id": 2, "category": "discovery"}
-        quest = {"name": "스톤헨지 조사", "item_id": 3, "category": "quest"}
-        conds = [{"종류": "선행 발견/퀘스트", "내용": "", "대상": [disc, quest, city, quest, city]},
-                 {"종류": "직업", "내용": "", "대상": [{"name": "수습모험가", "item_id": 4, "category": "job"}]}]
-        self.assertEqual(dho_webapp.prereq_refs(conds), [disc, quest])
-        self.assertEqual(dho_webapp.prereq_refs(None), [])
-
     def _layout(self, text):
         choose, entries = dho_webapp.prereq_layout(text)
         return choose, [([text[s:e] for s, e in en["head"]], [text[s:e] for s, e in en["chain"]]) for en in entries]
@@ -71,25 +62,50 @@ class QuestListTest(unittest.TestCase):
         self.assertIn("<ol", html)
         self.assertEqual(html.count("<li>"), 1)
 
+    def _get(self, **args):
+        r = dho_webapp.app.test_client().get("/quest", query_string=args, base_url=BASE,
+                                             headers={"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"})
+        self.assertEqual(r.status_code, 200)
+        html = r.get_data(as_text=True)
+        table = html[html.index('<div class="table-responsive">'):]
+        clean = lambda x: " ".join(re.sub(r"<[^>]+>", "", x).split())
+        head = [clean(x) for x in re.findall(r"<th\b[^>]*>(.*?)</th>", table.split("</thead>")[0], re.S)]
+        rows = [dict(zip(head, re.findall(r"<td\b[^>]*>(.*?)</td>", tr, re.S)))
+                for tr in re.findall(r"<tr>(.*?)</tr>", table.split("<tbody>")[1].split("</tbody>")[0], re.S)]
+        return html, head, rows
+
     def test_quest_list_columns(self):
-        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
-            uid = conn.execute(
-                "INSERT INTO users (google_sub, email, name) VALUES ('test-sub-quest-list', 'quest-list@example.com', 'x') "
-                "ON CONFLICT (google_sub) DO UPDATE SET email = EXCLUDED.email RETURNING id").fetchone()[0]
-        dho_webapp.ALLOWED_EMAILS.add("quest-list@example.com")
-        try:
-            c = dho_webapp.app.test_client()
-            with c.session_transaction(base_url=BASE) as s:
-                s["user_id"] = uid
-            html = c.get("/quest", base_url=BASE).get_data(as_text=True)
-            head = " ".join(re.findall(r"<th[^>]*>(.*?)</th>", html, re.S))
-            for gone in ("보상금", "선금", "보고 경험치", "보고 명성"):
-                self.assertNotIn(gone, head)
-            for shown in ("필요 스킬", "선행 발견/퀘스트"):
-                self.assertIn(shown, head)
-        finally:
-            with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
-                conn.execute("DELETE FROM users WHERE google_sub = 'test-sub-quest-list'")
+        _, head, _ = self._get()
+        for gone in ("보상금", "선금", "보고 경험치", "보고 명성", "난이도", "기한(일)", "보상 호칭", "보상 테크닉",
+                     "선행 발견/퀘스트", "필요 스킬"):
+            self.assertNotIn(gone, head)
+        i = head.index("액션 스킬")
+        self.assertEqual(head[i:i + 3], ["액션 스킬", "패시브 스킬", "언어"])
+
+    def test_skill_filter_and_parts(self):
+        # 고른 액션·패시브 스킬이 각자 자기 열에 나오고, 언어는 언어 열에만 있다
+        with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+            skills = conn.execute('SELECT item_id, "계열", "행동력", "자동효과" FROM refined.skill').fetchall()
+            pair = conn.execute(
+                """SELECT (a->'스킬'->>'item_id')::int, (p->'스킬'->>'item_id')::int
+                   FROM refined.quest q, jsonb_array_elements(q."필요 스킬") a, jsonb_array_elements(q."필요 스킬") p,
+                        refined.skill sa, refined.skill sp
+                   WHERE sa.item_id = (a->'스킬'->>'item_id')::int AND sp.item_id = (p->'스킬'->>'item_id')::int
+                     AND sa."행동력" IS NOT NULL AND sp."자동효과" AND sp."계열" <> '언어' LIMIT 1""").fetchone()
+        if not pair:
+            self.skipTest("액션·패시브 스킬이 함께 필요한 퀘스트 없음")
+        html, _, rows = self._get(**{"액션 스킬": pair[0], "패시브 스킬": pair[1]})
+        self.assertTrue(rows)
+        want = {i: "언어" if line == "언어" else "액션 스킬" if act is not None else "패시브 스킬" if auto else None
+                for i, line, act, auto in skills}
+        for row in rows:
+            for col in ("액션 스킬", "패시브 스킬", "언어"):
+                for sid in re.findall(r'/skill/(\d+)', row[col]):
+                    self.assertEqual(want[int(sid)], col)
+            self.assertIn(f"/skill/{pair[0]}\"", row["액션 스킬"])
+            self.assertIn(f"/skill/{pair[1]}\"", row["패시브 스킬"])
+        self.assertNotIn('name="난이도_min"', html)
+        self.assertIn('name="액션 스킬"', html)
 
 
 if __name__ == "__main__":

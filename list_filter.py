@@ -60,7 +60,7 @@ FILTERS = {
     "aide": ["계열", "성별", "국적", "직업", "구조"],
     "pet": ["아팔타멘토 랭크"],
     # 모험
-    "quest": ["계열", "종류", "난이도", "특징", "의뢰 장소"],
+    "quest": ["계열", "종류", "특징", "의뢰 장소", "액션 스킬", "패시브 스킬"],
     "discovery": ["대분류", "소분류", "발견 방법 종류", "카드 포인트"],
     "shipwreck": ["해역", "망망대해 가능"],
     "dungeon": ["분류", "랭크"],
@@ -74,6 +74,10 @@ FILTERS = {
     "debateCombo": ["효과 종류", "포인트 합계"],
     "memorialAlbum": ["분류", "보상 도시"],
 }
+# 퀘스트 '필요 스킬'을 스킬 종류로 나눈 칸(목록 열·필터) — 언어 계열이 먼저, 그다음 행동력이 있으면 액션, 자동효과면 패시브
+SKILL_COL = "필요 스킬"
+SKILL_PARTS = ["액션 스킬", "패시브 스킬", "언어"]
+SKILL_PART_SQL = """CASE WHEN s."계열" = '언어' THEN '언어' WHEN s."행동력" IS NOT NULL THEN '액션 스킬' WHEN s."자동효과" THEN '패시브 스킬' END"""
 CHECKBOX_MAX = 30  # 값 고르기 선택지가 이보다 많으면 체크박스 대신 드롭다운(하나만)
 REF_RE = re.compile(r"→(\w+)")  # 단일 참조(→region, item_id 정수)
 REFS_RE = re.compile(r"→(\w+)\[\]")  # 참조 목록(→city[], jsonb [{category, item_id, name}])
@@ -99,15 +103,17 @@ def kind(field: dict) -> str | None:
 
 def specs(category: str, fields: list[dict]) -> list[dict]:
     """카테고리의 필터 칸 [{name, kind, target, row}] — FILTERS 순서, 정제 칸에 없거나 종류를 못 정하는 칸은 뺀다.
-    row는 화면 줄 번호(튜플로 묶은 칸은 같은 줄)."""
+    row는 화면 줄 번호(튜플로 묶은 칸은 같은 줄). 스킬 종류로 나눈 칸(SKILL_PARTS)은 col에 실제 정제 칸 이름."""
     by_name = {f["name"]: f for f in fields}
     out = []
     for row, entry in enumerate(FILTERS.get(category, [])):
         for name in entry if isinstance(entry, tuple) else (entry,):
-            f = by_name.get(name)
+            col = SKILL_COL if name in SKILL_PARTS else name
+            f = by_name.get(col)
             if f and (k := kind(f)):
                 m = REF_RE.fullmatch(f["type"]) or REFS_RE.fullmatch(f["type"]) or AMOUNTS_RE.fullmatch(f["type"])
-                out.append({"name": name, "kind": k, "target": m[1] if m else None, "row": row})
+                out.append({"name": name, "kind": k, "target": m[1] if m else None, "row": row,
+                            **({"col": col} if col != name else {})})
     return out
 
 
@@ -144,7 +150,7 @@ def where(f: dict, spec: list[dict]) -> tuple[pgsql.Composed, list]:
     for s in spec:
         if (v := f.get(s["name"])) is None:
             continue
-        col = pgsql.Identifier("r", s["name"].replace("%", "%%"))
+        col = pgsql.Identifier("r", s.get("col", s["name"]).replace("%", "%%"))
         if s["kind"] in ("choice", "ref"):
             parts.append(pgsql.SQL(" AND {} = ANY(%s)").format(col))
             params.append(v)
@@ -202,7 +208,7 @@ def query_pairs(f: dict, spec: list[dict]) -> list[tuple[str, str]]:
 def options_query(category: str, s: dict) -> pgsql.Composed | None:
     """선택지 쿼리(행: v 값, label 보여줄 이름) — 정제 표에 있는 값만. choice·tags는 값 이름순, ref·refs·amounts는 대상 이름순.
     amounts는 grp(묶음 이름) 칸도 — 대상이 스킬이면 스킬 계열, 아니면 NULL."""
-    table, col = pgsql.Identifier("refined", category), pgsql.Identifier(s["name"].replace("%", "%%"))
+    table, col = pgsql.Identifier("refined", category), pgsql.Identifier(s.get("col", s["name"]).replace("%", "%%"))
     if s["kind"] == "choice":
         return pgsql.SQL("SELECT DISTINCT {c} AS v, {c} AS label FROM {t} WHERE {c} IS NOT NULL ORDER BY 1").format(c=col, t=table)
     if s["kind"] == "tags":
@@ -221,8 +227,9 @@ def options_query(category: str, s: dict) -> pgsql.Composed | None:
         return pgsql.SQL("SELECT DISTINCT (kv.value->>'item_id')::int AS v, kv.value->>'name' AS label, {grp} AS grp FROM {t} "
                          "CROSS JOIN jsonb_array_elements({c}) e CROSS JOIN jsonb_each(e) kv {join}"
                          "WHERE jsonb_typeof(kv.value) = 'object' AND kv.value->>'category' = {target} "
-                         "AND kv.value->>'item_id' IS NOT NULL ORDER BY 2").format(
+                         "AND kv.value->>'item_id' IS NOT NULL{part} ORDER BY 2").format(
             c=col, t=table, target=pgsql.Literal(s["target"]),
+            part=pgsql.SQL(" AND {} = {}").format(pgsql.SQL(SKILL_PART_SQL), pgsql.Literal(s["name"])) if "col" in s else pgsql.SQL(""),
             grp=pgsql.SQL('s."계열"' if skill else "NULL::text"),
             join=pgsql.SQL("LEFT JOIN refined.skill s ON s.item_id = (kv.value->>'item_id')::int " if skill else ""))
     return None

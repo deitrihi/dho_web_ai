@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `list_filter.py` — 퀘스트 목록의 필요 스킬을 액션 스킬·패시브 스킬·언어 열로 나누고 난이도·기한(일)·보상 호칭·보상 테크닉·선행 발견/퀘스트 열을 뺌
+- `list_filter.py` — 퀘스트 필터에 액션 스킬·패시브 스킬을 넣고 난이도를 뺌
+- `test_list_filter.py`, `test_quest_list.py` — 스킬 종류별 열·필터 테스트
+- `plan-list-filter.md`, `checklist-list-filter.md`, `context-notes-list-filter.md`, `claude_logs/목록-상단-필터.md` — 작업 기록
+
 ## 2026-12-27 | acdcbb8
 
 - `test_produce_button.py`, `test_transmutation_produce.py` — ADMIN_TOKEN을 다른 테스트와 같은 값으로 맞춰 전체 실행 때 다른 테스트가 302로 깨지던 것 수정

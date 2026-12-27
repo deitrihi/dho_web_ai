@@ -131,6 +131,28 @@ class WhereTest(unittest.TestCase):
         self.assertNotIn("and", lf.parse(MultiDict([("and", "0")]), SPEC))
 
 
+class SkillPartTest(unittest.TestCase):
+    # 퀘스트 '필요 스킬'을 나눈 액션·패시브 스킬 필터 — 조건은 필요 스킬 칸에, 선택지는 그 종류의 스킬만
+    def setUp(self):
+        self.spec = lf.specs("quest", [{"name": "필요 스킬", "type": "→skill×레벨[]", "column_type": "jsonb"}])
+
+    def test_specs(self):
+        self.assertEqual([(s["name"], s["kind"], s["target"], s["col"]) for s in self.spec],
+                         [("액션 스킬", "amounts", "skill", "필요 스킬"), ("패시브 스킬", "amounts", "skill", "필요 스킬")])
+
+    def test_where_and_pairs(self):
+        f = lf.parse(MultiDict([("액션 스킬", "11"), ("액션 스킬", "12"), ("패시브 스킬", "13")]), self.spec)
+        cond, params = lf.where(f, self.spec)
+        self.assertEqual(text(cond).count('jsonb_array_elements("r"."필요 스킬")'), 2)
+        self.assertEqual(params, [[11, 12], [13]])  # 같은 칸은 하나라도, 두 칸은 모두 만족
+        self.assertEqual(lf.query_pairs(f, self.spec), [("액션 스킬", "11"), ("액션 스킬", "12"), ("패시브 스킬", "13")])
+
+    def test_options_only_that_part(self):
+        q = text(lf.options_query("quest", self.spec[1]))
+        self.assertIn(lf.SKILL_PART_SQL + " = '패시브 스킬'", q)
+        self.assertIn('jsonb_array_elements("필요 스킬")', q)
+
+
 class AmountsOrderTest(unittest.TestCase):
     def test_sum_of_chosen(self):
         # 고른 스킬의 수치 합계로 정렬한다(고르지 않은 스킬의 수치는 더하지 않는다)
