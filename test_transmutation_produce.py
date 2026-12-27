@@ -2,7 +2,7 @@
 import os
 import unittest
 
-os.environ["ADMIN_TOKEN"] = "test-token"
+os.environ.setdefault("ADMIN_TOKEN", "test-admin-token")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
@@ -11,7 +11,7 @@ import psycopg
 
 import dho_webapp
 
-AUTH = {"Authorization": "Bearer test-token"}
+AUTH = {"Authorization": f"Bearer {os.environ['ADMIN_TOKEN']}"}
 
 
 class TransmutationProduceTest(unittest.TestCase):

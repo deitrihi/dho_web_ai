@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## 2026-12-27 | d89d629
+
+- `dho_webapp.py`, `list_filter.py` — 퀘스트 목록의 필요 스킬을 액션 스킬·패시브 스킬·언어 열로 나누고 난이도·기한(일)·보상 호칭·보상 테크닉·선행 발견/퀘스트 열을 뺌
+- `list_filter.py` — 퀘스트 필터에 액션 스킬·패시브 스킬을 넣고 난이도를 뺌
+- `test_list_filter.py`, `test_quest_list.py` — 스킬 종류별 열·필터 테스트
+- `plan-list-filter.md`, `checklist-list-filter.md`, `context-notes-list-filter.md`, `claude_logs/목록-상단-필터.md` — 작업 기록
+
+## 2026-12-27 | acdcbb8
+
+- `test_produce_button.py`, `test_transmutation_produce.py` — ADMIN_TOKEN을 다른 테스트와 같은 값으로 맞춰 전체 실행 때 다른 테스트가 302로 깨지던 것 수정
+- `claude_logs/테스트-토큰-통일.md` — 작업 기록
+
+## 2026-12-27 | b0814d7
+
+- `dho_webapp.py` — 장비품 목록에 스킬 보너스·장비효과 열을 넣고 필요 악명·필요 호칭·거래 불가 열을 뺌
+- `dho_webapp.py`, `list_filter.py`, `templates/category.html` — 스킬 보너스로 필터하면 고른 스킬 수치(여러 개면 합계)가 큰 순으로 정렬
+- `test_list_filter.py` — 스킬 수치 합계 정렬 식 테스트
+- `plan-list-filter.md`, `checklist-list-filter.md`, `context-notes-list-filter.md`, `claude_logs/목록-상단-필터.md` — 작업 기록
+
 ## 2026-12-24 | 2c57348
 
 - `static/plan.js`, `static/plan_done.js`, `static/plan_route.js`, `static/style.css`, `templates/plan.html` — 할 일 계획에 담은 도시에 할 일을 체크박스로 추가

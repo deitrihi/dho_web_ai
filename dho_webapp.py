@@ -2689,36 +2689,21 @@ def refined_list_column(field: dict) -> bool:
 
 
 # 카테고리별 목록 열 조정 — 빼는 칸 / 목록 값([])이어도 보여주는 칸
-REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성"},
+REFINED_LIST_HIDE = {"quest": {"보상금", "선금", "보고 경험치", "보고 명성", "난이도", "기한(일)", "보상 호칭", "보상 테크닉"},
                      "ship": {"용도", "선박 크기", "최대 조타 숙련도", "건조 일수", "건조 조선 랭크", "건조 조건", "강화 횟수", "기본 강화", "재강화",
                               "강화 상한", "주세로돛", "부세로돛", "주가로돛", "부가로돛"},
-                     "job": {"전직 비용", "추천장"}}
+                     "job": {"전직 비용", "추천장"},
+                     "equipment": {"필요 악명", "필요 호칭", "거래 불가"}}
 # 목록에만 있는 합계 열 — (열 이름, 바로 앞 칸, 더할 칸). 너도밤나무 기준이면 환산한 값끼리 더한다
 REFINED_LIST_SUM = {"ship": ("총 돛수치", "내구도", ("세로돛", "가로돛"))}
-REFINED_LIST_SHOW = {"quest": {"필요 스킬", "필요 조건"}, "job": {"우대 스킬"}}
+REFINED_LIST_SHOW = {"quest": {"필요 스킬"}, "job": {"우대 스킬"},
+                     "equipment": {"스킬 보너스", "장비효과"}}
 # 묶음 값({키: 정수})을 키별 정렬 가능한 열로 나누는 칸 — 열 이름은 '모험 Lv'
 REFINED_LIST_SPLIT = {"ship": {"필요 레벨": ["모험", "교역", "전투"]},
                       "job": {"필요 레벨": ["모험", "교역", "전투", "합계"]}}
 # 묶음 값에서 이 키만 보여주는 칸
 REFINED_LIST_KEYS = {"ship": {"부품 슬롯": ["보조돛", "선측포"]}}
-# 목록에서 다른 이름·값으로 보여주는 칸 — 퀘스트 '필요 조건'은 선행 발견/퀘스트만
 PREREQ_LABEL = "선행 발견/퀘스트"
-CHAIN_PREREQ_LABEL = "선행 퀘스트"  # 연속 퀘스트 바로 앞 단계(draft_adventure_schema.quest_needs)
-
-
-def prereq_refs(conds: list | None) -> list[dict]:
-    """필요 조건 중 '선행 발견/퀘스트'·'선행 퀘스트'의 발견물·퀘스트 링크(중복 제거). 대상에 섞인 도시 링크는 뺀다."""
-    out, seen = [], set()
-    for c in conds or []:
-        if c.get("종류") not in (PREREQ_LABEL, CHAIN_PREREQ_LABEL):
-            continue
-        for t in c.get("대상") or []:
-            key = (t["category"], t["item_id"])
-            if t["category"] in ("discovery", "quest") and key not in seen:
-                seen.add(key)
-                out.append(t)
-    return out
-
 
 # 선행 원문의 퀘스트 한 줄 시작 '모험 | ' — 머리가 '[퀘스트] 모험 | …'이면 두 번째 시작부터 연계 퀘스트
 PREREQ_QUEST_START = re.compile(r"[^\s|<>\[\]]+ \| ")
@@ -2840,9 +2825,14 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
                 if f["column_type"] in ("integer", "text", "boolean") and not REFINED_REF_RE.fullmatch(f["type"])}
     split, keep = REFINED_LIST_SPLIT.get(category, {}), REFINED_LIST_KEYS.get(category, {})
     # 열 목록: (정제 칸, 나눈 키 또는 None) — 나눈 열은 '모험 Lv'처럼 이름을 붙이고 정렬할 수 있다
-    columns = [(f, k) for f in fields for k in (split.get(f["name"]) or [None])]
-    label = lambda f, k: f"{k} Lv" if k else f["name"]
-    sortable |= {label(f, k) for f, k in columns if k}
+    # 퀘스트 '필요 스킬'은 스킬 종류별(액션 스킬·패시브 스킬·언어) 열로 — 목록 값이라 정렬은 없다
+    skill_col = list_filter.SKILL_COL if category == "quest" else None
+    columns = [(f, k) for f in fields
+               for k in (list_filter.SKILL_PARTS if f["name"] == skill_col else split.get(f["name"]) or [None])]
+    label = lambda f, k: f["name"] if not k else k if f["name"] == skill_col else f"{k} Lv"
+    sortable |= {label(f, k) for f, k in columns if k and f["name"] != skill_col}
+    skill_parts = {r["item_id"]: r["part"] for r in db.execute(
+        f"SELECT s.item_id, {list_filter.SKILL_PART_SQL} AS part FROM refined.skill s")} if skill_col else {}
     # 선박 목록 필터(plan-ship-list-filter.md) — 조건을 붙이고 건수를 다시 센다. 기본성능이면 너도밤나무 기준 열 식
     ship_filter = ship_list_filter.parse(request.args) if category == "ship" else None
     cond, cond_params, exprs, join = pgsql.SQL(""), [], {}, pgsql.SQL("")
@@ -2869,10 +2859,17 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
             "WHERE ic.category = %s{name_filter}{cond}"
         ).format(table=pgsql.Identifier("refined", category), name_filter=pgsql.SQL(name_filter), cond=cond),
             [category, *filter_params, *cond_params]).fetchone()["total"]
-    sort = request.args.get("sort") or "updated_at"
+    # 스킬 보너스로 필터하면 고른 스킬의 수치 합계가 큰 순 — 필터 검색(applied) 직후의 기본이고, 다른 열을 누르면 그 열로 정렬
+    # (퀘스트 스킬 필터처럼 여러 열로 나눈 칸은 정렬하지 않는다)
+    amount_sort = next((s["name"] for s in list_spec or []
+                        if s["kind"] == "amounts" and "col" not in s and s["name"] in list_values), None)
+    if amount_sort:
+        sortable.add(amount_sort)
+    sort, dir_param = request.args.get("sort") or "updated_at", request.args.get("dir")
     if sort not in {"name", "updated_at"} | sortable:
-        sort = "updated_at"
-    dir_param = request.args.get("dir")
+        sort, dir_param = "updated_at", None
+    if amount_sort and (sort == "updated_at" or request.args.get("applied")):
+        sort, dir_param = amount_sort, "desc"
     direction = ("desc" if dir_param == "desc" else "asc") if dir_param else ("desc" if sort == "updated_at" else "asc")
     page = max(1, request.args.get("page", 1, type=int))
 
@@ -2881,6 +2878,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
              or next((pgsql.SQL("({} ->> {})::int").format(pgsql.Identifier("r", f["name"]), pgsql.Literal(k))
                       for f, k in columns if k and label(f, k) == sort), None)
              or exprs.get(sort)
+             or (list_filter.amounts_order(sort, list_values[sort]) if sort == amount_sort else None)
              or pgsql.Identifier("r", sort.replace("%", "%%")))
     cols = pgsql.SQL("").join(
         pgsql.SQL(", {} AS {}").format(exprs[f["name"]], pgsql.Identifier(f["name"])) if f["name"] in exprs
@@ -2888,6 +2886,9 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
 
     def cell(r, f, k):
         v = r[f["name"]]
+        if f["name"] == skill_col:
+            return refined_value([e for e in v or [] if isinstance(e.get("스킬"), dict)
+                                  and skill_parts.get(e["스킬"]["item_id"]) == k], f["type"], names)
         if k:
             return refined_value((v or {}).get(k), "int", names)
         if f["name"] in keep and isinstance(v, dict):
@@ -2902,8 +2903,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
     names = refined_names(db, fields)
     items = [
         {"item_id": r["item_id"], "name": r["name"], "title": r["title"],
-         "cells": [refined_value(prereq_refs(r[f["name"]]), "", names) if category == "quest" and f["name"] == "필요 조건"
-                   else cell(r, f, k) for f, k in columns]}
+         "cells": [cell(r, f, k) for f, k in columns]}
         for r in db.execute(query, [category, *filter_params, *cond_params, PER_PAGE, (page - 1) * PER_PAGE])
     ]
     return render_template(
@@ -2912,8 +2912,7 @@ def refined_category_list(db, category: str, meta: dict, q: str, name_filter: st
         category_label=get_category_label(db, category),
         group_title=get_group_title(db, category),
         columns=[],
-        refined_columns=[{"label": PREREQ_LABEL
-                          if category == "quest" and f["name"] == "필요 조건" else label(f, k),
+        refined_columns=[{"label": label(f, k),
                           "sortable": label(f, k) in sortable,
                           "title": f"원본: {f['source']} · {f['rule']}"} for f, k in columns],
         items=items,
