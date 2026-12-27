@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-27 | b0814d7
 
 - `dho_webapp.py` — 장비품 목록에 스킬 보너스·장비효과 열을 넣고 필요 악명·필요 호칭·거래 불가 열을 뺌
 - `dho_webapp.py`, `list_filter.py`, `templates/category.html` — 스킬 보너스로 필터하면 고른 스킬 수치(여러 개면 합계)가 큰 순으로 정렬
