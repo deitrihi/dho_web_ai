@@ -27,6 +27,8 @@
   {% endif %}
 </head>
 <body class="d-flex flex-column vh-100{% if public %} public-theme{% endif %}">
+  {# 날짜가 있는 내 계획(plan.html)도 '오늘의 할일' 메뉴로 본다 #}
+  {% set today_active = request.path == url_for('today_page') or (owner and plan and plan['plan_date']) %}
   <nav class="navbar navbar-expand-lg bg-primary" data-bs-theme="dark">
     <div class="container-fluid">
       {% if public %}
@@ -49,7 +51,9 @@
            href="{{ url_for('quest_combo') }}" title="여러 퀘스트 통합 공략"><i class="bi bi-flag"></i><span class="ms-1">퀘스트</span> <span class="badge text-bg-primary" data-quest-count hidden></span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if request.path == url_for('public.goal_search') or request.path.endswith('/guide') or '/guide/' in request.path %}active{% endif %}"
            href="{{ url_for('public.goal_search') }}" title="직업·면허장 등 목표까지 할 일"><i class="bi bi-bullseye"></i><span class="ms-1">목표 공략</span></a>
-        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('plan_list')) %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary text-nowrap {% if today_active %}active{% endif %}"
+           href="{{ url_for('today_page') }}" title="날짜별 할일"><i class="bi bi-calendar-check"></i><span class="ms-1">오늘의 할일</span></a>
+        <a class="btn btn-sm btn-secondary text-nowrap {% if request.path.startswith(url_for('plan_list')) and not today_active %}active{% endif %}"
            href="{{ url_for('plan_list') }}" title="퀘스트·발견물·아이템을 담아 순서대로 할 일"><i class="bi bi-list-check"></i><span class="ms-1">할 일 계획</span></a>
         <a class="btn btn-sm btn-secondary text-nowrap {% if category is defined and category == 'recipe' %}active{% endif %}"
            href="{{ url_for('category_list', category='recipe') }}" title="레시피 목록"><i class="bi bi-journal-text"></i><span class="ms-1">레시피</span></a>
@@ -157,7 +161,9 @@
            href="{{ url_for('sell_prices_page') }}">교역품 매각 단가</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('ship_build')) %}active{% endif %}"
            href="{{ url_for('ship_build') }}">선박 빌드</a>
-        <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('plan_list')) %}active{% endif %}"
+        <a class="btn btn-sm btn-secondary mt-2 {% if today_active %}active{% endif %}"
+           href="{{ url_for('today_page') }}">오늘의 할일</a>
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path.startswith(url_for('plan_list')) and not today_active %}active{% endif %}"
            href="{{ url_for('plan_list') }}">할 일 계획</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>

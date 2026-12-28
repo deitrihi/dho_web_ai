@@ -26,6 +26,7 @@
   const titleEl = $("[data-plan-title]");
   const routeForm = $("[data-plan-route]");
   const publicEl = $("[data-plan-public]");
+  const dateEl = $("[data-plan-date]");  // 오늘의 할일의 타이틀만
 
   // ── 상태 ──
   function loadDraft() {
@@ -123,7 +124,8 @@
     return res.json();
   }
   function saveBody(id) {
-    return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData()};
+    return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData(),
+      ...(dateEl && dateEl.value && dateEl.validity.valid ? {plan_date: dateEl.value} : {})};
   }
   // 캐릭터 완료 기록에 반영하고 새 기록을 받는다. 기록이 바뀌면 완료한 단계도 바뀌므로 계획을 다시 저장한다
   const done = createPlanDone({
@@ -166,8 +168,29 @@
       setStatus(`저장하지 못했습니다(${e.message}).`, "text-danger");
     }
   });
+  // 아직 저장하지 않은 변경을 화면을 떠나기 전에 보낸다
+  function flush() {
+    if (!saveTimer) return Promise.resolve();
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    return post(cfg.urls.save, saveBody(cfg.id), {keepalive: true}).catch(() => {});
+  }
+  window.addEventListener("pagehide", flush);
+  $("[data-plan-day]")?.addEventListener("click", (e) => {  // 날짜 화면에 방금 바꾼 것이 보이게 저장한 뒤 옮긴다
+    if ((!saveTimer && !done.busy()) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const href = e.currentTarget.href;
+    done.settled().then(flush).then(() => { location.href = href; });
+  });
   titleEl?.addEventListener("input", changed);
   publicEl?.addEventListener("change", changed);
+  dateEl?.addEventListener("change", () => {
+    if (!dateEl.value || !dateEl.validity.valid) return;
+    const day = $("[data-plan-day]");  // 위쪽 경로도 옮긴 날짜로
+    day.textContent = dateEl.value;
+    day.search = "?date=" + dateEl.value;
+    changed();
+  });
 
   // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
   routeForm.addEventListener("submit", (e) => {
@@ -177,11 +200,7 @@
       done.settled().then(() => routeForm.requestSubmit(button));
       return;
     }
-    if (saveTimer) {  // 아직 저장하지 않은 변경은 화면을 떠나기 전에 보낸다
-      clearTimeout(saveTimer);
-      saveTimer = null;
-      post(cfg.urls.save, saveBody(cfg.id), {keepalive: true}).catch(() => {});
-    }
+    flush();
     routeForm.elements.data.value = JSON.stringify(planData());
     if (titleEl) routeForm.elements.title.value = titleEl.value;
   });

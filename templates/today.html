@@ -1,0 +1,71 @@
+{# 오늘의 할일(plan-today-todo.md) — 날짜를 고르고 타이틀을 추가한다. 타이틀을 누르면 할 일 계획 화면(plan.html)에서 할일을 담는다 #}
+{% extends "base.html" %}
+{% block title %}오늘의 할일 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">오늘의 할일</li>
+{% endblock %}
+{% block content %}
+  <div class="card mb-3">
+    <div class="card-header"><h1 class="h5 mb-0">{% if day == today %}오늘의 할일{% else %}{{ day }} 할일{% endif %} <span class="small fw-normal text-body-secondary">{{ day.month }}월 {{ day.day }}일 ({{ weekday }})</span></h1></div>
+    <div class="card-body">
+      <form method="get" action="{{ url_for('today_page') }}" class="d-flex flex-wrap align-items-center gap-2">
+        <label class="fw-semibold" for="today-date">날짜</label>
+        <a class="btn btn-secondary" href="{{ url_for('today_page', date=prev_day) }}" aria-label="전날"><i class="bi bi-chevron-left"></i></a>
+        <input type="date" class="form-control w-auto" id="today-date" name="date" min="2000-01-01" max="2099-12-31"
+               value="{{ day }}" autocomplete="off" required>
+        <a class="btn btn-secondary" href="{{ url_for('today_page', date=next_day) }}" aria-label="다음 날"><i class="bi bi-chevron-right"></i></a>
+        <button type="submit" class="btn btn-secondary">보기</button>
+        {% if day != today %}<a class="btn btn-outline-primary" href="{{ url_for('today_page') }}">오늘로</a>{% endif %}
+      </form>
+      {% if current_user %}
+        <form method="post" action="{{ url_for('today_add') }}" class="d-flex gap-2 mt-3">
+          <input type="hidden" name="date" value="{{ day }}">
+          <label class="visually-hidden" for="today-title">타이틀</label>
+          <input type="text" class="form-control" id="today-title" name="title" maxlength="100" required pattern=".*\S.*"
+                 placeholder="타이틀 (예: 북해 퀘스트 돌기)" autocomplete="off">
+          <button type="submit" class="btn btn-primary text-nowrap">타이틀 추가</button>
+        </form>
+        <p class="small text-body-secondary mb-0 mt-2">타이틀을 추가하면 그 안에 퀘스트·발견물·아이템·도시나 직접 쓴 할일을 담는 화면이 열립니다.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not current_user %}
+    <p class="text-body-secondary">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면{% else %}로그인하면{% endif %} 날짜마다 할일을 기록할 수 있습니다.</p>
+  {% elif not plans %}
+    <p class="text-body-secondary">이 날짜에 적은 할일이 없습니다. 타이틀부터 추가하세요.</p>
+  {% endif %}
+  {% for p in plans %}
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <h2 class="h6 mb-0 flex-grow-1 min-w-0 text-break"><a href="{{ url_for('plan_view', plan_id=p.id) }}">{{ p.title }}</a></h2>
+        {% if p.total %}<span class="badge text-nowrap {{ 'text-bg-success' if p.done == p.total else 'text-bg-secondary' }}">완료 {{ p.done }} / {{ p.total }}</span>{% endif %}
+        <a class="btn btn-sm btn-primary text-nowrap" href="{{ url_for('plan_view', plan_id=p.id) }}" aria-label="{{ p.title }} 할일 추가·체크">할일 추가·체크</a>
+      </div>
+      {% if p.steps %}
+        <ul class="list-group list-group-flush small">
+          {% for s in p.steps[:steps_max] %}
+            <li class="list-group-item py-1 {% if s.done %}text-body-secondary{% endif %}">
+              <i class="bi {{ 'bi-check-circle-fill' if s.done else 'bi-circle' }} me-1" role="img" aria-label="{{ '완료' if s.done else '남음' }}"></i>
+              <span class="text-body-secondary">{{ s.kind }}</span>
+              {% if s.done %}<s>{{ s.name }}</s>{% else %}{{ s.name }}{% endif %}
+            </li>
+          {% endfor %}
+          {% if p.total > steps_max %}<li class="list-group-item py-1 text-body-secondary">외 {{ p.total - steps_max }}개</li>{% endif %}
+        </ul>
+      {% else %}
+        <p class="card-body py-2 small text-body-secondary mb-0">아직 담은 할일이 없습니다.</p>
+      {% endif %}
+    </div>
+  {% endfor %}
+  <script>
+    // 달력에서 날짜를 고르면 바로 그 날짜로 옮긴다(글자로 고치는 동안에는 '보기'를 누를 때까지 기다린다)
+    (() => {
+      const date = document.getElementById("today-date");
+      let typing = false;
+      date.addEventListener("keydown", () => { typing = true; });
+      date.addEventListener("pointerdown", () => { typing = false; });
+      date.addEventListener("change", () => { if (!typing && date.reportValidity()) date.form.submit(); });
+    })();
+  </script>
+{% endblock %}
