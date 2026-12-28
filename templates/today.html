@@ -1,4 +1,4 @@
-{# 오늘의 할일(plan-today-todo.md) — 날짜를 고르고 타이틀을 추가한다. 타이틀을 누르면 할 일 계획 화면(plan.html)에서 할일을 담는다 #}
+{# 오늘의 할일(plan-today-todo.md) — 날짜를 고르고, 같은 화면에서 타이틀과 할일을 쓴다. 위쪽에서 그날의 다른 타이틀로 바꾼다 #}
 {% extends "base.html" %}
 {% block title %}오늘의 할일 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -17,47 +17,28 @@
         <button type="submit" class="btn btn-secondary">보기</button>
         {% if day != today %}<a class="btn btn-outline-primary" href="{{ url_for('today_page') }}">오늘로</a>{% endif %}
       </form>
-      {% if current_user %}
-        <form method="post" action="{{ url_for('today_add') }}" class="d-flex gap-2 mt-3">
-          <input type="hidden" name="date" value="{{ day }}">
-          <label class="visually-hidden" for="today-title">타이틀</label>
-          <input type="text" class="form-control" id="today-title" name="title" maxlength="100" required pattern=".*\S.*"
-                 placeholder="타이틀 (예: 북해 퀘스트 돌기)" autocomplete="off">
-          <button type="submit" class="btn btn-primary text-nowrap">타이틀 추가</button>
-        </form>
-        <p class="small text-body-secondary mb-0 mt-2">타이틀을 추가하면 그 안에 퀘스트·발견물·아이템·도시나 직접 쓴 할일을 담는 화면이 열립니다.</p>
+      {% if titles %}
+        {# 지금 타이틀의 이름과 완료 수는 plan.js가 맞춘다 #}
+        <ul class="nav nav-pills gap-1 mt-3" aria-label="이 날짜의 타이틀">
+          {% for t in titles %}
+            {% set on = plan and t.id == plan['id'] %}
+            <li class="nav-item"><a class="nav-link py-1 {% if on %}active{% endif %}" {% if on %}aria-current="page" data-today-current{% endif %} data-plan-leave
+                href="{{ url_for('today_page', date=day, id=t.id) }}"><span data-today-name class="text-break">{{ t.title }}</span> <span class="small" data-today-count>{{ t.done }}/{{ t.total }}</span></a></li>
+          {% endfor %}
+          <li class="nav-item"><a class="nav-link py-1 {% if not plan %}active{% endif %}" {% if not plan %}aria-current="page"{% endif %} data-plan-leave
+              href="{{ url_for('today_page', date=day, new=1) }}"><i class="bi bi-plus-lg"></i> 새 타이틀</a></li>
+        </ul>
+      {% elif current_user %}
+        <a class="btn btn-outline-primary mt-3" href="{{ url_for('today_page', date=day, new=1) }}" data-today-more data-plan-leave hidden><i class="bi bi-plus-lg"></i> 새 타이틀</a>
       {% endif %}
     </div>
   </div>
 
-  {% if not current_user %}
+  {% if current_user %}
+    {% include "_plan_editor.html" %}
+  {% else %}
     <p class="text-body-secondary">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면{% else %}로그인하면{% endif %} 날짜마다 할일을 기록할 수 있습니다.</p>
-  {% elif not plans %}
-    <p class="text-body-secondary">이 날짜에 적은 할일이 없습니다. 타이틀부터 추가하세요.</p>
   {% endif %}
-  {% for p in plans %}
-    <div class="card mb-3">
-      <div class="card-header d-flex align-items-center gap-2">
-        <h2 class="h6 mb-0 flex-grow-1 min-w-0 text-break"><a href="{{ url_for('plan_view', plan_id=p.id) }}">{{ p.title }}</a></h2>
-        {% if p.total %}<span class="badge text-nowrap {{ 'text-bg-success' if p.done == p.total else 'text-bg-secondary' }}">완료 {{ p.done }} / {{ p.total }}</span>{% endif %}
-        <a class="btn btn-sm btn-primary text-nowrap" href="{{ url_for('plan_view', plan_id=p.id) }}" aria-label="{{ p.title }} 할일 추가·체크">할일 추가·체크</a>
-      </div>
-      {% if p.steps %}
-        <ul class="list-group list-group-flush small">
-          {% for s in p.steps[:steps_max] %}
-            <li class="list-group-item py-1 {% if s.done %}text-body-secondary{% endif %}">
-              <i class="bi {{ 'bi-check-circle-fill' if s.done else 'bi-circle' }} me-1" role="img" aria-label="{{ '완료' if s.done else '남음' }}"></i>
-              <span class="text-body-secondary">{{ s.kind }}</span>
-              {% if s.done %}<s>{{ s.name }}</s>{% else %}{{ s.name }}{% endif %}
-            </li>
-          {% endfor %}
-          {% if p.total > steps_max %}<li class="list-group-item py-1 text-body-secondary">외 {{ p.total - steps_max }}개</li>{% endif %}
-        </ul>
-      {% else %}
-        <p class="card-body py-2 small text-body-secondary mb-0">아직 담은 할일이 없습니다.</p>
-      {% endif %}
-    </div>
-  {% endfor %}
   <script>
     // 달력에서 날짜를 고르면 바로 그 날짜로 옮긴다(글자로 고치는 동안에는 '보기'를 누를 때까지 기다린다)
     (() => {
