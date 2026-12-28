@@ -1,4 +1,4 @@
-# 오늘의 할일(날짜별 타이틀 추가·날짜 옮기기·할 일 계획 목록과 구분) 테스트 (DATABASE_URL의 Postgres 필요)
+# 오늘의 할일(날짜별 한 줄 추가·체크·삭제, 퀘스트·생산 붙이기) 테스트 (DATABASE_URL의 Postgres 필요)
 import json
 import os
 import re
@@ -39,92 +39,79 @@ class TodayTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         return r.get_data(as_text=True)
 
-    def config(self, html):
-        return json.loads(re.search(r'id="plan-config">(.*?)</script>', html, re.S).group(1))
+    def items(self, c, day, prefix=""):
+        html = self.html(c, f"{prefix}/today?date={day}")
+        return json.loads(re.search(r'id="today-config">(.*?)</script>', html, re.S).group(1))["items"]
 
     def add(self, c, title, day="2026-03-01", prefix=""):
-        r = c.post(f"{prefix}/plan/save", base_url=BASE, json={"id": None, "title": title, "plan_date": day, "data": {"targets": []}})
+        r = c.post(f"{prefix}/today/items", base_url=BASE, json={"date": day, "title": title})
         self.assertEqual(r.status_code, 200)
         return r.get_json()["id"]
 
-    def save(self, c, plan_id, **body):
-        r = c.post("/plan/save", base_url=BASE, json={"id": plan_id, "title": "저장", "data": {"targets": []}, **body})
-        self.assertEqual(r.status_code, 200)
+    def patch(self, c, todo_id, **body):
+        return c.patch(f"/today/items/{todo_id}", base_url=BASE, json=body)
 
-    def test_title_shows_only_on_its_date(self):
+    def item_key(self, category):
+        with psycopg.connect(dho_webapp.DATABASE_URL) as conn:
+            row = conn.execute("SELECT item_id, COALESCE(name, title) FROM items_core WHERE category = %s ORDER BY item_id LIMIT 1",
+                               (category,)).fetchone()
+        if row is None:
+            self.skipTest(f"{category} 항목이 없음")
+        return row
+
+    def test_add_shows_only_on_its_date_and_owner(self):
         c = self.client(self.a)
-        self.add(c, "날짜타이틀")
-        self.assertIn("날짜타이틀", self.html(c, "/today?date=2026-03-01"))
-        self.assertNotIn("날짜타이틀", self.html(c, "/today?date=2026-03-02"))
-        self.assertNotIn("날짜타이틀", self.html(self.client(self.b), "/today?date=2026-03-01"))
+        self.add(c, "식량 채우기")
+        self.assertEqual([i["title"] for i in self.items(c, "2026-03-01")], ["식량 채우기"])
+        self.assertEqual(self.items(c, "2026-03-02"), [])
+        self.assertEqual(self.items(self.client(self.b), "2026-03-01"), [])
 
-    def test_not_in_plan_or_saved_list(self):
+    def test_check_and_delete(self):
         c = self.client(self.a)
-        self.add(c, "목록에없음")
-        self.assertNotIn("목록에없음", self.html(c, "/plan?tab=mine"))
-        self.assertNotIn("목록에없음", self.html(c, "/saved"))
+        todo_id = self.add(c, "체크", "2026-03-03")
+        self.assertTrue(self.patch(c, todo_id, done=True).get_json()["done"])
+        self.assertTrue(self.items(c, "2026-03-03")[0]["done"])
+        self.assertEqual(c.delete(f"/today/items/{todo_id}", base_url=BASE).status_code, 200)
+        self.assertEqual(self.items(c, "2026-03-03"), [])
 
-    def test_titles_and_editor_on_one_page(self):
+    def test_attach_quest_and_recipe(self):
         c = self.client(self.a)
-        first, second = self.add(c, "첫타이틀", "2026-03-05"), self.add(c, "둘째타이틀", "2026-03-05")
-        self.save(c, first, title="첫타이틀", data={"targets": [], "manual": [{"id": "x", "text": "끝낸일"}, {"id": "y", "text": "남은일"}],
-                                               "order": ["m:x", "m:y"], "done": ["m:x"]})
-        html = self.html(c, "/today?date=2026-03-05")
-        self.assertIn("1/2", html)
-        self.assertIn("둘째타이틀", html)
-        self.assertEqual(self.config(html)["id"], first)
-        self.assertIn('id="plan-manual"', html)
-        self.assertEqual(self.config(self.html(c, f"/today?date=2026-03-05&id={second}"))["id"], second)
-        self.assertIsNone(self.config(self.html(c, "/today?date=2026-03-05&new=1"))["id"])
+        (quest, quest_name), (recipe, _) = self.item_key("quest"), self.item_key("recipe")
+        todo_id = self.add(c, "붙이기", "2026-03-04")
+        links = self.patch(c, todo_id, links=[f"quest:{quest}", f"recipe:{recipe}", f"quest:{quest}"]).get_json()["links"]
+        self.assertEqual([x["url"] for x in links], [f"/quest/{quest}/route", f"/recipe/{recipe}/produce"])
+        self.assertEqual((links[0]["label"], links[0]["name"], links[1]["label"]), ("퀘스트", quest_name, "생산"))
+        self.patch(c, todo_id, done=True)  # 체크만 바꿔도 붙인 것은 남는다
+        self.assertEqual(len(self.items(c, "2026-03-04")[0]["links"]), 2)
+        self.assertTrue(all(x["url"].startswith("/public/") for x in self.items(c, "2026-03-04", "/public")[0]["links"]))
+        self.assertEqual(self.patch(c, todo_id, links=[]).get_json()["links"], [])
 
-    def test_empty_day_has_title_and_todo_inputs(self):
-        html = self.html(self.client(self.a), "/today?date=2026-04-01")
-        self.assertIn('id="plan-title"', html)
-        self.assertIn('id="plan-manual"', html)
-        self.assertEqual(self.config(html)["day"], "2026-04-01")
-
-    def test_other_users_title_is_not_opened(self):
-        plan_id = self.add(self.client(self.a), "남의것", "2026-04-02")
-        self.assertIsNone(self.config(self.html(self.client(self.b), f"/today?date=2026-04-02&id={plan_id}"))["id"])
-
-    def test_plan_url_opens_day_page(self):
+    def test_search_finds_quests_and_production_only(self):
         c = self.client(self.a)
-        plan_id = self.add(c, "주소", "2026-04-03")
-        r = c.get(f"/plan/{plan_id}", base_url=BASE)
-        self.assertIn(f"/today?date=2026-04-03&id={plan_id}", r.location)
+        _, name = self.item_key("quest")
+        results = c.get("/today/search", base_url=BASE, query_string={"q": name}).get_json()["results"]
+        self.assertEqual(results[0]["name"], name)
+        self.assertLessEqual({r["key"].split(":")[0] for r in results}, {"quest", "recipe", "transmutation"})
+        self.assertEqual(c.get("/today/search?q=", base_url=BASE).get_json()["results"], [])
 
-    def test_move_date(self):
-        c = self.client(self.a)
-        plan_id = self.add(c, "옮기기", "2026-03-10")
-        self.save(c, plan_id, title="옮긴것", plan_date="2026-03-11")
-        self.assertNotIn("옮긴것", self.html(c, "/today?date=2026-03-10"))
-        self.assertIn("옮긴것", self.html(c, "/today?date=2026-03-11"))
-        self.save(c, plan_id, title="옮긴것")  # 날짜를 보내지 않는 저장(한눈에 보기)은 날짜를 지우지 않는다
-        self.assertIn("옮긴것", self.html(c, "/today?date=2026-03-11"))
+    def test_other_user_cannot_change(self):
+        todo_id, b = self.add(self.client(self.a), "내것", "2026-03-05"), self.client(self.b)
+        self.assertEqual(self.patch(b, todo_id, done=True).status_code, 404)
+        self.assertEqual(b.delete(f"/today/items/{todo_id}", base_url=BASE).status_code, 404)
 
-    def test_copy_and_delete(self):
-        c = self.client(self.a)
-        plan_id = self.add(c, "복사원본", "2026-03-20")
-        c.post(f"/plan/{plan_id}/copy", base_url=BASE)
-        self.assertIn("복사원본 (복사)", self.html(c, "/today?date=2026-03-20"))
-        self.save(c, plan_id, title="공개원본", is_public=True)
-        b = self.client(self.b)
-        b.post(f"/plan/{plan_id}/copy", base_url=BASE)
-        self.assertIn("공개원본 (복사)", self.html(b, "/plan?tab=mine"))
-        r = c.post(f"/plan/{plan_id}/delete", base_url=BASE)
-        self.assertIn("/today?date=2026-03-20", r.location)
-
-    def test_public_site(self):
-        c = self.client(self.a)
-        plan_id = self.add(c, "공개사이트", "2026-03-25", prefix="/public")
-        self.assertIn(f"/public/today?date=2026-03-25&amp;id={plan_id}", self.html(c, "/public/today?date=2026-03-25"))
-        self.assertNotIn('id="plan-title"', self.html(dho_webapp.app.test_client(), "/public/today"))
+    def test_anonymous(self):
+        anon = dho_webapp.app.test_client()
+        self.assertNotIn("today-config", self.html(anon, "/public/today"))
+        self.assertEqual(anon.post("/public/today/items", base_url=BASE, json={"date": "2026-03-01", "title": "x"}).status_code, 401)
 
     def test_bad_input(self):
         c = self.client(self.a)
-        self.assertIn("오늘의 할일", self.html(c, "/today?date=abc&id=x"))
-        plan_id = self.add(c, " ", "2026-04-04")
-        self.assertIn('value="할일"', self.html(c, f"/today?date=2026-04-04&id={plan_id}"))
+        self.assertIn("오늘의 할일", self.html(c, "/today?date=abc"))
+        for body in ({"date": "abc", "title": "x"}, {"date": "2026-03-01", "title": " "}):
+            self.assertEqual(c.post("/today/items", base_url=BASE, json=body).status_code, 400)
+        todo_id = self.add(c, "잘못", "2026-03-06")
+        for body in ({"links": ["city:1"]}, {"links": "quest:1"}, {"done": "yes"}):
+            self.assertEqual(self.patch(c, todo_id, **body).status_code, 400)
 
 
 if __name__ == "__main__":

@@ -1,46 +1,42 @@
-{# 오늘의 할일(plan-today-todo.md) — 날짜를 고르고, 같은 화면에서 타이틀과 할일을 쓴다. 위쪽에서 그날의 다른 타이틀로 바꾼다 #}
+{# 오늘의 할일(plan-today-todo.md) — 날짜마다 할일을 한 줄씩 적고, 퀘스트나 생산이면 그 줄에 붙인다. 목록은 static/today.js가 그린다 #}
 {% extends "base.html" %}
 {% block title %}오늘의 할일 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">오늘의 할일</li>
 {% endblock %}
 {% block content %}
-  <div class="card mb-3">
-    <div class="card-header"><h1 class="h5 mb-0">{% if day == today %}오늘의 할일{% else %}{{ day }} 할일{% endif %} <span class="small fw-normal text-body-secondary">{{ day.month }}월 {{ day.day }}일 ({{ weekday }})</span></h1></div>
-    <div class="card-body">
-      <form method="get" action="{{ url_for('today_page') }}" class="d-flex flex-wrap align-items-center gap-2">
-        <label class="fw-semibold" for="today-date">날짜</label>
-        <a class="btn btn-secondary" href="{{ url_for('today_page', date=prev_day) }}" aria-label="전날"><i class="bi bi-chevron-left"></i></a>
-        <input type="date" class="form-control w-auto" id="today-date" name="date" min="2000-01-01" max="2099-12-31"
+  <div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+      <h1 class="h5 mb-0 me-auto">{{ '오늘의 할일' if day == today else '할일' }} <span class="small fw-normal text-body-secondary">{{ day.month }}월 {{ day.day }}일 ({{ weekday }})</span></h1>
+      <form method="get" action="{{ url_for('today_page') }}" class="d-flex align-items-center gap-1">
+        {% if day != today %}<a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ url_for('today_page') }}">오늘로</a>{% endif %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('today_page', date=prev_day) }}" aria-label="전날"><i class="bi bi-chevron-left"></i></a>
+        <label class="visually-hidden" for="today-date">날짜</label>
+        <input type="date" class="form-control form-control-sm w-auto" id="today-date" name="date" min="2000-01-01" max="2099-12-31"
                value="{{ day }}" autocomplete="off" required>
-        <a class="btn btn-secondary" href="{{ url_for('today_page', date=next_day) }}" aria-label="다음 날"><i class="bi bi-chevron-right"></i></a>
-        <button type="submit" class="btn btn-secondary">보기</button>
-        {% if day != today %}<a class="btn btn-outline-primary" href="{{ url_for('today_page') }}">오늘로</a>{% endif %}
+        <a class="btn btn-sm btn-secondary" href="{{ url_for('today_page', date=next_day) }}" aria-label="다음 날"><i class="bi bi-chevron-right"></i></a>
       </form>
-      {% if titles %}
-        {# 지금 타이틀의 이름과 완료 수는 plan.js가 맞춘다 #}
-        <ul class="nav nav-pills gap-1 mt-3" aria-label="이 날짜의 타이틀">
-          {% for t in titles %}
-            {% set on = plan and t.id == plan['id'] %}
-            <li class="nav-item"><a class="nav-link py-1 {% if on %}active{% endif %}" {% if on %}aria-current="page" data-today-current{% endif %} data-plan-leave
-                href="{{ url_for('today_page', date=day, id=t.id) }}"><span data-today-name class="text-break">{{ t.title }}</span> <span class="small" data-today-count>{{ t.done }}/{{ t.total }}</span></a></li>
-          {% endfor %}
-          <li class="nav-item"><a class="nav-link py-1 {% if not plan %}active{% endif %}" {% if not plan %}aria-current="page"{% endif %} data-plan-leave
-              href="{{ url_for('today_page', date=day, new=1) }}"><i class="bi bi-plus-lg"></i> 새 타이틀</a></li>
-        </ul>
-      {% elif current_user %}
-        <a class="btn btn-outline-primary mt-3" href="{{ url_for('today_page', date=day, new=1) }}" data-today-more data-plan-leave hidden><i class="bi bi-plus-lg"></i> 새 타이틀</a>
-      {% endif %}
     </div>
+    {% if current_user %}
+      <form class="card-body d-flex gap-2" data-today-add>
+        <label class="visually-hidden" for="today-title">할일</label>
+        <input type="text" class="form-control" id="today-title" maxlength="{{ title_max }}" placeholder="할일을 적고 Enter" autocomplete="off">
+        <button type="submit" class="btn btn-primary text-nowrap">추가</button>
+      </form>
+      <p class="small text-danger px-3 mb-2" role="alert" data-today-error hidden></p>
+      <ul class="list-group list-group-flush border-top" data-today-list></ul>
+      <p class="card-body text-body-secondary small mb-0" data-today-empty hidden>아직 적은 할일이 없습니다.</p>
+      <script type="application/json" id="today-config">{{ {
+        "date": day | string, "items": items,
+        "urls": {"items": url_for('today_add'), "search": url_for('today_search')},
+      } | tojson }}</script>
+      <script src="{{ url_for('static', filename='today.js') }}" defer></script>
+    {% else %}
+      <p class="card-body text-body-secondary mb-0">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면{% else %}로그인하면{% endif %} 날짜마다 할일을 적을 수 있습니다.</p>
+    {% endif %}
   </div>
-
-  {% if current_user %}
-    {% include "_plan_editor.html" %}
-  {% else %}
-    <p class="text-body-secondary">{% if login_enabled %}<a href="{{ url_for('login', next=request.full_path.rstrip('?')) }}">로그인</a>하면{% else %}로그인하면{% endif %} 날짜마다 할일을 기록할 수 있습니다.</p>
-  {% endif %}
   <script>
-    // 달력에서 날짜를 고르면 바로 그 날짜로 옮긴다(글자로 고치는 동안에는 '보기'를 누를 때까지 기다린다)
+    // 달력에서 날짜를 고르면 바로 옮긴다. 글자로 고칠 때는 Enter를 누를 때까지 기다린다
     (() => {
       const date = document.getElementById("today-date");
       let typing = false;

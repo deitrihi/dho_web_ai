@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/today.html`, `static/today.js` — 오늘의 할일을 한 줄씩 적고 퀘스트·생산을 붙이는 간단한 목록으로 다시 만듦(`today_todos` 표)
+- `static/plan.js`, `templates/plan.html`, `templates/_plan_editor.html`, `templates/base.html` — 할 일 계획 화면에서 날짜별 타이틀 기능을 걷어냄(떠날 때 저장은 유지)
+- `test_today.py` — 새 목록에 맞게 다시 작성
+- `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-28 | a2fb247
 
 - `dho_webapp.py`, `templates/today.html`, `static/plan.js` — 오늘의 할일에서 타이틀과 할일을 날짜 화면 한 곳에서 입력하고 체크하도록 변경, `/today/add` 제거

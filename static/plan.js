@@ -9,7 +9,7 @@
   const HIDE_KEY = "dho-plan-hide-done";
   const NO_AMOUNT = new Set(["quest", "discovery", "treasureMap", "job", "pet", "city"]);  // 수량을 넣지 않는 종류
   const editable = !cfg.readonly;
-  const isNew = cfg.id === null && !cfg.day;  // 브라우저 초안에 두는 새 계획. 오늘의 할일(cfg.day)은 바로 서버에 저장한다
+  const isNew = cfg.id === null;
   const $ = (sel) => document.querySelector(sel);
   // 받침에 맞는 조사(은/는, 을/를) — 한글이 아니면 둘 다 적는다
   function josa(word, withFinal, without) {
@@ -123,8 +123,7 @@
     return res.json();
   }
   function saveBody(id) {
-    return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData(),
-      ...(cfg.day ? {plan_date: cfg.day} : {})};
+    return {id, title: titleEl ? titleEl.value : "", is_public: !!(publicEl && publicEl.checked), data: planData()};
   }
   // 캐릭터 완료 기록에 반영하고 새 기록을 받는다. 기록이 바뀌면 완료한 단계도 바뀌므로 계획을 다시 저장한다
   const done = createPlanDone({
@@ -138,54 +137,6 @@
     history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : ""));
   }
   let saveTimer = null;
-  let creating = null;
-  async function save(opts) {
-    while (creating) await creating.catch(() => {});  // 처음 저장이 끝나야 id를 안다(두 번 만들지 않게)
-    if (cfg.id !== null) return post(cfg.urls.save, saveBody(cfg.id), opts);
-    creating = post(cfg.urls.save, saveBody(null), opts);
-    try {
-      created((await creating).id);
-    } finally {
-      creating = null;
-    }
-  }
-  // 오늘의 할일의 새 타이틀이 저장됐다 — 쓰던 화면 그대로 저장한 타이틀로 바꾼다
-  function created(id) {
-    cfg.id = id;
-    const url = `${cfg.urls.today}?date=${cfg.day}&id=${id}`;
-    history.replaceState(null, "", url);
-    routeForm.elements.id.value = id;
-    const actions = $("[data-plan-actions]");
-    actions.querySelectorAll("form").forEach((f) => { f.action = f.getAttribute("action").replace("/0/", `/${id}/`); });
-    actions.hidden = false;
-    $("[data-plan-save]").hidden = true;
-    $("[data-plan-new-help]").textContent = "바꾸면 바로 저장됩니다.";
-    const more = $("[data-today-more]");
-    if (more) more.hidden = false;
-    const tab = $(".nav-link[aria-current=page][data-plan-leave]");  // 위쪽의 '새 타이틀' 앞에 지금 타이틀을 넣는다
-    if (tab) {
-      tab.classList.remove("active");
-      tab.removeAttribute("aria-current");
-      const a = link(url, "", "nav-link py-1 active");
-      a.setAttribute("aria-current", "page");
-      a.dataset.todayCurrent = "";
-      const name = el("span", "text-break");
-      name.dataset.todayName = "";
-      const count = el("span", "small");
-      count.dataset.todayCount = "";
-      a.append(name, " ", count);
-      const li = el("li", "nav-item");
-      li.append(a);
-      tab.parentElement.before(li);
-      renderToday();
-    }
-  }
-  function renderToday() {
-    const tab = $("[data-today-current]");
-    if (!tab) return;
-    tab.querySelector("[data-today-name]").textContent = titleEl.value.trim() || "할일";
-    tab.querySelector("[data-today-count]").textContent = `${state.order.filter((k) => done.isDone(k)).length}/${state.order.length}`;
-  }
   function changed() {
     if (!editable) return;
     if (isNew) {
@@ -193,13 +144,12 @@
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify({...planData(), title: titleEl ? titleEl.value : ""})); } catch (e) {}
       return;
     }
-    if (cfg.id === null && !creating && !state.order.length) return;  // 오늘의 할일의 새 타이틀은 할일이 생기면 저장한다
     clearTimeout(saveTimer);
     setStatus("저장 중…");
     saveTimer = setTimeout(async () => {
       saveTimer = null;
       try {
-        await save();
+        await post(cfg.urls.save, saveBody(cfg.id));
         setStatus("저장했습니다.", "text-success");
       } catch (e) {
         setStatus(`저장하지 못했습니다(${e.message}).`, "text-danger");
@@ -209,13 +159,6 @@
   $("[data-plan-save]")?.addEventListener("click", async () => {
     setStatus("저장 중…");
     try {
-      if (cfg.day) {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-        await save();
-        setStatus("저장했습니다.", "text-success");
-        return;
-      }
       const out = await post(cfg.urls.save, saveBody(null));
       try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
       location.href = out.url;  // 저장한 계획 주소로 옮겨 이후 바뀐 내용이 같은 계획에 저장되게 한다
@@ -225,41 +168,14 @@
   });
   // 아직 저장하지 않은 변경을 화면을 떠나기 전에 보낸다
   function flush() {
-    if (!saveTimer) return Promise.resolve();
+    if (!saveTimer) return;
     clearTimeout(saveTimer);
     saveTimer = null;
-    return save({keepalive: true}).catch(() => {});
+    post(cfg.urls.save, saveBody(cfg.id), {keepalive: true}).catch(() => {});
   }
   window.addEventListener("pagehide", flush);
-  // 오늘의 할일의 다른 타이틀 — 완료 수가 맞게 저장한 뒤 옮긴다
-  document.querySelectorAll("[data-plan-leave]").forEach((a) => a.addEventListener("click", (e) => {
-    if ((!saveTimer && !creating && !done.busy()) || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();
-    done.settled().then(flush).then(() => creating?.catch(() => {})).then(() => { location.href = a.href; });
-  }));
   titleEl?.addEventListener("input", changed);
   publicEl?.addEventListener("change", changed);
-  if (cfg.day) {
-    titleEl.addEventListener("input", renderToday);
-    titleEl.addEventListener("keydown", (e) => {  // 타이틀을 쓰고 Enter를 누르면 바로 할일을 쓴다
-      if (e.key !== "Enter" || e.isComposing) return;
-      e.preventDefault();
-      $("#plan-manual").focus();
-    });
-    $("[data-plan-move]").addEventListener("click", async () => {
-      const dateEl = $("[data-plan-date]");
-      if (!dateEl.value || !dateEl.reportValidity()) return;
-      await done.settled();
-      clearTimeout(saveTimer);
-      saveTimer = null;
-      try {
-        await post(cfg.urls.save, {...saveBody(cfg.id), plan_date: dateEl.value});
-        location.href = `${cfg.urls.today}?date=${dateEl.value}&id=${cfg.id}`;
-      } catch (e) {
-        setStatus(`옮기지 못했습니다(${e.message}).`, "text-danger");
-      }
-    });
-  }
 
   // 한눈에 보기·지도 보기 — 화면에 있는 그대로(저장 전 초안 포함) 보낸다
   routeForm.addEventListener("submit", (e) => {
@@ -267,12 +183,6 @@
       e.preventDefault();
       const button = e.submitter;
       done.settled().then(() => routeForm.requestSubmit(button));
-      return;
-    }
-    if (cfg.day && cfg.id === null) {  // 새 타이틀은 저장해서 id가 생긴 뒤에 연다
-      e.preventDefault();
-      const button = e.submitter;
-      save().then(() => routeForm.requestSubmit(button), (err) => setStatus(`저장하지 못했습니다(${err.message}).`, "text-danger"));
       return;
     }
     flush();
@@ -557,7 +467,6 @@
     routeForm.hidden = state.order.length === 0;
     $("[data-plan-truncated]").hidden = !truncated;
     renderSummary();
-    renderToday();
   }
 
   function fill(target, nodes, empty, cols) {
