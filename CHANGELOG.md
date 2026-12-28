@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | d4c3bd3
 
 - `dho_webapp.py`, `templates/today.html`, `static/today.js` — 오늘의 할일을 한 줄씩 적고 퀘스트·생산을 붙이는 간단한 목록으로 다시 만듦(`today_todos` 표)
 - `static/plan.js`, `templates/plan.html`, `templates/_plan_editor.html`, `templates/base.html` — 할 일 계획 화면에서 날짜별 타이틀 기능을 걷어냄(떠날 때 저장은 유지)
