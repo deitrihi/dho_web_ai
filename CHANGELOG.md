@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-28 | 52b1532
+
+- `static/today.js`, `templates/today.html` — 오늘의 할일 미루기 버튼을 아이콘과 툴팁으로 변경
+- `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
+## 2026-12-28 | f2de252
+
+- `dho_webapp.py`, `static/today.js`, `templates/today.html` — 오늘의 할일에 타이틀·할일 순서 바꾸기와 내일로 미루기 추가(`today_todos.position` 칸)
+- `test_today.py` — 순서 저장, 할일·타이틀 미루기와 같은 타이틀로 묶기 테스트
+- `context-notes-today-todo.md`, `checklist-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-28 | e17f993
 
 - `dho_webapp.py`, `static/today.js`, `templates/today.html` — 오늘의 할일 타이틀 아래에 텍스트·퀘스트·생산을 할일로 넣고 각각 체크하도록 변경

@@ -1,8 +1,9 @@
-# 오늘의 할일(날짜별 타이틀, 그 아래 텍스트·퀘스트·생산 할일의 추가·체크·삭제) 테스트 (DATABASE_URL의 Postgres 필요)
+# 오늘의 할일(날짜별 타이틀, 그 아래 텍스트·퀘스트·생산 할일의 추가·체크·순서·미루기·삭제) 테스트 (DATABASE_URL의 Postgres 필요)
 import json
 import os
 import re
 import unittest
+from datetime import datetime, timedelta
 
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-secret")
@@ -95,6 +96,53 @@ class TodayTest(unittest.TestCase):
         self.assertFalse(self.patch(c, todo_id, tasks=[one, two]).get_json()["done"])
         self.assertEqual([t["done"] for t in self.patch(c, todo_id, done=True).get_json()["tasks"]], [True, True])
         self.assertEqual([t["done"] for t in self.patch(c, todo_id, done=False).get_json()["tasks"]], [False, False])
+
+    def test_reorder_titles(self):
+        c = self.client(self.a)
+        one, two, three = (self.add(c, t, "2026-03-09") for t in ("하나", "둘", "셋"))
+        order = lambda who, ids: who.post("/today/order", base_url=BASE, json={"date": "2026-03-09", "ids": ids}).status_code
+        self.assertEqual(order(c, [three, one, two]), 200)
+        self.assertEqual([i["title"] for i in self.items(c, "2026-03-09")], ["셋", "하나", "둘"])
+        self.add(c, "넷", "2026-03-09")
+        self.assertEqual([i["title"] for i in self.items(c, "2026-03-09")], ["셋", "하나", "둘", "넷"])
+        order(self.client(self.b), [two, one, three])
+        self.assertEqual([i["title"] for i in self.items(c, "2026-03-09")], ["셋", "하나", "둘", "넷"])
+        for ids in (None, ["1"], [True], [2**40]):
+            self.assertEqual(order(c, ids), 400)
+
+    def postpone(self, c, todo_id, **body):
+        return c.post(f"/today/items/{todo_id}/postpone", base_url=BASE, json=body)
+
+    def test_postpone_tasks_group_under_same_title(self):
+        c = self.client(self.a)
+        one, two, three = ({"text": t, "done": False} for t in ("하나", "둘", "셋"))
+        todo_id = self.add(c, "미루기", "2090-03-01")
+        self.patch(c, todo_id, tasks=[one, two, three])
+        out = self.postpone(c, todo_id, task=two).get_json()
+        self.assertEqual((out["day"], out["item"]["tasks"]), ("2090-03-02", [one, three]))
+        self.postpone(c, todo_id, task=one)
+        (moved,) = self.items(c, "2090-03-02")
+        self.assertEqual((moved["title"], moved["tasks"]), ("미루기", [two, one]))
+        self.assertEqual(self.postpone(c, todo_id, task=one).status_code, 400)
+        self.assertEqual(self.postpone(self.client(self.b), todo_id, task=three).status_code, 404)
+        self.assertEqual(self.postpone(c, todo_id, task={}).status_code, 400)
+        self.assertIsNone(self.postpone(c, todo_id, task=three).get_json()["item"])
+        self.assertEqual(self.items(c, "2090-03-01"), [])
+        self.assertEqual(self.items(c, "2090-03-02")[0]["tasks"], [two, one, three])
+
+    def test_postpone_title_moves_all_tasks(self):
+        c = self.client(self.a)
+        tasks = [{"text": "하나", "done": True}, {"text": "둘", "done": False}]
+        todo_id = self.add(c, "통째로", "2090-04-01")
+        self.patch(c, todo_id, tasks=tasks)
+        self.assertIsNone(self.postpone(c, todo_id).get_json()["item"])
+        self.assertEqual(self.items(c, "2090-04-01"), [])
+        self.assertEqual([(i["title"], i["done"], i["tasks"]) for i in self.items(c, "2090-04-02")], [("통째로", False, tasks)])
+
+    def test_postpone_past_day_goes_to_tomorrow(self):
+        c = self.client(self.a)
+        tomorrow = datetime.now(dho_webapp._KST).date() + timedelta(days=1)
+        self.assertEqual(self.postpone(c, self.add(c, "지난 일", "2026-03-10")).get_json()["day"], str(tomorrow))
 
     def test_reads_first_release_links(self):
         c = self.client(self.a)
