@@ -1,4 +1,4 @@
-// 오늘의 할일 화면(plan-today-todo.md) — 타이틀을 더하고, 그 아래에 직접 쓴 할일이나 찾은 퀘스트·생산을 넣어 체크하고, 순서를 바꾸거나 내일로 미룬다. 바꿀 때마다 저장한다.
+// 오늘의 할일 화면(plan-today-todo.md) — 타이틀을 더하고, 그 아래에 직접 쓴 할일이나 찾은 퀘스트·생산을 넣어 체크하고, 순서를 바꾸거나 다음 날로 미루고 다시 가져온다. 바꿀 때마다 저장한다.
 (() => {
   "use strict";
   const cfgEl = document.getElementById("today-config");
@@ -82,17 +82,27 @@
     });
     return handle;
   }
-  function laterButton(name, onClick) {
-    const b = button("btn btn-sm btn-link p-0 px-1 flex-shrink-0", null, `${name} ${cfg.later}`, () => { b.disabled = true; onClick(); });
-    b.title = cfg.later;
-    b.append(el("i", "bi bi-arrow-right-circle"));
-    return b;
+  // 다음 날로 미루기, 그리고 앞으로의 날짜에서는 전날로 다시 가져오기. move(back)을 부른다
+  function moveButtons(name, move) {
+    const make = (label, icon, back) => {
+      const b = button("btn btn-sm btn-link p-0 px-1", null, `${name} ${label}`, () => {
+        for (const x of box.children) x.disabled = true;
+        move(back);
+      });
+      b.title = label;
+      b.append(el("i", "bi " + icon));
+      return b;
+    };
+    const box = el("div", "flex-shrink-0 text-nowrap");
+    if (cfg.back) box.append(make(cfg.back, "bi-arrow-left-circle", true));
+    box.append(make(cfg.later, "bi-arrow-right-circle", false));
+    return box;
   }
-  function showPostponed(what, day) {
+  function showMoved(what, day, back) {
     const [, m, d] = day.split("-").map(Number);
     const a = el("a", null, "그날 보기");
     a.href = `${cfg.urls.page}?date=${day}`;
-    notice.replaceChildren(`${what} ${m}월 ${d}일로 미뤘습니다. `, a);
+    notice.replaceChildren(`${what} ${m}월 ${d}일로 ${back ? "가져왔습니다" : "미뤘습니다"}. `, a);
     notice.hidden = false;
   }
 
@@ -135,12 +145,12 @@
       return queue;
     }
     const update = (change) => enqueue(async () => { item = await send("PATCH", url, change()); });
-    // 할일 하나(task), 또는 타이틀째 미룬다. 할일이 남지 않으면 타이틀도 이 날짜에서 빠진다
-    const postpone = (task) => enqueue(async () => {
-      const out = await send("POST", `${url}/postpone`, task ? {task: plain(task)} : {});
+    // 할일 하나(task), 또는 타이틀째 미루거나(back이면) 전날로 가져온다. 할일이 남지 않으면 타이틀도 이 날짜에서 빠진다
+    const postpone = (back, task) => enqueue(async () => {
+      const out = await send("POST", `${url}/postpone`, task ? {back, task: plain(task)} : {back});
       if (out.item) item = out.item;
       else { li.remove(); showEmpty(); }
-      showPostponed(task ? `‘${task.key ? task.name : task.text}’ 할일을` : `‘${item.title}’ 타이틀을`, out.day);
+      showMoved(task ? `‘${task.key ? task.name : task.text}’ 할일을` : `‘${item.title}’ 타이틀을`, out.day, back);
     });
     async function reorder(line) {
       const before = item;
@@ -164,8 +174,8 @@
       title.htmlFor = box.id;
       const body = el("div", "flex-grow-1 min-w-0 d-flex flex-wrap align-items-center column-gap-2");
       body.append(title, addButton);
-      later.disabled = false;
-      head.replaceChildren(handle, box, body, later, remove);
+      for (const x of moves.children) x.disabled = false;
+      head.replaceChildren(handle, box, body, moves, remove);
       tasks.replaceChildren(...item.tasks.map((t, i) => {
         const name = t.key ? t.name : t.text;
         const line = el("li", "d-flex align-items-start gap-2 mt-1");
@@ -181,7 +191,7 @@
           label.htmlFor = tick.id;
           what.append(label);
         }
-        line.append(grip(line, name, () => !pending, () => reorder(line)), tick, what, laterButton(name, () => postpone(t)), button("btn btn-sm btn-link link-danger p-0 flex-shrink-0 text-decoration-none", "✕", `${name} 빼기`,
+        line.append(grip(line, name, () => !pending, () => reorder(line)), tick, what, moveButtons(name, (back) => postpone(back, t)), button("btn btn-sm btn-link link-danger p-0 flex-shrink-0 text-decoration-none", "✕", `${name} 빼기`,
           () => update(() => ({tasks: item.tasks.filter((x, n) => n !== i).map(plain)}))));
         return line;
       }));
@@ -190,7 +200,7 @@
     }
 
     const handle = grip(li, item.title, () => !pending, saveOrder);
-    const later = laterButton(item.title, () => postpone());
+    const moves = moveButtons(item.title, (back) => postpone(back));
     const remove = button("btn btn-sm btn-outline-danger py-0 flex-shrink-0", "✕", `${item.title} 삭제`, async () => {
       if (item.tasks.length && !confirm(`‘${item.title}’ 타이틀과 그 아래 할일을 삭제할까요?`)) return;
       if (await attempt(() => send("DELETE", url))) { li.remove(); showEmpty(); input.focus(); }

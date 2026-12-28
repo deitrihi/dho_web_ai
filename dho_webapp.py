@@ -1685,7 +1685,8 @@ def today_update(todo_id):
 
 @app.route("/today/items/<int:todo_id>/postpone", methods=["POST"])
 def today_postpone(todo_id):
-    """내일로 미루기(앞으로의 날짜에 적은 것은 그다음 날로) — {task}면 그 할일만, 없으면 타이틀과 할일 모두.
+    """내일로 미루기(앞으로의 날짜에 적은 것은 그다음 날로), {back: true}면 전날로 다시 가져오기(앞으로의 날짜에서만).
+    {task}면 그 할일만, 없으면 타이틀과 할일 모두.
     옮길 날에 같은 이름의 타이틀이 있으면 그 아래로 묶는다. 할일이 남지 않은 타이틀은 원래 날짜에서 없앤다."""
     user = current_user()
     if user is None:
@@ -1704,7 +1705,13 @@ def today_postpone(todo_id):
         if row is None:
             abort(404)
         day, title, done, links = row
-        to_day = max(day, datetime.now(_KST).date()) + timedelta(days=1)
+        today = datetime.now(_KST).date()
+        if body.get("back") is True:
+            if day <= today:
+                return {"error": "지난 날짜로는 가져올 수 없습니다."}, 400
+            to_day = day - timedelta(days=1)
+        else:
+            to_day = max(day, today) + timedelta(days=1)
         moved, left = today_tasks(links, done) or [], []
         if task is not None:
             if task not in moved:

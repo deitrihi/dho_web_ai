@@ -30,6 +30,7 @@
       <script type="application/json" id="today-config">{{ {
         "date": day | string, "items": items,
         "later": "내일로 미루기" if day < today else "다음 날로 미루기",
+        "back": ("오늘로 가져오기" if prev_day == today else "전날로 가져오기") if day > today else none,
         "urls": {"page": url_for('today_page'), "items": url_for('today_add'), "order": url_for('today_order'), "search": url_for('today_search')},
       } | tojson }}</script>
       <script src="{{ url_for('static', filename='today.js') }}" defer></script>

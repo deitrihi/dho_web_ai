@@ -1,4 +1,4 @@
-# 오늘의 할일(날짜별 타이틀, 그 아래 텍스트·퀘스트·생산 할일의 추가·체크·순서·미루기·삭제) 테스트 (DATABASE_URL의 Postgres 필요)
+# 오늘의 할일(날짜별 타이틀, 그 아래 텍스트·퀘스트·생산 할일의 추가·체크·순서·미루기·가져오기·삭제) 테스트 (DATABASE_URL의 Postgres 필요)
 import json
 import os
 import re
@@ -143,6 +143,19 @@ class TodayTest(unittest.TestCase):
         c = self.client(self.a)
         tomorrow = datetime.now(dho_webapp._KST).date() + timedelta(days=1)
         self.assertEqual(self.postpone(c, self.add(c, "지난 일", "2026-03-10")).get_json()["day"], str(tomorrow))
+
+    def test_bring_back_from_later_day(self):
+        c = self.client(self.a)
+        one, two = {"text": "하나", "done": False}, {"text": "둘", "done": False}
+        first = self.add(c, "되돌리기", "2090-05-01")
+        self.patch(c, first, tasks=[one, two])
+        self.postpone(c, first, task=two)
+        (later,) = self.items(c, "2090-05-02")
+        self.assertEqual(self.postpone(c, later["id"], task=two, back=True).get_json(), {"day": "2090-05-01", "item": None})
+        self.assertEqual([i["tasks"] for i in self.items(c, "2090-05-01")], [[one, two]])
+        self.assertEqual(self.items(c, "2090-05-02"), [])
+        today = str(datetime.now(dho_webapp._KST).date())
+        self.assertEqual(self.postpone(c, self.add(c, "오늘 것", today), back=True).status_code, 400)
 
     def test_reads_first_release_links(self):
         c = self.client(self.a)
