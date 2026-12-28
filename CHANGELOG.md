@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | ca2f66d
 
 - `static/style.css`, `templates/base.html` — 기본 폰트를 Pretendard로 바꾸고 밝은 화면의 흐린 글자색·버튼색을 진하게, 버튼 글자 그림자 제거
 - `dho_webapp.py`, `templates/settings.html` — 설정 > 사이트 관리에 계정별 테마(밝은 화면·밤바다)·폰트 선택 추가(`/settings/display`)
