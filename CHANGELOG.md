@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-28 | 999ea77
+
+- `dho_webapp.py`, `templates/today.html`, `templates/base.html` — 날짜별로 타이틀을 만들고 그 안에 할일을 담는 "오늘의 할일" 메뉴 추가
+- `templates/plan.html`, `static/plan.js` — 오늘의 할일 타이틀의 날짜 옮기기, 화면을 떠날 때 저장하지 않은 변경 저장
+- `test_today.py` — 오늘의 할일 테스트
+- `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-27 | c839513
 
 - `extension/`, `dev/test_extension.js` — 보낸 항목을 자동으로 저장하고, 확인이 필요한 경우에는 멈춤
