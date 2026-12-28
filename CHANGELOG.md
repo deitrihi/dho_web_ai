@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2026-12-28 | a2fb247
+
+- `dho_webapp.py`, `templates/today.html`, `static/plan.js` — 오늘의 할일에서 타이틀과 할일을 날짜 화면 한 곳에서 입력하고 체크하도록 변경, `/today/add` 제거
+- `templates/plan.html`, `templates/_plan_editor.html` — 할 일 계획 화면을 오늘의 할일과 같이 쓰도록 분리
+- `templates/base.html` — 오늘의 할일 메뉴 활성 표시 단순화
+- `test_today.py` — 한 화면 입력에 맞게 수정
+- `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-28 | 999ea77
 
 - `dho_webapp.py`, `templates/today.html`, `templates/base.html` — 날짜별로 타이틀을 만들고 그 안에 할일을 담는 "오늘의 할일" 메뉴 추가
