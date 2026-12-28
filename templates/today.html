@@ -1,4 +1,4 @@
-{# 오늘의 할일(plan-today-todo.md) — 날짜마다 할일을 한 줄씩 적고, 퀘스트나 생산이면 그 줄에 붙인다. 목록은 static/today.js가 그린다 #}
+{# 오늘의 할일(plan-today-todo.md) — 날짜마다 타이틀을 적고, 그 아래에 직접 쓴 할일·퀘스트·생산을 넣어 체크한다. 목록은 static/today.js가 그린다 #}
 {% extends "base.html" %}
 {% block title %}오늘의 할일 - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
@@ -19,8 +19,8 @@
     </div>
     {% if current_user %}
       <form class="card-body d-flex gap-2" data-today-add>
-        <label class="visually-hidden" for="today-title">할일</label>
-        <input type="text" class="form-control" id="today-title" maxlength="{{ title_max }}" placeholder="할일을 적고 Enter" autocomplete="off">
+        <label class="visually-hidden" for="today-title">타이틀</label>
+        <input type="text" class="form-control" id="today-title" maxlength="{{ title_max }}" placeholder="타이틀을 적고 Enter (예: 가호 수정 받기)" autocomplete="off">
         <button type="submit" class="btn btn-primary text-nowrap">추가</button>
       </form>
       <p class="small text-danger px-3 mb-2" role="alert" data-today-error hidden></p>

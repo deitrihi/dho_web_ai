@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `static/today.js`, `templates/today.html` — 오늘의 할일 타이틀 아래에 텍스트·퀘스트·생산을 할일로 넣고 각각 체크하도록 변경
+- `test_today.py` — 텍스트 할일, 타이틀과 할일의 완료 연동, 처음 배포본 자료 읽기 테스트
+- `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-28 | d4c3bd3
 
 - `dho_webapp.py`, `templates/today.html`, `static/today.js` — 오늘의 할일을 한 줄씩 적고 퀘스트·생산을 붙이는 간단한 목록으로 다시 만듦(`today_todos` 표)

@@ -1,4 +1,4 @@
-// 오늘의 할일 화면(plan-today-todo.md) — 할일을 한 줄씩 더하고 체크하며, 줄마다 퀘스트·생산을 찾아 붙인다. 바꿀 때마다 저장한다.
+// 오늘의 할일 화면(plan-today-todo.md) — 타이틀을 더하고, 그 아래에 직접 쓴 할일이나 찾은 퀘스트·생산을 넣어 체크한다. 바꿀 때마다 저장한다.
 (() => {
   "use strict";
   const cfgEl = document.getElementById("today-config");
@@ -43,101 +43,141 @@
   }
   const showEmpty = () => { empty.hidden = list.children.length > 0; };
 
+  let uid = 0;
+  function check(done, text, onChange) {
+    const box = el("input", "form-check-input mt-1 flex-shrink-0");
+    box.type = "checkbox";
+    box.id = "today-check-" + (++uid);
+    box.checked = done;
+    box.setAttribute("autocomplete", "off");
+    box.setAttribute("aria-label", text + " 완료");
+    box.addEventListener("change", () => onChange(box.checked));
+    return box;
+  }
+  const doneClass = (done) => (done ? " text-decoration-line-through text-body-secondary" : "");
+
+  // 타이틀 하나와 그 아래 할일
   function row(item) {
     const url = `${cfg.urls.items}/${item.id}`;
     const li = el("li", "list-group-item");
-    const top = el("div", "d-flex align-items-start gap-2");
-    const box = el("input", "form-check-input mt-1 flex-shrink-0");
-    box.type = "checkbox";
-    box.id = "today-" + item.id;
-    box.checked = item.done;
-    box.setAttribute("autocomplete", "off");
-    const title = el("label", "text-break");
-    title.htmlFor = box.id;
-    title.textContent = item.title;
-    const showDone = () => { title.classList.toggle("text-decoration-line-through", box.checked); title.classList.toggle("text-body-secondary", box.checked); };
-    box.addEventListener("change", async () => {
-      showDone();
-      if (!await attempt(() => send("PATCH", url, {done: box.checked}))) { box.checked = !box.checked; showDone(); }
-    });
-    showDone();
-    const chips = el("span", "d-inline-flex flex-wrap gap-1");
-    const body = el("div", "flex-grow-1 min-w-0 d-flex flex-wrap align-items-center column-gap-2 row-gap-1");
-    const attach = button("btn btn-sm btn-link p-0 text-nowrap", "+ 퀘스트·생산", `${item.title}에 퀘스트·생산 붙이기`, () => (panel.hidden ? open() : close()));
-    attach.setAttribute("aria-expanded", "false");
-    body.append(title, chips, attach);
-    top.append(box, body, button("btn btn-sm btn-outline-danger py-0 flex-shrink-0", "✕", `${item.title} 삭제`, async () => {
-      if (await attempt(() => send("DELETE", url))) { li.remove(); showEmpty(); input.focus(); }
-    }));
-
-    async function setLinks(keys) {
-      return attempt(async () => { item.links = (await send("PATCH", url, {links: keys})).links; renderLinks(); });
+    const head = el("div", "d-flex align-items-start gap-2");
+    const tasks = el("ul", "list-unstyled ms-4 mb-0");
+    // 이어서 누른 변경이 서로 덮지 않게 차례로 보낸다. 보낼 내용은 앞 저장이 끝난 뒤의 할일로 만든다
+    let queue = Promise.resolve();
+    function update(change) {
+      queue = queue.then(async () => {
+        const ok = await attempt(async () => { item = await send("PATCH", url, change()); });
+        render();
+        return ok;
+      });
+      return queue;
     }
-    const keys = () => item.links.map((l) => l.key);
-    function renderLinks() {
-      chips.replaceChildren(...item.links.map((l) => {
-        const chip = el("span", "btn-group btn-group-sm");
-        const a = el("a", "btn btn-outline-primary py-0 text-break", `${l.label} · ${l.name}`);
-        a.href = l.url;
-        chip.append(a, button("btn btn-outline-primary py-0", "✕", `${l.name} 떼기`, () => setLinks(keys().filter((k) => k !== l.key))));
-        return chip;
+    const plain = (t) => (t.key ? {key: t.key, done: t.done} : {text: t.text, done: t.done});
+
+    function render() {
+      // 다시 그려도 누른 체크박스에 초점이 남게 한다
+      const boxes = () => [...li.querySelectorAll("input[type=checkbox]")];
+      const focused = boxes().indexOf(document.activeElement);
+      const box = check(item.done, item.title, (on) => update(() => ({done: on})));
+      const title = el("label", "fw-semibold text-break" + doneClass(item.done), item.title);
+      title.htmlFor = box.id;
+      const body = el("div", "flex-grow-1 min-w-0 d-flex flex-wrap align-items-center column-gap-2");
+      body.append(title, addButton);
+      head.replaceChildren(box, body, remove);
+      tasks.replaceChildren(...item.tasks.map((t, i) => {
+        const name = t.key ? t.name : t.text;
+        const line = el("li", "d-flex align-items-start gap-2 mt-1");
+        const tick = check(t.done, name, (on) => update(() => ({tasks: item.tasks.map((x, n) => ({...plain(x), done: n === i ? on : x.done}))})));
+        const what = el("div", "flex-grow-1 min-w-0 text-break");
+        if (t.key) {
+          const a = el("a", doneClass(t.done).trim(), t.name);
+          a.href = t.url;
+          what.append(el("span", "badge text-bg-secondary me-1", t.label), a);
+        } else {
+          const label = el("label", doneClass(t.done).trim(), t.text);
+          label.htmlFor = tick.id;
+          what.append(label);
+        }
+        line.append(tick, what, button("btn btn-sm btn-link link-danger p-0 flex-shrink-0 text-decoration-none", "✕", `${name} 빼기`,
+          () => update(() => ({tasks: item.tasks.filter((x, n) => n !== i).map(plain)}))));
+        return line;
       }));
+      if (focused >= 0) boxes()[focused]?.focus();
     }
-    renderLinks();
 
-    // 붙일 항목 찾기 — 적은 할일로 먼저 찾아 둔다
-    const panel = el("div", "mt-2 ms-4");
+    const remove = button("btn btn-sm btn-outline-danger py-0 flex-shrink-0", "✕", `${item.title} 삭제`, async () => {
+      if (item.tasks.length && !confirm(`‘${item.title}’ 타이틀과 그 아래 할일을 삭제할까요?`)) return;
+      if (await attempt(() => send("DELETE", url))) { li.remove(); showEmpty(); input.focus(); }
+    });
+    const addButton = button("btn btn-sm btn-link p-0 text-nowrap", "+ 할일", `${item.title}에 할일 추가`, () => (panel.hidden ? open() : close()));
+    addButton.setAttribute("aria-expanded", "false");
+
+    // 할일 넣기 — Enter는 적은 글 그대로, 아래에 나온 퀘스트·생산을 누르면 그것을 넣는다
+    const panel = el("form", "mt-2 ms-4");
     panel.hidden = true;
     const q = el("input", "form-control form-control-sm");
-    q.type = "search";
-    q.placeholder = "퀘스트·레시피·생산품 이름";
-    q.setAttribute("aria-label", "붙일 퀘스트·생산 이름");
+    q.type = "text";
+    q.maxLength = 200;
+    q.placeholder = "할일을 적고 Enter, 퀘스트·생산은 이름을 적고 아래에서 고르기";
+    q.setAttribute("aria-label", "할일, 또는 퀘스트·생산 이름");
     q.setAttribute("autocomplete", "off");
     const results = el("div", "list-group list-group-flush small mt-1");
     results.setAttribute("aria-live", "polite");
     panel.append(q, results);
     let timer = null;
     let seq = 0;
-    async function search() {
-      const text = q.value.trim();
-      const mine = ++seq;
-      if (!text) { results.replaceChildren(); return; }
-      let nodes;
-      try {
-        const res = await fetch(cfg.urls.search + "?q=" + encodeURIComponent(text));
-        if (!res.ok) throw new Error(res.status);
-        nodes = (await res.json()).results.filter((r) => !keys().includes(r.key)).map((r) => {
-          const b = button("list-group-item list-group-item-action py-1", null, null, async () => {
-            if (await setLinks([...keys(), r.key])) { close(); attach.focus(); }
-          });
-          b.append(el("span", "badge text-bg-secondary me-2", r.label), r.name);
-          if (r.place) b.append(" ", el("span", "text-body-secondary", r.place));
-          return b;
-        });
-        if (!nodes.length) nodes = [el("p", "text-body-secondary mb-0", `‘${text}’에 맞는 퀘스트나 생산이 없습니다. 이름을 바꿔 찾아보세요.`)];
-      } catch (e) {
-        nodes = [el("p", "text-danger mb-0", "찾지 못했습니다. 잠시 뒤 다시 해 보세요.")];
-      }
-      if (mine === seq) results.replaceChildren(...nodes);
-    }
-    q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 250); });
-    q.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); attach.focus(); } });
-    function open() {
-      panel.hidden = false;
-      attach.setAttribute("aria-expanded", "true");
-      q.value = item.title;
-      q.focus();
-      q.select();
-      search();
-    }
-    function close() {
-      panel.hidden = true;
-      attach.setAttribute("aria-expanded", "false");
+    function clear() {
       clearTimeout(timer);
       seq++;
       results.replaceChildren();
     }
-    li.append(top, panel);
+    async function add(task) {
+      const text = q.value;
+      q.value = "";
+      clear();
+      q.focus();
+      if (!await update(() => ({tasks: [...item.tasks.map(plain), {...task, done: false}]})) && !q.value) q.value = text;
+    }
+    function option(label, name, note, task) {
+      const b = button("list-group-item list-group-item-action py-1", null, null, () => add(task));
+      b.append(el("span", "badge text-bg-secondary me-2", label), name);
+      if (note) b.append(" ", el("span", "text-body-secondary", note));
+      return b;
+    }
+    async function search() {
+      const text = q.value.trim();
+      const mine = ++seq;
+      if (!text) { results.replaceChildren(); return; }
+      const nodes = [option("텍스트", text, null, {text})];
+      try {
+        const res = await fetch(cfg.urls.search + "?q=" + encodeURIComponent(text));
+        if (!res.ok) throw new Error(res.status);
+        nodes.push(...(await res.json()).results.map((r) => option(r.label, r.name, r.place, {key: r.key})));
+      } catch (e) {
+        nodes.push(el("p", "text-danger mb-0", "퀘스트·생산을 찾지 못했습니다. 잠시 뒤 다시 해 보세요."));
+      }
+      if (mine === seq) results.replaceChildren(...nodes);
+    }
+    q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 250); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); addButton.focus(); } });
+    panel.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = q.value.trim();
+      if (text) add({text});
+    });
+    function open() {
+      panel.hidden = false;
+      addButton.setAttribute("aria-expanded", "true");
+      q.focus();
+    }
+    function close() {
+      panel.hidden = true;
+      addButton.setAttribute("aria-expanded", "false");
+      q.value = "";
+      clear();
+    }
+    render();
+    li.append(head, tasks, panel);
     return li;
   }
 
