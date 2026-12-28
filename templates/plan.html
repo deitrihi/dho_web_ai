@@ -1,9 +1,16 @@
 {# 할 일 계획(plan-todo-plan.md) — 퀘스트·발견물·아이템을 담고 직접 쓴 할 일을 더해 선행부터 한 순서로 체크한다.
    단계·요약·담은 목표는 static/plan.js가 그린다. 저장한 계획이면 서버가 계산한 단계를 같이 넣어 준다 #}
 {% extends "base.html" %}
+{# 오늘의 할일의 내 타이틀이면 그 날짜 #}
+{% set day = plan["plan_date"] if owner else None %}
 {% block title %}{{ plan['title'] if plan else '새 할 일 계획' }} - DHO 아카이브 미러{% endblock %}
 {% block breadcrumb %}
-  <li class="breadcrumb-item"><a href="{{ url_for('plan_list') }}">할 일 계획</a></li>
+  {% if day %}
+    <li class="breadcrumb-item"><a href="{{ url_for('today_page') }}">오늘의 할일</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('today_page', date=day) }}" data-plan-day>{{ day }}</a></li>
+  {% else %}
+    <li class="breadcrumb-item"><a href="{{ url_for('plan_list') }}">할 일 계획</a></li>
+  {% endif %}
   <li class="breadcrumb-item active" aria-current="page">{{ plan['title'] if plan else '새 계획' }}</li>
 {% endblock %}
 {% block content %}
@@ -16,6 +23,11 @@
         <label class="visually-hidden" for="plan-title">계획 이름</label>
         <input type="text" class="form-control form-control-sm flex-grow-1 plan-title" id="plan-title" maxlength="100"
                placeholder="계획 이름(비우면 '할 일 계획')" value="{{ plan['title'] if plan else '' }}" data-plan-title>
+        {% if day %}
+          <label class="visually-hidden" for="plan-date">날짜</label>
+          <input type="date" class="form-control form-control-sm w-auto" id="plan-date" min="2000-01-01" max="2099-12-31"
+                 value="{{ day }}" autocomplete="off" data-plan-date>
+        {% endif %}
         {% if current_user %}
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" id="plan-public" data-plan-public {% if plan and plan['is_public'] %}checked{% endif %}>
@@ -37,7 +49,7 @@
         다른 사람의 공개 계획입니다. 체크는 이 화면에서만 해 볼 수 있고 저장되지 않습니다.
         {% if current_user %}고치거나 체크를 남기려면 복사하세요.{% else %}로그인하면 내 계획으로 복사할 수 있습니다.{% endif %}
       {% elif plan %}
-        바꾸면 바로 저장됩니다.
+        바꾸면 바로 저장됩니다.{% if day %} 날짜를 바꾸면 이 타이틀이 그 날짜로 옮겨집니다.{% endif %}
       {% elif current_user %}
         저장하기 전까지는 이 브라우저에만 남습니다.
       {% else %}

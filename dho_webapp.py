@@ -24,7 +24,7 @@ import subprocess
 import sys
 import threading
 from array import array
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import lru_cache, wraps
 from itertools import combinations, permutations
@@ -237,6 +237,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_user_idx ON progress_plans (user_id, updated_at DESC)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_public_idx ON progress_plans (updated_at DESC) WHERE is_public")
+    # 오늘의 할일(plan-today-todo.md) — 날짜가 있으면 그날의 타이틀, 없으면 보통 할 일 계획
+    _init_conn.execute("ALTER TABLE progress_plans ADD COLUMN IF NOT EXISTS plan_date DATE")
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -280,6 +282,7 @@ PUBLIC_MIRRORED = {
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
     "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search", "plan_record_save",
+    "today_page", "today_add",
 }
 
 
@@ -1079,6 +1082,7 @@ PLAN_DATA_MAX = 100_000  # 저장하는 입력 JSON 글자 수 한도
 PLAN_RECORD_STEPS_MAX = 2000
 PLANS_PER_PAGE = 20
 PLAN_DEFAULT_TITLE = "할 일 계획"
+TODAY_STEPS_MAX = 10  # 오늘의 할일 날짜 화면에서 타이틀마다 보이는 할일 수
 
 
 def plan_targets(raw) -> list[dict] | None:
@@ -1226,7 +1230,7 @@ def _visible_plan(plan_id: int) -> dict:
     """본인 계획이거나 공개 계획만. 그 밖은 있는지도 알리지 않고 404."""
     user = current_user()
     row = get_db().execute(
-        "SELECT p.id, p.user_id, p.title, p.data, p.is_public, COALESCE(u.name, '익명') AS author "
+        "SELECT p.id, p.user_id, p.title, p.data, p.is_public, p.plan_date, COALESCE(u.name, '익명') AS author "
         "FROM progress_plans p JOIN users u ON u.id = p.user_id "
         "WHERE p.id = %s AND (p.is_public OR p.user_id = %s)", (plan_id, user["id"] if user else None)).fetchone()
     if row is None:
@@ -1236,7 +1240,8 @@ def _visible_plan(plan_id: int) -> dict:
 
 @app.route("/plan")
 def plan_list():
-    """할 일 계획 목록 — 내 계획 / 공개 계획 탭, 최근 수정순 페이징. 비로그인은 공개 계획만."""
+    """할 일 계획 목록 — 내 계획 / 공개 계획 탭, 최근 수정순 페이징. 비로그인은 공개 계획만.
+    날짜가 있는 내 계획은 오늘의 할일에서 본다."""
     user = current_user()
     tab = request.args.get("tab") or ("mine" if user else "public")
     if tab not in ("mine", "public"):
@@ -1244,7 +1249,7 @@ def plan_list():
     page = max(1, request.args.get("page", 1, type=int))
     rows, total = [], 0
     if tab == "public" or user:
-        where, params = ("p.is_public", []) if tab == "public" else ("p.user_id = %s", [user["id"]])
+        where, params = ("p.is_public", []) if tab == "public" else ("p.user_id = %s AND p.plan_date IS NULL", [user["id"]])
         db = get_db()
         total = db.execute(f"SELECT COUNT(*) AS n FROM progress_plans p WHERE {where}", params).fetchone()["n"]
         rows = db.execute(
@@ -1429,6 +1434,7 @@ def plan_save():
         abort(400)
     title = str(body.get("title") or "").strip()[:100] or PLAN_DEFAULT_TITLE
     is_public = body.get("is_public") is True
+    day = today_date(body.get("plan_date"))  # 오늘의 할일의 날짜 옮기기 — 없거나 틀리면 그대로 둔다
     wdb = get_write_db()
     try:
         if plan_id is None:
@@ -1436,9 +1442,10 @@ def plan_save():
                 "INSERT INTO progress_plans (user_id, title, data, is_public) VALUES (%s, %s, %s, %s) RETURNING id",
                 (user["id"], title, json.dumps(data, ensure_ascii=False), is_public)).fetchone()[0]
         elif wdb.execute(
-                "UPDATE progress_plans SET title = %s, data = %s, is_public = %s, updated_at = now() "
+                "UPDATE progress_plans SET title = %s, data = %s, is_public = %s, "
+                "plan_date = COALESCE(%s, plan_date), updated_at = now() "
                 "WHERE id = %s AND user_id = %s",
-                (title, json.dumps(data, ensure_ascii=False), is_public, plan_id, user["id"])).rowcount == 0:
+                (title, json.dumps(data, ensure_ascii=False), is_public, day, plan_id, user["id"])).rowcount == 0:
             abort(404)
         wdb.commit()
     finally:
@@ -1448,7 +1455,8 @@ def plan_save():
 
 @app.route("/plan/<int:plan_id>/copy", methods=["POST"])
 def plan_copy(plan_id):
-    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크와 고른 캐릭터는 넘기지 않는다."""
+    """보이는 계획(본인 또는 공개)을 내 비공개 계획으로 복사하고 연다. 완료 체크와 고른 캐릭터는 넘기지 않는다.
+    오늘의 할일의 내 타이틀은 같은 날짜로 복사하고, 남의 것은 날짜 없는 계획이 된다."""
     user = current_user()
     if user is None:
         if not LOGIN_ENABLED:
@@ -1459,8 +1467,9 @@ def plan_copy(plan_id):
     wdb = get_write_db()
     try:
         new_id = wdb.execute(
-            "INSERT INTO progress_plans (user_id, title, data) VALUES (%s, %s, %s) RETURNING id",
-            (user["id"], (src["title"] + " (복사)")[:100], json.dumps(data, ensure_ascii=False))).fetchone()[0]
+            "INSERT INTO progress_plans (user_id, title, data, plan_date) VALUES (%s, %s, %s, %s) RETURNING id",
+            (user["id"], (src["title"] + " (복사)")[:100], json.dumps(data, ensure_ascii=False),
+             src["plan_date"] if src["user_id"] == user["id"] else None)).fetchone()[0]
         wdb.commit()
     finally:
         wdb.close()
@@ -1474,13 +1483,74 @@ def plan_delete(plan_id):
         abort(403)
     wdb = get_write_db()
     try:
-        deleted = wdb.execute("DELETE FROM progress_plans WHERE id = %s AND user_id = %s", (plan_id, user["id"])).rowcount
+        deleted = wdb.execute("DELETE FROM progress_plans WHERE id = %s AND user_id = %s RETURNING plan_date", (plan_id, user["id"])).fetchone()
         wdb.commit()
     finally:
         wdb.close()
     if not deleted:
         abort(404)
+    if deleted[0]:
+        return redirect(url_for("today_page", date=deleted[0]))
     return redirect(url_for("plan_list", tab="mine"))
+
+
+def today_date(raw) -> date | None:
+    """YYYY-MM-DD 글자 → 날짜. 형식이 틀리거나 터무니없는 해면 None."""
+    try:
+        d = date.fromisoformat(raw or "")
+    except (TypeError, ValueError):
+        return None
+    return d if 2000 <= d.year < 2100 else None
+
+
+def today_outline(plan: dict) -> dict:
+    """날짜 화면에 보일 타이틀 하나의 요약 — 남은 할일을 먼저, 끝낸 것을 뒤에 둔다. 개수는 계획 화면의 단계 수와 같다."""
+    data = plan["data"] or {}
+    out = plan_compute_data(plan_targets(data.get("targets")) or [], plan_picks(data.get("picks")))
+    manual = [{"key": f"m:{m['id']}", "name": m["text"], "kind": "할 일", "deps": []} for m in data.get("manual") or []
+              if isinstance(m, dict) and isinstance(m.get("id"), str) and isinstance(m.get("text"), str)]
+    steps = plan_arrange(out["steps"] + manual, data.get("order"))
+    done = plan_done_keys(data, steps, out["records"])
+    rows = [{"name": s["name"], "kind": s["kind"], "done": s["key"] in done} for s in steps]
+    return {"id": plan["id"], "title": plan["title"], "total": len(rows), "done": sum(r["done"] for r in rows),
+            "steps": sorted(rows, key=lambda r: r["done"])}
+
+
+@app.route("/today")
+def today_page():
+    """오늘의 할일(plan-today-todo.md) — 날짜를 고르고 그날의 타이틀을 추가한다. 타이틀 하나가 날짜를 가진 할 일 계획이다."""
+    user = current_user()
+    today = datetime.now(_KST).date()
+    day = today_date(request.args.get("date")) or today
+    rows = get_db().execute(
+        "SELECT id, title, data FROM progress_plans WHERE user_id = %s AND plan_date = %s ORDER BY id",
+        (user["id"], day)).fetchall() if user else []
+    response = make_response(render_template(
+        "today.html", day=day, today=today, prev_day=day - timedelta(days=1), next_day=day + timedelta(days=1),
+        weekday="월화수목금토일"[day.weekday()], plans=[today_outline(r) for r in rows], steps_max=TODAY_STEPS_MAX))
+    response.headers["Cache-Control"] = "no-store"  # 타이틀 안에서 체크하고 뒤로 왔을 때 예전 진행이 보이지 않게
+    return response
+
+
+@app.route("/today/add", methods=["POST"])
+def today_add():
+    """고른 날짜에 타이틀을 만들고 할일을 담는 화면을 연다."""
+    user = current_user()
+    if user is None:
+        abort(403)
+    day, title = today_date(request.form.get("date")), (request.form.get("title") or "").strip()[:100]
+    if day is None or not title:
+        abort(400)
+    wdb = get_write_db()
+    try:
+        plan_id = wdb.execute(
+            "INSERT INTO progress_plans (user_id, title, data, plan_date) VALUES (%s, %s, %s, %s) RETURNING id",
+            (user["id"], title, json.dumps({"v": 1, "targets": []}), day)).fetchone()[0]
+        wdb.commit()
+    finally:
+        wdb.close()
+    return redirect(url_for("plan_view", plan_id=plan_id))
+
 
 
 def ship_build_materials(db: psycopg.Connection) -> list[dict]:
@@ -7081,7 +7151,7 @@ def saved_list():
         ).fetchall()
     if kind in (None, SAVED_PLAN_KIND):
         rows += db.execute(
-            "SELECT id, %s AS kind, title, updated_at, is_public FROM progress_plans WHERE user_id = %s ORDER BY updated_at DESC",
+            "SELECT id, %s AS kind, title, updated_at, is_public FROM progress_plans WHERE user_id = %s AND plan_date IS NULL ORDER BY updated_at DESC",
             (SAVED_PLAN_KIND, user_id),
         ).fetchall()
     rows.sort(key=lambda r: r["updated_at"], reverse=True)
@@ -7407,6 +7477,8 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/plan/save", "plan_save", plan_save, ["POST"], None),
     ("/plan/<int:plan_id>/copy", "plan_copy", plan_copy, ["POST"], None),
     ("/plan/<int:plan_id>/delete", "plan_delete", plan_delete, ["POST"], None),
+    ("/today", "today_page", today_page, None, None),
+    ("/today/add", "today_add", today_add, ["POST"], None),
 ]:
     public_bp.add_url_rule(_rule, _endpoint, _view, methods=_methods, **({"defaults": _defaults} if _defaults else {}))
 app.register_blueprint(public_bp)

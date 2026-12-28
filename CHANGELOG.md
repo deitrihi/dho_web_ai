@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-28 | 999ea77
+
+- `dho_webapp.py`, `templates/today.html`, `templates/base.html` — 날짜별로 타이틀을 만들고 그 안에 할일을 담는 "오늘의 할일" 메뉴 추가
+- `templates/plan.html`, `static/plan.js` — 오늘의 할일 타이틀의 날짜 옮기기, 화면을 떠날 때 저장하지 않은 변경 저장
+- `test_today.py` — 오늘의 할일 테스트
+- `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
+
 ## 2026-12-27 | d89d629
 
 - `dho_webapp.py`, `list_filter.py` — 퀘스트 목록의 필요 스킬을 액션 스킬·패시브 스킬·언어 열로 나누고 난이도·기한(일)·보상 호칭·보상 테크닉·선행 발견/퀘스트 열을 뺌
