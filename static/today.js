@@ -83,8 +83,9 @@
     return handle;
   }
   function laterButton(name, onClick) {
-    const b = button("btn btn-sm btn-link p-0 flex-shrink-0 text-nowrap", cfg.later, `${name} ${cfg.later} 미루기`, () => { b.disabled = true; onClick(); });
-    b.append(el("span", "d-none d-md-inline", " 미루기"));
+    const b = button("btn btn-sm btn-link p-0 px-1 flex-shrink-0", null, `${name} ${cfg.later}`, () => { b.disabled = true; onClick(); });
+    b.title = cfg.later;
+    b.append(el("i", "bi bi-arrow-right-circle"));
     return b;
   }
   function showPostponed(what, day) {
