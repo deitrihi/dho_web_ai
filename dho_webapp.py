@@ -799,6 +799,33 @@ def set_user_setting(key: str, value: str | None) -> None:
         wdb.close()
 
 
+SITE_THEMES = {"light": "밝은 화면", "night": "밤바다"}  # 첫 항목이 기본값. 공개 페이지는 항상 밤바다(templates/base.html)
+SITE_FONTS = {  # 첫 항목이 기본값. family는 href의 CSS가 정한 이름
+    "pretendard": {"label": "Pretendard", "family": "Pretendard Variable",
+                   "href": "https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"},
+    "noto": {"label": "Noto Sans KR", "family": "Noto Sans KR",
+             "href": "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap"},
+    "plex": {"label": "IBM Plex Sans KR", "family": "IBM Plex Sans KR",
+             "href": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap"},
+    "suit": {"label": "SUIT", "family": "SUIT Variable",
+             "href": "https://cdn.jsdelivr.net/npm/@sun-typeface/suit@2.0.5/fonts/variable/woff2/SUIT-Variable.css"},
+    "wanted": {"label": "Wanted Sans", "family": "Wanted Sans Variable",
+               "href": "https://cdn.jsdelivr.net/npm/wanted-sans@1.0.3/fonts/webfonts/variable/split/WantedSansVariable.css"},
+}
+
+
+def get_site_choice(key: str, choices: dict) -> str:
+    """계정에 저장한 화면 설정(site_theme, site_font). 없거나 목록에 없는 값이면 첫 항목."""
+    value = get_user_setting(key)
+    return value if value in choices else next(iter(choices))
+
+
+@app.context_processor
+def inject_display():
+    return {"site_theme": get_site_choice("site_theme", SITE_THEMES),
+            "site_font": SITE_FONTS[get_site_choice("site_font", SITE_FONTS)]}
+
+
 CLIENT_STATE_KEYS = ("dho-compare", "dho-produce", "dho-quest", "dho-goal-done")
 
 
@@ -2693,6 +2720,23 @@ def settings_api_key_revoke(key_id):
     db.execute("UPDATE api_keys SET revoked_at = now() WHERE id = %s AND revoked_at IS NULL", (key_id,))
     db.commit()
     return redirect(url_for("settings_api_keys"))
+
+
+@app.route("/settings/display")
+def settings_display():
+    return render_template("settings.html", section="display", themes=SITE_THEMES, fonts=SITE_FONTS,
+                           font_key=get_site_choice("site_font", SITE_FONTS), saved=request.args.get("saved"))
+
+
+@app.route("/settings/display", methods=["POST"])
+@login_required_for_settings
+def settings_display_save():
+    theme, font = request.form.get("theme"), request.form.get("font")
+    if theme not in SITE_THEMES or font not in SITE_FONTS:
+        abort(400)
+    set_user_setting("site_theme", theme)
+    set_user_setting("site_font", font)
+    return redirect(url_for("settings_display", saved=1))
 
 
 @app.route("/settings/produce")

@@ -78,6 +78,28 @@ class UserSettingsTest(unittest.TestCase):
         self.assertEqual(self.group_order(), default)
         self.assertEqual(global_state(), self.global_before)
 
+    def test_display_defaults_to_light_and_pretendard(self):
+        html = self.client(self.b).get("/settings/display", base_url=BASE).get_data(as_text=True)
+        self.assertIn('data-bs-theme="light"', html)
+        self.assertIn('--site-font: "Pretendard Variable"', html)
+
+    def test_display_choice_is_per_user(self):
+        c = self.client(self.a)
+        r = c.post("/settings/display", data={"theme": "night", "font": "plex"}, base_url=BASE)
+        self.assertEqual(r.status_code, 302)
+        html = c.get("/settings/account", base_url=BASE).get_data(as_text=True)
+        self.assertIn('data-bs-theme="dark"', html)
+        self.assertIn('--site-font: "IBM Plex Sans KR"', html)
+        self.assertNotIn("public-site", html)  # 공개 화면 전용 규칙은 붙지 않는다
+        other = self.client(self.b).get("/settings/account", base_url=BASE).get_data(as_text=True)
+        self.assertIn('data-bs-theme="light"', other)
+
+    def test_display_rejects_unknown_values_and_anonymous(self):
+        c = self.client(self.b)
+        self.assertEqual(c.post("/settings/display", data={"theme": "x", "font": "noto"}, base_url=BASE).status_code, 400)
+        self.assertEqual(c.post("/settings/display", data={"theme": "light", "font": "x"}, base_url=BASE).status_code, 400)
+        self.assertEqual(self.client().post("/settings/display", data={"theme": "night", "font": "noto"}, base_url=BASE).status_code, 403)
+
     def test_category_order_is_per_user(self):
         with dho_webapp.app.test_request_context(base_url=BASE):
             db = dho_webapp.get_db()
@@ -310,6 +332,7 @@ class RateCalcBasesTest(unittest.TestCase):
         self.assertIn("rate_calc_bases=", r.headers["Set-Cookie"])
         self.assertEqual(c.get("/public" + self.URL, base_url=BASE).get_json()["bases"],
                          {"폴라리스": {"r1": "10,000,000,000", "r2": "11,500"}})
+
 
 if __name__ == "__main__":
     unittest.main()

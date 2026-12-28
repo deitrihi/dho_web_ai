@@ -1,12 +1,33 @@
 /* Bootstrap 5.3(CDN, base.html)이 대부분의 스타일을 담당하고, 여기엔 Bootstrap
    컴포넌트로 표현이 안 되는 최소한의 보조 클래스만 남긴다. */
 
-/* 기본 폰트: Noto Sans KR (base.html에서 Google Fonts 로드). Spacelab 기본 Open Sans 대신
-   한글·영문을 모든 기기에서 같은 폰트로 보이게 한다. */
+/* 기본 폰트: Pretendard. Spacelab 기본 Open Sans 대신 한글·영문을 모든 기기에서 같은 폰트로 보이게 한다.
+   설정에서 고른 폰트는 base.html이 --site-font로 넘긴다(목록은 dho_webapp.py의 SITE_FONTS). */
 :root {
-  --bs-font-sans-serif: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+  --bs-font-sans-serif: var(--site-font, "Pretendard Variable"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
   --bs-body-font-family: var(--bs-font-sans-serif);
 }
+
+/* 밝은 화면 글자색 — Spacelab 기본 회색(#777, #999)과 하늘색 링크는 흰 바탕에서 대비가 4.5:1에 못 미쳐 흐려 보인다. */
+[data-bs-theme="light"] {
+  --bs-body-color: #2b3440; --bs-body-color-rgb: 43, 52, 64;
+  --bs-secondary-color: #566270; --bs-secondary-color-rgb: 86, 98, 112;
+  --bs-link-color: #1b67ad; --bs-link-color-rgb: 27, 103, 173;
+  --bs-link-hover-color: #124c82; --bs-link-hover-color-rgb: 18, 76, 130;
+  --bs-secondary: #5f6b78; --bs-secondary-rgb: 95, 107, 120;
+}
+[data-bs-theme="light"] .btn-secondary {
+  --bs-btn-bg: #5f6b78; --bs-btn-hover-bg: #505b67; --bs-btn-active-bg: #3f4954; --bs-btn-disabled-bg: #5f6b78;
+}
+[data-bs-theme="light"] :is(.btn-secondary, .btn-secondary:not(.disabled):hover) { background-image: none; border-color: #4b5560; }
+[data-bs-theme="light"] .btn-outline-secondary {
+  --bs-btn-color: #566270; --bs-btn-border-color: #8a95a1; --bs-btn-disabled-color: #566270;
+  --bs-btn-hover-bg: #5f6b78; --bs-btn-hover-border-color: #5f6b78; --bs-btn-active-bg: #5f6b78; --bs-btn-active-border-color: #5f6b78;
+}
+[data-bs-theme="light"] .form-check-input:not(:checked) { border-color: #8a95a1; }
+[data-bs-theme="light"] .navbar-brand small { color: #fff !important; }
+/* Spacelab이 버튼과 상단 제목에 넣는 글자 그림자 — 작은 한글 획이 번져 보인다. */
+.btn, .navbar .navbar-brand { text-shadow: none; }
 
 /* 홈 화면 카테고리 그리드 링크 hover 배경 (list-group 밖이라 list-group-item-action의
    hover 스타일을 못 씀). 키보드로 옮겨 왔을 때도 같은 배경을 보이고, 초점 테두리는 브라우저 기본을 쓴다. */
