@@ -237,7 +237,8 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_user_idx ON progress_plans (user_id, updated_at DESC)")
     _init_conn.execute("CREATE INDEX IF NOT EXISTS progress_plans_public_idx ON progress_plans (updated_at DESC) WHERE is_public")
-    # 오늘의 할일(plan-today-todo.md) — 날짜마다 한 줄씩. links는 붙인 퀘스트·생산 키(["quest:1", "recipe:2"])
+    # 오늘의 할일(plan-today-todo.md) — 날짜마다 타이틀 한 줄. links는 그 아래 할일
+    # [{"text": 글자} 또는 {"key": "quest:1"}, "done": 완료](처음 배포본은 키 글자만 있는 목록이었다)
     _init_conn.execute(
         "CREATE TABLE IF NOT EXISTS today_todos ("
         "id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
@@ -1493,10 +1494,10 @@ def plan_delete(plan_id):
 
 
 # ---- 오늘의 할일(plan-today-todo.md) ----
-# 날짜마다 할일을 한 줄씩 적고 체크한다. 퀘스트나 생산(레시피·변성연금)이면 그 줄에 붙여 공략·생산 화면을 연다.
+# 날짜마다 타이틀을 적고, 그 아래에 할일을 넣어 체크한다. 할일은 직접 쓴 글, 퀘스트, 생산(레시피·변성연금) 중 하나다.
 TODAY_TITLE_MAX = 200
-TODAY_ITEMS_MAX = 100  # 하루에 적는 할일 수
-TODAY_LINKS_MAX = 10
+TODAY_ITEMS_MAX = 100  # 하루에 적는 타이틀 수
+TODAY_TASKS_MAX = 50  # 타이틀 하나에 넣는 할일 수
 TODAY_SEARCH_MAX = 10
 TODAY_LINK_LABELS = {"quest": "퀘스트", "recipe": "생산", "transmutation": "생산"}
 
@@ -1510,23 +1511,49 @@ def today_date(raw) -> date | None:
     return d if 2000 <= d.year < 2100 else None
 
 
+def today_tasks(raw, done: bool = False) -> list[dict] | None:
+    """타이틀 아래 할일 [{text 또는 key, done}] 검사 — 틀린 것이 있으면 None. 키 글자만 있던 처음 자료는 타이틀의 완료(done)를 따른다."""
+    if not isinstance(raw, list):
+        return None
+    out = []
+    for t in raw:
+        if isinstance(t, str):
+            t = {"key": t, "done": done}
+        if not isinstance(t, dict) or not isinstance(t.get("done", False), bool):
+            return None
+        key, text = t.get("key"), t.get("text")
+        if isinstance(key, str):
+            parsed = goal_guide.parse_key(key)
+            if parsed is None or parsed[0] not in TODAY_LINK_LABELS:
+                return None
+            out.append({"key": key, "done": t.get("done", False)})
+        elif isinstance(text, str) and text.strip():
+            out.append({"text": text.strip()[:TODAY_TITLE_MAX], "done": t.get("done", False)})
+        else:
+            return None
+    return out
+
+
 def today_items(rows: list[dict]) -> list[dict]:
-    """저장한 줄 → 화면이 그릴 줄(JSON). 붙인 항목은 지금 이름과 주소로 채우고, 없어진 항목은 뺀다."""
-    keys = {k: goal_guide.parse_key(k) for r in rows for k in r["links"]}
+    """저장한 줄 → 화면이 그릴 줄(JSON). 퀘스트·생산은 지금 이름과 주소로 채우고, 없어진 항목은 뺀다."""
+    tasks = {r["id"]: today_tasks(r["links"], r["done"]) or [] for r in rows}
+    keys = {t["key"]: goal_guide.parse_key(t["key"]) for v in tasks.values() for t in v if "key" in t}
     names = {(r["category"], r["item_id"]): r["name"] for r in get_db().execute(
         "SELECT category, item_id, COALESCE(name, title) AS name FROM items_core WHERE category = ANY(%s) AND item_id = ANY(%s)",
         (list(TODAY_LINK_LABELS), [i for _, i in keys.values()]))} if keys else {}
 
-    def link(key: str) -> dict:
-        category, item_id = keys[key]
+    def shown(t: dict) -> dict:
+        if "text" in t:
+            return t
+        category, item_id = keys[t["key"]]
         if category == "quest":
             url = url_for("quest_combo", items=item_id) if public_mode() else url_for("quest_route", item_id=item_id)
         else:
             url = url_for(category + "_produce", item_id=item_id)
-        return {"key": key, "label": TODAY_LINK_LABELS[category], "name": names[keys[key]], "url": url}
+        return {**t, "label": TODAY_LINK_LABELS[category], "name": names[keys[t["key"]]], "url": url}
 
     return [{"id": r["id"], "title": r["title"], "done": r["done"],
-             "links": [link(k) for k in r["links"] if keys[k] in names]} for r in rows]
+             "tasks": [shown(t) for t in tasks[r["id"]] if "text" in t or keys[t["key"]] in names]} for r in rows]
 
 
 @app.route("/today")
@@ -1546,7 +1573,7 @@ def today_page():
 
 @app.route("/today/search")
 def today_search():
-    """할일에 붙일 퀘스트·생산 찾기 — 생산은 레시피 이름이나 생산품 이름으로."""
+    """할일로 넣을 퀘스트·생산 찾기 — 생산은 레시피 이름이나 생산품 이름으로."""
     q = request.args.get("q", "").strip()
     if not q:
         return {"results": []}
@@ -1571,7 +1598,7 @@ def today_search():
 
 @app.route("/today/items", methods=["POST"])
 def today_add():
-    """할일 한 줄 추가 — {date, title}. 더한 줄을 돌려준다."""
+    """타이틀 추가 — {date, title}. 더한 줄을 돌려준다."""
     user = current_user()
     if user is None:
         return {"error": "login required"}, 401
@@ -1589,38 +1616,44 @@ def today_add():
         wdb.commit()
     finally:
         wdb.close()
-    return {"id": todo_id, "title": title, "done": False, "links": []}
+    return {"id": todo_id, "title": title, "done": False, "tasks": []}
 
 
 @app.route("/today/items/<int:todo_id>", methods=["PATCH"])
 def today_update(todo_id):
-    """할일 한 줄의 완료(done)나 붙인 항목(links, 키 목록)을 바꾼다. 바뀐 줄을 돌려준다."""
+    """타이틀의 완료(done)나 그 아래 할일(tasks)을 바꾼다. 바뀐 줄을 돌려준다.
+    할일이 있으면 모두 끝났을 때 타이틀도 완료이고, 타이틀을 체크·해제하면 할일도 모두 바뀐다."""
     user = current_user()
     if user is None:
         return {"error": "login required"}, 401
     body = request.get_json(silent=True) or {}
-    done, links = body.get("done"), body.get("links")
+    done, tasks = body.get("done"), None
     if done is not None and not isinstance(done, bool):
         abort(400)
-    if links is not None:
-        if not isinstance(links, list) or not all(
-                isinstance(k, str) and (p := goal_guide.parse_key(k)) and p[0] in TODAY_LINK_LABELS for k in links):
+    if "tasks" in body:
+        tasks = today_tasks(body["tasks"])
+        if tasks is None:
             abort(400)
-        links = list(dict.fromkeys(links))
-        if len(links) > TODAY_LINKS_MAX:
-            return {"error": f"한 할일에 {TODAY_LINKS_MAX}개까지 붙일 수 있습니다."}, 400
+        if len(tasks) > TODAY_TASKS_MAX:
+            return {"error": f"타이틀 하나에 할일을 {TODAY_TASKS_MAX}개까지 넣을 수 있습니다."}, 400
     wdb = get_write_db()
     try:
-        row = wdb.execute(
-            "UPDATE today_todos SET done = COALESCE(%s, done), links = COALESCE(%s, links) WHERE id = %s AND user_id = %s "
-            "RETURNING id, title, done, links",
-            (done, None if links is None else Jsonb(links), todo_id, user["id"])).fetchone()
+        row = wdb.execute("SELECT title, done, links FROM today_todos WHERE id = %s AND user_id = %s FOR UPDATE",
+                          (todo_id, user["id"])).fetchone()
+        if row is None:
+            abort(404)
+        title, was_done, links = row
+        if tasks is None:
+            tasks = today_tasks(links, was_done) or []
+        if done is not None:
+            tasks = [{**t, "done": done} for t in tasks]
+        else:
+            done = all(t["done"] for t in tasks) if tasks else was_done
+        wdb.execute("UPDATE today_todos SET done = %s, links = %s WHERE id = %s", (done, Jsonb(tasks), todo_id))
         wdb.commit()
     finally:
         wdb.close()
-    if row is None:
-        abort(404)
-    return today_items([dict(zip(("id", "title", "done", "links"), row))])[0]
+    return today_items([{"id": todo_id, "title": title, "done": done, "links": tasks}])[0]
 
 
 @app.route("/today/items/<int:todo_id>", methods=["DELETE"])

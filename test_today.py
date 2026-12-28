@@ -1,4 +1,4 @@
-# 오늘의 할일(날짜별 한 줄 추가·체크·삭제, 퀘스트·생산 붙이기) 테스트 (DATABASE_URL의 Postgres 필요)
+# 오늘의 할일(날짜별 타이틀, 그 아래 텍스트·퀘스트·생산 할일의 추가·체크·삭제) 테스트 (DATABASE_URL의 Postgres 필요)
 import json
 import os
 import re
@@ -74,17 +74,37 @@ class TodayTest(unittest.TestCase):
         self.assertEqual(c.delete(f"/today/items/{todo_id}", base_url=BASE).status_code, 200)
         self.assertEqual(self.items(c, "2026-03-03"), [])
 
-    def test_attach_quest_and_recipe(self):
+    def test_text_quest_and_recipe_tasks(self):
         c = self.client(self.a)
         (quest, quest_name), (recipe, _) = self.item_key("quest"), self.item_key("recipe")
-        todo_id = self.add(c, "붙이기", "2026-03-04")
-        links = self.patch(c, todo_id, links=[f"quest:{quest}", f"recipe:{recipe}", f"quest:{quest}"]).get_json()["links"]
-        self.assertEqual([x["url"] for x in links], [f"/quest/{quest}/route", f"/recipe/{recipe}/produce"])
-        self.assertEqual((links[0]["label"], links[0]["name"], links[1]["label"]), ("퀘스트", quest_name, "생산"))
-        self.patch(c, todo_id, done=True)  # 체크만 바꿔도 붙인 것은 남는다
-        self.assertEqual(len(self.items(c, "2026-03-04")[0]["links"]), 2)
-        self.assertTrue(all(x["url"].startswith("/public/") for x in self.items(c, "2026-03-04", "/public")[0]["links"]))
-        self.assertEqual(self.patch(c, todo_id, links=[]).get_json()["links"], [])
+        todo_id = self.add(c, "가호 수정 받기", "2026-03-04")
+        tasks = self.patch(c, todo_id, tasks=[{"text": " 신전 들어가기 "}, {"key": f"quest:{quest}"}, {"key": f"recipe:{recipe}"}]).get_json()["tasks"]
+        self.assertEqual(tasks[0], {"text": "신전 들어가기", "done": False})
+        self.assertEqual([x["url"] for x in tasks[1:]], [f"/quest/{quest}/route", f"/recipe/{recipe}/produce"])
+        self.assertEqual((tasks[1]["label"], tasks[1]["name"], tasks[2]["label"]), ("퀘스트", quest_name, "생산"))
+        self.assertEqual(self.items(c, "2026-03-04")[0]["tasks"], tasks)
+        self.assertTrue(all(x["url"].startswith("/public/") for x in self.items(c, "2026-03-04", "/public")[0]["tasks"][1:]))
+        self.assertEqual(self.patch(c, todo_id, tasks=[]).get_json()["tasks"], [])
+
+    def test_title_follows_tasks(self):
+        c = self.client(self.a)
+        todo_id = self.add(c, "연동", "2026-03-07")
+        one, two = {"text": "하나", "done": True}, {"text": "둘", "done": False}
+        self.assertFalse(self.patch(c, todo_id, tasks=[one, two]).get_json()["done"])
+        self.assertTrue(self.patch(c, todo_id, tasks=[one, {**two, "done": True}]).get_json()["done"])
+        self.assertFalse(self.patch(c, todo_id, tasks=[one, two]).get_json()["done"])
+        self.assertEqual([t["done"] for t in self.patch(c, todo_id, done=True).get_json()["tasks"]], [True, True])
+        self.assertEqual([t["done"] for t in self.patch(c, todo_id, done=False).get_json()["tasks"]], [False, False])
+
+    def test_reads_first_release_links(self):
+        c = self.client(self.a)
+        quest, name = self.item_key("quest")
+        todo_id = self.add(c, "처음자료", "2026-03-08")
+        with psycopg.connect(dho_webapp.DATABASE_URL, autocommit=True) as conn:
+            conn.execute("UPDATE today_todos SET links = %s, done = true WHERE id = %s", (json.dumps([f"quest:{quest}"]), todo_id))
+        task = self.items(c, "2026-03-08")[0]["tasks"][0]
+        self.assertEqual((task["name"], task["done"]), (name, True))
+        self.assertFalse(self.patch(c, todo_id, done=False).get_json()["tasks"][0]["done"])
 
     def test_search_finds_quests_and_production_only(self):
         c = self.client(self.a)
@@ -110,7 +130,8 @@ class TodayTest(unittest.TestCase):
         for body in ({"date": "abc", "title": "x"}, {"date": "2026-03-01", "title": " "}):
             self.assertEqual(c.post("/today/items", base_url=BASE, json=body).status_code, 400)
         todo_id = self.add(c, "잘못", "2026-03-06")
-        for body in ({"links": ["city:1"]}, {"links": "quest:1"}, {"done": "yes"}):
+        for body in ({"tasks": [{"key": "city:1"}]}, {"tasks": "quest:1"}, {"tasks": [{"text": " "}]}, {"tasks": [{}]},
+                     {"tasks": [{"text": "x", "done": 1}]}, {"tasks": None}, {"done": "yes"}):
             self.assertEqual(self.patch(c, todo_id, **body).status_code, 400)
 
 
