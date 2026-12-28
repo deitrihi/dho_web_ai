@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | ba1085c
 
 - `dho_webapp.py`, `static/today.js`, `templates/today.html` — 오늘의 할일에서 미룬 타이틀·할일을 전날로 다시 가져오기
 - `test_today.py` — 다시 가져오기 테스트
