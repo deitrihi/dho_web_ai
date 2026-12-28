@@ -24,11 +24,13 @@
         <button type="submit" class="btn btn-primary text-nowrap">추가</button>
       </form>
       <p class="small text-danger px-3 mb-2" role="alert" data-today-error hidden></p>
+      <p class="small text-body-secondary px-3 mb-2" role="status" data-today-notice hidden></p>
       <ul class="list-group list-group-flush border-top" data-today-list></ul>
       <p class="card-body text-body-secondary small mb-0" data-today-empty hidden>아직 적은 할일이 없습니다.</p>
       <script type="application/json" id="today-config">{{ {
         "date": day | string, "items": items,
-        "urls": {"items": url_for('today_add'), "search": url_for('today_search')},
+        "later": "내일로" if day <= today else "다음 날로",
+        "urls": {"page": url_for('today_page'), "items": url_for('today_add'), "order": url_for('today_order'), "search": url_for('today_search')},
       } | tojson }}</script>
       <script src="{{ url_for('static', filename='today.js') }}" defer></script>
     {% else %}

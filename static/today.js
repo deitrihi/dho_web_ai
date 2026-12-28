@@ -1,4 +1,4 @@
-// 오늘의 할일 화면(plan-today-todo.md) — 타이틀을 더하고, 그 아래에 직접 쓴 할일이나 찾은 퀘스트·생산을 넣어 체크한다. 바꿀 때마다 저장한다.
+// 오늘의 할일 화면(plan-today-todo.md) — 타이틀을 더하고, 그 아래에 직접 쓴 할일이나 찾은 퀘스트·생산을 넣어 체크하고, 순서를 바꾸거나 내일로 미룬다. 바꿀 때마다 저장한다.
 (() => {
   "use strict";
   const cfgEl = document.getElementById("today-config");
@@ -7,6 +7,7 @@
   const list = document.querySelector("[data-today-list]");
   const empty = document.querySelector("[data-today-empty]");
   const errorEl = document.querySelector("[data-today-error]");
+  const notice = document.querySelector("[data-today-notice]");
   const form = document.querySelector("[data-today-add]");
   const input = form.querySelector("input");
 
@@ -31,7 +32,7 @@
   }
   // 저장이 실패하면 이유를 보이고 false
   async function attempt(work) {
-    errorEl.hidden = true;
+    errorEl.hidden = notice.hidden = true;
     try {
       await work();
       return true;
@@ -42,6 +43,62 @@
     }
   }
   const showEmpty = () => { empty.hidden = list.children.length > 0; };
+
+  // 순서 바꾸기 손잡이 — 끌거나, 초점을 두고 위아래 화살표를 누른다. 순서가 바뀌면 onMove를 부른다
+  function grip(li, name, ready, onMove) {
+    const handle = button("btn btn-link plan-handle mt-1 flex-shrink-0 text-decoration-none", "⠿", `${name} 순서 바꾸기(위아래 화살표)`, () => {});
+    handle.title = "끌어서 순서 바꾸기";
+    const place = () => [...li.parentNode.children].indexOf(li);
+    let from = -1;
+    handle.addEventListener("pointerdown", (e) => {
+      if (e.button || !ready()) return;
+      from = place();
+      handle.setPointerCapture(e.pointerId);
+      li.classList.add("bg-body-secondary");
+    });
+    handle.addEventListener("pointermove", (e) => {
+      if (from < 0) return;
+      if (e.clientY < 60) window.scrollBy(0, -15);
+      else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 15);
+      // 끄는 줄을 떼면 끌기가 끊기므로 이웃 줄을 옮긴다
+      const middle = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; };
+      let x;
+      while ((x = li.previousElementSibling) && e.clientY < middle(x)) li.after(x);
+      while ((x = li.nextElementSibling) && e.clientY > middle(x)) li.before(x);
+    });
+    handle.addEventListener("lostpointercapture", () => {
+      li.classList.remove("bg-body-secondary");
+      const start = from;
+      from = -1;
+      if (start >= 0 && li.isConnected && place() !== start) onMove();
+    });
+    handle.addEventListener("keydown", (e) => {
+      const x = e.key === "ArrowUp" ? li.previousElementSibling : e.key === "ArrowDown" ? li.nextElementSibling : null;
+      if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      if (!x || from >= 0 || !ready()) return;
+      if (e.key === "ArrowUp") li.after(x); else li.before(x);
+      onMove();
+    });
+    return handle;
+  }
+  function laterButton(name, onClick) {
+    const b = button("btn btn-sm btn-link p-0 flex-shrink-0 text-nowrap", cfg.later, `${name} ${cfg.later} 미루기`, () => { b.disabled = true; onClick(); });
+    b.append(el("span", "d-none d-md-inline", " 미루기"));
+    return b;
+  }
+  function showPostponed(what, day) {
+    const [, m, d] = day.split("-").map(Number);
+    const a = el("a", null, "그날 보기");
+    a.href = `${cfg.urls.page}?date=${day}`;
+    notice.replaceChildren(`${what} ${m}월 ${d}일로 미뤘습니다. `, a);
+    notice.hidden = false;
+  }
+
+  let orderQueue = Promise.resolve();
+  function saveOrder() {
+    orderQueue = orderQueue.then(() => attempt(() => send("POST", cfg.urls.order, {date: cfg.date, ids: [...list.children].map((x) => Number(x.dataset.id))})));
+  }
 
   let uid = 0;
   function check(done, text, onChange) {
@@ -60,17 +117,38 @@
   function row(item) {
     const url = `${cfg.urls.items}/${item.id}`;
     const li = el("li", "list-group-item");
+    li.dataset.id = item.id;
     const head = el("div", "d-flex align-items-start gap-2");
     const tasks = el("ul", "list-unstyled ms-4 mb-0");
     // 이어서 누른 변경이 서로 덮지 않게 차례로 보낸다. 보낼 내용은 앞 저장이 끝난 뒤의 할일로 만든다
     let queue = Promise.resolve();
-    function update(change) {
+    let pending = 0;
+    function enqueue(work) {
+      pending++;
       queue = queue.then(async () => {
-        const ok = await attempt(async () => { item = await send("PATCH", url, change()); });
+        const ok = await attempt(work);
+        pending--;
         render();
         return ok;
       });
       return queue;
+    }
+    const update = (change) => enqueue(async () => { item = await send("PATCH", url, change()); });
+    // 할일 하나(task), 또는 타이틀째 미룬다. 할일이 남지 않으면 타이틀도 이 날짜에서 빠진다
+    const postpone = (task) => enqueue(async () => {
+      const out = await send("POST", `${url}/postpone`, task ? {task: plain(task)} : {});
+      if (out.item) item = out.item;
+      else { li.remove(); showEmpty(); }
+      showPostponed(task ? `‘${task.key ? task.name : task.text}’ 할일을` : `‘${item.title}’ 타이틀을`, out.day);
+    });
+    async function reorder(line) {
+      const before = item;
+      const order = [...tasks.children].map((x) => x.task);
+      const at = order.indexOf(line.task);
+      item = {...item, tasks: order};
+      render();
+      tasks.children[at].querySelector(".plan-handle").focus();
+      if (!await update(() => ({tasks: order.map(plain)}))) { item = before; render(); }
     }
     const plain = (t) => (t.key ? {key: t.key, done: t.done} : {text: t.text, done: t.done});
 
@@ -78,15 +156,19 @@
       // 다시 그려도 누른 체크박스에 초점이 남게 한다
       const boxes = () => [...li.querySelectorAll("input[type=checkbox]")];
       const focused = boxes().indexOf(document.activeElement);
+      const handles = () => [...tasks.querySelectorAll(".plan-handle")];
+      const held = handles().indexOf(document.activeElement);
       const box = check(item.done, item.title, (on) => update(() => ({done: on})));
       const title = el("label", "fw-semibold text-break" + doneClass(item.done), item.title);
       title.htmlFor = box.id;
       const body = el("div", "flex-grow-1 min-w-0 d-flex flex-wrap align-items-center column-gap-2");
       body.append(title, addButton);
-      head.replaceChildren(box, body, remove);
+      later.disabled = false;
+      head.replaceChildren(handle, box, body, later, remove);
       tasks.replaceChildren(...item.tasks.map((t, i) => {
         const name = t.key ? t.name : t.text;
         const line = el("li", "d-flex align-items-start gap-2 mt-1");
+        line.task = t;
         const tick = check(t.done, name, (on) => update(() => ({tasks: item.tasks.map((x, n) => ({...plain(x), done: n === i ? on : x.done}))})));
         const what = el("div", "flex-grow-1 min-w-0 text-break");
         if (t.key) {
@@ -98,13 +180,16 @@
           label.htmlFor = tick.id;
           what.append(label);
         }
-        line.append(tick, what, button("btn btn-sm btn-link link-danger p-0 flex-shrink-0 text-decoration-none", "✕", `${name} 빼기`,
+        line.append(grip(line, name, () => !pending, () => reorder(line)), tick, what, laterButton(name, () => postpone(t)), button("btn btn-sm btn-link link-danger p-0 flex-shrink-0 text-decoration-none", "✕", `${name} 빼기`,
           () => update(() => ({tasks: item.tasks.filter((x, n) => n !== i).map(plain)}))));
         return line;
       }));
       if (focused >= 0) boxes()[focused]?.focus();
+      if (held >= 0) handles()[held]?.focus();
     }
 
+    const handle = grip(li, item.title, () => !pending, saveOrder);
+    const later = laterButton(item.title, () => postpone());
     const remove = button("btn btn-sm btn-outline-danger py-0 flex-shrink-0", "✕", `${item.title} 삭제`, async () => {
       if (item.tasks.length && !confirm(`‘${item.title}’ 타이틀과 그 아래 할일을 삭제할까요?`)) return;
       if (await attempt(() => send("DELETE", url))) { li.remove(); showEmpty(); input.focus(); }

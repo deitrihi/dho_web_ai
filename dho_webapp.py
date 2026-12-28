@@ -246,6 +246,7 @@ with psycopg.connect(DATABASE_URL, autocommit=True) as _init_conn:
         "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
     _init_conn.execute("CREATE INDEX IF NOT EXISTS today_todos_user_idx ON today_todos (user_id, day)")
+    _init_conn.execute("ALTER TABLE today_todos ADD COLUMN IF NOT EXISTS position INTEGER NOT NULL DEFAULT 0")  # 그날 안에서의 순서
 
 # chat/ 챗봇의 실제 접속 주소. 외부에서는 도메인 443 하나로만 들어오고, nginx가 그 안에서
 # "/"는 webapp:5050으로, "/chat"은 chat:3000으로 나눠서 프록시해준다 — 즉 브라우저 입장에서
@@ -289,7 +290,7 @@ PUBLIC_MIRRORED = {
     "ship_build", "ship_build_new", "ship_build_view", "ship_build_save", "ship_build_copy", "ship_build_delete",
     "ship_build_favorites", "rate_calc_bases",
     "plan_list", "plan_new", "plan_view", "plan_save", "plan_copy", "plan_delete", "plan_compute", "plan_route_page", "plan_search", "plan_record_save",
-    "today_page", "today_search", "today_add", "today_update", "today_delete",
+    "today_page", "today_search", "today_add", "today_order", "today_update", "today_postpone", "today_delete",
 }
 
 
@@ -1562,7 +1563,7 @@ def today_page():
     user = current_user()
     today = datetime.now(_KST).date()
     day = today_date(request.args.get("date")) or today
-    rows = get_db().execute("SELECT id, title, done, links FROM today_todos WHERE user_id = %s AND day = %s ORDER BY id",
+    rows = get_db().execute("SELECT id, title, done, links FROM today_todos WHERE user_id = %s AND day = %s ORDER BY position, id",
                             (user["id"], day)).fetchall() if user else []
     response = make_response(render_template(
         "today.html", day=day, today=today, prev_day=day - timedelta(days=1), next_day=day + timedelta(days=1),
@@ -1596,6 +1597,12 @@ def today_search():
                          "place": places.get(r["item_id"]) if r["category"] == "quest" else None} for r in rows]}
 
 
+def today_day_end(wdb, user_id: int, day: date) -> tuple[int, int]:
+    """그날 타이틀 수와 맨 뒤에 놓을 순서."""
+    return wdb.execute("SELECT COUNT(*), COALESCE(MAX(position) + 1, 0) FROM today_todos WHERE user_id = %s AND day = %s",
+                       (user_id, day)).fetchone()
+
+
 @app.route("/today/items", methods=["POST"])
 def today_add():
     """타이틀 추가 — {date, title}. 더한 줄을 돌려준다."""
@@ -1606,17 +1613,37 @@ def today_add():
     day, title = today_date(body.get("date")), str(body.get("title") or "").strip()[:TODAY_TITLE_MAX]
     if day is None or not title:
         abort(400)
-    if get_db().execute("SELECT COUNT(*) AS n FROM today_todos WHERE user_id = %s AND day = %s",
-                        (user["id"], day)).fetchone()["n"] >= TODAY_ITEMS_MAX:
-        return {"error": f"하루에 {TODAY_ITEMS_MAX}개까지 적을 수 있습니다."}, 400
     wdb = get_write_db()
     try:
-        todo_id = wdb.execute("INSERT INTO today_todos (user_id, day, title) VALUES (%s, %s, %s) RETURNING id",
-                              (user["id"], day, title)).fetchone()[0]
+        count, position = today_day_end(wdb, user["id"], day)
+        if count >= TODAY_ITEMS_MAX:
+            return {"error": f"하루에 {TODAY_ITEMS_MAX}개까지 적을 수 있습니다."}, 400
+        todo_id = wdb.execute("INSERT INTO today_todos (user_id, day, title, position) VALUES (%s, %s, %s, %s) RETURNING id",
+                              (user["id"], day, title, position)).fetchone()[0]
         wdb.commit()
     finally:
         wdb.close()
     return {"id": todo_id, "title": title, "done": False, "tasks": []}
+
+
+@app.route("/today/order", methods=["POST"])
+def today_order():
+    """그날 타이틀 순서 저장 — {date, ids: 위에서부터 타이틀 번호}."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    day, ids = today_date(body.get("date")), body.get("ids")
+    if day is None or not isinstance(ids, list) or len(ids) > TODAY_ITEMS_MAX or not all(type(i) is int and 0 < i < 2**31 for i in ids):
+        abort(400)
+    wdb = get_write_db()
+    try:
+        wdb.execute("UPDATE today_todos t SET position = o.n FROM unnest(%s::int[]) WITH ORDINALITY o(id, n) "
+                    "WHERE t.id = o.id AND t.user_id = %s AND t.day = %s", (ids, user["id"], day))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"ok": True}
 
 
 @app.route("/today/items/<int:todo_id>", methods=["PATCH"])
@@ -1654,6 +1681,60 @@ def today_update(todo_id):
     finally:
         wdb.close()
     return today_items([{"id": todo_id, "title": title, "done": done, "links": tasks}])[0]
+
+
+@app.route("/today/items/<int:todo_id>/postpone", methods=["POST"])
+def today_postpone(todo_id):
+    """내일로 미루기(앞으로의 날짜에 적은 것은 그다음 날로) — {task}면 그 할일만, 없으면 타이틀과 할일 모두.
+    옮길 날에 같은 이름의 타이틀이 있으면 그 아래로 묶는다. 할일이 남지 않은 타이틀은 원래 날짜에서 없앤다."""
+    user = current_user()
+    if user is None:
+        return {"error": "login required"}, 401
+    body = request.get_json(silent=True) or {}
+    task = None
+    if "task" in body:
+        parsed = today_tasks([body["task"]])
+        if parsed is None:
+            abort(400)
+        task = parsed[0]
+    wdb = get_write_db()
+    try:
+        row = wdb.execute("SELECT day, title, done, links FROM today_todos WHERE id = %s AND user_id = %s FOR UPDATE",
+                          (todo_id, user["id"])).fetchone()
+        if row is None:
+            abort(404)
+        day, title, done, links = row
+        to_day = max(day, datetime.now(_KST).date()) + timedelta(days=1)
+        moved, left = today_tasks(links, done) or [], []
+        if task is not None:
+            if task not in moved:
+                return {"error": "다른 곳에서 바뀐 할일입니다. 새로고침한 뒤 다시 눌러 주세요."}, 400
+            left = list(moved)
+            left.remove(task)
+            moved = [task]
+        target = wdb.execute("SELECT id, done, links FROM today_todos WHERE user_id = %s AND day = %s AND title = %s "
+                             "ORDER BY position, id LIMIT 1 FOR UPDATE", (user["id"], to_day, title)).fetchone()
+        if target:
+            tasks = (today_tasks(target[2], target[1]) or []) + moved
+            if len(tasks) > TODAY_TASKS_MAX:
+                return {"error": f"타이틀 하나에 할일을 {TODAY_TASKS_MAX}개까지 넣을 수 있습니다."}, 400
+            wdb.execute("UPDATE today_todos SET done = %s, links = %s WHERE id = %s",
+                        (all(t["done"] for t in tasks) if tasks else done and target[1], Jsonb(tasks), target[0]))
+        else:
+            count, position = today_day_end(wdb, user["id"], to_day)
+            if count >= TODAY_ITEMS_MAX:
+                return {"error": f"하루에 {TODAY_ITEMS_MAX}개까지 적을 수 있습니다."}, 400
+            wdb.execute("INSERT INTO today_todos (user_id, day, title, done, links, position) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (user["id"], to_day, title, all(t["done"] for t in moved) if moved else done, Jsonb(moved), position))
+        if left:
+            done = all(t["done"] for t in left)
+            wdb.execute("UPDATE today_todos SET done = %s, links = %s WHERE id = %s", (done, Jsonb(left), todo_id))
+        else:
+            wdb.execute("DELETE FROM today_todos WHERE id = %s", (todo_id,))
+        wdb.commit()
+    finally:
+        wdb.close()
+    return {"day": str(to_day), "item": today_items([{"id": todo_id, "title": title, "done": done, "links": left}])[0] if left else None}
 
 
 @app.route("/today/items/<int:todo_id>", methods=["DELETE"])
@@ -7599,6 +7680,8 @@ for _rule, _endpoint, _view, _methods, _defaults in [
     ("/today", "today_page", today_page, None, None),
     ("/today/search", "today_search", today_search, None, None),
     ("/today/items", "today_add", today_add, ["POST"], None),
+    ("/today/order", "today_order", today_order, ["POST"], None),
+    ("/today/items/<int:todo_id>/postpone", "today_postpone", today_postpone, ["POST"], None),
     ("/today/items/<int:todo_id>", "today_update", today_update, ["PATCH"], None),
     ("/today/items/<int:todo_id>", "today_delete", today_delete, ["DELETE"], None),
 ]:
