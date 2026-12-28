@@ -1,7 +1,7 @@
-/* 외부 공개 페이지(/public) 전용 밤바다 테마 — base.html이 공개 화면에서만 붙인다(html data-bs-theme="dark", body.public-theme).
-   전체 기능 사이트는 Spacelab 밝은 테마 그대로다. 결정은 context-notes-public-theme.md. */
+/* 밤바다 테마 — base.html이 공개 화면(/public)과, 설정에서 밤바다를 고른 전체 기능 사이트에 붙인다(html data-bs-theme="dark", body.public-theme).
+   공개 화면에만 맞는 규칙(Jua 제목, 휴대폰 스크롤)은 body.public-site로 가른다. 결정은 context-notes-public-theme.md. */
 body.public-theme{
-  --bs-body-bg:#0a2032;--bs-body-color:#e3eef6;--bs-secondary-color:#93b2c8;--bs-emphasis-color:#fff;
+  --bs-body-bg:#0a2032;--bs-body-bg-rgb:10,32,50;--bs-body-color:#e3eef6;--bs-secondary-color:#93b2c8;--bs-emphasis-color:#fff;
   --bs-primary:#5cc8ff;--bs-primary-rgb:92,200,255;--bs-link-color:#7fd4ff;--bs-link-color-rgb:127,212,255;
   --bs-link-hover-color:#b5e6ff;--bs-link-hover-color-rgb:181,230,255;--bs-border-color:#1f4864;
   --bs-tertiary-bg:#0e2b42;--bs-secondary-bg:#16405e;
@@ -13,15 +13,15 @@ body.public-theme{
   --diff-up:#ff8a80;--diff-down:#7fb4ff;
   background:var(--bs-body-bg);
 }
-.public-theme h1,.public-theme .card-header h1,.public-theme .card-header h2,.public-theme .navbar-brand,.public-theme .feature-title{
-  font-family:"Jua","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
+.public-site h1,.public-site .card-header h1,.public-site .card-header h2,.public-site .navbar-brand,.public-site .feature-title{
+  font-family:"Jua",var(--bs-font-sans-serif);font-weight:400;letter-spacing:.01em}
 .public-theme .card-header h1,.public-theme .card-header h2{font-size:1.15rem}
 .public-theme .btn,.public-theme .navbar{background-image:none!important}
 
 /* 상단 메뉴 */
 .public-theme .navbar{background:#061624!important;border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,#5cc8ff,transparent) 1}
 .public-theme .navbar-brand{font-size:1.5rem;color:#fff!important}
-.public-theme .navbar-brand small{color:#7fd4ff!important;font-family:"Noto Sans KR",sans-serif}
+.public-theme .navbar-brand small{color:#7fd4ff!important;font-family:var(--bs-font-sans-serif)}
 .public-theme .brand-mark{width:1.6rem;height:1.6rem;margin-right:.45rem;vertical-align:-.3rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* 메뉴의 선박 아이콘 — Bootstrap Icons에 배가 없어 로고와 같은 그림을 쓴다 */
 .public-theme .menu-ship{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -55,11 +55,13 @@ body.public-theme{
 .public-theme .table{--bs-table-bg:transparent;--bs-table-color:#e3eef6;--bs-border-color:#1f4864}
 .public-theme .table thead th,.public-theme .table-light,.public-theme .table-light>*{--bs-table-bg:#0b2438;--bs-table-color:#7fd4ff;--bs-table-border-color:#1f4864;color:#7fd4ff}
 .public-theme .table thead th{background:#0b2438;font-weight:600}
+.public-theme .table-primary{--bs-table-bg:#17456a;--bs-table-color:#e3eef6;--bs-table-border-color:#1f4864}
 .public-theme .table tbody tr:hover>*{--bs-table-bg-state:rgba(92,200,255,.07)}
 .public-theme .ship-filter .ship-filter-title{background:#0b2438;color:#7fd4ff}
 .public-theme .text-bg-light{background-color:#16405e!important;color:#d4e8f5!important}
 .public-theme .form-control,.public-theme .form-select{background-color:#081c2c;border-color:#24557a}
 .public-theme .form-control:disabled,.public-theme .form-select:disabled,.public-theme .form-control[readonly]{background-color:#0d2a40;color:#93b2c8}
+.public-theme .form-check-input:not(:checked){border-color:#5f8fb0}
 .public-theme .progress{background:#0b2438;border-radius:999px}
 .public-theme .progress-bar{background:linear-gradient(90deg,#5cc8ff,#8ee3ff);box-shadow:0 0 10px #5cc8ff}
 .public-theme .list-group{--bs-list-group-bg:transparent;--bs-list-group-border-color:#1f4864}
@@ -104,10 +106,10 @@ body.public-theme{
 .public-theme .navbar-toggler{border-color:rgba(92,200,255,.35)}
 @media (max-width:991.98px){
   /* 화면 높이에 고정된 안쪽 상자 대신 보통 페이지처럼 스크롤 — 주소창이 줄어들고 맨 아래가 브라우저 바에 가리지 않는다 */
-  body.public-theme.vh-100{height:auto!important;min-height:100dvh}
-  .public-theme .shell-row.overflow-hidden,.public-theme .shell-main.overflow-auto{overflow:visible!important}
+  body.public-site.vh-100{height:auto!important;min-height:100dvh}
+  .public-site .shell-row.overflow-hidden,.public-site .shell-main.overflow-auto{overflow:visible!important}
   /* overflow를 풀면 최소 너비가 표 너비로 늘어나 페이지가 옆으로 넘친다 — 넓은 표는 .table-responsive 안에서만 밀리게 */
-  .public-theme .shell-main{min-width:0}
+  .public-site .shell-main{min-width:0}
 }
 @media (max-width:575.98px){.public-theme .navbar-brand{font-size:1.25rem}}
 /* 터치 화면에서는 입력칸 글자를 16px로 — 아이폰이 칸을 누를 때마다 화면을 확대하지 않게 */
