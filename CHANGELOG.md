@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | e17f993
 
 - `dho_webapp.py`, `static/today.js`, `templates/today.html` — 오늘의 할일 타이틀 아래에 텍스트·퀘스트·생산을 할일로 넣고 각각 체크하도록 변경
 - `test_today.py` — 텍스트 할일, 타이틀과 할일의 완료 연동, 처음 배포본 자료 읽기 테스트
