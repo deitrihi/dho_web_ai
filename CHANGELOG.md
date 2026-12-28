@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | 999ea77
 
 - `dho_webapp.py`, `templates/today.html`, `templates/base.html` — 날짜별로 타이틀을 만들고 그 안에 할일을 담는 "오늘의 할일" 메뉴 추가
 - `templates/plan.html`, `static/plan.js` — 오늘의 할일 타이틀의 날짜 옮기기, 화면을 떠날 때 저장하지 않은 변경 저장
