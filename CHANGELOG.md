@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-28 | 52b1532
 
 - `static/today.js`, `templates/today.html` — 오늘의 할일 미루기 버튼을 아이콘과 툴팁으로 변경
 - `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
