@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-29 | 3c3e63f
 
 - `templates/category.html` — 선박 목록의 선박 스킬 필터를 접어 두고 '스킬 고르기' 버튼으로 펼치기, 고른 스킬 표시
 - `plan-ship-list-filter.md`, `checklist-ship-list-filter.md`, `context-notes-ship-list-filter.md`, `claude_logs/선박-목록-스킬-필터.md` — 작업 기록
