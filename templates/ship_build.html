@@ -316,7 +316,7 @@
     #ship-final-current .enh-bar > div.next { opacity: .35; }
     /* 실측 강화값: 완료한 회차와 강화 최종 막대의 실측(진한)·계획(옅은) 구간 */
     #ship-enh .row[data-done] { background: rgba(var(--bs-success-rgb), .06); border-radius: .375rem; }
-    #ship-enh .enh-actual input { width: 6.5rem; font-weight: 600; border-color: var(--bs-primary); }
+    #ship-enh .enh-actual input[type="number"] { width: 6.5rem; font-weight: 600; border-color: var(--bs-primary); }
     /* 실측 입력 중인 회차: 줄 전체를 파란 테두리로 감싸고 재료 칸은 흐리게, 입력 상자는 파란 바탕으로 */
     #ship-enh .row.enh-entering { outline: 2px solid var(--bs-primary); outline-offset: 2px; border-radius: .375rem; background: rgba(var(--bs-primary-rgb), .04); }
     #ship-enh .row.enh-entering .enh-select, #ship-enh .row.enh-entering .enh-fav, #ship-enh .row.enh-entering .enh-bad { opacity: .5; }
@@ -661,7 +661,7 @@
         const nextRow = enhList.children[doneCount], nextRange = nextRow ? rowRange(nextRow) : {};
         const nextPlus = nextRow ? plusOf(sumUpTo(doneCount + 1)) : cur;
         document.getElementById("ship-final-current").replaceChildren(
-          cell(startCount() + doneCount ? `현재 값 (${startCount() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...FINAL_STATS.map((k) => {
+          cell(roundOffset() + doneCount ? `현재 값 (${roundOffset() + doneCount}회차까지)` : "현재 값 (강화 전)"), ...FINAL_STATS.map((k) => {
             const value = startValue(k, cur, true);
             const td = cell(value == null ? value
               : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : cur[k] || 0)))));
@@ -690,7 +690,7 @@
               const line = document.createElement("div");
               line.className = "small text-body-secondary";
               line.textContent = `다음 ${signed(next)}`;
-              line.title = `강화 ${startCount() + doneCount + 1} 재료 범위 ${signed(nextRange[k][0])}~${signed(nextRange[k][1])}`;
+              line.title = `강화 ${roundOffset() + doneCount + 1} 재료 범위 ${signed(nextRange[k][0])}~${signed(nextRange[k][1])}`;
               td.append(line);
             }
             return td;
@@ -715,7 +715,7 @@
         const costRounds = {done: [], left: []};
         [...enhList.children].forEach((row, i) => {
           if (row.dataset.done || [...row.querySelectorAll(".enh-select")].some((sel) => matById.has(sel.value)))
-            costRounds[row.dataset.done ? "done" : "left"].push(startCount() + i + 1);
+            costRounds[row.dataset.done ? "done" : "left"].push(Math.max(1, roundOffset() + i + 1));
           for (const sel of row.querySelectorAll(".enh-select")) {
             const m = matById.get(sel.value);
             if (!m) continue;
@@ -816,6 +816,7 @@
         const size = selected["선박 크기"], costDone = shipEnhCost.cost(size, costRounds.done);
         const costAll = shipEnhCost.cost(size, [...costRounds.done, ...costRounds.left]);
         const exPermits = exSkill?.["건조증"] || 0;  // 고른 전용함 스킬의 건조증 장수(남음 쪽)
+        const hasZero = !!enhList.firstElementChild?.dataset.zero;  // 강화 0: 해체 기법서 1장
         // 전체 / 완료 / 남음. 두캇은 0이어도 0으로 보인다(keepZero)
         const unitCells = (all, done, fmt, keepZero) => {
           const show = (n) => (n || keepZero ? fmt(n) : "");
@@ -828,7 +829,7 @@
           tr.className = "table-light";
           if (i === 0) {
             const l = td("비용", "fw-semibold" + EDGE);
-            l.rowSpan = exPermits ? 3 : 2;
+            l.rowSpan = 2 + (hasZero ? 1 : 0) + (exPermits ? 1 : 0);
             tr.append(l);
           }
           const name = td(label);
@@ -836,14 +837,20 @@
           tr.append(name, ...unitCells(costAll[key], costDone[key], fmt, key === "ducats"));
           foot.push(tr);
         });
+        if (hasZero) {
+          const tr = document.createElement("tr");
+          tr.className = "table-light";
+          tr.append(td("특수조선 해체 기법서"), ...unitCells(1, 1, (n) => `× ${n}`));
+          foot.push(tr);
+        }
         if (exPermits) {
           const tr = document.createElement("tr");
           tr.className = "table-light";
           tr.append(td("전용함 건조증"), ...unitCells(exPermits, 0, (n) => `× ${n}`));
           foot.push(tr);
         }
-        const off = startCount();
-        if (off) {
+        const off = roundOffset();
+        if (start) {
           const tr = document.createElement("tr"), note = td(`${off === 1 ? "강화 1" : `강화 1~${off}`}(이미 한 강화)은 넣은 재료와 비용을 세지 않았어요.`,
             "small text-body-secondary" + EDGE);
           note.colSpan = cols;
@@ -1151,7 +1158,7 @@
         undo.type = "button";
         undo.className = "btn btn-link btn-sm p-0 small link-danger enh-undo";
         undo.textContent = "완료 취소";
-        undo.addEventListener("click", () => { setDone(row, null); renderFinal(); });
+        undo.addEventListener("click", () => { const was = !!row.dataset.zero; setDone(row, null); if (was) fitZeroRows(); renderFinal(); });
         const actual = document.createElement("div");
         actual.className = "col-12 small enh-actual";
         title.append(done, name, badge, reset, remove, edit, undo);
@@ -1161,7 +1168,7 @@
       }
       // 줄을 지우면 남은 줄 번호를 다시 매긴다. 기본 강화 회차 안의 줄은 초기화만, 넘는 줄은 삭제도 된다(사용자)
       function numberEnh() {
-        const base = selected["기본 강화"] || 0, off = startCount();
+        const base = selected["기본 강화"] || 0, off = roundOffset();
         [...enhList.children].forEach((row, i) => {
           row.querySelector(".enh-title").textContent = `강화 ${off + i + 1}`;
           const isDone = !!row.dataset.done, rows = [...enhList.children];
@@ -1190,13 +1197,14 @@
         });
         renderStart();
       }
-      // 강화 횟수 초기화(keepStart)는 앞 회차 묶음을 남기고 그 뒤 줄만 기본 강화 횟수까지 빈 줄로 되돌린다. 선박을 바꾸면 묶음도 지운다
+      // 강화 횟수 초기화(keepStart)는 앞 회차 묶음과 강화 0을 남기고 그 뒤 줄만 기본 강화 횟수까지 빈 줄로 되돌린다. 선박을 바꾸면 묶음도 지운다
       function resetEnh(keepStart) {
         setGoal(null);
         setRecOption(recRule);  // 재료를 모두 비우므로 커스텀이 아니다
         if (!keepStart) start = null;
         startBox.replaceChildren();
-        enhList.replaceChildren();
+        const zero = keepStart && enhList.firstElementChild?.dataset.zero ? [enhList.firstElementChild] : [];
+        enhList.replaceChildren(...zero);
         for (let i = startCount(); i < (selected["기본 강화"] || 0); i++) addEnh();
         numberEnh();
         document.getElementById("ship-enh").classList.remove("d-none");
@@ -1207,6 +1215,9 @@
       let start = null;
       const startBox = document.getElementById("ship-enh-start");
       const startCount = () => (start ? start.count : 0);
+      // 강화 0(사용자 2026-12-29): 1회차에 재질을 넣어 강화한 뒤 특수조선 해체 기법서로 초기화한 줄(data-zero, 맨 앞 한 줄).
+      // 강화 횟수와 + N은 0으로 돌아가고 재질만 남는다. 완료 회차처럼 다루되 증가분(gain)이 비어 있고, 다음 줄부터 강화 1이다
+      const roundOffset = () => startCount() - (enhList.firstElementChild?.dataset.zero ? 1 : 0);
       const ENTRY_STATS = STATS.filter((k) => k !== "필요 선원");
       function renderStart() {
         if (startBox.querySelector("form")) return;
@@ -1479,9 +1490,12 @@
         return out;
       }
       const signed = (n) => `${n >= 0 ? "+" : "-"}${Math.abs(n)}`;
-      // 완료 표시: 재료 잠금, 실측 결과 줄. seen = 게임 강화 창의 누적 + N, gain = 이번 회차 재료가 올린 양
-      function setDone(row, seen, gain) {
+      // 완료 표시: 재료 잠금, 실측 결과 줄. seen = 게임 강화 창의 누적 + N, gain = 이번 회차 재료가 올린 양.
+      // zero = 해체 기법서를 써서 강화 0이 된 줄(seen·gain은 빈 값)
+      function setDone(row, seen, gain, zero = false) {
         const box = row.querySelector(".enh-actual");
+        if (zero) row.dataset.zero = "1"; else delete row.dataset.zero;
+        row.querySelector(".enh-badge").textContent = zero ? "해체 기법서 사용" : "실측";
         box.replaceChildren();
         if (seen) {
           row.dataset.done = "1";
@@ -1516,8 +1530,18 @@
             span.title = `강화 창 ${seen[k]}`;
             parts.push(span);
           }
+          if (zero) parts.push("강화 횟수와 강화 수치는 초기화되고 재질만 남았어요.");
           box.append(...parts);
         }
+        numberEnh();
+      }
+      // 강화 0이 생기거나 없어지면 그 뒤 줄 수를 맞춘다: 모자라면 기본 강화 횟수까지 빈 줄을 더하고,
+      // 강화 0이 다시 강화 1이 되면 그때 더한 맨 뒤 줄(직접 넣은 재료가 없는 줄)을 뺀다
+      function fitZeroRows() {
+        const base = selected["기본 강화"] || 0, last = enhList.lastElementChild;
+        while (roundOffset() + enhList.children.length < base) addEnh();
+        if (!enhList.firstElementChild.dataset.zero && startCount() + enhList.children.length === base + 1 && !last.dataset.done
+            && ![...last.querySelectorAll(".enh-select")].some((sel) => sel.value && !sel.classList.contains("enh-rec"))) last.remove();
         numberEnh();
       }
       // 실측 입력 칸: 그 회차 재료가 바꾸는 성능마다 게임 강화 창의 누적 + N을 적는다(기대값으로 미리 채움)
@@ -1525,18 +1549,20 @@
         const i = [...enhList.children].indexOf(row), range = rowRange(row);
         const stats = STATS.filter((k) => k in range);
         const box = row.querySelector(".enh-actual");
-        if (!stats.length) { box.textContent = "이 회차에 재료가 없어요. 재료를 넣은 뒤 완료해 주세요."; box.className = "col-12 small enh-actual text-danger"; return; }
+        // 해체 기법서는 재질 재료를 넣은 첫 회차에서만 고를 수 있다
+        const canZero = i === 0 && !start && [...row.querySelectorAll(".enh-select")].some((sel) => isMatItem(matById.get(sel.value)));
+        if (!stats.length && !canZero) { box.textContent = "이 회차에 재료가 없어요. 재료를 넣은 뒤 완료해 주세요."; box.className = "col-12 small enh-actual text-danger"; return; }
         box.className = "col-12 small enh-actual";
         // 강화 창 숫자는 상한을 넘어도 계속 쌓이므로(사용자 2026-12-20) 직전 값·기대값도 상한 없이 계산한다
         const prev = plusOf(sumUpTo(i), false), exp = plusOf({...sumUpTo(i), ...Object.fromEntries(stats.map((k) => [k, (sumUpTo(i)[k] || 0) + range[k][2]]))}, false);
-        const limit = gradeLimit(selected["강화 상한"] || {});
+        const limit = gradeLimit(selected["강화 상한"] || {}), round = startCount() + i + (enhList.firstElementChild.dataset.zero && i ? 0 : 1);
         const form = document.createElement("form");
         const head = document.createElement("div");
         head.className = "enh-actual-head mb-1";
-        head.textContent = `✎ 강화 ${startCount() + i + 1} 실측 입력`;
+        head.textContent = `✎ 강화 ${round} 실측 입력`;
         const help = document.createElement("div");
         help.className = "text-body-secondary mb-2";
-        help.textContent = `강화 ${startCount() + i + 1} 뒤 게임 강화 창에 보이는 + N을 그대로 적어 주세요. 기대값으로 미리 채워 뒀어요.`;
+        help.textContent = `강화 ${round} 뒤 게임 강화 창에 보이는 + N을 그대로 적어 주세요. 기대값으로 미리 채워 뒀어요.`;
         const grid = document.createElement("div");
         grid.className = "d-flex flex-wrap gap-3";
         const inputs = {};
@@ -1575,9 +1601,15 @@
         cancel.type = "button";
         cancel.className = "btn btn-sm btn-outline-secondary mt-2 ms-1";
         cancel.textContent = "취소";
-        cancel.addEventListener("click", () => { if (row.dataset.done) setDone(row, row.actualSeen, row.actualGain); else { box.replaceChildren(); numberEnh(); } });
+        cancel.addEventListener("click", () => { if (row.dataset.done) setDone(row, row.actualSeen, row.actualGain, !!row.dataset.zero); else { box.replaceChildren(); numberEnh(); } });
         form.addEventListener("submit", (ev) => {
           ev.preventDefault();
+          if (zeroIn.checked) {
+            setDone(row, {}, {}, true);
+            fitZeroRows();
+            renderFinal();
+            return;
+          }
           const seen = {}, gain = {}, out = [];
           for (const k of stats) {
             if (inputs[k].value === "") { warn.textContent = `${k} 칸이 비어 있어요.`; return; }
@@ -1591,13 +1623,32 @@
             ok.textContent = "그래도 완료";
             return;
           }
+          const was = !!row.dataset.zero;
           setDone(row, seen, gain);
+          if (was) fitZeroRows();
           renderFinal();
         });
-        form.append(head, help, grid, warn, ok, cancel);
+        // 해체 기법서 사용(사용자 2026-12-29): 체크하고 완료하면 이 줄이 강화 0이 된다. 초기화되므로 실측값은 받지 않는다
+        const zeroWrap = document.createElement("label"), zeroIn = document.createElement("input");
+        zeroWrap.className = "form-check mt-2";
+        zeroIn.type = "checkbox";
+        zeroIn.className = "form-check-input";
+        zeroIn.checked = !!row.dataset.zero;
+        const zeroText = document.createElement("span");
+        zeroText.className = "form-check-label";
+        zeroText.textContent = "해체 기법서 사용 (강화를 초기화하고 재질만 남겨요. 이 줄은 강화 0이 돼요)";
+        zeroWrap.append(zeroIn, zeroText);
+        const showZero = () => {
+          for (const el of [help, grid, warn]) el.classList.toggle("d-none", zeroIn.checked);
+          // 숨긴 칸의 소수 기대값(예: 선회 -0.5)이 브라우저 검사에 걸려 완료를 막지 않게
+          for (const input of Object.values(inputs)) input.disabled = zeroIn.checked;
+        };
+        zeroIn.addEventListener("change", showZero);
+        form.append(head, help, grid, warn, ...(canZero ? [zeroWrap] : []), ok, cancel);
+        showZero();
         box.replaceChildren(form);
         numberEnh();
-        inputs[stats[0]].focus();
+        (inputs[stats[0]] || zeroIn).focus();
       }
       // 자동 추천 목표 — 켜 두면 목표 성능의 '+ N'이 강화 상한까지 차게 추천 칸(enh-rec)을 다시 채운다.
       // 직접 넣은 재료(추천 칸이 아닌 칸)는 그대로 두고 계산에 넣는다. 추천 칸을 직접 바꾸면 그 칸은 직접 넣은 재료가 된다.
@@ -1659,7 +1710,7 @@
           const row = sel.closest(".row");
           if (row.dataset.done) return false;
           if (sel.classList.contains("enh-rec")) return true;
-          return !sel.value && (!!row.dataset.rec || startCount() + [...enhList.children].indexOf(row) < base);
+          return !sel.value && (!!row.dataset.rec || roundOffset() + [...enhList.children].indexOf(row) < base);
         };
         // 맨 뒤에 붙은 추천 줄(data-rec)은 지우고 다시 만든다(직접 고친 줄보다 앞의 추천 줄은 줄 번호가 밀리지 않게 남긴다).
         // 남는 줄마다 빈 칸 수와 직접 넣은 캐시 재료 유무, 직접 넣은 재료의 성능 합
@@ -1669,7 +1720,7 @@
         }
         // 앞 회차 묶음은 재료분을 합에 넣고, 회차 수만큼 빈 칸 없는 줄로 본다(캐시 줄 번호가 실제 강화 회차와 맞게)
         const off = startCount(), keptSum = {...(start ? start.gain : {})};
-        const keptRows = Array.from({length: off}, () => ({free: {"돛": 0, "포문": 0, "일반": 0}, cash: true})).concat([...enhList.children].map((row) => {
+        const keptRows = Array.from({length: off}, () => ({free: {"돛": 0, "포문": 0, "일반": 0}, cash: true})).concat([...enhList.children].filter((r) => !r.dataset.zero).map((row) => {
           const info = {free: {"돛": 0, "포문": 0, "일반": 0}, cash: false};
           if (row.dataset.done) {
             for (const [k, v] of Object.entries(row.actualGain || {})) keptSum[k] = (keptSum[k] || 0) + v;
@@ -1704,7 +1755,7 @@
         // 가장 적은 강화 횟수, 기본 + 2번째 줄부터는 줄마다 캐시 재료 1개(성공 확률 100%, 일반은 캐시 없음), 남은 칸은 목표 성능을 더 올리는 재료
         const res = window.shipEnhRecommend({need, cap, pools, perRow: {"돛": 1, "포문": 1, "일반": 2},
                                              rows: keptRows, base, avoid, cashRule: recRule !== "normal"});
-        while (off + enhList.children.length < res.rows) {
+        while (roundOffset() + enhList.children.length < res.rows) {
           addEnh();
           enhList.lastElementChild.dataset.rec = "1";
         }
@@ -1713,7 +1764,7 @@
         [...enhList.children].forEach((row, i) => {
           for (const sel of row.querySelectorAll(".enh-select")) {
             if (!free(sel)) continue;
-            sel.value = res.slots[off + i][sel.dataset.slot].shift() || "";
+            sel.value = res.slots[roundOffset() + i][sel.dataset.slot].shift() || "";
             sel.classList.toggle("enh-rec", !!sel.value);
             updateStar(sel);
           }
@@ -1909,8 +1960,8 @@
           rec_goals: [...recGoal],
           // 재료 추천 옵션과 커스텀일 때 따르는 규칙
           rec_option: recOption, rec_rule: recRule,
-          // 실측: 완료한 회차마다 게임 강화 창의 누적 + N과 그때 계산한 이번 회차 재료분
-          enh_actual: [...enhList.children].map((row) => (row.dataset.done ? {seen: row.actualSeen, gain: row.actualGain} : null)),
+          // 실측: 완료한 회차마다 게임 강화 창의 누적 + N과 그때 계산한 이번 회차 재료분. zero = 강화 0(첫 줄만)
+          enh_actual: [...enhList.children].map((row) => (row.dataset.done ? {seen: row.actualSeen, gain: row.actualGain, ...(row.dataset.zero ? {zero: true} : {})} : null)),
           // 중간부터 시작: 이미 한 강화 횟수와 그때 강화 창의 누적 + N, 재료분, 적용 재질. enh·enh_actual은 그 다음 회차부터
           enh_start: start,
           enh_rec: [...enhList.children].map((row) => ({
@@ -1950,7 +2001,7 @@
         // 실측은 앞에서부터 이어진 회차만 완료로 되살린다
         for (const [r, a] of (Array.isArray(d.enh_actual) ? d.enh_actual : []).entries()) {
           if (!isObj(a) || !isObj(a.seen) || !isObj(a.gain) || !enhList.children[r]) break;
-          setDone(enhList.children[r], a.seen, a.gain);
+          setDone(enhList.children[r], a.seen, a.gain, r === 0 && !start && a.zero === true);
         }
         numberEnh();  // 앞 회차 묶음 줄과 회차 번호
         // 재료 추천 옵션. 옵션이 없는 예전 빌드는 그때 규칙(기본)으로 저장된 것이라 기본
@@ -1982,7 +2033,7 @@
             gain[k] = row.actualSeen[k] - raw[k];
             fixed = true;
           }
-          if (fixed) { setDone(row, row.actualSeen, gain); changed = true; }
+          if (fixed) { setDone(row, row.actualSeen, gain, !!row.dataset.zero); changed = true; }
         });
         if (changed) renderFinal();
       }
