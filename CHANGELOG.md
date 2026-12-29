@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-29 | 5caed7c
 
 - `ship_list_filter.py`, `dho_webapp.py`, `templates/category.html` — 선박 목록에 항해·병기·관리기술별 선박 스킬 필터와 AND 조건 추가
 - `test_ship_list_filter.py`, `test_ship_list.py`, `dev/fake_data.py` — 선박 스킬 필터 테스트와 가상 데이터
