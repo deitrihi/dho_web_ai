@@ -3295,11 +3295,22 @@ def job_filter_options(db) -> dict:
 
 
 def ship_filter_options(db) -> dict:
-    """선박 목록 필터 체크박스 값 {use/size/drive: [값]} — 정제 선박에 있는 값만, 크기는 소형1→대형2 순."""
+    """선박 목록 필터 체크박스 값 {use/size/drive: [값], skills: [(기술, [(item_id, 이름)])]} — 정제 선박에 있는 값만,
+    크기는 소형1→대형2 순. 선박 스킬은 필요 스킬(항해·병기·관리기술)별로 나누고, 두 기술이 필요하면 두 줄에 모두 넣는다."""
     opts = {key: [r["v"] for r in db.execute(pgsql.SQL("SELECT DISTINCT {c} AS v FROM refined.ship WHERE {c} IS NOT NULL ORDER BY 1")
                                              .format(c=pgsql.Identifier(col)))]
             for key, col in ship_list_filter.CHOICES.items()}
     opts["size"].sort(key=lambda v: (SHIP_SIZE_ORDER.index(v) if v in SHIP_SIZE_ORDER else len(SHIP_SIZE_ORDER), v))
+    groups = {name: [] for name in ship_list_filter.SKILL_GROUPS}
+    for r in db.execute(
+            "SELECT DISTINCT ss.item_id AS id, ic.name, n -> '스킬' ->> 'name' AS need FROM refined.ship r "
+            'CROSS JOIN jsonb_array_elements(r."선박 스킬") e '
+            'JOIN refined."shipSkill" ss ON ss.item_id = (e -> \'스킬\' ->> \'item_id\')::int '
+            "JOIN items_core ic ON ic.category = 'shipSkill' AND ic.item_id = ss.item_id "
+            'CROSS JOIN jsonb_array_elements(ss."필요 스킬") n '
+            "WHERE n -> '스킬' ->> 'name' = ANY(%s) ORDER BY 2", [ship_list_filter.SKILL_GROUPS]):
+        groups[r["need"]].append((r["id"], r["name"]))
+    opts["skills"] = [(name, skills) for name, skills in groups.items() if skills]
     return opts
 
 

@@ -49,6 +49,22 @@
             </div>
           </td>
         </tr>
+        {# 선박 스킬 — 필요한 기술별 한 줄씩. 두 기술이 필요한 스킬은 두 줄에 나오므로 체크를 맞춘다(아래 스크립트) #}
+        {% for need, skills in ship_filter_options.skills %}
+        <tr>
+          <th class="ship-filter-title">{{ need }}</th>
+          <td colspan="5">
+            <div class="filter-checks">
+              {% for id, name in skills %}
+              <label class="form-check m-0">
+                <input class="form-check-input" type="checkbox" name="skill" value="{{ id }}" {% if id in ship_filter.skills %}checked{% endif %}>
+                <span class="form-check-label">{{ name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
         <tr>
           <th class="ship-filter-title">선박 이름</th>
           <td colspan="5">
@@ -65,7 +81,13 @@
                 <span class="form-check-label">너도밤나무 100% 기준으로 보기</span>
               </label>
               <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">
-              <button type="submit" class="btn btn-sm btn-primary ms-auto">검색</button>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                <label class="form-check m-0" title="고른 선박 스킬을 모두 가진 선박만 (체크 안 하면 하나라도 가진 선박)">
+                  <input class="form-check-input" type="checkbox" name="and" value="1" {% if ship_filter.and %}checked{% endif %}>
+                  <span class="form-check-label">AND</span>
+                </label>
+                <button type="submit" class="btn btn-sm btn-primary">검색</button>
+              </div>
               {% if ship_filter_pairs or q %}<a class="btn btn-sm btn-secondary" href="?">초기화</a>{% endif %}
             </div>
           </td>
@@ -73,6 +95,12 @@
       </tbody>
     </table>
   </form>
+  <script>
+    document.querySelector(".ship-filter").addEventListener("change", (e) => {
+      if (e.target.name !== "skill") return;
+      for (const box of e.currentTarget.querySelectorAll(`input[name="skill"][value="${e.target.value}"]`)) box.checked = e.target.checked;
+    });
+  </script>
   {% endif %}
   {% if job_filter %}
   {# 직업 목록 필터(plan-job-list-filter.md) — 선박 필터와 같은 표 모양. 체크박스는 안 고르면 전체,

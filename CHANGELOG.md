@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `ship_list_filter.py`, `dho_webapp.py`, `templates/category.html` — 선박 목록에 항해·병기·관리기술별 선박 스킬 필터와 AND 조건 추가
+- `test_ship_list_filter.py`, `test_ship_list.py`, `dev/fake_data.py` — 선박 스킬 필터 테스트와 가상 데이터
+- `plan-ship-list-filter.md`, `checklist-ship-list-filter.md`, `context-notes-ship-list-filter.md`, `claude_logs/선박-목록-스킬-필터.md` — 작업 기록
+
 ## 2026-12-28 | ca2f66d
 
 - `static/style.css`, `templates/base.html` — 기본 폰트를 Pretendard로 바꾸고 밝은 화면의 흐린 글자색·버튼색을 진하게, 버튼 글자 그림자 제거
