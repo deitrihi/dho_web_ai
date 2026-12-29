@@ -49,7 +49,22 @@
             </div>
           </td>
         </tr>
-        {# 선박 스킬 — 필요한 기술별 한 줄씩. 두 기술이 필요한 스킬은 두 줄에 나오므로 체크를 맞춘다(아래 스크립트) #}
+        {# 선박 스킬 — 100개가 넘어 평소에는 접어 두고 고른 스킬만 버튼 옆에 보여 준다(아래 스크립트).
+           펼치면 필요한 기술별 한 줄씩. 두 기술이 필요한 스킬은 두 줄에 나오므로 체크를 맞춘다 #}
+        {% if ship_filter_options.skills %}
+        <tr>
+          <th class="ship-filter-title">선박 스킬</th>
+          <td colspan="5">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="collapse"
+                      data-bs-target="#ship-skill-rows" aria-expanded="false" aria-controls="ship-skill-rows">스킬 고르기</button>
+              <span class="d-flex flex-wrap gap-1" id="ship-skill-picked"></span>
+            </div>
+          </td>
+        </tr>
+        {% endif %}
+      </tbody>
+      <tbody class="collapse" id="ship-skill-rows">
         {% for need, skills in ship_filter_options.skills %}
         <tr>
           <th class="ship-filter-title">{{ need }}</th>
@@ -65,6 +80,8 @@
           </td>
         </tr>
         {% endfor %}
+      </tbody>
+      <tbody>
         <tr>
           <th class="ship-filter-title">선박 이름</th>
           <td colspan="5">
@@ -96,10 +113,25 @@
     </table>
   </form>
   <script>
-    document.querySelector(".ship-filter").addEventListener("change", (e) => {
-      if (e.target.name !== "skill") return;
-      for (const box of e.currentTarget.querySelectorAll(`input[name="skill"][value="${e.target.value}"]`)) box.checked = e.target.checked;
-    });
+    (() => {
+      const boxes = [...document.querySelectorAll('.ship-filter input[name="skill"]')];
+      const picked = document.getElementById("ship-skill-picked");
+      if (!picked) return;
+      const showPicked = () => {
+        const names = new Map(boxes.filter((b) => b.checked).map((b) => [b.value, b.nextElementSibling.textContent]));
+        picked.replaceChildren(...[...names.values()].map((name) => {
+          const badge = document.createElement("span");
+          badge.className = "badge text-bg-primary";
+          badge.textContent = name;
+          return badge;
+        }));
+      };
+      for (const box of boxes) box.addEventListener("change", () => {
+        for (const b of boxes) if (b.value === box.value) b.checked = box.checked;
+        showPicked();
+      });
+      window.addEventListener("pageshow", showPicked);  // 뒤로 가기로 브라우저가 되살린 체크도 반영
+    })();
   </script>
   {% endif %}
   {% if job_filter %}
