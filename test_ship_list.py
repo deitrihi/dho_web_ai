@@ -1,4 +1,4 @@
-# 선박 목록 열(주·부 돛 4칸 숨김, 총 돛수치 = 세로돛 + 가로돛) 테스트 (DATABASE_URL의 Postgres와 정제 데이터 필요)
+# 선박 목록 열(주·부 돛 4칸 숨김, 총 돛수치 = 세로돛 + 가로돛)과 선박 스킬 필터 테스트 (DATABASE_URL의 Postgres와 정제 데이터 필요)
 import os
 import re
 import unittest
@@ -73,6 +73,35 @@ class ShipListTest(unittest.TestCase):
         first = html[html.index("<tbody", html.index("</thead>")):]
         first_row = [re.sub(r"<[^>]+>|\s+", "", c) for c in re.findall(r"<td[^>]*>(.*?)</td>", first[:first.index("</tr>")], re.S)]
         self.assertEqual(first_row[heads.index("총돛수치")], f"{top:,}")
+
+    def total(self, html):
+        return int(re.search(r">([\d,]+)건<", html)[1].replace(",", ""))
+
+    def test_skill_filter(self):
+        # 어느 한쪽만 가진 배가 있는 스킬 두 개를 골라 OR·AND 건수를 비교
+        have = {}
+        for ship, skill in q("SELECT s.item_id, (e->'스킬'->>'item_id')::int FROM refined.ship s "
+                             'CROSS JOIN jsonb_array_elements(s."선박 스킬") e'):
+            have.setdefault(skill, set()).add(ship)
+        have.pop(None, None)
+        a, b = next((a, b) for a in sorted(have) for b in sorted(have) if a < b and have[a] & have[b] and have[a] ^ have[b])
+        self.assertEqual(self.total(self.get(f"skill={a}&skill={b}")), len(have[a] | have[b]))
+        html = self.get(f"skill={a}&skill={b}&and=1")
+        self.assertEqual(self.total(html), len(have[a] & have[b]))
+        self.assertIn(f"&skill={a}&skill={b}&and=1", html.replace("&amp;", "&"))  # 정렬 링크에도 유지
+
+    def test_skill_rows(self):
+        """기술별 줄에는 그 기술이 필요하고 가진 배가 있는 선박 스킬이 모두 나온다."""
+        form = self.get()
+        form = form[form.index('ship-filter">'):form.index("</form>", form.index('ship-filter">'))]
+        for need in ("항해기술", "병기기술", "관리기술"):
+            start = form.index(f">{need}</th>")
+            shown = {int(v) for v in re.findall(r'name="skill" value="(\d+)"', form[start:form.index("</tr>", start)])}
+            want = {r[0] for r in q(
+                'SELECT ss.item_id FROM refined."shipSkill" ss WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(ss."필요 스킬") n '
+                "WHERE n->'스킬'->>'name' = %s) AND EXISTS (SELECT 1 FROM refined.ship s CROSS JOIN "
+                "jsonb_array_elements(s.\"선박 스킬\") e WHERE (e->'스킬'->>'item_id')::int = ss.item_id)", (need,))}
+            self.assertEqual(shown, want)
 
 
 if __name__ == "__main__":
