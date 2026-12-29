@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `templates/ship_build.html` — 선박 빌드에서 재질을 고르면 1회차 대신 맨 앞 '강화 0'에 넣고, 예전 빌드의 재질을 강화 0으로 옮기는 버튼 추가
+- `plan-ship-enh-zero.md`, `checklist-ship-enh-zero.md`, `context-notes-ship-enh-zero.md`, `claude_logs/ship-enh-zero.md` — 작업 기록
+
 ## 2026-12-29 | 3c3e63f
 
 - `templates/category.html` — 선박 목록의 선박 스킬 필터를 접어 두고 '스킬 고르기' 버튼으로 펼치기, 고른 스킬 표시

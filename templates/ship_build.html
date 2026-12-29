@@ -204,6 +204,8 @@
     </div>
     <div class="card-body">
       {# 중간부터 시작: 이미 한 강화(재료를 모름)를 '강화 1~N' 한 줄로 묶고 게임 강화 창의 누적 + N만 받는다. 그 뒤 회차부터 재료·실측·추천 #}
+      {# 강화 0: 재질만 바꾸고 강화를 초기화한 단계. 재질을 고르면 맨 앞에 나온다(사용자 2026-12-29) #}
+      <div id="ship-enh-zero"></div>
       <div id="ship-enh-start"></div>
       <div id="ship-enh-list"></div>
       <button type="button" class="btn btn-sm btn-outline-secondary mt-2" id="ship-enh-add" aria-label="강화 추가">+</button>
@@ -701,6 +703,7 @@
           return cell(value == null ? value
             : rangeText(value.map((v) => Math.max(0, v + (k === "선실" || k === "포실" ? 0 : extra[k] || 0)))));
         }));
+        renderZero();
         renderSummary();
       }
       // 강화 재료 결산: 강화 줄의 재료(추천이 채운 것 포함)를 재료별로 센다. 칸 돛 → 포문 → 일반 → 재질, 칸 안에서는 많은 순(같으면 먼저 나온 순).
@@ -729,6 +732,17 @@
           }
         });
         const enhTotal = total;
+        // 강화 0의 재질 재료와 허가증(초기화 전 1회차로 한 강화라 1회차 장수). 완료한 회차가 있으면 이미 한 것으로 센다
+        const zero = matById.get(zeroMat);
+        if (zero) {
+          const isDone = !!start || [...enhList.children].some((row) => row.dataset.done);
+          const c = counts.get(zero) || {all: 0, done: 0, order: counts.size};
+          c.all++;
+          if (isDone) c.done++;
+          counts.set(zero, c);
+          total++;
+          costRounds[isDone ? "done" : "left"].push(1);
+        }
         for (const m of chosenSkills.flatMap((key) => skillMats(skillByKey.get(key)))) {
           const c = counts.get(m) || {all: 0, done: 0, order: counts.size};
           c.all++;
@@ -853,7 +867,7 @@
         document.getElementById("ship-enh-summary-foot").replaceChildren(...foot);
         const from = off + first + 1, to = off + last + 1;
         document.getElementById("ship-enh-summary-info").textContent = [
-          enhTotal ? (from === to ? `강화 ${from}` : `강화 ${from}~${to}`) : "",
+          zero ? "강화 0" : "", enhTotal ? (from === to ? `강화 ${from}` : `강화 ${from}~${to}`) : "",
           chosenSkills.length ? `스킬 ${chosenSkills.length}개` : "", exSkill ? "전용함 스킬" : "", total ? `재료 ${total}개` : "",
         ].filter(Boolean).join(" · ");
         document.getElementById("ship-enh-summary").classList.remove("d-none");
@@ -1190,11 +1204,11 @@
         });
         renderStart();
       }
-      // 강화 횟수 초기화(keepStart)는 앞 회차 묶음을 남기고 그 뒤 줄만 기본 강화 횟수까지 빈 줄로 되돌린다. 선박을 바꾸면 묶음도 지운다
+      // 강화 횟수 초기화(keepStart)는 강화 0의 재질과 앞 회차 묶음을 남기고 그 뒤 줄만 기본 강화 횟수까지 빈 줄로 되돌린다. 선박을 바꾸면 둘 다 지운다
       function resetEnh(keepStart) {
         setGoal(null);
         setRecOption(recRule);  // 재료를 모두 비우므로 커스텀이 아니다
-        if (!keepStart) start = null;
+        if (!keepStart) { start = null; zeroMat = ""; }
         startBox.replaceChildren();
         enhList.replaceChildren();
         for (let i = startCount(); i < (selected["기본 강화"] || 0); i++) addEnh();
@@ -1323,7 +1337,7 @@
         matWrap.innerHTML = '<span class="fw-semibold">적용 재질</span>';
         const matSel = document.createElement("select");
         matSel.className = "form-select form-select-sm";
-        matSel.append(option("", `기본 재질 그대로 (${selected["기본 재질"] || "-"})`),
+        matSel.append(option("", zeroMat ? "강화 0의 재질 그대로" : `기본 재질 그대로 (${selected["기본 재질"] || "-"})`),
           ...[...baseMatById.values()].map((b) => option(b.item_id, b.name)));
         matSel.value = start && start.mat != null ? start.mat : "";
         const matNote = document.createElement("span");
@@ -1386,10 +1400,11 @@
         numberEnh();
         countIn.focus();
       }
-      // 강화 재료 합 {성능: 값}과 마지막 재질 재료의 기본 재질(화면 순서상 마지막, 없으면 앞 회차 묶음의 적용 재질)
+      // 강화 재료 합 {성능: 값}과 마지막 재질 재료의 기본 재질(화면 순서상 마지막, 없으면 앞 회차 묶음의 적용 재질, 그것도 없으면 강화 0).
+      // 강화 0은 재질만 남고 재료 성능은 초기화로 사라져 합에 넣지 않는다
       function enhancement() {
         const sum = {...(start ? start.gain : {})};
-        let mat = start && start.mat != null ? baseMatById.get(start.mat) || null : null;
+        let mat = baseMatById.get(start?.mat ?? matById.get(zeroMat)?.["선박 기본 재질"]) || null;
         for (const sel of enhList.querySelectorAll(".enh-select")) {
           const m = matById.get(sel.value);
           if (!m) continue;
@@ -1410,28 +1425,48 @@
       const openMatSlots = () => [...enhList.children].filter((r) => !r.dataset.done)
         .flatMap((r) => [...r.querySelectorAll('.enh-select[data-slot="일반"]')])
         .filter((sel) => isMatItem(matById.get(sel.value)));
-      // 최종 결과 머리의 재질 드롭다운(사용자 2026-12-16, 2026-12-21 첫 칸에서 머리로). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것).
-      // 없으면 '선택 없음' 자리에 지금 적용되는 재질(선박 기본 재질, 완료 회차·앞 회차 묶음의 재질)을 보인다
-      function materialSelect(mat) {
+      // 강화 0(사용자 2026-12-29): 게임에서 재질을 바꾼 뒤 강화를 초기화하고 1회차부터 다시 하므로, 재질은 회차와 따로 둔다.
+      // zeroMat = 강화 0의 재질 재료 item_id 글자(없으면 ""). 강화 횟수·강화 칸에 들어가지 않고 재질 배율만 남는다
+      let zeroMat = "";
+      // 재질 재료만 고르는 드롭다운. 재료 성능(내구도·장갑 등)은 빼고 이름과 재질 효과만(사용자): '야전용 제독 재료 [내구도 143% · 돛 100%]'
+      function matOnlySelect(label, empty, value, onChange) {
         const sel = document.createElement("select");
         sel.className = "form-select form-select-sm ship-final-mat";
-        sel.setAttribute("aria-label", "재질 바꾸기");
-        sel.title = "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요";
+        sel.setAttribute("aria-label", label);
         sel.dataset.slot = "일반";
         sel.only = isMatItem;
-        // 재료 성능(내구도·장갑 등)은 빼고 이름과 재질 효과만(사용자): '야전용 제독 재료 [내구도 143% · 돛 100%]'
         sel.label = (m) => `${m.name} [${matEffect(m)}]`;
-        const placed = openMatSlots();
-        sel.append(option("", placed.length ? "재질 재료 빼기" : materialLabel(mat)));
+        sel.append(option("", empty));
         fillMaterials(sel);
-        sel.value = placed.length ? placed[placed.length - 1].value : "";
-        sel.addEventListener("change", () => changeMaterial(sel.value));
+        sel.value = value;
+        sel.addEventListener("change", () => onChange(sel.value));
         return sel;
       }
-      // 재질을 바꾼다(사용자): 완료하지 않은 회차에 재질 재료가 있으면 그 칸들을 바꾸고(빼기면 비우고),
-      // 없으면 완료하지 않은 첫 회차의 일반 1에 넣는다(모든 회차가 완료면 회차를 하나 늘린다). 강화 칸에서 고른 것과 같은 처리
+      // 최종 결과 머리의 재질 드롭다운(사용자 2026-12-16, 2026-12-21 첫 칸에서 머리로). 고른 값 = 완료하지 않은 회차에 넣은 재질 재료(마지막 것, 적용되는 것),
+      // 없으면 강화 0의 재질. 둘 다 없거나 완료 회차·앞 회차 묶음의 재질이 적용되면 '선택 없음' 자리에 지금 적용되는 재질을 보인다
+      function materialSelect(mat) {
+        const placed = openMatSlots();
+        const value = placed.length ? placed[placed.length - 1].value : matLocked() ? "" : zeroMat;
+        const sel = matOnlySelect("재질 바꾸기", value ? "재질 재료 빼기" : materialLabel(mat), value, changeMaterial);
+        sel.title = matLocked() ? "재질 재료를 고르면 아직 완료하지 않은 첫 강화 회차에 넣어요" : "재질 재료를 고르면 강화 0에 넣어요";
+        return sel;
+      }
+      // 완료 회차나 앞 회차 묶음에서 이미 재질을 바꿨으면 강화 0의 재질은 적용되지 않는다
+      const matLocked = () => start?.mat != null || [...enhList.children].some((row) => row.dataset.done
+        && [...row.querySelectorAll(".enh-select")].some((sel) => isMatItem(matById.get(sel.value))));
+      // 재질을 바꾼다(사용자 2026-12-29): 강화 0에 넣고, 완료하지 않은 회차에 있던 재질 재료는 비운다.
+      // 이미 한 강화에서 재질을 바꾼 배는 예전처럼 완료하지 않은 회차의 재질 칸(없으면 첫 회차의 일반 1)에 넣는다
       function changeMaterial(id) {
         let targets = openMatSlots();
+        if (!matLocked()) {
+          for (const sel of targets) {
+            sel.value = "";
+            updateStar(sel);
+          }
+          zeroMat = id;
+          renderFinal();
+          return;
+        }
         if (!targets.length) {
           if (!id) return;
           let row = [...enhList.children].find((r) => !r.dataset.done);
@@ -1441,6 +1476,39 @@
         for (const sel of targets) {
           sel.value = id;
           sel.dispatchEvent(new Event("change"));
+        }
+      }
+      // 강화 0 줄. 회차에 재질 재료가 있으면(예전에 저장한 빌드 등) 강화 0으로 옮기는 버튼을 보인다
+      function renderZero() {
+        const box = document.getElementById("ship-enh-zero"), ro = document.getElementById("ship-build-form").disabled;
+        const placed = openMatSlots();
+        box.replaceChildren();
+        const button = (text, cls, fn) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `btn btn-sm ${cls}`;
+          b.textContent = text;
+          b.addEventListener("click", fn);
+          return b;
+        };
+        if (zeroMat) {
+          const setZero = (id) => { zeroMat = id; renderFinal(); };
+          const title = document.createElement("div");
+          title.className = "small fw-semibold d-flex align-items-center gap-2 mb-2";
+          title.append("강화 0");
+          const note = document.createElement("span");
+          note.className = "fw-normal text-body-secondary";
+          note.textContent = "재질 변경 후 초기화 · 재질만 남고 강화 횟수에 들어가지 않아요";
+          title.append(note);
+          if (!ro) title.append(button("삭제", "btn-link p-0 small link-danger", () => setZero("")));
+          const sel = matOnlySelect("강화 0 재질", "재질 재료 빼기", zeroMat, setZero);
+          sel.classList.add("w-auto", "mw-100", "mb-3");
+          box.append(title, sel);
+        }
+        if (placed.length && !ro && !matLocked()) {
+          const move = button("회차의 재질을 강화 0으로 옮기기", "btn-outline-primary mb-2 me-2", () => changeMaterial(placed[placed.length - 1].value));
+          move.title = "재질을 바꾼 뒤 강화를 초기화하고 1회차부터 다시 한다면 눌러 주세요";
+          box.append(move);
         }
       }
       // ── 실측 강화값 ──
@@ -1904,6 +1972,7 @@
           grade_form: formSel.value, grade_level: levelSel.value, bonuses: bonusSels.map((sel) => sel.value),
           skills: chosenSkills,  // 스킬 추가에서 고른 스킬(스킬 item_id 글자)
           ex_skill: exSkill ? exSkill.item_id : null,  // 전용함 스킬(스킬 item_id)
+          enh_zero: zeroMat ? Number(zeroMat) : null,  // 강화 0의 재질 재료(shipMaterial item_id)
           enh: [...enhList.children].map((row) => [...row.querySelectorAll(".enh-select")].map((sel) => sel.value)),
           // 추천 목표 버튼 상태와, 추천이 채운 칸·줄 — 열었을 때 추천 칸을 직접 넣은 재료로 잘못 보지 않게
           rec_goals: [...recGoal],
@@ -1937,6 +2006,8 @@
         const st = d.enh_start;
         start = isObj(st) && Number.isInteger(st.count) && st.count > 0 && isObj(st.seen) && isObj(st.gain)
           ? {count: st.count, seen: st.seen, gain: st.gain, mat: st.mat ?? null} : null;
+        const zero = matById.get(String(d.enh_zero));
+        zeroMat = isMatItem(zero) && fits(zero) ? String(d.enh_zero) : "";
         (d.enh || []).forEach((ids, r) => {
           addEnh();
           const row = enhList.lastElementChild, rec = (d.enh_rec || [])[r] || {};
