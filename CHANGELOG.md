@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-29 | acf245a
 
 - `templates/ship_build.html` — 강화 1 완료 입력에 '해체 기법서 사용' 체크박스를 넣어 체크하면 강화 0으로 바꾸고, 재질 전용 강화 0 줄은 제거
 - `plan-ship-enh-zero.md`, `checklist-ship-enh-zero.md`, `context-notes-ship-enh-zero.md`, `claude_logs/ship-enh-zero.md` — 작업 기록
