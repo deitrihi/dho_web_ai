@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | 617248a
 
 - `dho_webapp.py`, `templates/exp_calc.html` — 레벨업 계산의 이벤트·타롯 목록에도 배율 표시
 - `claude_logs/경험치표.md` — 작업 기록
