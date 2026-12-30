@@ -46,7 +46,37 @@ function shipsFor(perShip, bonus, need) {
   return null;
 }
 
-if (typeof module !== "undefined") module.exports = {battleExp, bonusExp, needs, levelUp, noLossLevel, shipsFor};
+// 목표 레벨까지의 보고 계획. report(need)는 이번에 쓸 만큼의 경험치 need를 받아 보고 하나 {gain, ships}를 정한다(퀘스트는 늘 같다)
+// groups: 이어지는 같은 보고를 묶은 것. 경험치가 없는 보고면 null
+function plan(table, level, current, target, report) {
+  const groups = [];
+  let reports = 0, lost = 0;
+  while (level < target) {
+    const need = needs(table, level, current), r = report(need[Math.min(EXP_MAX_UP, target - level) - 1]), from = level;
+    if (!(r.gain > 0)) return null;
+    // 다음 레벨까지 여러 번 걸리면 레벨이 오르기 직전까지 한꺼번에 센다
+    const times = Math.max(1, Math.ceil(need[0] / r.gain) - 1);
+    if (need[0] > r.gain) current += times * r.gain;
+    else {
+      const up = levelUp(table, level, current, r.gain);
+      ({level, current} = up);
+      lost += up.lost;
+    }
+    reports += times;
+    const last = groups.at(-1);
+    if (last && last.ships === r.ships) { last.count += times; last.to = level; }
+    else groups.push({ships: r.ships, count: times, from, to: level});
+  }
+  return {level, reports, lost, groups};
+}
+
+// 전투보고 계획 — 매번 3레벨(또는 목표)을 딱 채우는 가장 적은 척수, 모자라면 200척
+const battlePlan = (table, level, current, target, perShip, bonus) => plan(table, level, current, target, (need) => {
+  const ships = shipsFor(perShip, bonus, need) || EXP_MAX_SHIPS;
+  return {ships, gain: bonusExp(battleExp(perShip, ships), bonus)};
+});
+
+if (typeof module !== "undefined") module.exports = {battleExp, bonusExp, needs, levelUp, noLossLevel, shipsFor, plan, battlePlan};
 
 if (typeof document !== "undefined") (function () {
   const form = document.querySelector("[data-exp-calc]");
@@ -83,7 +113,25 @@ if (typeof document !== "undefined") (function () {
       const lv = noLossLevel(rows, gain);
       html += `<p class="small mb-0">${lv === null ? "어느 레벨에서 보고해도 일부가 버려집니다." : `${lv}레벨부터 보고하면 버려지는 경험치가 없습니다.`}</p>`;
     }
-    out.innerHTML = html;
+    out.innerHTML = html + planHtml(rows, level, current, battle, per, b, gain);
+  }
+
+  function planHtml(rows, level, current, battle, per, b, gain) {
+    if (!f.target.value.trim()) return "";
+    const target = read(f.target), title = '<h2 class="h6 mt-3">목표 레벨까지</h2>';
+    if (!(target > level && target <= rows.length)) return `${title}<p class="text-danger mb-0">목표 레벨은 ${level + 1}~${rows.length} 사이로 적어 주세요.</p>`;
+    const p = battle ? battlePlan(rows, level, current, target, per, b) : plan(rows, level, current, target, () => ({gain}));
+    if (!p) return `${title}<p class="mb-0">받는 경험치가 없어 계산할 수 없습니다.</p>`;
+    const lost = p.lost ? ` 버려지는 경험치는 모두 ${num(p.lost)}입니다.` : "";
+    if (!battle) return `${title}<p class="mb-0">이 퀘스트를 <strong>${num(p.reports)}번</strong> 보고하면 ${p.level}레벨이 됩니다.${lost}</p>`;
+    let n = 0;
+    const ships = p.groups.reduce((sum, g) => sum + g.ships * g.count, 0);
+    return `${title}<p class="mb-2"><strong>${num(p.reports)}번</strong> 보고, 모두 ${num(ships)}척입니다.${lost}</p>
+      <table class="table table-sm mb-0"><thead><tr><th scope="col">순서</th><th scope="col" class="text-end">보고할 척수</th><th scope="col" class="text-end">레벨</th></tr></thead><tbody>${p.groups.map((g) => {
+        const first = n + 1;
+        n += g.count;
+        return `<tr><td>${num(first)}${g.count > 1 ? `~${num(n)}` : ""}번째</td><td class="text-end"><strong>${g.ships}척</strong>${g.count > 1 ? `씩 ${num(g.count)}번` : ""}</td><td class="text-end">${g.from === g.to ? g.from : `${g.from} → ${g.to}`}</td></tr>`;
+      }).join("")}</tbody></table>`;
   }
   form.addEventListener("input", render);
   form.addEventListener("submit", (e) => e.preventDefault());
