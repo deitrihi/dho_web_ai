@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | db464d5
 
 - `test_exp_calc.py`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 바다 펜던트도 이벤트에 더한다는 확인과 테스트
 
