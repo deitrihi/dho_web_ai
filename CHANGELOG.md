@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | 837d0a3
 
 - `dho_webapp.py`, `templates/exp_calc.html` — 레벨업 계산의 펜던트 목록에 추가 경험치 % 표시
 - `claude_logs/경험치표.md` — 작업 기록
