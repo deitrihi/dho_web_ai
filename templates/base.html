@@ -169,6 +169,8 @@
            href="{{ url_for('plan_list') }}">할 일 계획</a>
         <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('chat_ai') %}active{% endif %}"
            href="{{ url_for('chat_ai') }}">chat.ai</a>
+        <a class="btn btn-sm btn-secondary mt-2 {% if request.path == url_for('exp_calc') %}active{% endif %}"
+           href="{{ url_for('exp_calc') }}">레벨업 계산</a>
         <button type="button" class="btn btn-sm btn-secondary mt-2" data-rate-calc-open aria-controls="rate-calc">기준 시세 계산기</button>
       </div>
     </div>

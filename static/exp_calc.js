@@ -1,0 +1,91 @@
+// 레벨업 계산(/exp-calc) — 보고 경험치로 오르는 레벨, 버려지는 경험치, 3레벨이 오르는 전투보고 척수를 구한다(context-notes-exp-calc.md)
+const EXP_MAX_UP = 3;  // 한 번에 오르는 레벨. 그러고 남는 경험치는 버려진다
+const EXP_MAX_SHIPS = 200;
+
+// 전투보고 경험치 — 보고할 때의 총 척수가 든 구간에 따라 1척당 값에 곱하는 수가 바뀐다
+function battleExp(perShip, ships) {
+  const factor = ships <= 50 ? ships
+    : ships <= 100 ? ships * 1.5 + 0.5
+    : ships <= 150 ? ships * 2
+    : ships < EXP_MAX_SHIPS ? ships * 2.5 - 0.5
+    : ships * 3 - 1;
+  return Math.floor(perShip * factor);
+}
+
+// 보정한 경험치. 1e-6은 1.3 같은 배율의 부동소수점 오차로 1이 깎이지 않게 한다
+const bonusExp = (exp, b) => Math.floor(exp * (b.event + b.tarot) * b.pendant * b.mentor + 1e-6);
+
+// table: 현재 레벨 → 다음 레벨까지 필요한 경험치 배열. 지금부터 1, 2, 3레벨 오르는 데 필요한 경험치
+function needs(table, level, current) {
+  const out = [];
+  let sum = -current;
+  for (const need of table.slice(level, level + EXP_MAX_UP)) out.push(sum += need);
+  return out;
+}
+
+function levelUp(table, level, current, gain) {
+  const need = needs(table, level, current), up = need.filter((n) => gain >= n).length;
+  const full = up === need.length;  // 3레벨이 올랐거나 만렙
+  return {
+    level: level + up,
+    up,
+    current: full ? 0 : up ? gain - need[up - 1] : current + gain,
+    lost: full ? gain - (need[up - 1] || 0) : 0,
+  };
+}
+
+// 이 경험치를 버리지 않고 다 받는 가장 낮은 레벨(그 레벨이 막 됐을 때 기준). 없으면 null
+function noLossLevel(table, gain) {
+  for (let lv = 0; lv < table.length; lv++) if (levelUp(table, lv, 0, gain).lost === 0) return lv;
+  return null;
+}
+
+// 경험치가 need 이상이 되는 가장 적은 척수. 200척으로도 모자라면 null
+function shipsFor(perShip, bonus, need) {
+  for (let n = 1; n <= EXP_MAX_SHIPS; n++) if (bonusExp(battleExp(perShip, n), bonus) >= need) return n;
+  return null;
+}
+
+if (typeof module !== "undefined") module.exports = {battleExp, bonusExp, needs, levelUp, noLossLevel, shipsFor};
+
+if (typeof document !== "undefined") (function () {
+  const form = document.querySelector("[data-exp-calc]");
+  if (!form) return;
+  const {table, bonus, seas} = JSON.parse(document.getElementById("exp-config").textContent);
+  const out = document.querySelector("[data-exp-result]"), f = form.elements;
+  const num = (n) => n.toLocaleString("ko-KR");
+  const read = (el) => { const s = el.value.replace(/[,\s]/g, ""); return /^\d+$/.test(s) ? Number(s) : s ? NaN : 0; };
+  const li = (label, value) => `<tr><th scope="row" class="fw-normal text-body-secondary">${label}</th><td class="text-end">${value}</td></tr>`;
+
+  function render() {
+    const battle = f.kind.value === "battle", rows = table[f.who.value];
+    form.querySelectorAll("[data-kind]").forEach((el) => { el.hidden = el.dataset.kind !== f.kind.value; });
+    const level = read(f.level), current = read(f.current), ships = read(f.ships), reward = read(f.reward);
+    const error = !(level < rows.length) ? `레벨은 0~${rows.length - 1} 사이로 적어 주세요.`
+      : !(current < rows[level]) ? `${level}레벨의 현재 경험치는 ${num(rows[level] - 1)} 이하로 적어 주세요.`
+      : battle && !(ships <= EXP_MAX_SHIPS) ? `척수는 ${EXP_MAX_SHIPS} 이하로 적어 주세요.`
+      : !battle && isNaN(reward) ? "보고 경험치는 숫자로 적어 주세요." : "";
+    if (error) { out.innerHTML = `<p class="text-danger mb-0">${error}</p>`; return; }
+
+    const b = {event: bonus["이벤트"][f.event.value], tarot: bonus["세계 타롯"][f.tarot.value],
+               pendant: bonus["펜던트"][f.pendant.value], mentor: bonus["멘토"][f.mentor.value]};
+    const per = seas[f.sea.value], gain = bonusExp(battle ? battleExp(per, ships) : reward, b);
+    const r = levelUp(rows, level, current, gain), need = needs(rows, level, current);
+    let html = `<p class="h5">${r.up ? `${level} → ${r.level}레벨 (${r.up}레벨 상승)` : "레벨이 오르지 않습니다"}</p>
+      <table class="table table-sm mb-3"><tbody>${li("받는 경험치", num(gain))}${li("보고 후 현재 경험치", num(r.current))}
+      ${li("버려지는 경험치", r.lost ? `<strong class="text-danger">${num(r.lost)}</strong>` : "0")}</tbody></table>`;
+    html += `<h2 class="h6">${battle ? "몇 척에 보고하면 되나" : "필요한 경험치"}</h2>
+      <table class="table table-sm mb-2"><tbody>${need.map((n, i) => {
+        const s = battle ? shipsFor(per, b, n) : null;
+        return li(`${i + 1}레벨 상승 (${level + i + 1}레벨)`, num(n) + (battle ? ` · <strong>${s ? `${s}척` : "200척으로 부족"}</strong>` : ""));
+      }).join("")}</tbody></table>`;
+    if (!battle && r.lost) {
+      const lv = noLossLevel(rows, gain);
+      html += `<p class="small mb-0">${lv === null ? "어느 레벨에서 보고해도 일부가 버려집니다." : `${lv}레벨부터 보고하면 버려지는 경험치가 없습니다.`}</p>`;
+    }
+    out.innerHTML = html;
+  }
+  form.addEventListener("input", render);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  render();
+})();

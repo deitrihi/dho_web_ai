@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/exp_calc.js`, `templates/exp_calc.html`, `dho_webapp.py`, `templates/base.html` — 퀘스트·전투보고 경험치로 오르는 레벨과 보고할 척수를 보여 주는 레벨업 계산 화면 추가
+- `test_exp_calc.py`, `CLAUDE.md` — 계산 단위 테스트와 실행 목록
+- `Dockerfile` — 경험치 자료 JSON 3개 추가
+- `plan-exp-calc.md`, `checklist-exp-calc.md`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | 980c237
 
 - `exp_bonus.json` — 이벤트·펜던트·세계 타롯·멘토의 경험치 보정 배율 추가

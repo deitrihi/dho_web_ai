@@ -1,0 +1,56 @@
+{# 레벨업 계산(plan-exp-calc.md) — 레벨과 보고 경험치를 적으면 오르는 레벨과 보고할 척수를 보여 준다. 계산은 static/exp_calc.js #}
+{% extends "base.html" %}
+{% block title %}레벨업 계산 - DHO 아카이브 미러{% endblock %}
+{% block breadcrumb %}
+  <li class="breadcrumb-item active" aria-current="page">레벨업 계산</li>
+{% endblock %}
+{% macro choice(name, label, options, selected=none) %}
+  <div class="col-6">
+    <label class="form-label small mb-1" for="exp-{{ name }}">{{ label }}</label>
+    <select class="form-select form-select-sm" id="exp-{{ name }}" name="{{ name }}" autocomplete="off">
+      {% for o in options %}<option {% if o == selected %}selected{% endif %}>{{ o }}</option>{% endfor %}
+    </select>
+  </div>
+{% endmacro %}
+{% macro number(name, label, value) %}
+  <label class="form-label small mb-1" for="exp-{{ name }}">{{ label }}</label>
+  <input class="form-control form-control-sm" id="exp-{{ name }}" name="{{ name }}" value="{{ value }}" inputmode="numeric" autocomplete="off">
+{% endmacro %}
+{% block content %}
+  <div class="card">
+    <div class="card-header">
+      <h1 class="h5 mb-0">레벨업 계산 <small class="text-body-secondary fs-6">한 번에 3레벨까지 오르고 남는 경험치는 버려집니다</small></h1>
+    </div>
+    <div class="card-body row g-4">
+      <form class="col-lg-6" data-exp-calc>
+        <div class="row g-2">
+          {{ choice("who", "대상", ["캐릭터", "부관"]) }}
+          <div class="col-6">
+            <label class="form-label small mb-1" for="exp-kind">보고</label>
+            <select class="form-select form-select-sm" id="exp-kind" name="kind" autocomplete="off">
+              <option value="quest">퀘스트</option>
+              <option value="battle">전투보고</option>
+            </select>
+          </div>
+          <div class="col-6">{{ number("level", "현재 레벨", 50) }}</div>
+          <div class="col-6">{{ number("current", "현재 경험치", 0) }}</div>
+          <div class="col-12" data-kind="quest">{{ number("reward", "보고 경험치(보정 전)", 4000) }}</div>
+          <div class="col-6" data-kind="battle" hidden>
+            <label class="form-label small mb-1" for="exp-sea">해역</label>
+            <select class="form-select form-select-sm" id="exp-sea" name="sea" autocomplete="off">
+              {% for r in reports %}<option value="{{ r['해역'] }}">{{ r['해역'] }} ({{ r['도시'] }})</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-6" data-kind="battle" hidden>{{ number("ships", "보고할 척수", 200) }}</div>
+          {{ choice("event", "이벤트", bonus["이벤트"], "없음") }}
+          {{ choice("pendant", "펜던트", bonus["펜던트"], "없음") }}
+          {{ choice("tarot", "세계 타롯", bonus["세계 타롯"], "무") }}
+          {{ choice("mentor", "멘토(대략적인 값)", bonus["멘토"], "없음") }}
+        </div>
+      </form>
+      <div class="col-lg-6" data-exp-result aria-live="polite"></div>
+    </div>
+  </div>
+  <script type="application/json" id="exp-config">{{ {"table": table, "bonus": bonus, "seas": seas} | tojson }}</script>
+  <script src="{{ url_for('static', filename='exp_calc.js') }}" defer></script>
+{% endblock %}
