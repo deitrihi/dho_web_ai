@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | bcd8e99
 
 - `templates/ship_build.html` — 강화 칸의 일반 재료 목록에서 재질 재료를 빼고 최종 결과에서만 고르게 변경
 - `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` — 작업 기록
