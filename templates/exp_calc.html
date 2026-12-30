@@ -4,11 +4,11 @@
 {% block breadcrumb %}
   <li class="breadcrumb-item active" aria-current="page">레벨업 계산</li>
 {% endblock %}
-{% macro choice(name, label, options, selected=none) %}
+{% macro choice(name, label, options, selected=none, labels={}) %}
   <div class="col-6">
     <label class="form-label small mb-1" for="exp-{{ name }}">{{ label }}</label>
     <select class="form-select form-select-sm" id="exp-{{ name }}" name="{{ name }}" autocomplete="off">
-      {% for o in options %}<option {% if o == selected %}selected{% endif %}>{{ o }}</option>{% endfor %}
+      {% for o in options %}<option value="{{ o }}" {% if o == selected %}selected{% endif %}>{{ labels.get(o, o) }}</option>{% endfor %}
     </select>
   </div>
 {% endmacro %}
@@ -44,7 +44,7 @@
           </div>
           <div class="col-6" data-kind="battle" hidden>{{ number("ships", "보고할 척수", 200) }}</div>
           {{ choice("event", "이벤트", bonus["이벤트"], "없음") }}
-          {{ choice("pendant", "펜던트", bonus["펜던트"], "없음") }}
+          {{ choice("pendant", "펜던트", bonus["펜던트"], "없음", pendant_labels) }}
           {{ choice("tarot", "세계 타롯", bonus["세계 타롯"], "무") }}
           {{ choice("mentor", "멘토(대략적인 값)", bonus["멘토"], "없음") }}
         </div>

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `dho_webapp.py`, `templates/exp_calc.html` — 레벨업 계산의 펜던트 목록에 추가 경험치 % 표시
+- `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | b739a43
 
 - `static/exp_calc.js`, `templates/exp_calc.html`, `test_exp_calc.py` — 레벨업 계산에 목표 레벨까지의 보고 횟수와 척수 계획 추가
