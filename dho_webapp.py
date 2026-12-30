@@ -6585,8 +6585,12 @@ def _read_json(name: str):
 def exp_calc():
     """레벨업 계산 — 퀘스트·전투보고 경험치로 오르는 레벨과 보고 시점(plan-exp-calc.md)."""
     levels, reports = _read_json("exp_table.json"), _read_json("battle_reports.json")
+    bonus = _read_json("exp_bonus.json")
     return render_template(
-        "exp_calc.html", bonus=_read_json("exp_bonus.json"), reports=reports,
+        "exp_calc.html", bonus=bonus, reports=reports,
+        labels={"이벤트": {k: f"{k}({v}배)" for k, v in bonus["이벤트"].items() if v > 1},
+                "펜던트": {k: f"{k}({round((v - 1) * 100)}%)" for k, v in bonus["펜던트"].items() if v > 1},
+                "세계 타롯": {k: f"{k}({round(v * 100)}%)" for k, v in bonus["세계 타롯"].items() if v > 0}},
         table={kind: [row[kind] for row in levels.values()] for kind in ("캐릭터", "부관")},
         seas={r["해역"]: r["경험치"]["1척당"] for r in reports})
 
