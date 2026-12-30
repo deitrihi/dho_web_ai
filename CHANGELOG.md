@@ -1,5 +1,34 @@
 # CHANGELOG
 
+## 2026-12-30 | db464d5
+
+- `test_exp_calc.py`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 바다 펜던트도 이벤트에 더한다는 확인과 테스트
+
+## 2026-12-30 | 17b0282
+
+- `static/exp_calc.js`, `test_exp_calc.py`, `test_battle_reports.py` — 레벨업 계산에서 펜던트 배율을 곱하지 않고 이벤트 배율에 더하도록 변경
+- `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 작업 기록
+
+## 2026-12-30 | 5b39fe9
+
+- `static/exp_calc.js`, `templates/exp_calc.html`, `dho_webapp.py`, `templates/base.html` — 퀘스트·전투보고 경험치로 오르는 레벨과 보고할 척수를 보여 주는 레벨업 계산 화면 추가
+- `test_exp_calc.py`, `CLAUDE.md` — 계산 단위 테스트와 실행 목록
+- `Dockerfile` — 경험치 자료 JSON 3개 추가
+- `plan-exp-calc.md`, `checklist-exp-calc.md`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 작업 기록
+
+## 2026-12-30 | 980c237
+
+- `exp_bonus.json` — 이벤트·펜던트·세계 타롯·멘토의 경험치 보정 배율 추가
+- `battle_reports.json` — 해역별 전투보고 보상표(22개 해역) 추가
+- `test_battle_reports.py`, `CLAUDE.md` — 두 자료의 단위 테스트와 실행 목록
+- `claude_logs/경험치표.md` — 작업 기록
+
+## 2026-12-30 | acb62bc
+
+- `exp_table.json` — 캐릭터·부관의 레벨별 필요 경험치표(현재 레벨 0~94) 추가
+- `test_exp_table.py`, `CLAUDE.md` — 경험치표 단위 테스트와 실행 목록
+- `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | bcd8e99
 
 - `templates/ship_build.html` — 강화 칸의 일반 재료 목록에서 재질 재료를 빼고 최종 결과에서만 고르게 변경

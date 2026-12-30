@@ -6577,6 +6577,20 @@ def sell_prices_page():
                            city_id=city_id, culture_id=culture_id, goods=goods)
 
 
+def _read_json(name: str):
+    return json.loads((Path(__file__).parent / name).read_text(encoding="utf-8"))
+
+
+@app.route("/exp-calc")
+def exp_calc():
+    """레벨업 계산 — 퀘스트·전투보고 경험치로 오르는 레벨과 보고 시점(plan-exp-calc.md)."""
+    levels, reports = _read_json("exp_table.json"), _read_json("battle_reports.json")
+    return render_template(
+        "exp_calc.html", bonus=_read_json("exp_bonus.json"), reports=reports,
+        table={kind: [row[kind] for row in levels.values()] for kind in ("캐릭터", "부관")},
+        seas={r["해역"]: r["경험치"]["1척당"] for r in reports})
+
+
 def _wiki_cors(resp):
     """Wiki.js 페이지(WIKIJS_PUBLIC_URL)에 주입된 static/wiki_refine.js만 호출할 수 있게 한다."""
     parts = urlsplit(WIKIJS_PUBLIC_URL)
