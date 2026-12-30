@@ -13,8 +13,8 @@ FACTORS = {"1척당": 1, "50척": 100.5, "100척": 201, "150척": 300.5, "200척
 class DataTest(unittest.TestCase):
     def test_bonus(self):
         self.assertEqual(list(BONUS), ["이벤트", "펜던트", "세계 타롯", "멘토"])
-        # 엑셀 식 '보상 × (이벤트 + 타롯) × 펜던트 × 멘토' — 보정이 없으면 보상 그대로
-        self.assertEqual((BONUS["이벤트"]["없음"] + BONUS["세계 타롯"]["무"]) * BONUS["펜던트"]["없음"] * BONUS["멘토"]["없음"], 1)
+        # 보정이 없으면 보상 그대로
+        self.assertEqual((BONUS["이벤트"]["없음"], BONUS["세계 타롯"]["무"], BONUS["펜던트"]["없음"], BONUS["멘토"]["없음"]), (1, 0, 1, 1))
 
     def test_seas_unique(self):
         self.assertEqual(len(REPORTS), 22)

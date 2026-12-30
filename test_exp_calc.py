@@ -34,7 +34,10 @@ class ExpCalcTest(unittest.TestCase):
 
     def test_bonus(self):
         self.assertEqual(js("m.bonusExp(4000, none)"), 4000)
-        self.assertEqual(js("m.bonusExp(4000, {event: 4, tarot: 0.2, pendant: 1.3, mentor: 1})"), 21840)
+        # 게임 표시: 3배 이벤트 +200%에 50% 펜던트를 쓰면 +250%
+        self.assertEqual(js("m.bonusExp(4000, {event: 3, tarot: 0, pendant: 1.5, mentor: 1})"), 14000)
+        self.assertEqual(js("m.bonusExp(4000, {event: 1, tarot: 0, pendant: 1.3, mentor: 1})"), 5200)
+        self.assertEqual(js("m.bonusExp(4000, {event: 4, tarot: 0.2, pendant: 1.3, mentor: 1.8})"), 32400)
 
     def test_level_up(self):
         # 50·51·52레벨 필요 경험치 52,020 + 56,784 + 61,798 = 170,602

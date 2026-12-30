@@ -12,8 +12,8 @@ function battleExp(perShip, ships) {
   return Math.floor(perShip * factor);
 }
 
-// 보정한 경험치. 1e-6은 1.3 같은 배율의 부동소수점 오차로 1이 깎이지 않게 한다
-const bonusExp = (exp, b) => Math.floor(exp * (b.event + b.tarot) * b.pendant * b.mentor + 1e-6);
+// 보정한 경험치. 펜던트는 게임 표시대로 이벤트에 더한다(3배 이벤트 +200%, 해신 +50% → +250%, 곧 3.5배). 1e-6은 1.3 같은 배율의 부동소수점 오차로 1이 깎이지 않게 한다
+const bonusExp = (exp, b) => Math.floor(exp * (b.event + b.tarot + b.pendant - 1) * b.mentor + 1e-6);
 
 // table: 현재 레벨 → 다음 레벨까지 필요한 경험치 배열. 지금부터 1, 2, 3레벨 오르는 데 필요한 경험치
 function needs(table, level, current) {

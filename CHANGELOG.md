@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `static/exp_calc.js`, `test_exp_calc.py`, `test_battle_reports.py` — 레벨업 계산에서 펜던트 배율을 곱하지 않고 이벤트 배율에 더하도록 변경
+- `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | 5b39fe9
 
 - `static/exp_calc.js`, `templates/exp_calc.html`, `dho_webapp.py`, `templates/base.html` — 퀘스트·전투보고 경험치로 오르는 레벨과 보고할 척수를 보여 주는 레벨업 계산 화면 추가
