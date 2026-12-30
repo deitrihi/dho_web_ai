@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | acb62bc
 
 - `exp_table.json` — 캐릭터·부관의 레벨별 필요 경험치표(현재 레벨 0~94) 추가
 - `test_exp_table.py`, `CLAUDE.md` — 경험치표 단위 테스트와 실행 목록
