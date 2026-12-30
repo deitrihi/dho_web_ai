@@ -1002,7 +1002,7 @@
       function showRecent(sel) {
         const value = sel.value;  // 지우는 묶음에 선택된 항목이 있어도 고른 값은 유지
         sel.querySelector("optgroup.enh-recent")?.remove();
-        const m = matById.get(String(recentMat[sel.dataset.slot]));
+        const m = matById.get(String(recentMat[sel.only ? "재질" : sel.dataset.slot]));
         if (m && fits(m) && (!sel.only || sel.only(m))) {
           const group = document.createElement("optgroup");
           group.label = "최근 선택";
@@ -1019,12 +1019,12 @@
       let dislikes = new Set(JSON.parse(document.getElementById("ship-material-dislikes").textContent).map(String));
       // 드롭다운 묶음: 즐겨찾기 / 일반 재료 / 캐시 재료(획득처가 아이템 사용) / 비선호. 안에서는 설정한 순서(일반 칸은 세부 카테고리 → 설정 순서).
       // 묶음 안의 재질 재료는 재질 효과별 하위 묶음('일반 재료 · 재질 내구도 141% · 돛 96%')으로 나눈다 — 순서(내구도 높은 순)는 서버가 정한다.
-      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다. sel.only가 있으면 그 재료만, sel.label이 있으면 그 글자로(최종 결과의 재질 고르기)
-      function fillMaterials(sel) {
-        const value = sel.value;
+      // 즐겨찾기·비선호 재료는 일반·캐시 묶음에서 빠진다. 고른 값은 유지한다. sel.only가 있으면 그 재료만, sel.label이 있으면 그 글자로(최종 결과의 재질 고르기).
+      // 재질 재료는 최종 결과에서만 고른다(사용자 2026-12-30). 강화 칸 목록에는 그 칸에 이미 든 재질(value)만 보인다
+      function fillMaterials(sel, value = sel.value) {
         sel.replaceChildren(sel.options[0]);
         const usable = materialOrder[sel.dataset.slot].map((id) => matById.get(String(id)))
-          .filter((m) => fits(m) && (!sel.only || sel.only(m)));
+          .filter((m) => fits(m) && (sel.only ? sel.only(m) : !isMatItem(m) || String(m.item_id) === value));
         const isFav = (m) => favorites.has(String(m.item_id)), isBad = (m) => dislikes.has(String(m.item_id));
         const plain = (m) => !isFav(m) && !isBad(m);
         for (const [title, pick] of [["즐겨찾기", isFav], ["일반 재료", (m) => plain(m) && !m.cash],
@@ -1103,9 +1103,10 @@
           delete sel.closest(".row")?.dataset.rec;
           if (sel.value) {
             markCustom();
-            recentMat[slot] = sel.value;
+            recentMat[isMatItem(matById.get(sel.value)) ? "재질" : slot] = sel.value;
             enhList.querySelectorAll(`.enh-select[data-slot="${slot}"]`).forEach(showRecent);
           }
+          fillMaterials(sel);  // 재질을 다른 재료로 바꾸거나 비웠으면 목록에서 뺀다
           updateStar(sel);
           renderFinal();
         });
@@ -1126,7 +1127,7 @@
         reset.textContent = "초기화";
         reset.addEventListener("click", () => {
           row.querySelectorAll(".enh-select").forEach((sel) => {
-            sel.value = "";
+            fillMaterials(sel, "");
             sel.classList.remove("enh-rec");
             updateStar(sel);
           });
@@ -1450,7 +1451,7 @@
           targets = [row.querySelector('.enh-select[data-slot="일반"]')];
         }
         for (const sel of targets) {
-          sel.value = id;
+          fillMaterials(sel, id);
           sel.dispatchEvent(new Event("change"));
         }
       }
@@ -1993,7 +1994,9 @@
           const row = enhList.lastElementChild, rec = (d.enh_rec || [])[r] || {};
           if (rec.row) row.dataset.rec = "1";
           row.querySelectorAll(".enh-select").forEach((sel, i) => {
-            sel.value = ids[i] || "";
+            const id = String(ids[i] || "");
+            if (isMatItem(matById.get(id))) fillMaterials(sel, id);
+            else sel.value = id;
             sel.classList.toggle("enh-rec", !!sel.value && !!(rec.slots || [])[i]);
             updateStar(sel);
           });

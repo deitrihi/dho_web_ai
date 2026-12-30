@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-30 | bcd8e99
+
+- `templates/ship_build.html` — 강화 칸의 일반 재료 목록에서 재질 재료를 빼고 최종 결과에서만 고르게 변경
+- `context-notes-ship-material-effect.md`, `claude_logs/ship-material-effect.md` — 작업 기록
+
 ## 2026-12-29 | acf245a
 
 - `templates/ship_build.html` — 강화 1 완료 입력에 '해체 기법서 사용' 체크박스를 넣어 체크하면 강화 0으로 바꾸고, 재질 전용 강화 0 줄은 제거
