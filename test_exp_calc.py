@@ -36,6 +36,8 @@ class ExpCalcTest(unittest.TestCase):
         self.assertEqual(js("m.bonusExp(4000, none)"), 4000)
         # 게임 표시: 3배 이벤트 +200%에 50% 펜던트를 쓰면 +250%
         self.assertEqual(js("m.bonusExp(4000, {event: 3, tarot: 0, pendant: 1.5, mentor: 1})"), 14000)
+        # 2배 이벤트 +100%에 바다 +100%를 쓰면 +200%
+        self.assertEqual(js("m.bonusExp(4000, {event: 2, tarot: 0, pendant: 2, mentor: 1})"), 12000)
         self.assertEqual(js("m.bonusExp(4000, {event: 1, tarot: 0, pendant: 1.3, mentor: 1})"), 5200)
         self.assertEqual(js("m.bonusExp(4000, {event: 4, tarot: 0.2, pendant: 1.3, mentor: 1.8})"), 32400)
 

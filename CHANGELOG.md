@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `test_exp_calc.py`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 바다 펜던트도 이벤트에 더한다는 확인과 테스트
+
 ## 2026-12-30 | 17b0282
 
 - `static/exp_calc.js`, `test_exp_calc.py`, `test_battle_reports.py` — 레벨업 계산에서 펜던트 배율을 곱하지 않고 이벤트 배율에 더하도록 변경
