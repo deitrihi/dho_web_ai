@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-30 | b739a43
+
+- `static/exp_calc.js`, `templates/exp_calc.html`, `test_exp_calc.py` — 레벨업 계산에 목표 레벨까지의 보고 횟수와 척수 계획 추가
+- `context-notes-exp-calc.md`, `checklist-exp-calc.md`, `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | db464d5
 
 - `test_exp_calc.py`, `context-notes-exp-calc.md`, `claude_logs/경험치표.md` — 바다 펜던트도 이벤트에 더한다는 확인과 테스트

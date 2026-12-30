@@ -63,6 +63,32 @@ class ExpCalcTest(unittest.TestCase):
         self.assertEqual(js("m.shipsFor(105, none, 62895)"), 200)
         self.assertIsNone(js("m.shipsFor(105, none, 62896)"))
 
+    def test_battle_plan(self):
+        p = js("m.battlePlan(me, 20, 0, 50, 105, none)")
+        self.assertEqual([g["ships"] for g in p["groups"]], [92, 101, 113, 138, 151, 157, 184, 200, 182, 120])
+        self.assertEqual((p["level"], p["reports"], p["groups"][7]["count"]), (50, 11, 2))
+        self.assertEqual(p["groups"][0], {"ships": 92, "count": 1, "from": 20, "to": 23})
+        self.assertIsNone(js("m.plan(me, 1, 0, 5, () => ({gain: 0}))"))
+
+    def test_plan_matches_one_by_one(self):
+        # 한꺼번에 센 횟수·버린 경험치가 한 번씩 보고한 것과 같다
+        out = js("""[[me, 1, 0, 60, 4000], [me, 10, 5, 95, 62895], [aide, 3, 100, 40, 999], [me, 50, 0, 51, 52020]].map(([t, lv, cur, goal, gain]) => {
+          let s = {level: lv, current: cur}, n = 0, lost = 0;
+          while (s.level < goal) { s = m.levelUp(t, s.level, s.current, gain); n++; lost += s.lost; }
+          const p = m.plan(t, lv, cur, goal, () => ({gain}));
+          return [[n, lost, s.level], [p.reports, p.lost, p.level]];
+        })""")
+        for one, planned in out:
+            self.assertEqual(one, planned)
+
+    def test_battle_plan_uses_fewest_reports(self):
+        # 매번 200척씩 보고하는 것(가장 적은 횟수)보다 횟수가 늘지 않는다
+        out = js("""[45, 105].flatMap((per) => [1, 4].flatMap((event) => [[me, 1, 40], [me, 45, 70], [aide, 5, 45]].map(([t, lv, goal]) => {
+          const b = {...none, event}, gain = m.bonusExp(m.battleExp(per, 200), b);
+          return m.battlePlan(t, lv, 0, goal, per, b).reports - m.plan(t, lv, 0, goal, () => ({gain})).reports;
+        })))""")
+        self.assertEqual(out, [0] * 12)
+
 
 if __name__ == "__main__":
     unittest.main()
