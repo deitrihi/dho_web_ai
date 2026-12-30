@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2026-12-30 | 5b39fe9
 
 - `static/exp_calc.js`, `templates/exp_calc.html`, `dho_webapp.py`, `templates/base.html` — 퀘스트·전투보고 경험치로 오르는 레벨과 보고할 척수를 보여 주는 레벨업 계산 화면 추가
 - `test_exp_calc.py`, `CLAUDE.md` — 계산 단위 테스트와 실행 목록
