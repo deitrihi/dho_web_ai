@@ -43,9 +43,9 @@
             </select>
           </div>
           <div class="col-6" data-kind="battle" hidden>{{ number("ships", "보고할 척수", 200) }}</div>
-          {{ choice("event", "이벤트", bonus["이벤트"], "없음") }}
-          {{ choice("pendant", "펜던트", bonus["펜던트"], "없음", pendant_labels) }}
-          {{ choice("tarot", "세계 타롯", bonus["세계 타롯"], "무") }}
+          {{ choice("event", "이벤트", bonus["이벤트"], "없음", labels["이벤트"]) }}
+          {{ choice("pendant", "펜던트", bonus["펜던트"], "없음", labels["펜던트"]) }}
+          {{ choice("tarot", "세계 타롯", bonus["세계 타롯"], "무", labels["세계 타롯"]) }}
           {{ choice("mentor", "멘토(대략적인 값)", bonus["멘토"], "없음") }}
         </div>
       </form>
