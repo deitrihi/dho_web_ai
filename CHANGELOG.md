@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `exp_bonus.json` — 이벤트·펜던트·세계 타롯·멘토의 경험치 보정 배율 추가
+- `battle_reports.json` — 해역별 전투보고 보상표(22개 해역) 추가
+- `test_battle_reports.py`, `CLAUDE.md` — 두 자료의 단위 테스트와 실행 목록
+- `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | acb62bc
 
 - `exp_table.json` — 캐릭터·부관의 레벨별 필요 경험치표(현재 레벨 0~94) 추가
