@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [미커밋]
+
+- `exp_table.json` — 캐릭터·부관의 레벨별 필요 경험치표(현재 레벨 0~94) 추가
+- `test_exp_table.py`, `CLAUDE.md` — 경험치표 단위 테스트와 실행 목록
+- `claude_logs/경험치표.md` — 작업 기록
+
 ## 2026-12-30 | bcd8e99
 
 - `templates/ship_build.html` — 강화 칸의 일반 재료 목록에서 재질 재료를 빼고 최종 결과에서만 고르게 변경
