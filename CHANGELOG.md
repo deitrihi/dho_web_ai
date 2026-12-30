@@ -79,6 +79,16 @@
 - `test_today.py` — 오늘의 할일 테스트
 - `plan-today-todo.md`, `checklist-today-todo.md`, `context-notes-today-todo.md`, `claude_logs/오늘의-할일.md` — 작업 기록
 
+## 2026-12-27 | c839513
+
+- `extension/`, `dev/test_extension.js` — 보낸 항목을 자동으로 저장하고, 확인이 필요한 경우에는 멈춤
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
+
+## 2026-12-27 | 8d63bb5
+
+- `extension/`, `dev/test_extension.js` — ssjoy 목록의 각 줄에서도 그 항목을 보낼 수 있는 버튼 추가
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
+
 ## 2026-12-27 | d89d629
 
 - `dho_webapp.py`, `list_filter.py` — 퀘스트 목록의 필요 스킬을 액션 스킬·패시브 스킬·언어 열로 나누고 난이도·기한(일)·보상 호칭·보상 테크닉·선행 발견/퀘스트 열을 뺌
@@ -122,6 +132,12 @@
 - `test_auth.py`, `test_public.py` — 권한 테스트를 새 항목 화면 기준으로 변경
 - `README.md`, `CLAUDE.md`, `NEXT_STEPS.md`, `plan-data-sync.md` — 제거 내용 반영
 - `plan-`, `checklist-`, `context-notes-remove-origin-crawl.md`, `claude_logs/원본-크롤링-제거.md` — 작업 기록
+
+## 2026-12-24 | 78043ae
+
+- `extension/` — ssjoy 상세 화면을 우리 사이트 등록·수정 화면에 채우는 크롬·엣지 확장 프로그램
+- `dev/test_extension.js` — 확장 프로그램 동작 테스트
+- `plan-`, `checklist-`, `context-notes-extension.md`, `claude_logs/브라우저-확장.md` — 작업 기록
 
 ## 2026-12-24 | af087fa
 

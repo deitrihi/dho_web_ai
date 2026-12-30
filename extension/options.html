@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ko">
+<!-- 보낼 사이트 주소를 저장하는 설정 화면 -->
+<head>
+  <meta charset="utf-8">
+  <title>DHO 아카이브로 보내기 설정</title>
+  <style>
+    body { max-width: 32rem; margin: 3rem auto; padding: 0 1rem; font: 15px/1.6 system-ui, sans-serif; }
+    input { box-sizing: border-box; width: 100%; padding: .5rem; font: inherit; }
+    button { margin-top: .75rem; padding: .5rem 1rem; font: inherit; }
+  </style>
+</head>
+<body>
+  <h1>사이트 주소</h1>
+  <form id="form">
+    <label for="site">DHO 아카이브 주소</label>
+    <input id="site" type="text" inputmode="url" placeholder="https://…" required>
+    <button>저장</button>
+  </form>
+  <p id="status" role="status"></p>
+  <p>저장하면 이 사이트에 접근해도 되는지 브라우저가 묻습니다. 허용한 다음 ssjoy 상세 화면을 새로고침하면 보내기 버튼이 나옵니다.</p>
+  <script src="options.js"></script>
+</body>
+</html>
