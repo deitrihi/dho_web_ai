@@ -132,9 +132,14 @@ html.plan-dragging, html.plan-dragging * { cursor: grabbing !important; -webkit-
 .ship-list-table thead th { position: sticky; top: 0; z-index: 2; }
 
 /* 기준 시세 계산기 떠 있는 창(templates/_rate_calc.html) — 페이지를 막지 않고 오른쪽 아래에 뜬다. 끌어 옮기면 static/rate_calc.js가 left/top을 정한다 */
-.rate-calc { position: fixed; right: 1rem; bottom: 1rem; z-index: 1050; width: 480px; max-width: calc(100vw - 1rem);
-  max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
-.rate-calc[hidden] { display: none !important; }
+.rate-calc { position: fixed; inset: auto 1rem 1rem auto; margin: 0; padding: 0; z-index: 1050; width: 480px; max-width: calc(100vw - 1rem);
+  max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem);  /* vh는 모바일 주소창을 뺀 높이가 아니라서 제목줄이 화면 위로 잘린다 */
+  display: flex; flex-direction: column; }
+.rate-calc:not([open]) { display: none; }
+/* 좁은 화면 — 모달로 위쪽에 붙이고, 아래에 눌러서 닫을 자리를 남긴다 */
+.rate-calc:modal { inset: .5rem 0 auto; margin: 0 auto; max-height: calc(100vh - 9rem); max-height: calc(100dvh - 5rem); overscroll-behavior: contain; }
+.rate-calc:modal .rate-calc-head { cursor: auto; }
+.rate-calc::backdrop { background-color: rgba(0, 0, 0, .5); }
 .rate-calc-head { cursor: move; user-select: none; touch-action: none; }
 .rate-calc-body { overflow-y: auto; }
 .rate-calc-rate { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .5rem; align-items: end; }

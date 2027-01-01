@@ -1,5 +1,5 @@
-{# 기준 시세 계산기 — 왼쪽 메뉴 버튼이 여는 떠 있는 창(static/rate_calc.js, context-notes-rate-calc.md). 페이지를 막지 않는다. #}
-<section class="rate-calc card shadow" id="rate-calc" role="dialog" aria-labelledby="rate-calc-title" hidden
+{# 기준 시세 계산기 — 왼쪽 메뉴 버튼이 여는 떠 있는 창(static/rate_calc.js, context-notes-rate-calc.md). 넓은 화면에서는 페이지를 막지 않고, 좁은 화면에서는 모달로 연다. #}
+<dialog class="rate-calc card shadow" id="rate-calc" aria-labelledby="rate-calc-title"
          data-url="{{ url_for('rate_calc_bases') }}">
   <div class="card-header d-flex align-items-center gap-2 py-1 rate-calc-head" data-rc-drag title="끌어서 옮길 수 있어요">
     <h2 class="h6 mb-0 me-auto" id="rate-calc-title">기준 시세 계산기</h2>
@@ -43,4 +43,4 @@
     </table>
     <p class="small text-body-secondary mb-0">한쪽만 적으면 다른 쪽이 시세대로 채워져요. 흐린 칸이 계산된 값이고, 그 칸에 새로 적으면 그쪽이 기준이 돼요. Enter나 ↑↓로 줄을 옮겨요.</p>
   </div>
-</section>
+</dialog>
