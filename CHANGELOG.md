@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [미커밋]
+## 2027-01-01 | 901c0f9
 
 - `templates/_rate_calc.html`, `static/rate_calc.js`, `static/style.css` — 시세 계산기를 좁은 화면에서 모달로 열어 닫기 버튼이 보이고 바깥을 눌러 닫히게 수정
 - `context-notes-rate-calc.md`, `checklist-rate-calc.md`, `claude_logs/기준-시세-계산기-팝업.md` — 작업 기록
