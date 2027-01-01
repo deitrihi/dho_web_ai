@@ -154,16 +154,20 @@
   $('rc-clear').onclick = () => { if (!state.rows.some(filled)) return; const keep = JSON.stringify(state.rows); touched(); prev = keep; state.rows = []; renderRows(); sums(); store(); $('rc-undo').hidden = false; };
   $('rc-undo').onclick = () => { if (!prev) return; state.rows = JSON.parse(prev); prev = null; $('rc-undo').hidden = true; renderRows(); sums(); store(); };
 
-  /* 창 열기·닫기·옮기기 — 열어 둔 채 다른 페이지로 가면 그 자리에 다시 연다 */
+  /* 창 열기·닫기·옮기기 — 열어 둔 채 다른 페이지로 가면 그 자리에 다시 연다.
+     좁은 화면(메뉴가 접히는 너비)에서는 모달로 열어 바깥을 누르거나 뒤로 가기로 닫고, 옮기지 않는다 */
+  const narrow = matchMedia('(max-width: 991.98px)'), modal = () => box.matches(':modal');
   function place() {
-    if (!state.pos) { box.style.left = box.style.top = ''; return; }
+    if (modal() || !state.pos) { box.style.inset = ''; return; }
     const w = box.offsetWidth, h = box.offsetHeight;
     const left = Math.min(Math.max(0, state.pos.left), Math.max(0, innerWidth - w));
     const top = Math.min(Math.max(0, state.pos.top), Math.max(0, innerHeight - Math.min(h, 120)));
     box.style.left = left + 'px'; box.style.top = top + 'px'; box.style.right = 'auto'; box.style.bottom = 'auto';
   }
   function setOpen(open) {
-    state.open = open; box.hidden = !open; store();
+    state.open = open; store();
+    if (open && !box.open) { if (narrow.matches) box.showModal(); else box.open = true; }  // show()는 페이지를 열 때마다 포커스를 가져가서 쓰지 않는다
+    else if (!open && box.open) box.close();
     if (open) { load(); place(); }
     else flush();
   }
@@ -171,20 +175,25 @@
     const b = e.target.closest('[data-rate-calc-open]'); if (!b) return;
     const side = b.closest('.offcanvas.show');  // 좁은 화면의 메뉴는 닫고 창을 보인다
     if (side && window.bootstrap) bootstrap.Offcanvas.getOrCreateInstance(side).hide();
-    setOpen(box.hidden); if (!box.hidden) $('rc-r1').focus();
+    setOpen(!box.open); if (box.open && !modal()) $('rc-r1').focus();  // 모달에서는 화면 키보드가 창을 가리지 않게 둔다
   });
   box.querySelector('[data-rc-close]').addEventListener('click', () => setOpen(false));
   box.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+  box.addEventListener('close', () => { if (!box.open && state.open) setOpen(false); });  // 뒤로 가기로 닫힌 경우
+  const outside = e => { const r = box.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let pressedOutside = false;  // 안에서 누른 채 밖으로 끌어 뗀 것은 닫지 않는다
+  box.addEventListener('pointerdown', e => { pressedOutside = modal() && outside(e); });
+  box.addEventListener('click', e => { if (pressedOutside && outside(e)) setOpen(false); });
   const head = box.querySelector('[data-rc-drag]');
   head.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.closest('button, input, select')) return;
+    if (modal() || e.button !== 0 || e.target.closest('button, input, select')) return;
     const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
     head.setPointerCapture(e.pointerId);
     const move = ev => { state.pos = { left: ev.clientX - dx, top: ev.clientY - dy }; place(); };
     const up = () => { head.removeEventListener('pointermove', move); head.removeEventListener('pointerup', up); head.removeEventListener('pointercancel', up); store(); };
     head.addEventListener('pointermove', move); head.addEventListener('pointerup', up); head.addEventListener('pointercancel', up);
   });
-  window.addEventListener('resize', () => { if (!box.hidden) place(); });
+  window.addEventListener('resize', () => { if (box.open) place(); });
 
   $('rc-n1').value = state.n1; $('rc-n2').value = state.n2; $('rc-dec').value = String(state.dec);
   servers = state.server ? [state.server] : []; fillServers(); showBase(); all();
